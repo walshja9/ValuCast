@@ -1,6 +1,6 @@
 """V9 history table of expected auction dollars over ten seasons.
 
-Role (H, SP, RP), seasonal age on July 1, and projected season dollars
+Role (H, SP, RP), seasonal age on June 30, and projected season dollars
 select yearly values in the fixed dynasty league shape. Season 0 is read
 from the table; seasons below replacement or not played count as zero.
 Lookups interpolate dollars, clamp ages, and discount yearly values at 0.72.
