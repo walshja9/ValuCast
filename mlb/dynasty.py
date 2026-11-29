@@ -17,10 +17,18 @@ from typing import Any, Iterable
 from league_values.engine import ValuationEngine
 from league_values.models import LeagueConfig, PlayerPool, PlayerProjection, ScoringMode, ValuationResult
 from league_values.playing_time import filter_by_playing_time
-from league_values.post_processors import AgeCurve, VolumeMultiplier, _apply_multiplier
 from mlb.availability import (
     ARTIFACT_PATH as MLB_AVAILABILITY_PATH,
     availability_lookup as mlb_availability_lookup,
+)
+from mlb.value_table import (
+    HORIZON_YEARS,
+    VALUE_TABLE_PATH,
+    cached_value_table,
+    order_value,
+    score as table_score,
+    table_sha256,
+    table_value,
 )
 from projections.data.identity import age_for, load_identity_store
 from scraper import season as season_config
@@ -38,12 +46,12 @@ IDENTITY_DATA_DIR = ROOT / "projections" / "data"
 MISSING_MLBAM_EXCEPTIONS_PATH = ROOT / "data" / "manual" / "missing_mlbam_exceptions.json"
 
 LAYER_NAME = "ValuCast MLB Dynasty Value Layer"
-LAYER_VERSION = "0.6.2"
-VALUE_SOURCE = "valucast_mlb_dynasty_horizon_v0_5"
+LAYER_VERSION = "0.7.0"
+VALUE_SOURCE = "valucast_mlb_dynasty_horizon_v0_7"
 # Chart method ID. Bump the revision by hand only when default (5x5) scoring changes
 # broadly; labels, narrow fixes and LAYER_VERSION bumps do not bump it, because a new
 # ID restarts every MLB chart line.
-VALUE_METHOD_REVISION = 1
+VALUE_METHOD_REVISION = 2
 
 
 def value_method_id(phase: str, projection_source_kind: str) -> str:
@@ -54,18 +62,6 @@ MIN_HITTER_PA = 100
 MIN_SP_IP = 40
 MIN_RP_IP = 20
 
-PRODUCTION_WEIGHT = 0.95
-RELIABILITY_WEIGHT = 0.05
-# Cross-role calibration. The per-role z-sum value engine prices the pitcher TIER
-# too high vs elite bats on the pooled production scale -- mid-tier aces (Sanchez,
-# Misiorowski) crept above Soto in the #9-18 band. A single pitcher-tier anchor on
-# the pooled production score demotes the pitcher tier relative to hitters while
-# preserving within-pitcher order and leaving every hitter value EXACTLY unchanged.
-# Reversible: 1.0 == prior behavior. ponytail: a calibration judgment (mirrors the
-# prospect cross-role quantile-norm), not outcome-gated; tuned to the minimum that
-# fixes the band while keeping elite arms (Skenes) in the top tier.
-CROSS_ROLE_CALIBRATION_VERSION = "pitcher_tier_anchor_v0_1"
-PITCHER_PRODUCTION_ANCHOR = 0.92
 ROS_STABILITY_BASE_WEIGHT = 0.35
 ROS_STABILITY_MAX_WEIGHT = 0.70
 ROS_STABILITY_UNDERPERFORMANCE_WEIGHT = 0.40
@@ -74,36 +70,11 @@ MIN_AGE_COVERAGE_RATE = 0.95
 TRUE_TALENT_FLOOR_SHARE = 0.85
 ESTABLISHED_HITTER_MIN_PA = 250
 ESTABLISHED_SP_MIN_IP = 60
-YOUNG_HITTER_VOLATILITY_AGE_MAX = 25
-YOUNG_HITTER_VOLATILITY_PA_MAX = 400.0
-YOUNG_HITTER_VOLATILITY_GAP_START = 2.5
-YOUNG_HITTER_VOLATILITY_MAX_DISCOUNT = 0.12
-YOUNG_SP_VOLATILITY_AGE_MAX = 24
-YOUNG_SP_VOLATILITY_IP_MAX = 120.0
-YOUNG_SP_VOLATILITY_GAP_START = 2.5
-YOUNG_SP_VOLATILITY_MAX_DISCOUNT = 0.18
-STARTER_VOLATILITY_IP_MAX = 110.0
-STARTER_VOLATILITY_GAP_START = 3.0
-STARTER_VOLATILITY_MAX_DISCOUNT = 0.12
-LIMITED_HITTER_TRACK_RECORD_PRIOR_PA = 600.0
-LIMITED_PITCHER_TRACK_RECORD_PRIOR_IP = 180.0
-LIMITED_HITTER_TRACK_RECORD_MAX_DISCOUNT = 0.16
-LIMITED_PITCHER_TRACK_RECORD_MAX_DISCOUNT = 0.14
-TRACK_RECORD_FLOOR_MIN_CERTAINTY = 40.0
-TRACK_RECORD_FLOOR_MIN_STABILITY_VALUE = 0.0
-TRACK_RECORD_FLOOR_MIN_ROS_VALUE = 1.0
-TRACK_RECORD_FLOOR_MAX_PRODUCTION_GAP = 18.0
-RELIEVER_DYNASTY_SCORE_CAP = 52.0
 MLB_AVAILABILITY_MAX_DISCOUNT = 0.12
 MLB_AVAILABILITY_HITTER_IL_DISCOUNT = 0.06
 MLB_AVAILABILITY_PITCHER_IL_DISCOUNT = 0.10
 MLB_AVAILABILITY_REHAB_DISCOUNT = 0.04
 MLB_AVAILABILITY_60_DAY_EXTRA_DISCOUNT = 0.02
-HORIZON_YEAR_WEIGHTS = (
-    (0, 1.00),
-    (1, 0.72),
-    (2, 0.48),
-)
 
 
 def _display_path(path: Path) -> str:
@@ -111,26 +82,7 @@ def _display_path(path: Path) -> str:
         return path.resolve().relative_to(ROOT).as_posix()
     except ValueError:
         return path.as_posix()
-FUTURE_RELIABILITY_FLOOR = 0.55
 
-HITTER_AGE_CURVE = {
-    22: 1.65,
-    25: 1.42,
-    27: 1.25,
-    30: 0.97,
-    32: 0.87,
-    34: 0.77,
-    37: 0.48,
-}
-PITCHER_AGE_CURVE = {
-    22: 1.50,
-    25: 1.30,
-    27: 1.15,
-    30: 0.88,
-    32: 0.78,
-    34: 0.65,
-    37: 0.33,
-}
 
 PITCHER_POOLS = {PlayerPool.PITCHER, PlayerPool.STARTER, PlayerPool.RELIEVER}
 KEY_STATS = (
@@ -228,80 +180,6 @@ def _coerce_age(value: Any) -> int | None:
     return age
 
 
-def _age_multiplier(player: PlayerProjection, age: int | None) -> float | None:
-    if age is None:
-        return None
-    curve = PITCHER_AGE_CURVE if player.pool in PITCHER_POOLS else HITTER_AGE_CURVE
-    ages = sorted(curve)
-    if age <= ages[0]:
-        return curve[ages[0]]
-    if age >= ages[-1]:
-        return curve[ages[-1]]
-    for lower, upper in zip(ages, ages[1:]):
-        if lower <= age <= upper:
-            low_value = curve[lower]
-            high_value = curve[upper]
-            fraction = (age - lower) / (upper - lower)
-            return low_value + fraction * (high_value - low_value)
-    return 1.0
-
-
-def _future_reliability_factor(reliability: float, offset: int) -> float:
-    if offset <= 0:
-        return 1.0
-    # Reliability encodes sample-size uncertainty (how much we trust this
-    # season's playing time), NOT year-over-year asset decline. Compounding it
-    # per horizon year (stability ** offset, e.g. 0.55 ** 2 = 0.30) conflated
-    # the two and crushed part-time-but-good players. Apply the haircut ONCE to
-    # every future year; genuine age-based decline already lives in age_factor.
-    return max(FUTURE_RELIABILITY_FLOOR, min(1.0, reliability / 100.0))
-
-
-def _horizon_profile(
-    result: ValuationResult,
-    start_season: int,
-    baseline: float,
-) -> dict[str, Any]:
-    player = result.player
-    current_age = _coerce_age(player.metadata.get("age"))
-    current_age_multiplier = _age_multiplier(player, current_age)
-    reliability = _playing_time_reliability(player)
-    weighted_value = 0.0
-    total_weight = 0.0
-    years = []
-
-    for offset, weight in HORIZON_YEAR_WEIGHTS:
-        age = current_age + offset if current_age is not None else None
-        future_age_multiplier = _age_multiplier(player, age)
-        if current_age_multiplier and future_age_multiplier:
-            age_factor = future_age_multiplier / current_age_multiplier
-        else:
-            age_factor = 1.0
-        reliability_factor = _future_reliability_factor(reliability, offset)
-        projected_value = _apply_multiplier(
-            result.total_value,
-            age_factor * reliability_factor,
-            baseline,
-        )
-        weighted_value += projected_value * weight
-        total_weight += weight
-        years.append(
-            {
-                "season": start_season + offset,
-                "age": age,
-                "weight": weight,
-                "age_factor": round(age_factor, 4),
-                "reliability_factor": round(reliability_factor, 4),
-                "projected_value": round(projected_value, 4),
-            }
-        )
-
-    return {
-        "value": weighted_value / total_weight if total_weight else result.total_value,
-        "years": years,
-    }
-
-
 def _player_age(
     player: PlayerProjection,
     identities: dict[str, dict],
@@ -321,6 +199,17 @@ def _player_age(
     return None, "missing_identity_birth_date"
 
 
+def _seasonal_age(birth_date: str | None, season: int) -> int | None:
+    """Completed years on June 30 of the season (the history table's age basis), parsed like identity.age_for."""
+    if not birth_date:
+        return None
+    try:
+        year, month, day = (int(x) for x in birth_date.split("-"))
+    except (ValueError, AttributeError):
+        return None
+    return season - year - ((6, 30) < (month, day))
+
+
 def _attach_ages(
     players: Iterable[PlayerProjection],
     identities: dict[str, dict],
@@ -329,9 +218,20 @@ def _attach_ages(
     enriched = []
     for player in players:
         age, source = _player_age(player, identities, season)
+        mlbam_id = player.metadata.get("mlbam_id")
+        identity = (
+            identities.get(str(mlbam_id)) or {}
+            if mlbam_id not in (None, "") else {}
+        )
+        birth_date = identity.get("birth_date")
+        seasonal_age = _seasonal_age(birth_date, season)
+        # V9-QUESTION: Only absent birth dates allow fallback; malformed nonempty dates keep None.
+        if not birth_date and not season_config.is_preseason():
+            seasonal_age = _coerce_age(player.metadata.get("age"))
         metadata = dict(player.metadata)
         metadata["age"] = age
         metadata["age_source"] = source
+        metadata["seasonal_age"] = seasonal_age
         enriched.append(replace(player, metadata=metadata))
     return enriched
 
@@ -424,18 +324,6 @@ def _availability_component(profile: dict | None, discount: float, score_before:
     if discount > 0:
         component["score_before_availability_adjustment"] = round(score_before, 2)
     return component
-
-
-def _availability_adjusted_score(
-    player: PlayerProjection,
-    score: float,
-    profile: dict | None,
-) -> tuple[float, dict]:
-    discount = _availability_discount(player, profile)
-    component = _availability_component(profile, discount, score)
-    if discount <= 0:
-        return score, component
-    return round(max(0.0, score * (1.0 - discount)), 2), component
 
 
 def _volume(player: PlayerProjection) -> float:
@@ -618,16 +506,6 @@ def _is_starter(player: PlayerProjection) -> bool:
     )
 
 
-def _actual_ip(player: PlayerProjection) -> float:
-    actual = player.metadata.get("stats_actual") or {}
-    return _finite_float(actual.get("IP")) or 0.0
-
-
-def _actual_pa(player: PlayerProjection) -> float:
-    actual = player.metadata.get("stats_actual") or {}
-    return _finite_float(actual.get("PA")) or 0.0
-
-
 def _established_true_talent_floor(
     player: PlayerProjection,
     ros_value: float | None,
@@ -649,232 +527,6 @@ def _established_true_talent_floor(
     return ros_value * TRUE_TALENT_FLOOR_SHARE
 
 
-def _track_record_volume(profile: dict | None, key: str) -> float:
-    volume = (profile or {}).get("volume") or {}
-    return _finite_float(volume.get(key)) or 0.0
-
-
-def _limited_track_record_discount(
-    player: PlayerProjection,
-    score: float,
-    profile: dict | None,
-) -> float:
-    if profile is None or score <= 55.0:
-        return 0.0
-    certainty = _finite_float(profile.get("track_record_certainty")) or 0.0
-    score_pressure = max(0.0, min(1.0, (score - 55.0) / 40.0))
-    if player.pool is PlayerPool.HITTER:
-        prior_volume = _track_record_volume(profile, "prior_mlb")
-        if prior_volume >= LIMITED_HITTER_TRACK_RECORD_PRIOR_PA:
-            return 0.0
-        volume_pressure = 1.0 - max(0.0, min(1.0, prior_volume / LIMITED_HITTER_TRACK_RECORD_PRIOR_PA))
-        certainty_pressure = 1.0 - max(0.0, min(1.0, certainty / 60.0))
-        return round(
-            LIMITED_HITTER_TRACK_RECORD_MAX_DISCOUNT
-            * score_pressure
-            * max(volume_pressure, certainty_pressure),
-            4,
-        )
-    if _is_starter(player) and not _is_reliever_only(player):
-        prior_volume = _track_record_volume(profile, "prior_mlb")
-        if prior_volume >= LIMITED_PITCHER_TRACK_RECORD_PRIOR_IP:
-            return 0.0
-        volume_pressure = 1.0 - max(0.0, min(1.0, prior_volume / LIMITED_PITCHER_TRACK_RECORD_PRIOR_IP))
-        certainty_pressure = 1.0 - max(0.0, min(1.0, certainty / 55.0))
-        return round(
-            LIMITED_PITCHER_TRACK_RECORD_MAX_DISCOUNT
-            * score_pressure
-            * max(volume_pressure, certainty_pressure),
-            4,
-        )
-    return 0.0
-
-
-def _track_record_floor(
-    profile: dict | None,
-) -> float | None:
-    if not profile:
-        return None
-    certainty = _finite_float(profile.get("track_record_certainty")) or 0.0
-    if certainty < TRACK_RECORD_FLOOR_MIN_CERTAINTY:
-        return None
-    experience_band = profile.get("experience_band")
-    if experience_band not in {"established", "partial_track_record"}:
-        return None
-    floor_score = _finite_float(profile.get("track_record_floor_score"))
-    if floor_score is None or floor_score <= 0:
-        return None
-    return floor_score
-
-
-def _track_record_floor_blocked_reason(
-    stability: dict[str, Any] | None,
-    *,
-    player: PlayerProjection | None = None,
-    score: float | None = None,
-    floor_score: float | None = None,
-) -> str | None:
-    if stability:
-        stability_value = _finite_float(stability.get("stability_adjusted_category_value"))
-        if (
-            stability_value is not None
-            and stability_value <= TRACK_RECORD_FLOOR_MIN_STABILITY_VALUE
-        ):
-            ros_value = _finite_float(stability.get("ros_category_value"))
-            if ros_value is None or ros_value <= TRACK_RECORD_FLOOR_MIN_ROS_VALUE:
-                return "weak_current_and_ros_projection"
-    if player is not None:
-        age = _coerce_age(player.metadata.get("age"))
-        if age is not None:
-            if player.pool is PlayerPool.HITTER and age > 33:
-                return "aged_out_of_track_record_floor"
-            if _is_starter(player) and not _is_reliever_only(player) and age > 31:
-                return "aged_out_of_track_record_floor"
-    if score is not None and floor_score is not None:
-        if floor_score - score > TRACK_RECORD_FLOOR_MAX_PRODUCTION_GAP:
-            return "production_far_below_track_record_floor"
-    return None
-
-
-def _role_adjusted_score(
-    player: PlayerProjection,
-    score: float,
-    stability: dict[str, Any] | None,
-    track_record_profile: dict | None = None,
-) -> tuple[float, dict[str, Any]]:
-    adjustments: dict[str, Any] = {
-        "reliever_score_cap": None,
-        "young_hitter_volatility_discount": 0.0,
-        "young_sp_volatility_discount": 0.0,
-        "starter_volatility_discount": 0.0,
-        "limited_mlb_track_record_discount": 0.0,
-        "track_record_floor_score": None,
-        "track_record_floor_applied": False,
-        "track_record_floor_blocked_reason": None,
-        "track_record_certainty": _round(
-            _finite_float((track_record_profile or {}).get("track_record_certainty"))
-        ),
-        "track_record_experience_band": (track_record_profile or {}).get("experience_band"),
-    }
-    adjusted = score
-    if _is_reliever_only(player):
-        adjustments["reliever_score_cap"] = RELIEVER_DYNASTY_SCORE_CAP
-        adjusted = min(adjusted, RELIEVER_DYNASTY_SCORE_CAP)
-    elif player.pool is PlayerPool.HITTER:
-        age = _coerce_age(player.metadata.get("age"))
-        actual_pa = _actual_pa(player)
-        projection_stability = stability or {}
-        current_value = _finite_float(projection_stability.get("current_season_category_value"))
-        ros_value = _finite_float(projection_stability.get("ros_category_value"))
-        current_over_true_talent_gap = (
-            current_value - ros_value
-            if current_value is not None and ros_value is not None
-            else 0.0
-        )
-        if (
-            age is not None
-            and age <= YOUNG_HITTER_VOLATILITY_AGE_MAX
-            and actual_pa < YOUNG_HITTER_VOLATILITY_PA_MAX
-            and current_over_true_talent_gap > YOUNG_HITTER_VOLATILITY_GAP_START
-        ):
-            gap_discount = min(
-                YOUNG_HITTER_VOLATILITY_MAX_DISCOUNT,
-                (current_over_true_talent_gap - YOUNG_HITTER_VOLATILITY_GAP_START) / 45.0,
-            )
-            track_record_discount = min(
-                0.04,
-                (YOUNG_HITTER_VOLATILITY_PA_MAX - actual_pa)
-                / YOUNG_HITTER_VOLATILITY_PA_MAX
-                * 0.04,
-            )
-            discount = round(
-                min(YOUNG_HITTER_VOLATILITY_MAX_DISCOUNT, gap_discount + track_record_discount),
-                4,
-            )
-            adjusted *= 1.0 - discount
-            adjustments["young_hitter_volatility_discount"] = discount
-            adjustments["actual_mlb_pa"] = round(actual_pa, 3)
-            adjustments["current_over_true_talent_gap"] = round(current_over_true_talent_gap, 4)
-    elif _is_starter(player):
-        age = _coerce_age(player.metadata.get("age"))
-        actual_ip = _actual_ip(player)
-        projection_stability = stability or {}
-        current_value = _finite_float(projection_stability.get("current_season_category_value"))
-        ros_value = _finite_float(projection_stability.get("ros_category_value"))
-        current_over_true_talent_gap = (
-            current_value - ros_value
-            if current_value is not None and ros_value is not None
-            else 0.0
-        )
-        if (
-            age is not None
-            and age <= YOUNG_SP_VOLATILITY_AGE_MAX
-            and actual_ip < YOUNG_SP_VOLATILITY_IP_MAX
-            and current_over_true_talent_gap > YOUNG_SP_VOLATILITY_GAP_START
-        ):
-            gap_discount = min(
-                YOUNG_SP_VOLATILITY_MAX_DISCOUNT,
-                (current_over_true_talent_gap - YOUNG_SP_VOLATILITY_GAP_START) / 40.0,
-            )
-            track_record_discount = min(
-                0.06,
-                (YOUNG_SP_VOLATILITY_IP_MAX - actual_ip) / YOUNG_SP_VOLATILITY_IP_MAX * 0.06,
-            )
-            discount = round(
-                min(YOUNG_SP_VOLATILITY_MAX_DISCOUNT, gap_discount + track_record_discount),
-                4,
-            )
-            adjusted *= 1.0 - discount
-            adjustments["young_sp_volatility_discount"] = discount
-            adjustments["actual_mlb_ip"] = round(actual_ip, 3)
-            adjustments["current_over_true_talent_gap"] = round(current_over_true_talent_gap, 4)
-        elif (
-            actual_ip < STARTER_VOLATILITY_IP_MAX
-            and current_over_true_talent_gap > STARTER_VOLATILITY_GAP_START
-        ):
-            gap_discount = min(
-                STARTER_VOLATILITY_MAX_DISCOUNT,
-                (current_over_true_talent_gap - STARTER_VOLATILITY_GAP_START) / 45.0,
-            )
-            track_record_discount = min(
-                0.04,
-                (STARTER_VOLATILITY_IP_MAX - actual_ip) / STARTER_VOLATILITY_IP_MAX * 0.04,
-            )
-            discount = round(
-                min(STARTER_VOLATILITY_MAX_DISCOUNT, gap_discount + track_record_discount),
-                4,
-            )
-            adjusted *= 1.0 - discount
-            adjustments["starter_volatility_discount"] = discount
-            adjustments["actual_mlb_ip"] = round(actual_ip, 3)
-            adjustments["current_over_true_talent_gap"] = round(current_over_true_talent_gap, 4)
-    track_record_discount = _limited_track_record_discount(
-        player,
-        adjusted,
-        track_record_profile,
-    )
-    if track_record_discount:
-        adjusted *= 1.0 - track_record_discount
-        adjustments["limited_mlb_track_record_discount"] = track_record_discount
-    floor_score = _track_record_floor(track_record_profile)
-    adjustments["track_record_floor_score"] = _round(floor_score)
-    floor_blocked_reason = _track_record_floor_blocked_reason(
-        stability,
-        player=player,
-        score=score,
-        floor_score=floor_score,
-    )
-    adjustments["track_record_floor_blocked_reason"] = floor_blocked_reason
-    if (
-        floor_score is not None
-        and floor_blocked_reason is None
-        and adjusted < floor_score
-        and not _is_reliever_only(player)
-    ):
-        adjusted = floor_score
-        adjustments["track_record_floor_applied"] = True
-    adjustments["score_before_role_adjustment"] = round(score, 2)
-    return adjusted, adjustments
 
 
 def _category_drivers(result: ValuationResult) -> list[str]:
@@ -1002,6 +654,71 @@ def _dynasty_preset_league(preset_id: str) -> LeagueConfig:
     return league
 
 
+def _dollar_step(hitter_results, pitcher_results, *, points: bool, league: dict) -> dict:
+    """Price deduped raw values without changing result order or inputs."""
+    hitters = sorted(hitter_results, key=lambda result: -result.total_value)
+    pitchers = sorted(pitcher_results, key=lambda result: -result.total_value)
+    hitter_slots, pitcher_slots = league["hitters"], league["pitchers"]
+    n_h = min(hitter_slots, max(0, len(hitters) - 1))
+    n_p = min(pitcher_slots, max(0, len(pitchers) - 1))
+    hitter_replacement = hitters[n_h].total_value if hitters else None
+    pitcher_replacement = pitchers[n_p].total_value if pitchers else None
+    position_replacement = {}
+    for position, slots in league["position_slots"].items():
+        values = [
+            result.total_value for result in hitters
+            if position in result.player.positions
+        ]
+        if len(values) > slots:
+            position_replacement[position] = values[slots]
+
+    hitter_vars = [
+        result.total_value - min(
+            [hitter_replacement] + [
+                position_replacement[position]
+                for position in result.player.positions
+                if position in position_replacement
+            ]
+        )
+        for result in hitter_results
+    ]
+    pitcher_vars = [
+        result.total_value - pitcher_replacement for result in pitcher_results
+    ]
+    positive_h = sum(value for value in hitter_vars if value > 0)
+    positive_p = sum(value for value in pitcher_vars if value > 0)
+    money = league["teams"] * league["budget"]
+    # V9-QUESTION: Empty groups have no rate; required rate keys use 0.0.
+    rate_h = rate_p = 0.0
+    if points:
+        positive = positive_h + positive_p
+        rate = (
+            (money * (n_h + n_p) / (hitter_slots + pitcher_slots) - n_h - n_p)
+            / positive
+            if positive else 0.0
+        )
+        rate_h = rate if hitters else 0.0
+        rate_p = rate if pitchers else 0.0
+    else:
+        if positive_h:
+            rate_h = (
+                league["hitter_share"] * money * n_h / hitter_slots - n_h
+            ) / positive_h
+        if positive_p:
+            rate_p = (
+                (1.0 - league["hitter_share"]) * money * n_p / pitcher_slots - n_p
+            ) / positive_p
+
+    return {
+        "hitter_dollars": [1.0 + value * rate_h for value in hitter_vars],
+        "pitcher_dollars": [1.0 + value * rate_p for value in pitcher_vars],
+        "hitter_replacement": hitter_replacement,
+        "pitcher_replacement": pitcher_replacement,
+        "position_replacement": position_replacement,
+        "dollars_per_unit": {"hitter": rate_h, "pitcher": rate_p},
+    }
+
+
 def _scores_for_config(
     engine: ValuationEngine,
     eligible: Iterable[PlayerProjection],
@@ -1010,10 +727,13 @@ def _scores_for_config(
     track_record_by_key: dict[tuple[str, str], dict] | None = None,
     availability_by_mlbam: dict[str, dict] | None = None,
     details: dict[str, Any] | None = None,
+    *,
+    preset_id,
 ) -> dict[tuple[str, str], float]:
     players = list(eligible)
     track_record_by_key = track_record_by_key or {}
     availability_by_mlbam = availability_by_mlbam or {}
+    table = cached_value_table()
 
     results = engine.value_players(players, league)
     ros_by_key = {} if season_config.is_preseason() else _ros_lookup(engine, players, league)
@@ -1025,91 +745,83 @@ def _scores_for_config(
         stability_by_player_id[adjusted.player.id] = stability
 
     deduped, missing_identity_players, duplicate_identity_count = _dedupe_results(adjusted_results)
-    horizon_baseline = min((result.total_value for result in deduped), default=0.0)
-    horizon_rows = [
-        (result, _horizon_profile(result, season, horizon_baseline))
-        for result in deduped
-    ]
-    values = [horizon["value"] for _, horizon in horizon_rows]
-    floor = _percentile(values, 0.05)
-    ceiling = max(values) if values else floor
-    pool_scale = None
-    if league.scoring_mode is ScoringMode.POINTS:
-        pool_scale = {}
-        for role_name in ("hitter", "pitcher"):
-            pool_vals = [
-                horizon["value"]
-                for result, horizon in horizon_rows
-                if _role(result.player) == role_name
-            ]
-            if pool_vals:
-                pool_scale[role_name] = (_percentile(pool_vals, 0.05), max(pool_vals))
+    hitters = [result for result in deduped if _role(result.player) == "hitter"]
+    pitchers = [result for result in deduped if _role(result.player) == "pitcher"]
+    dollars = _dollar_step(
+        hitters,
+        pitchers,
+        points=league.scoring_mode is ScoringMode.POINTS,
+        league=table["league"],
+    )
 
     score_by_key: dict[tuple[str, str], float] = {}
     rows = []
-    for result, horizon in horizon_rows:
-        key = identity_key(result.player)
-        # A loaded lookup with no profile means zero history; no lookup means no penalty.
-        track_record_profile = track_record_by_key.get(key, {}) if track_record_by_key else None
-        scale_floor, scale_ceiling = floor, ceiling
-        if pool_scale is not None:
-            scale_floor, scale_ceiling = pool_scale.get(
-                _role(result.player),
-                (floor, ceiling),
+    for group, group_dollars in (
+        (hitters, dollars["hitter_dollars"]),
+        (pitchers, dollars["pitcher_dollars"]),
+    ):
+        for result, season_dollars in zip(group, group_dollars):
+            player = result.player
+            key = identity_key(player)
+            track_record_profile = track_record_by_key.get(key, {}) if track_record_by_key else None
+            table_role = (
+                "H" if _role(player) == "hitter"
+                else "RP" if _is_reliever_only(player) else "SP"
             )
-        production_score = _scale_value(horizon["value"], scale_floor, scale_ceiling)
-        if _role(result.player) == "pitcher":
-            production_score *= PITCHER_PRODUCTION_ANCHOR
-        reliability = _playing_time_reliability(result.player)
-        score = (
-            PRODUCTION_WEIGHT * production_score
-            + RELIABILITY_WEIGHT * reliability
-        )
-        score, role_adjustments = _role_adjusted_score(
-            result.player,
-            score,
-            stability_by_player_id.get(result.player.id),
-            track_record_profile,
-        )
-        availability_profile = availability_by_mlbam.get(
-            str(result.player.metadata.get("mlbam_id"))
-        )
-        score, availability_component = _availability_adjusted_score(
-            result.player,
-            score,
-            availability_profile,
-        )
-        if key:
-            score_by_key[key] = round(score, 2)
-        rows.append(
-            (
-                score,
-                production_score,
-                horizon,
-                result,
-                role_adjustments,
-                track_record_profile,
-                availability_component,
+            seasonal_age = player.metadata.get("seasonal_age")
+            value = table_value(table, table_role, seasonal_age, season_dollars)
+            availability_profile = availability_by_mlbam.get(str(player.metadata.get("mlbam_id")))
+            discount = _availability_discount(player, availability_profile)
+            T = value * (1.0 - discount)
+            order = order_value(T, season_dollars, table["order_weight"])
+            score = table_score(table, preset_id, order)
+            availability_component = _availability_component(
+                availability_profile,
+                discount,
+                table_score(
+                    table, preset_id, order_value(value, season_dollars, table["order_weight"])
+                ) if discount > 0 else score,
             )
-        )
-
-    if details is not None:
-        rows.sort(
-            key=lambda item: (
-                -item[0],
-                -item[2]["value"],
-                str(item[3].player.name),
-                str(item[3].player.metadata.get("mlbam_id") or ""),
-            )
-        )
-        details.update(
-            {
-                "rows": rows,
-                "stability_by_player_id": stability_by_player_id,
-                "missing_identity_players": missing_identity_players,
-                "duplicate_identity_count": duplicate_identity_count,
+            chain = {
+                "table_role": table_role,
+                "seasonal_age": seasonal_age,
+                "dollars": season_dollars,
+                "table_value": value,
+                "availability_discount": discount,
+                "T": T,
+                "order": order,
             }
-        )
+            if key:
+                score_by_key[key] = score
+            rows.append({
+                "result": result,
+                "stability": stability_by_player_id.get(player.id, {}),
+                "track_record_profile": track_record_profile,
+                "availability_component": availability_component,
+                "chain": chain,
+                "score": score,
+            })
+
+    rows.sort(key=lambda row: (
+        -row["chain"]["order"],
+        str(row["result"].player.name),
+        str(row["result"].player.metadata.get("mlbam_id")),
+    ))
+    for rank, row in enumerate(rows, 1):
+        row["rank"] = rank
+    if isinstance(details, dict):
+        details.update({
+            "rows": rows,
+            "replacement": {
+                name: dollars[name] for name in (
+                    "hitter_replacement", "pitcher_replacement",
+                    "position_replacement", "dollars_per_unit",
+                )
+            },
+            "stability_by_player_id": stability_by_player_id,
+            "missing_identity_players": missing_identity_players,
+            "duplicate_identity_count": duplicate_identity_count,
+        })
 
     return score_by_key
 
@@ -1117,11 +829,9 @@ def _scores_for_config(
 def _row(
     result: ValuationResult,
     score: float,
-    production_score: float,
-    horizon: dict[str, Any],
+    chain: dict[str, Any],
     rank: int,
     stability: dict[str, Any] | None = None,
-    role_adjustments: dict[str, Any] | None = None,
     track_record_profile: dict | None = None,
     availability_component: dict | None = None,
     projection_source_kind: str = "valucast_current_projection",
@@ -1130,31 +840,19 @@ def _row(
     role = _role(player)
     mlbam_id = str(player.metadata.get("mlbam_id"))
     age = _coerce_age(player.metadata.get("age"))
-    age_multiplier = _age_multiplier(player, age)
     reliability = _playing_time_reliability(player)
     drivers = _category_drivers(result)
     drivers.append(f"playing time reliability {reliability:.0f}")
-    _anchor = PITCHER_PRODUCTION_ANCHOR if role == "pitcher" else 1.0
     components = {
-        "production_score": round(production_score, 2),
-        "cross_role_calibration": {
-            "method": "pitcher_tier_production_anchor",
-            "version": CROSS_ROLE_CALIBRATION_VERSION,
-            "anchor": _anchor,
-            "pre_anchor_production_score": round(production_score / _anchor, 2) if _anchor else round(production_score, 2),
-        },
         "playing_time_reliability": reliability,
         "season_category_value": round(result.total_value, 4),
-        "dynasty_horizon_value": round(horizon["value"], 4),
         "projection_stability": stability or {},
-        "role_adjustments": role_adjustments or {},
         "track_record": _track_record_component(track_record_profile),
-        "horizon_years": horizon["years"],
-        "age_adjustment": _round(age_multiplier, 4),
-        "age_adjustment_status": (
-            "applied" if age_multiplier is not None else "missing_age"
-        ),
         "age_source": player.metadata.get("age_source"),
+        "chain": {
+            name: round(value, 6) if isinstance(value, float) else value
+            for name, value in chain.items()
+        },
     }
     if availability_component:
         discount = _finite_float(availability_component.get("risk_discount")) or 0.0
@@ -1183,7 +881,6 @@ def _row(
         "value_source": VALUE_SOURCE,
         "confidence": _confidence(player, reliability),
         "projection_value": round(result.total_value, 4),
-        "dynasty_horizon_value": round(horizon["value"], 4),
         "components": components,
         "stat_line": {
             "source": projection_source_kind,
@@ -1224,15 +921,8 @@ def build_mlb_dynasty_layer(
         sp_ip=MIN_SP_IP,
         rp_ip=MIN_RP_IP,
     )
-    engine = ValuationEngine(
-        post_processors=[
-            AgeCurve(
-                hitter_curve=HITTER_AGE_CURVE,
-                pitcher_curve=PITCHER_AGE_CURVE,
-            ),
-            VolumeMultiplier(),
-        ]
-    )
+    engine = ValuationEngine()
+    table = cached_value_table()
     preset_ids = list(DYNASTY_VALUE_PRESETS)
     preset_leagues = {
         preset_id: _dynasty_preset_league(preset_id)
@@ -1249,33 +939,24 @@ def build_mlb_dynasty_layer(
             track_record_by_key,
             availability_by_mlbam,
             default_details if preset_id == "5x5" else None,
+            preset_id=preset_id,
         )
 
     rows = default_details.get("rows", [])
-    stability_by_player_id = default_details.get("stability_by_player_id", {})
     missing_identity_players = default_details.get("missing_identity_players", [])
     duplicate_identity_count = default_details.get("duplicate_identity_count", 0)
 
     board = []
-    for rank, (
-        score,
-        production_score,
-        horizon,
-        result,
-        role_adjustments,
-        track_record_profile,
-        availability_component,
-    ) in enumerate(rows, 1):
+    for scored in rows:
+        result = scored["result"]
         row = _row(
             result,
-            score,
-            production_score,
-            horizon,
-            rank,
-            stability_by_player_id.get(result.player.id),
-            role_adjustments,
-            track_record_profile,
-            availability_component,
+            scored["score"],
+            scored["chain"],
+            scored["rank"],
+            scored["stability"],
+            scored["track_record_profile"],
+            scored["availability_component"],
             projection_source_kind,
         )
         key = identity_key(result.player)
@@ -1290,6 +971,9 @@ def build_mlb_dynasty_layer(
         row["value_by_preset"] = value_by_preset
         board.append(row)
     age_coverage_count = sum(1 for row in board if row.get("age") is not None)
+    seasonal_age_count = sum(
+        1 for row in board if row["components"]["chain"]["seasonal_age"] is not None
+    )
     age_coverage_rate = round(age_coverage_count / len(board), 4) if board else 0.0
     availability_adjusted_count = sum(
         1
@@ -1345,63 +1029,31 @@ def build_mlb_dynasty_layer(
             "score_range": [0.0, 100.0],
             "value_kind": "multi_year_dynasty_horizon",
             "phase": phase,
-            "horizon_years": len(HORIZON_YEAR_WEIGHTS),
+            "horizon_years": HORIZON_YEARS,
             "horizon_year_weights": [
-                {"offset": offset, "weight": weight}
-                for offset, weight in HORIZON_YEAR_WEIGHTS
+                {"offset": offset, "weight": table["discount"] ** offset}
+                for offset in range(HORIZON_YEARS)
             ],
-            "score_weights": {
-                "horizon_production_score": PRODUCTION_WEIGHT,
-                "playing_time_reliability": RELIABILITY_WEIGHT,
-            },
-            "horizon_production_score": (
-                "Three-year ValuCast MLB dynasty horizon scaled between p05 and max of eligible "
-                "MLB projection rows; no ROS stability adjustment is applied before the season."
-                if preseason else
-                "Three-year ValuCast MLB dynasty horizon scaled between p05 and max of eligible MLB projection rows after ROS stability adjustment."
+            "projection_value": (
+                "Raw stability-adjusted engine value before replacement pricing and table lookup."
             ),
-            "horizon_model": "Carries the current ValuCast category projection forward through age-curve ratios and reliability decay.",
             "projection_stability": (
-                "Not applied before the season: no current-season results exist, so there is no "
-                "ROS true-talent value to blend with. The current-over-ROS pullback and the "
-                "current-line volatility discounts (the young_hitter_, young_sp_ and starter_volatility_ "
-                "parameters under role_adjustments) do not apply; the full-season projection is used as it stands."
+                "Before the season the raw full-season engine value is used with no ROS blend."
                 if preseason else (
-                    "Blends current-season category value with the same player's ROS "
-                    "true-talent annualized category value; extreme current-over-ROS outliers receive the "
-                    "largest pullback before dynasty-horizon scaling."
+                    "Blends raw current-season engine value with the same player's annualized "
+                    "ROS true-talent engine value before replacement pricing and table lookup; "
+                    "larger current-over-ROS gaps receive larger pullbacks. "
+                    "No separate volatility discounts are applied."
                 )
             ),
             "true_talent_floor": (
-                "Not applied before the season: the floor is tied to annualized ROS true-talent "
-                "value, which needs current-season results. The track-record floor "
-                "(see mlb_track_record) is separate and stays active; with no ROS value, its "
-                "weak-projection block turns on the full-season projection alone."
+                "Before the season no annualized ROS true-talent floor is applied."
                 if preseason else (
                     "Established high-reliability MLB hitters and starters with positive "
-                    "annualized ROS category value cannot fall below "
-                    f"{TRUE_TALENT_FLOOR_SHARE:.0%} of that value."
+                    "annualized ROS raw engine value cannot fall below "
+                    f"{TRUE_TALENT_FLOOR_SHARE:.0%} of that value before table lookup."
                 )
             ),
-            "role_adjustments": {
-                "young_hitter_volatility_age_max": YOUNG_HITTER_VOLATILITY_AGE_MAX,
-                "young_hitter_volatility_pa_max": YOUNG_HITTER_VOLATILITY_PA_MAX,
-                "young_hitter_volatility_gap_start": YOUNG_HITTER_VOLATILITY_GAP_START,
-                "young_hitter_volatility_max_discount": YOUNG_HITTER_VOLATILITY_MAX_DISCOUNT,
-                "young_sp_volatility_age_max": YOUNG_SP_VOLATILITY_AGE_MAX,
-                "young_sp_volatility_ip_max": YOUNG_SP_VOLATILITY_IP_MAX,
-                "young_sp_volatility_gap_start": YOUNG_SP_VOLATILITY_GAP_START,
-                "young_sp_volatility_max_discount": YOUNG_SP_VOLATILITY_MAX_DISCOUNT,
-                "starter_volatility_ip_max": STARTER_VOLATILITY_IP_MAX,
-                "starter_volatility_gap_start": STARTER_VOLATILITY_GAP_START,
-                "starter_volatility_max_discount": STARTER_VOLATILITY_MAX_DISCOUNT,
-                "limited_hitter_track_record_prior_pa": LIMITED_HITTER_TRACK_RECORD_PRIOR_PA,
-                "limited_pitcher_track_record_prior_ip": LIMITED_PITCHER_TRACK_RECORD_PRIOR_IP,
-                "limited_hitter_track_record_max_discount": LIMITED_HITTER_TRACK_RECORD_MAX_DISCOUNT,
-                "limited_pitcher_track_record_max_discount": LIMITED_PITCHER_TRACK_RECORD_MAX_DISCOUNT,
-                "track_record_floor_min_certainty": TRACK_RECORD_FLOOR_MIN_CERTAINTY,
-                "reliever_dynasty_score_cap": RELIEVER_DYNASTY_SCORE_CAP,
-            },
             "ros_stability_weights": {
                 "base_ros_weight": ROS_STABILITY_BASE_WEIGHT,
                 "max_ros_weight": ROS_STABILITY_MAX_WEIGHT,
@@ -1410,13 +1062,13 @@ def build_mlb_dynasty_layer(
             },
             "playing_time_reliability": "PA/IP volume shrinkage score from the same projection artifact.",
             "mlb_track_record": (
-                "Optional ValuCast-owned factual MLB history contract. Established "
-                "players can receive a track-record floor; limited-history players "
-                "can receive a transparent certainty haircut."
+                "Optional ValuCast-owned factual MLB history context carried on each row "
+                "and checked for readiness; it does not change the value or apply a floor."
             ),
             "mlb_availability": (
                 "Optional official MLB Stats API transaction contract. Active injured-list "
-                "and rehab statuses receive bounded role-aware risk discounts keyed only by MLBAM ID."
+                "and rehab statuses receive bounded role-aware discounts keyed only by MLBAM ID, "
+                "applied to the table value before ordering and display."
             ),
             "availability_adjustments": {
                 "max_discount": MLB_AVAILABILITY_MAX_DISCOUNT,
@@ -1425,11 +1077,61 @@ def build_mlb_dynasty_layer(
                 "rehab_discount": MLB_AVAILABILITY_REHAB_DISCOUNT,
                 "sixty_day_il_extra_discount": MLB_AVAILABILITY_60_DAY_EXTRA_DISCOUNT,
             },
-            "age_adjustment": "ValuCast identity birth-date age curve applied as of April 1 of the projection season when age is available.",
             "age_source": (
-                "projections/data/identity.json birth_date by MLBAM ID only; projection metadata age is not used before the season."
-                if preseason else
-                "projection metadata first, else projections/data/identity.json birth_date by MLBAM ID."
+                "Row age only: April 1 age from projections/data/identity.json birth_date "
+                "by MLBAM ID; projection metadata age is not used before the season."
+                if preseason else (
+                    "Row age only: projection metadata first, else April 1 age from "
+                    "projections/data/identity.json birth_date by MLBAM ID."
+                )
+            ),
+            "seasonal_age": (
+                "Table age is completed years on June 30 of the projection season from the "
+                "identity birth date. In season only, an absent birth date permits projection "
+                "metadata age as fallback. With no seasonal age the table value is "
+                "max(0, dollars), for this season only."
+            ),
+            "chain": {
+                "steps": [
+                    "Run the raw engine on every eligible projection row, then apply "
+                    "in-season ROS stability and dedupe by MLBAM ID and role.",
+                    "Split surviving hitters and pooled pitchers, sort raw adjusted values, "
+                    "and take replacement at the roster-count index, capped at rows minus one. "
+                    "A hitter uses the minimum of overall and available exact-position levels.",
+                    "Subtract replacement and convert to dollars as 1 + value_above_replacement "
+                    "* rate. Category budgets split by hitter_share; points share one rate. "
+                    "Small-pool budgets scale by occupied slots; empty groups are skipped "
+                    "and zero denominators give zero rates.",
+                    "Choose H, RP for reliever-only pitchers, otherwise SP, and use seasonal "
+                    "age clamped to 20..42 and truncated to an integer. Dollars interpolate "
+                    "linearly between table knots and remain flat outside them.",
+                    "Sum discount ** offset times each table season, including season 0, "
+                    "then multiply by 1 - availability_discount to obtain T.",
+                    "Order by T + order_weight * min(0, dollars), leaving the negative-dollar "
+                    "term undiscounted; rank by descending unrounded order, name, MLBAM ID.",
+                    "Apply each preset's fixed display curve and round the score to two places. "
+                    "The 5x5 pass supplies the layer's rank, score and value.",
+                ],
+                "league": table["league"],
+                "discount": table["discount"],
+                "order_weight": table["order_weight"],
+                "history": (
+                    "The table is counted from 5x5 history in this one fixed league shape "
+                    "and applied to all seven presets."
+                ),
+                "fixed_settings": (
+                    "The order weight and per-preset display curves are fixed settings."
+                ),
+            },
+            "value_table": {
+                "path": _display_path(VALUE_TABLE_PATH),
+                "sha256": table_sha256(table),
+            },
+            "in_season_caveat": (
+                "The reference in-season path has been checked only on three pooled 2026 dates. "
+                "Former small-sample guards are removed. ROS_STABILITY_GAP_TO_MAX and the "
+                "governor's current-over-ROS limits were set in the old engine's units "
+                "and remain unchanged. Season 0 still comes from the table."
             ),
             "projection_source": projection_source,
             "projection_source_kind": projection_source_kind,
@@ -1444,8 +1146,9 @@ def build_mlb_dynasty_layer(
                 missing_mlbam_exception_error,
             ),
             "duplicate_identity_count": duplicate_identity_count,
-            "horizon_year_count": len(HORIZON_YEAR_WEIGHTS),
+            "horizon_year_count": HORIZON_YEARS,
             "age_coverage_count": age_coverage_count,
+            "seasonal_age_count": seasonal_age_count,
             "age_coverage_rate": age_coverage_rate,
             "age_coverage_threshold": MIN_AGE_COVERAGE_RATE,
             "track_record_present": bool(track_record),
@@ -1464,7 +1167,7 @@ def build_mlb_dynasty_layer(
         "promotion": {
             "live_consumer": "candidate_ready" if ready_for_live_consumers else "blocked",
             "feeds_live_valucast_snapshot": ready_for_live_consumers,
-            "next_allowed_step": "add_multi_year_dynasty_horizon_and_cross_universe_calibration",
+            "next_allowed_step": "review_separate_verification_and_cross_universe_calibration",
             "reason": (
                 "MLB layer passes standalone multi-year horizon gates."
                 if ready_for_live_consumers

@@ -150,8 +150,18 @@ def _literal_assignments(path):
     return values
 
 
+# V9 (layer 0.7.0) removed these constants from mlb/dynasty.py. The study stays frozen to the values it was
+# registered against, as they stood at fe4dadce.
+PRE_V9_DYNASTY_LITERALS = {
+    "HITTER_AGE_CURVE": {22: 1.65, 25: 1.42, 27: 1.25, 30: 0.97, 32: 0.87, 34: 0.77, 37: 0.48},
+    "PITCHER_AGE_CURVE": {22: 1.50, 25: 1.30, 27: 1.15, 30: 0.88, 32: 0.78, 34: 0.65, 37: 0.33},
+    "HORIZON_YEAR_WEIGHTS": ((0, 1.00), (1, 0.72), (2, 0.48)),
+    "FUTURE_RELIABILITY_FLOOR": 0.55,
+}
+
+
 def test_frozen_constants_match_safe_source_literals_and_hand_chain():
-    source = _literal_assignments(ROOT / "mlb/dynasty.py")
+    source = PRE_V9_DYNASTY_LITERALS
     assert dict(study.HITTER_KNOTS) == source["HITTER_AGE_CURVE"]
     assert dict(study.PITCHER_KNOTS) == source["PITCHER_AGE_CURVE"]
     assert study.HORIZON_WEIGHTS == tuple(v for _, v in source["HORIZON_YEAR_WEIGHTS"])
