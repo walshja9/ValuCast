@@ -381,12 +381,14 @@ def _scale_value(value: float, floor: float, ceiling: float) -> float:
 
 
 def _assert_finite_projection_stats(players: Iterable[PlayerProjection]) -> None:
-    bad = [
-        f"{player.id}.{key}={value}"
-        for player in players
-        for key, value in player.stats.items()
-        if not math.isfinite(value)
-    ]
+    bad = []
+    for player in players:
+        bad.extend(f"{player.id}.{key}=dropped" for key in player.dropped_stats)
+        bad.extend(
+            f"{player.id}.{key}={value}"
+            for key, value in player.stats.items()
+            if not math.isfinite(value)
+        )
     if bad:
         raise NonFiniteValueError(
             f"{len(bad)} non-finite projection stat(s), first 10: {', '.join(bad[:10])}"

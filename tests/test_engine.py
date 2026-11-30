@@ -1,6 +1,7 @@
 import json
 import tempfile
 import unittest
+from dataclasses import replace
 from math import isfinite
 from pathlib import Path
 
@@ -384,6 +385,18 @@ class TestUnobservedStats(unittest.TestCase):
         results = self._indexed([invalid, valid], get_categories(["HR"])[0])
         self.assertIsNone(results["a"].raw_values["HR"])
         self.assertTrue(all(isfinite(result.total_value) for result in results.values()))
+
+    def test_projection_records_dropped_stats(self):
+        player = PlayerProjection.from_dict({
+            "id": "a", "name": "A", "pool": "hitter",
+            "stats": {"R": float("inf"), "HR": float("nan"), "H": "unknown", "SB": "20"},
+        })
+        self.assertEqual(player.stats, {"SB": 20.0})
+        self.assertEqual(player.dropped_stats, ("H", "HR", "R"))
+        self.assertEqual(replace(player, metadata={"age": 27}).dropped_stats, player.dropped_stats)
+        clean = PlayerProjection("a", "A", "hitter", {"SB": 20.0})
+        self.assertEqual(clean.dropped_stats, ())
+        self.assertEqual(player, clean)
 
     def test_optional_components_count_as_zero(self):
         from web.category_registry import get_categories

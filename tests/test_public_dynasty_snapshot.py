@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 import scripts.build_public_dynasty_snapshot as snapshot_builder
+from mlb.value_table import cached_value_table, score as table_score
 from prospects.rank_v1 import _confidence
 from quality.finite import NonFiniteValueError
 from scripts.build_public_dynasty_snapshot import (
@@ -106,6 +107,8 @@ def test_graduation_floor_lifts_crashed_value_for_fresh_callup():
             "mlbam_id": "806198",
             "name": "Cooper Pratt",
             "prospect_rank": 8,
+            "rank": 8,
+            "role": "hitter",
             "value": 50.0,  # retained prospect score
             "context": {"graduation_context": {"ratio": 0.02}},
         }
@@ -115,15 +118,19 @@ def test_graduation_floor_lifts_crashed_value_for_fresh_callup():
     applied = _apply_graduation_transition_floor(mlb_rows, graduated)
 
     assert applied == 1
-    assert mlb_rows[0]["value"] == round(50.0 * GRAD_FLOOR_DISCOUNT * (1 - 0.02), 2)
+    # AUDIT: floor the retained rank/role's T, then score it in the MLB unit.
+    floor_t = 52.609684140697 * 8 ** -0.401 * GRAD_FLOOR_DISCOUNT * (1 - 0.02)
+    assert mlb_rows[0]["value"] == table_score(cached_value_table(), "5x5", floor_t)
     transition = mlb_rows[0]["graduation_transition"]
     assert transition["applied"] is True
     assert transition["raw_mlb_value"] == 3.0
     assert transition["prospect_value"] == 50.0
+    assert transition["floor_t"] == round(floor_t, 4)
 
 
 def test_graduation_floor_is_noop_when_mlb_value_already_exceeds_floor():
-    graduated = [{"mlbam_id": "1", "value": 40.0, "context": {"graduation_context": {"ratio": 0.0}}}]
+    # AUDIT: retained rank and role now determine the floor instead of the model score.
+    graduated = [{"mlbam_id": "1", "rank": 8, "role": "hitter", "value": 40.0, "context": {"graduation_context": {"ratio": 0.0}}}]
     mlb_rows = [{"mlbam_id": "1", "value": 60.0}]  # collision-promoted, already strong
 
     applied = _apply_graduation_transition_floor(mlb_rows, graduated)
@@ -131,16 +138,21 @@ def test_graduation_floor_is_noop_when_mlb_value_already_exceeds_floor():
     assert applied == 0
     assert mlb_rows[0]["value"] == 60.0
     assert mlb_rows[0]["graduation_transition"]["applied"] is False
+    floor_t = 52.609684140697 * 8 ** -0.401 * GRAD_FLOOR_DISCOUNT
+    assert mlb_rows[0]["graduation_transition"]["floored_value"] == table_score(cached_value_table(), "5x5", floor_t)
 
 
 def test_graduation_floor_fades_as_rookie_eligibility_exhausts():
-    graduated = [{"mlbam_id": "2", "value": 50.0, "context": {"graduation_context": {"ratio": 1.0}}}]
+    # AUDIT: exhausted decay yields T=0; compare its display score with the MLB value.
+    graduated = [{"mlbam_id": "2", "rank": 8, "role": "hitter", "value": 50.0, "context": {"graduation_context": {"ratio": 1.0}}}]
     mlb_rows = [{"mlbam_id": "2", "value": 3.0}]
 
     applied = _apply_graduation_transition_floor(mlb_rows, graduated)
 
-    assert applied == 0  # floor = 50 * 0.7 * (1 - 1.0) = 0, never lifts a real MLB value
-    assert mlb_rows[0]["value"] == 3.0
+    expected = max(3.0, table_score(cached_value_table(), "5x5", 0.0))
+    assert applied == int(expected > 3.0)
+    assert mlb_rows[0]["value"] == expected
+    assert mlb_rows[0]["graduation_transition"]["floor_t"] == 0.0
 
 
 def test_graduation_floor_decays_on_calendar_time_when_debut_known():
@@ -148,14 +160,16 @@ def test_graduation_floor_decays_on_calendar_time_when_debut_known():
     days = max(1, GRAD_FLOOR_DECAY_DAYS // 3)  # well inside the window for any dial value
     debut = (date(2026, 6, 13) - timedelta(days=days)).isoformat()
     # rookie_ratio=1.0 would zero the floor; the debut date must drive it instead.
-    graduated = [{"mlbam_id": "5", "value": 50.0, "context": {"graduation_context": {"ratio": 1.0}}}]
+    graduated = [{"mlbam_id": "5", "rank": 8, "role": "hitter", "value": 50.0, "context": {"graduation_context": {"ratio": 1.0}}}]
     mlb_rows = [{"mlbam_id": "5", "value": 3.0}]
 
     applied = _apply_graduation_transition_floor(
         mlb_rows, graduated, debut_by_id={"5": debut}, as_of_date=as_of
     )
 
-    expected = round(50.0 * GRAD_FLOOR_DISCOUNT * (1 - days / GRAD_FLOOR_DECAY_DAYS), 2)
+    # AUDIT: calendar decay acts on rank-curve T before the MLB display conversion.
+    floor_t = 52.609684140697 * 8 ** -0.401 * GRAD_FLOOR_DISCOUNT * (1 - days / GRAD_FLOOR_DECAY_DAYS)
+    expected = table_score(cached_value_table(), "5x5", floor_t)
     assert applied == 1
     assert mlb_rows[0]["value"] == expected
     transition = mlb_rows[0]["graduation_transition"]
@@ -572,6 +586,10 @@ def test_build_snapshot_is_valid_but_not_live_ready():
 
 
 def test_build_snapshot_certifies_compatibility_without_claiming_calibrated_units():
+    # AUDIT: prospect display values now use rank/role T on the committed V9 table.
+    table = cached_value_table()
+    hitter_value = table_score(table, "5x5", 52.609684140697)
+    pitcher_value = table_score(table, "5x5", 52.609684140697 * 2 ** -0.401 * 0.485)
     payload = build_snapshot(
         _rank_payload(),
         mlb_layer=_ready_mlb_payload(),
@@ -616,8 +634,9 @@ def test_build_snapshot_certifies_compatibility_without_claiming_calibrated_unit
     assert compatibility["unit_mapping_applied"] is False
     assert compatibility["value_units_calibrated"] is False
     assert compatibility["value_mutation"] == "none"
-    assert compatibility["metrics"]["mlb_rows_at_or_above_top_prospect"] == 3
-    assert compatibility["metrics"]["top_prospect_mlb_equivalent_rank"] == 4
+    mlb_above = sum(value >= max(hitter_value, pitcher_value) for value in (90.0, 80.0, 70.0))
+    assert compatibility["metrics"]["mlb_rows_at_or_above_top_prospect"] == mlb_above
+    assert compatibility["metrics"]["top_prospect_mlb_equivalent_rank"] == mlb_above + 1
 
     # Honesty metadata cannot perturb the served board.
     assert [
@@ -627,8 +646,8 @@ def test_build_snapshot_certifies_compatibility_without_claiming_calibrated_unit
         ("MLB Star", 90.0, 1),
         ("MLB Anchor", 80.0, 2),
         ("MLB Core", 70.0, 3),
-        ("Model Strong", 55.5, 4),
-        ("Fallback Good", 45.0, 5),
+        ("Model Strong", hitter_value, 4),
+        ("Fallback Good", pitcher_value, 5),
     ]
     for row in payload["players"]:
         context = row["context"]["cross_universe_calibration"]
@@ -637,6 +656,58 @@ def test_build_snapshot_certifies_compatibility_without_claiming_calibrated_unit
         assert context["unit_mapping_applied"] is False
         assert context["value_units_calibrated"] is False
         assert "calibrated_value" not in context
+
+
+def test_mixed_role_curve_order_keeps_visible_prospect_ranks_contiguous():
+    rank = _rank_payload()
+    rank["board"].append({
+        **rank["board"][0], "mlbam_id": 3, "name": "Third Hitter", "rank": 3, "score": 50.0,
+    })
+    rank.update(candidate_count=3, ranked_count=3)
+    payload = build_snapshot(
+        rank, mlb_layer=_ready_mlb_payload(), buy_signals=_buy_payload(),
+        mlb_value_history_archive_dir=None, prospect_value_history_archive_dir=None,
+    )
+    assert [row["prospect_rank"] for row in payload["players"] if row["player_type"] == "prospect"] == [1, 3, 2]
+    assert payload["validation"]["visible_prospect_ranks_contiguous"] is True
+
+
+def test_graduation_floor_uses_virtual_main_board_rank_for_unranked_graduate():
+    rank = _rank_payload()
+    # Only 55.5 is strictly above 45; the tied 45-score main-board row adds no rank.
+    rank["active_mlb_roster_board"] = [{
+        **rank["board"][0], "mlbam_id": 3, "name": "Unranked Graduate", "score": 45.0,
+    }]
+    rank["active_mlb_roster_board"][0].pop("rank")
+    rank["active_mlb_roster_board"][0]["context_only"] = {"graduation_context": {"ratio": 0.0}}
+    payload = build_snapshot(
+        rank, mlb_layer=_mlb_payload(mlbam_id=3, value=3.0),
+        mlb_roster_status={"profiles": [{"mlbam_id": 3, "active_mlb_roster": True}]},
+        mlb_value_history_archive_dir=None, prospect_value_history_archive_dir=None,
+    )
+    graduate = next(row for row in payload["players"] if row["mlbam_id"] == 3)
+    floor = graduate["graduation_transition"]
+    expected_t = 0.75 * 52.609684140697 * 2 ** -0.401
+    assert floor["floor_rank"] == 2
+    assert floor["floor_rank_source"] == "virtual_board_rank"
+    assert floor["floor_t"] == round(expected_t, 4)
+    assert floor["applied"] is True
+    assert graduate["value"] == table_score(cached_value_table(), "5x5", expected_t)
+
+
+@pytest.mark.parametrize("ranks", [(1, 1), (1, 3)])
+def test_prospect_rank_contiguity_still_rejects_duplicates_and_gaps(monkeypatch, ranks):
+    def assign_invalid_ranks(rows):
+        for row, rank in zip(rows, ranks):
+            row["prospect_rank"] = rank
+        return rows
+
+    monkeypatch.setattr(snapshot_builder, "_assign_visible_prospect_ranks", assign_invalid_ranks)
+    payload = build_snapshot(
+        _rank_payload(), mlb_layer=_ready_mlb_payload(), buy_signals=_buy_payload(),
+        mlb_value_history_archive_dir=None, prospect_value_history_archive_dir=None,
+    )
+    assert payload["validation"]["visible_prospect_ranks_contiguous"] is False
 
 
 def test_build_snapshot_stamps_real_build_time_for_same_day_artifacts(monkeypatch):
@@ -727,8 +798,11 @@ def test_snapshot_decouples_dynasty_readiness_when_only_prospect_surface_blocked
     assert top_prospect["combined_season_stat_line"]["sample"] == 260
     assert top_prospect["context"]["graduation_context"]["status"] == "near_graduation"
     compatibility = top_prospect["context"]["cross_universe_calibration"]
-    assert compatibility["raw_value"] == 55.5
-    assert compatibility["display_value"] == 55.5
+    # AUDIT: compatibility metadata carries the converted dynasty value, not the model score.
+    expected = table_score(cached_value_table(), "5x5", 52.609684140697)
+    assert compatibility["raw_value"] == expected
+    assert compatibility["display_value"] == expected
+    assert top_prospect["context"]["prospect_model_score"] == 55.5
     assert (
         compatibility["display_value_scale"]
         == COMMON_VALUE_SCALE
@@ -960,10 +1034,11 @@ def test_build_snapshot_adds_prospect_value_history_from_rank_archive(tmp_path):
     # _pd(-1) sits just below the epoch floor and must be dropped; _pd(0) is the
     # floor itself and survives; the current score at generated_at (_pd(2))
     # overrides that day's archived value.
-    for date_str, score, dd_value in [
-        (_pd(-1), 10.0, 777.0),
-        (_pd(0), 51.25, 888.0),
-        (_pd(2), 52.0, 999.0),
+    # AUDIT: archived scores are replaced by rank/role curve values in the same MLB unit as today.
+    for date_str, score, rank, dd_value in [
+        (_pd(-1), 10.0, 10, 777.0),
+        (_pd(0), 51.25, 3, 888.0),
+        (_pd(2), 52.0, 2, 999.0),
     ]:
         (tmp_path / f"{date_str}.json").write_text(
             json.dumps(
@@ -973,8 +1048,11 @@ def test_build_snapshot_adds_prospect_value_history_from_rank_archive(tmp_path):
                             "mlbam_id": 1,
                             "role": "hitter",
                             "score": score,
+                            "rank": rank,
                             "context_only": {"dd_dynasty_value": dd_value},
-                        }
+                        },
+                        {"mlbam_id": 1, "role": "hitter", "score": 99.0},
+                        {"mlbam_id": 1, "rank": 1, "score": 99.0},
                     ]
                 }
             ),
@@ -993,8 +1071,8 @@ def test_build_snapshot_adds_prospect_value_history_from_rank_archive(tmp_path):
     prospect = next(row for row in payload["players"] if row["mlbam_id"] == 1)
 
     assert prospect["context"]["value_history"] == [
-        (_pd(0), 51.25),
-        (_pd(2), 55.5),
+        (_pd(0), table_score(cached_value_table(), "5x5", 52.609684140697 * 3 ** -0.401)),
+        (_pd(2), table_score(cached_value_table(), "5x5", 52.609684140697)),
     ]
     assert 888.0 not in [value for _, value in prospect["context"]["value_history"]]
     assert 999.0 not in [value for _, value in prospect["context"]["value_history"]]
@@ -1187,8 +1265,9 @@ def test_snapshot_merges_two_way_mlb_rows_into_one_public_row():
         for player in payload["players"]
         if player["player_type"] == "mlb"
     )
+    # AUDIT: prospects had no preset values -> every prospect carries all seven rank-curve presets.
     assert all(
-        "value_by_preset" not in player or player["value_by_preset"] == {}
+        set(player["value_by_preset"]) == set(PRESET_IDS)
         for player in payload["players"]
         if player["player_type"] == "prospect"
     )
@@ -1287,7 +1366,9 @@ def test_public_snapshot_store_loads_valid_shadow_snapshot(tmp_path):
     row = store.get_by_id("vc_prospect_1_hitter")
     assert row is not None
     assert row.dynasty_rank == 2
-    assert row.dynasty_value == 55.5
+    # AUDIT: the mixed-board value is converted; the prospect-only model score is retained.
+    assert row.dynasty_value == table_score(cached_value_table(), "5x5", 52.609684140697)
+    assert row.prospect_score == 55.5
     assert row.confidence == {"level": "medium"}
     assert row.tier is None
     assert row.z_scores is None

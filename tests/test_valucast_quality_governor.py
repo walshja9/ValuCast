@@ -7,6 +7,7 @@ import pytest
 
 from prospects.rank_v1 import _model_lookup, _model_score
 from quality.valucast_governor import (
+    _prospect_pedigree_cap_plateau,
     _prospect_transition_continuity,
     load_previous_prospect_rank,
 )
@@ -1166,7 +1167,9 @@ def test_quality_governor_blocks_exact_pedigree_cap_plateau():
             row["score_source"] = "prospect_pedigree_v0_7"
             row["value_source"] = "prospect_pedigree_v0_7"
             row["score"] = 49.0
-            row["value"] = 49.0
+            # AUDIT: old value=49 cap tie -> model score=49 cap tie despite curve value=40.
+            row["value"] = 40.0
+            row["context"] = {"prospect_model_score": 49.0}
             row["components"]["pedigree_score_cap"] = 49.0
         prospects.append(row)
     players = [
@@ -1186,6 +1189,22 @@ def test_quality_governor_blocks_exact_pedigree_cap_plateau():
 
     assert payload["ready_for_public_snapshot"] is False
     assert "Top prospect board has too many exact pedigree-cap ties." in payload["blockers"]
+
+
+@pytest.mark.parametrize("model_score, expected_count", [(None, 4), (0.0, 0)])
+def test_pedigree_cap_plateau_model_score_preserves_zero_and_legacy_value_fallback(
+    model_score, expected_count,
+):
+    prospects = [_prospect_row(index) for index in range(1, 26)]
+    for row in prospects[:4]:
+        row["value"] = 49.0
+        row["components"]["pedigree_score_cap"] = 49.0
+        if model_score is not None:
+            row["context"] = {"prospect_model_score": model_score}
+
+    check = _prospect_pedigree_cap_plateau(prospects)
+
+    assert check["metrics"]["exact_pedigree_cap_count"] == expected_count
 
 
 def test_quality_governor_blocks_missing_prospect_availability_pricing():

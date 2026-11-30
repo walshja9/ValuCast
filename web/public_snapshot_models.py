@@ -115,6 +115,10 @@ class PublicSnapshotRow:
         return self.value
 
     @property
+    def prospect_score(self) -> float:
+        return self.context.get("prospect_model_score", self.value)
+
+    @property
     def eta_display(self) -> str | None:
         if self.eta is not None:
             return str(self.eta)

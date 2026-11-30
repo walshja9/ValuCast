@@ -95,7 +95,11 @@ class TestMethodologyValidation(unittest.TestCase):
         glossary = json.loads(
             (ROOT / "data" / "manual" / "valucast_glossary.json").read_text(encoding="utf-8")
         )
-        entries = [c for c in glossary["changelog"] if c["date"] == "2026-11-29"]
+        # AUDIT: one 2026-11-29 entry -> the age entry among that date's entries (redraft dollars shares the date).
+        entries = [
+            c for c in glossary["changelog"]
+            if c["date"] == "2026-11-29" and "valued age" in c["title"]
+        ]
         self.assertEqual(len(entries), 1)
         entry = entries[0]
         self.assertIn(entry["title"], self.html)

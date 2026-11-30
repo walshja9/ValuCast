@@ -920,7 +920,9 @@ def _prospect_pedigree_cap_plateau(players: list[dict]) -> dict:
     for row in top_rows:
         components = _components(row)
         cap = _clean_float(components.get("pedigree_score_cap"))
-        score = _clean_float(row.get("value") or row.get("score"))
+        # The pedigree cap is on the prospect model's scale, not the dynasty-board curve value.
+        context = row.get("context") or {}
+        score = _clean_float(context.get("prospect_model_score", row.get("value") or row.get("score")))
         if cap is None or score is None:
             continue
         if abs(score - cap) < 0.005:

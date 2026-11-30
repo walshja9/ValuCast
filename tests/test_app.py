@@ -2709,17 +2709,23 @@ class TestTradeAnalyzer(unittest.TestCase):
             delta=0.101,
         )
 
-    def test_trade_mixed_preset_falls_back_for_every_piece(self):
+    def test_trade_mixed_preset_uses_preset_values_for_every_piece(self):
+        from dataclasses import replace
         from werkzeug.datastructures import MultiDict
         from app import _build_trade_page_context, dd_store
 
         rows = dd_store.get_all()
-        mlb = next(
-            row for row in rows
-            if not row.is_prospect
-            and row.value_for("7x7_ops") != row.dynasty_value
+        # AUDIT: mixed trades used base values; a curve prospect now has every preset.
+        mlb = replace(
+            next(row for row in rows if not row.is_prospect),
+            value_by_preset={"7x7_ops": 100.0},
         )
-        prospect = next(row for row in rows if row.is_prospect)
+        prospect = replace(
+            next(row for row in rows if row.is_prospect),
+            value_by_preset={"7x7_ops": 35.0},
+        )
+        by_id = {row.id: row for row in rows}
+        by_id.update({mlb.id: mlb, prospect.id: prospect})
         common = [
             ("league", "1"),
             ("teams", "12"),
@@ -2727,16 +2733,45 @@ class TestTradeAnalyzer(unittest.TestCase):
             ("give", mlb.id),
             ("get", prospect.id),
         ]
-        base = _build_trade_page_context(MultiDict(common))
-        requested = _build_trade_page_context(
-            MultiDict(common + [("preset", "7x7_ops")])
-        )
+        with patch.object(dd_store, "get_all", return_value=list(by_id.values())), \
+             patch.object(dd_store, "get_by_id", side_effect=by_id.get):
+            requested = _build_trade_page_context(
+                MultiDict(common + [("preset", "7x7_ops")])
+            )
 
-        self.assertFalse(requested["league_context"]["preset_applied"])
-        self.assertTrue(requested["league_context"]["preset_fell_back"])
-        self.assertEqual(requested["give_pieces"], base["give_pieces"])
-        self.assertEqual(requested["get_pieces"], base["get_pieces"])
-        self.assertEqual(requested["verdict"], base["verdict"])
+        self.assertTrue(requested["league_context"]["preset_applied"])
+        self.assertFalse(requested["league_context"]["preset_fell_back"])
+        self.assertTrue(requested["verdict"]["crosses_universes"])
+        replacement = requested["league_context"]["replacement_value"]
+        for pieces, row in ((requested["give_pieces"], mlb),
+                            (requested["get_pieces"], prospect)):
+            self.assertAlmostEqual(
+                pieces[0]["value"], max(0.0, row.value_for("7x7_ops") - replacement),
+                delta=0.101,
+            )
+
+    def test_trade_preset_falls_back_when_either_player_type_lacks_it(self):
+        from types import SimpleNamespace
+
+        for is_prospect in (False, True):
+            tuned = SimpleNamespace(
+                dynasty_value=80.0, is_prospect=not is_prospect,
+                value_by_preset={"7x7_ops": 100.0},
+            )
+            missing = SimpleNamespace(
+                dynasty_value=20.0, is_prospect=is_prospect, value_by_preset={},
+            )
+            rows = [tuned, missing]
+            with self.subTest(is_prospect=is_prospect), patch.object(
+                app_module.dd_store, "get_all", return_value=rows,
+            ):
+                context, value_of = app_module._trade_league_context(
+                    {"league": "1", "preset": "7x7_ops"}, rows,
+                )
+            self.assertFalse(context["preset_applied"])
+            self.assertTrue(context["preset_fell_back"])
+            self.assertEqual(value_of(tuned), 60.0)
+            self.assertIn("Scoring preset not applied:", context["disclosures"][0])
 
     def test_trade_window_and_prospect_slots_do_not_change_values(self):
         from werkzeug.datastructures import MultiDict
@@ -2858,23 +2893,32 @@ class TestTradeAnalyzer(unittest.TestCase):
         self.assertNotRegex(body, r'<option value="invented"[^>]*selected')
         self.assertNotIn("League-aware version coming", body)
 
-    def test_trade_v2_result_shows_summary_and_fallback_disclosures(self):
+    def test_trade_v2_result_shows_summary_and_applied_preset_disclosures(self):
+        from dataclasses import replace
         from app import dd_store
 
         rows = dd_store.get_all()
-        mlb = next(row for row in rows if not row.is_prospect)
-        prospect = next(row for row in rows if row.is_prospect)
-        body = self.client.get(
-            f"/trade?league=1&teams=12&roster=26&pslots=5"
-            f"&preset=7x7_ops&window=contend&give={mlb.id}&get={prospect.id}"
-        ).data.decode()
+        # AUDIT: curve prospects apply the requested preset instead of disclosing fallback.
+        mlb = replace(next(row for row in rows if not row.is_prospect),
+                      value_by_preset={"7x7_ops": 100.0})
+        prospect = replace(next(row for row in rows if row.is_prospect),
+                           value_by_preset={"7x7_ops": 35.0})
+        by_id = {row.id: row for row in rows}
+        by_id.update({mlb.id: mlb, prospect.id: prospect})
+        with patch.object(dd_store, "get_all", return_value=list(by_id.values())), \
+             patch.object(dd_store, "get_by_id", side_effect=by_id.get):
+            body = self.client.get(
+                f"/trade?league=1&teams=12&roster=26&pslots=5"
+                f"&preset=7x7_ops&window=contend&give={mlb.id}&get={prospect.id}"
+            ).data.decode()
 
         self.assertIn(
             "12 teams · 26 roster spots · 5 prospect slots · "
             "7x7 OPS · Contending",
             body,
         )
-        self.assertIn("Scoring preset not applied:", body)
+        self.assertIn("Scoring preset applied to every player.", body)
+        self.assertNotIn("Scoring preset not applied:", body)
         self.assertIn(
             "Prospect slots are roster-depth context only and do not change "
             "the totals.",
@@ -3068,13 +3112,19 @@ class TestTradeAnalyzer(unittest.TestCase):
         self.assertTrue(png.startswith(b"\x89PNG\r\n\x1a\n"))
 
     def test_trade_v2_png_receives_summary_and_disclosures(self):
+        from dataclasses import replace
         import app as app_module
         from unittest.mock import patch
         from werkzeug.datastructures import MultiDict
 
         rows = app_module.dd_store.get_all()
-        mlb = next(row for row in rows if not row.is_prospect)
-        prospect = next(row for row in rows if row.is_prospect)
+        # AUDIT: mixed-trade PNGs disclose the applied preset when both pieces have it.
+        mlb = replace(next(row for row in rows if not row.is_prospect),
+                      value_by_preset={"7x7_ops": 100.0})
+        prospect = replace(next(row for row in rows if row.is_prospect),
+                           value_by_preset={"7x7_ops": 35.0})
+        by_id = {row.id: row for row in rows}
+        by_id.update({mlb.id: mlb, prospect.id: prospect})
         args = MultiDict([
             ("league", "1"),
             ("teams", "12"),
@@ -3083,11 +3133,9 @@ class TestTradeAnalyzer(unittest.TestCase):
             ("preset", "7x7_ops"),
             ("window", "contend"),
         ])
-        with patch.object(
-            app_module,
-            "_graphic_wrap_text",
-            wraps=app_module._graphic_wrap_text,
-        ) as wrap:
+        with patch.object(app_module.dd_store, "get_all", return_value=list(by_id.values())), \
+             patch.object(app_module.dd_store, "get_by_id", side_effect=by_id.get), \
+             patch.object(app_module, "_graphic_wrap_text", wraps=app_module._graphic_wrap_text) as wrap:
             png = app_module._trade_share_card_png(
                 [mlb.id],
                 [prospect.id],
@@ -3098,8 +3146,9 @@ class TestTradeAnalyzer(unittest.TestCase):
         self.assertTrue(png.startswith(b"\x89PNG\r\n\x1a\n"))
         self.assertTrue(any("12 teams" in text for text in wrapped))
         self.assertTrue(
-            any("Scoring preset not applied:" in text for text in wrapped)
+            any("Scoring preset applied to every player." in text for text in wrapped)
         )
+        self.assertFalse(any("Scoring preset not applied:" in text for text in wrapped))
         self.assertTrue(
             any("Prospect slots are roster-depth context" in text for text in wrapped)
         )

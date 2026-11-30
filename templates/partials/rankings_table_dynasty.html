@@ -168,7 +168,7 @@
             <td class="col-pos">{{ row.positions | join(', ') if row.positions else '—' }}</td>
             <td class="col-team">{{ row.team or '—' }}</td>
             <td class="col-age">{{ row.age if row.age is not none else '—' }}</td>
-            {% set _value = row.value_for(_ap) if row.value_for is defined else row.dynasty_value %}
+            {% set _value = row.prospect_score if mode == 'prospects' and row.prospect_score is defined else (row.value_for(_ap) if row.value_for is defined else row.dynasty_value) %}
             {% set _league_tuned = row.value_is_league_tuned(_ap) if row.value_is_league_tuned is defined else true %}
             <td class="col-value val-pos">{{ "%.1f" | format(_value) }}{% if _league_custom_preset_active and not _league_tuned %}<sup class="val-untuned-mark" aria-label="baseline value">+</sup>{% endif %}</td>
             {% if mode == 'prospects' %}<td class="col-eta">{{ row.eta_display or '—' }}</td>{% endif %}

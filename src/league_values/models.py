@@ -227,11 +227,16 @@ class PlayerProjection:
     stats: Mapping[str, float]
     positions: tuple[str, ...] = ()
     metadata: Mapping[str, Any] = field(default_factory=dict)
+    dropped_stats: tuple[str, ...] = field(default=(), compare=False)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "pool", _enum_value(PlayerPool, self.pool))
         object.__setattr__(self, "positions", _tuple(self.positions))
-        object.__setattr__(self, "stats", _finite_stats(self.stats))
+        stats = _finite_stats(self.stats)
+        object.__setattr__(self, "dropped_stats", tuple(sorted(
+            set(self.dropped_stats) | {str(key) for key in self.stats if str(key) not in stats}
+        )))
+        object.__setattr__(self, "stats", stats)
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> "PlayerProjection":
@@ -242,6 +247,7 @@ class PlayerProjection:
             positions=_tuple(data.get("positions")),
             stats=data.get("stats", {}),
             metadata=data.get("metadata", {}),
+            dropped_stats=_tuple(data.get("dropped_stats")),
         )
 
 

@@ -8452,9 +8452,11 @@ def _trade_league_context(args, trade_rows):
     preset = raw_preset if enabled and raw_preset in DYNASTY_VALUE_PRESETS else None
     raw_window = (args.get("window") or "").strip()
     window = raw_window if enabled and raw_window in _TRADE_WINDOW_LABELS else "balanced"
-    has_prospect = any(row.is_prospect for row in trade_rows)
-    preset_applied = bool(enabled and preset and trade_rows and not has_prospect)
-    preset_fell_back = bool(enabled and preset and has_prospect)
+    preset_applied = bool(
+        enabled and preset and trade_rows
+        and all(preset in getattr(row, "value_by_preset", {}) for row in trade_rows)
+    )
+    preset_fell_back = bool(enabled and preset and trade_rows and not preset_applied)
 
     def selected_value(row):
         value = row.value_for(preset) if preset_applied else row.dynasty_value
@@ -8479,9 +8481,8 @@ def _trade_league_context(args, trade_rows):
             disclosures.append("Scoring preset applied to every player.")
         elif preset_fell_back:
             disclosures.append(
-                "Scoring preset not applied: prospect preset values are not "
-                "calibrated on the shared MLB/prospect value scale. Base "
-                "dynasty values were used for every player."
+                "Scoring preset not applied: one or more players have no value "
+                "for this preset. Base dynasty values were used for every player."
             )
         disclosures.extend([
             "Prospect slots are roster-depth context only and do not change the totals.",
@@ -11150,11 +11151,12 @@ def _build_dynasty_player_detail_context(player_id, args):
         dyn_category_summary = _dynasty_category_summary(dyn_cats, dyn_pcats)
 
     active_preset = _active_value_preset(args)
-    tuned = bool(active_preset and dd_row.value_is_league_tuned(active_preset))
+    has_preset_values = hasattr(dd_row, "value_for")
+    tuned = bool(has_preset_values and active_preset and dd_row.value_is_league_tuned(active_preset))
     context = {
         "row": dd_row,
         "active_preset": active_preset,
-        "headline_value": dd_row.value_for(active_preset),
+        "headline_value": dd_row.value_for(active_preset) if has_preset_values else dd_row.dynasty_value,
         "headline_rank": (
             _preset_rank_by_id(active_preset).get(dd_row.id) if tuned else dd_row.dynasty_rank
         ),
@@ -11305,11 +11307,15 @@ def export_csv():
                          "Publication Note", "League Rank", "Valued Age"])
         for board_rank, row in enumerate(rows, 1):
             confidence = row.confidence or {}
+            value = (
+                getattr(row, "prospect_score", row.dynasty_value) if mode == "prospects"
+                else row.value_for(active_preset) if active_preset else row.dynasty_value
+            )
             writer.writerow([
                 ctx["preset_rank_by_id"].get(row.id, row.dynasty_rank),
                 _csv_safe(row.name), row.player_type.upper(),
                 ", ".join(row.positions) or "", row.team, row.age or "",
-                row.value_for(active_preset) if active_preset else row.dynasty_value,
+                value,
                 dynasty_dollars.get(row.id, 0),
                 confidence.get("level", ""),
                 row.prospect_rank or "", row.level or "",
