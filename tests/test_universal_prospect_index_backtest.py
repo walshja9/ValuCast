@@ -9,6 +9,7 @@ from prospects.index_backtest import (
     build_backtest,
     run_backtest,
 )
+from prospects.universal import MODEL_VERSION
 
 
 def _row(role, cohort, mlbam_id):
@@ -86,7 +87,8 @@ def _contract():
 
 def _dynasty_backtest(gate="active"):
     return {
-        "universal_model_version": "0.4.0",
+        # AUDIT-5: keep role-distribution evidence on the patched universal version.
+        "universal_model_version": MODEL_VERSION,
         "generated_at": "2026-06-13T00:00:00+00:00",
         "promotion": {"dynasty_layer_research_gate": gate},
     }

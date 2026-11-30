@@ -287,6 +287,34 @@ def _rank_row(mlbam_id, name, rank, score, role="hitter"):
     }
 
 
+def test_threshold_compares_the_displayed_two_decimal_delta():
+    from prospects.movers import MIN_SCORE_DELTA, build_movers_board
+
+    # AUDIT-8: published 2.00-point moves must clear the displayed threshold.
+    assert 33.3 - 31.3 < MIN_SCORE_DELTA
+    assert 33.8 - 31.8 < MIN_SCORE_DELTA
+    assert round(33.3 - 31.3, 2) == MIN_SCORE_DELTA
+
+    current = {
+        "generated_at": f"{_d(2)}T12:00:00+00:00",
+        "board": [
+            _rank_row(1, "Edge Riser", 10, 33.3),
+            _rank_row(2, "Edge Faller", 11, 31.8),
+        ],
+    }
+    history = [{"date": _d(0), "board": [
+        _rank_row(1, "Edge Riser", 20, 31.3),
+        _rank_row(2, "Edge Faller", 12, 33.8),
+    ]}]
+    payload = build_movers_board(current, history_payloads=history)
+
+    assert [row["name"] for row in payload["rising"]] == ["Edge Riser"]
+    assert payload["rising"][0]["score_delta"] == 2.0
+    assert [row["name"] for row in payload["cooling"]] == ["Edge Faller"]
+    assert payload["cooling"][0]["score_delta"] == -2.0
+    assert payload["validation"]["below_threshold_count"] == 0
+
+
 def test_default_board_reaches_the_epoch_not_the_14d_momentum_cap():
     from prospects.movers import build_movers_board
 
