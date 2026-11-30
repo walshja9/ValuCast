@@ -4,6 +4,11 @@
   "principle": "Missing data stays missing; estimates are labeled.",
   "changelog": [
     {
+      "date": "2026-11-29",
+      "title": "Redraft auction dollars use replacement levels",
+      "detail": "Auction dollars now reserve $1 per rostered player and distribute the remaining budget by value above separate hitter and pitcher replacement levels across the full projection universe. Defaults are 12 teams, $200 per team, 14 hitters and 9 pitchers; unrostered players receive $0. This changes dollar amounts without changing the ranking order. Redraft CSV exports include every matching player."
+    },
+    {
       "date": "2026-11-17",
       "title": "Age basis stated; season wording follows the data",
       "detail": "The board now states which age it shows (age on the board date) and which age MLB dynasty values use (age on April 1 of a named season); the dynasty CSV export and MLB player card also show the valued age where the data carries it. Board wording about which season a projection covers now follows the published projection data; the glossary and site description were reworded to hold in every phase. No value, rank, or projection input changed."

@@ -52,7 +52,10 @@ from web.public_snapshot_store import PublicSnapshotStore
 from web.roster_event_display import qualified_appearance_display, qualified_roster_display, roster_event_badges
 from web.site_metrics import SiteMetricsStore
 from web.valucast_buy_store import ValuCastBuyStore
-from web.league_settings import _BOUNDS, parse_league_settings
+from web.league_settings import (
+    _BOUNDS, DEFAULT_REDRAFT_SETTINGS, RedraftSettings,
+    parse_league_settings, parse_redraft_settings,
+)
 from web.league_import import import_league, ImportError_
 from web.season_outlook import (
     build_outlook_match_index,
@@ -215,7 +218,7 @@ _PNG_CACHE_PARAMS = frozenset({
     "n", "limit", "pool", "position", "search", "callups",
     "mode", "source", "cats", "pcats", "rules", "split_rp", "display",
     "fit_cats", "preset", "rank_by",
-    "teams", "budget", "roster", "pslots",
+    "teams", "budget", "roster", "pslots", "hit_slots", "pit_slots",
     "window",           # /movers/share-card.png renders 7/14/21/30d rows from this;
     # omitting it collapsed every window to one key and served the first-rendered
     # (e.g. 7d) image to a visitor asking for 21d (cross-user poisoning). Bounded
@@ -1615,7 +1618,7 @@ def _custom_dynasty_values(cats, pcats, teams, budget):
     """Feed-row id -> this-season auction dollars for a custom category tuple."""
     config = build_config(mode="categories", cats=list(cats), pcats=list(pcats))
     results = _redraft_value_players(_valuation_players(active_store=store), config)
-    dollars = _compute_dollar_values(results, num_teams=teams, budget=budget)
+    dollars = _compute_replacement_dollars(results, RedraftSettings(teams=teams, budget=budget))
     result_by_projection_id = {}
     for result in results:
         result_by_projection_id[result.player.id] = result
@@ -4766,19 +4769,32 @@ def _compute_position_ranks(results: list[ValuationResult]) -> dict[str, str]:
     return position_ranks
 
 
-def _compute_dollar_values(results: list[ValuationResult], num_teams: int = 12, budget: int = 200) -> dict[str, float]:
-    """Convert z-score values to auction dollar values proportionally."""
-    positive_results = [r for r in results if r.total_value > 0]
-    total_positive = sum(r.total_value for r in positive_results)
-    total_budget = budget * num_teams
-    dollar_values: dict[str, float] = {}
-    if total_positive > 0:
-        for r in results:
-            if r.total_value > 0:
-                dollar_values[r.player.id] = round(r.total_value / total_positive * total_budget, 1)
-            else:
-                dollar_values[r.player.id] = 0.0
-    return dollar_values
+def _compute_replacement_dollars(
+    results: list[ValuationResult], settings: RedraftSettings,
+) -> dict[str, float]:
+    """Fund rostered hitters and pitchers above each pool's replacement value."""
+    pools = {"H": [], "P": []}
+    for result in results:
+        if math.isfinite(result.total_value):
+            pools["P" if result.player.pool in _PITCHER_POOLS else "H"].append(result)
+    slots = {"H": settings.teams * settings.hit_slots,
+             "P": settings.teams * settings.pit_slots}
+    surplus = {}
+    for key, pool in pools.items():
+        n = slots[key]
+        if not pool or n <= 0:
+            continue
+        pool.sort(key=lambda result: result.total_value, reverse=True)
+        replacement = pool[min(n, len(pool) - 1)].total_value
+        for result in pool[:n]:
+            surplus[result.player.id] = max(0.0, result.total_value - replacement)
+    total_surplus = sum(surplus.values())
+    spendable = settings.total_budget - len(surplus)
+    rate = spendable / total_surplus if total_surplus > 0 else 0.0
+    dollars = {result.player.id: 0.0 for result in results}
+    for player_id, value in surplus.items():
+        dollars[player_id] = round(1.0 + rate * value, 1)
+    return dollars
 
 
 def _compute_tiers(results: list[ValuationResult], num_tiers: int = 8) -> dict[str, int]:
@@ -4800,19 +4816,23 @@ def _compute_tiers(results: list[ValuationResult], num_tiers: int = 8) -> dict[s
     return tiers
 
 
-def _config_summary(mode: str, cats: list[str], pcats: list[str], split_rp: bool) -> str:
+def _config_summary(
+    mode: str, cats: list[str], pcats: list[str], split_rp: bool,
+    redraft_settings: RedraftSettings = DEFAULT_REDRAFT_SETTINGS,
+) -> str:
     """Build a human-readable summary of the active config."""
     from web.category_registry import CATEGORY_PRESETS
+    league = f"{redraft_settings.teams} teams \u00b7 ${redraft_settings.budget} budget"
     if mode == "points":
-        return "Points League \u00b7 12 teams \u00b7 $200 budget"
+        return f"Points League \u00b7 {league}"
     for name, preset in CATEGORY_PRESETS.items():
         if set(cats) == set(preset["cats"]) and set(pcats) == set(preset["pcats"]):
             label = "Standard 5x5" if name == "5x5" else "6x6 (OBP/QS)" if name == "6x6" else name
             suffix = " \u00b7 SP/RP split" if split_rp else ""
-            return f"{label} \u00b7 12 teams \u00b7 $200 budget{suffix}"
+            return f"{label} \u00b7 {league}{suffix}"
     cat_count = len(cats) + len(pcats)
     suffix = " \u00b7 SP/RP split" if split_rp else ""
-    return f"Custom {cat_count} categories \u00b7 12 teams \u00b7 $200 budget{suffix}"
+    return f"Custom {cat_count} categories \u00b7 {league}{suffix}"
 
 
 def _horizon_of(mode: str) -> str:
@@ -4831,17 +4851,19 @@ _REDRAFT_BUNDLE_MAX = 16
 
 
 def _redraft_board_bundle(active, config, source_name, generation,
-                          mode, cats_t, pcats_t, rules_str, pt_t, split_rp, weights_t):
+                          mode, cats_t, pcats_t, rules_str, pt_t, split_rp, weights_t,
+                          *, redraft_settings=DEFAULT_REDRAFT_SETTINGS):
     """Value the canonical universe and its display metadata once per
-    (source, config) generation. Everything here depends ONLY on the active
-    store and the config — never on pool/position/search filter args — so it's
+    (source, config, settings) generation. Everything here depends ONLY on the active
+    store, config and settings - never on pool/position/search filter args - so it's
     safe to memoize across every filtered view of the same board. The key
     includes the store's generation (`active.as_of`), so a daily refresh (new
     `as_of`) misses and recomputes; nothing can go stale within a process.
     Cached objects are treated as immutable by callers (filtering rebinds new
     lists; it never mutates `all_results`/`metadata_pool`/the metadata dicts)."""
     key = (source_name, generation, mode, cats_t, pcats_t, rules_str, pt_t,
-           split_rp, weights_t)
+           split_rp, weights_t, redraft_settings.teams, redraft_settings.budget,
+           redraft_settings.hit_slots, redraft_settings.pit_slots)
     hit = _REDRAFT_BUNDLE_CACHE.get(key)
     if hit is not None:
         return hit
@@ -4850,7 +4872,7 @@ def _redraft_board_bundle(active, config, source_name, generation,
     redraft_value_scale = _redraft_value_scale(all_results)
     metadata_pool = all_results[:200]
     position_ranks = _compute_position_ranks(metadata_pool)
-    dollar_values = _compute_dollar_values(metadata_pool)
+    dollar_values = _compute_replacement_dollars(all_results, redraft_settings)
     tiers = _compute_tiers(metadata_pool)
     overall_ranks = {r.player.id: i for i, r in enumerate(all_results, 1)}
     canonical_ids = {r.player.id for r in all_results}
@@ -4873,9 +4895,10 @@ def _redraft_board_bundle(active, config, source_name, generation,
     return bundle
 
 
-def _build_context(args):
+def _build_context(args, *, full_export=False):
     """Parse request args and build template context."""
     mode = args.get("mode", "categories")
+    redraft_settings = parse_redraft_settings(args)
     from web.category_registry import _ALL_CATEGORIES, canonicalize_cats
     cats = canonicalize_cats(parse_list(args.getlist("cats"))) or list(DEFAULT_CATS)
     pcats = canonicalize_cats(parse_list(args.getlist("pcats"))) or list(DEFAULT_PCATS)
@@ -4940,7 +4963,7 @@ def _build_context(args):
     # Value the canonical universe (search/filter-independent) so display metadata is
     # stable. A search may surface sub-threshold players for DISPLAY only; it must not
     # change the pool the metadata is computed on. The whole bundle (results, scale,
-    # metadata_pool, $/ranks/tiers, overall ranks) depends only on (source, config)
+    # metadata_pool, $/ranks/tiers, overall ranks) depends only on (source, config, settings)
     # generation, so it is memoized per that key — filtering below rebinds new lists
     # and never mutates the cached objects.
     bundle = _redraft_board_bundle(
@@ -4949,12 +4972,11 @@ def _build_context(args):
         mode, tuple(cats), tuple(pcats), rules_str,
         tuple(sorted(pt_params.items())), split_rp,
         tuple(sorted(weights.items())),
+        redraft_settings=redraft_settings,
     )
     all_results = bundle["all_results"]
     redraft_value_scale = bundle["redraft_value_scale"]
-    # Metadata pool = the fixed top-200-by-value of the full universe (the same set the
-    # default unfiltered board shows). Computing $/ranks/tiers here keeps the default
-    # board byte-identical AND makes filtered views show the SAME numbers.
+    # Position ranks and tiers use the top 200; dollars use the full canonical universe.
     metadata_pool = bundle["metadata_pool"]
 
     # Display set: filter the full universe, then surface sub-threshold search matches.
@@ -4986,8 +5008,9 @@ def _build_context(args):
                 )
                 results = [r for r in extra if query in fold_search(r.player.name)]
 
-    # Limit to top 200 for display
-    results = results[:200]
+    # Keep the display cap while exporting every matching player's allocation.
+    if not full_export:
+        results = results[:200]
 
     # Active categories for column headers
     active_categories = list(config.categories) if hasattr(config, "categories") else []
@@ -5060,7 +5083,8 @@ def _build_context(args):
         "overall_ranks": overall_ranks,
         "canonical_ids": canonical_ids,
         "redraft_value_scale": redraft_value_scale,
-        "config_summary": _config_summary(mode, cats, pcats, split_rp),
+        "redraft_settings": redraft_settings,
+        "config_summary": _config_summary(mode, cats, pcats, split_rp, redraft_settings),
         "as_of": active.as_of,
         "source": source or "steamer",
         "source_paused": source != requested_source,  # asked for the paused in-house source
@@ -5413,6 +5437,10 @@ def rankings():
         pt_params=ctx["pt_params"] if ctx["pt_params"] else None,
     )
     extra = []
+    for name in ("teams", "budget", "hit_slots", "pit_slots"):
+        value = getattr(ctx["redraft_settings"], name)
+        if value != getattr(DEFAULT_REDRAFT_SETTINGS, name):
+            extra.append(f"{name}={value}")
     if ctx.get("source") and ctx["source"] != "steamer":
         extra.append(f"source={ctx['source']}")
     if ctx.get("display") and ctx["display"] != "projections":
@@ -11299,7 +11327,7 @@ def export_csv():
         response.headers["Content-Disposition"] = f"attachment; filename=valucast-{board_name}-rankings.csv"
         return response
 
-    ctx = _build_context(request.args)
+    ctx = _build_context(request.args, full_export=True)
     results = ctx["results"]
     display_columns = ctx["display_columns"]
     position_ranks = ctx["position_ranks"]

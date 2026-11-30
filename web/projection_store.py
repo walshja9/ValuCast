@@ -41,11 +41,10 @@ class ProjectionStore:
             meta["team"] = entry.get("team", "")
 
             stats = dict(entry.get("stats", {}))
-            stats["TB"] = (
-                stats.get("1B", 0) + 2 * stats.get("2B", 0)
-                + 3 * stats.get("3B", 0) + 4 * stats.get("HR", 0)
-            )
-            stats["NSB"] = stats.get("SB", 0) - stats.get("CS", 0)
+            if all(isinstance(stats.get(key), (int, float)) for key in ("1B", "2B", "3B", "HR")):
+                stats["TB"] = stats["1B"] + 2 * stats["2B"] + 3 * stats["3B"] + 4 * stats["HR"]
+            if all(isinstance(stats.get(key), (int, float)) for key in ("SB", "CS")):
+                stats["NSB"] = stats["SB"] - stats["CS"]
 
             entry_copy = dict(entry)
             entry_copy["metadata"] = meta

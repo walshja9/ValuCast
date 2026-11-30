@@ -169,7 +169,7 @@ class ValuationEngine:
         baseline = category.baseline
         if category.is_ratio and baseline is None:
             baseline = self._ratio_baseline(category, pool)
-        if _zero_min_count_ratio(category) and baseline is None:
+        if _count_ratio(category) and baseline is None:
             # No observed denominator in this pool: no automatic reference.
             return {player.id: None for player in pool}
         return {player.id: self._category_impact(player, category, pool, baseline) for player in pool}
@@ -183,18 +183,25 @@ class ValuationEngine:
     ) -> float | None:
         if not category.is_ratio:
             raw = self._raw_category_value(player, category)
-            return category.direction.sign * (raw if raw is not None else category.missing_value)
+            if raw is None:
+                return None if category.missing_value is None else category.direction.sign * category.missing_value
+            return category.direction.sign * raw
 
-        if _zero_min_count_ratio(category):
-            counts = _ratio_counts(player.stats, category.numerator_stats, category.denominator_stats)
+        if _count_ratio(category):
+            counts = _ratio_counts(
+                player.stats, category.numerator_stats, category.denominator_stats, category.optional_stats,
+            )
             if counts is None:
                 return None
+            numerator, denominator = counts
+            # Zero-minimum ratios retain count impacts even with no observed denominator.
+            if category.min_denominator > 0 and denominator <= category.min_denominator:
+                return category.missing_value or 0.0
             baseline = category.baseline if category.baseline is not None else precomputed_baseline
             if baseline is None:
                 baseline = self._ratio_baseline(category, pool)
             if baseline is None:
                 return None
-            numerator, denominator = counts
             impact = category.direction.sign * (numerator - baseline * denominator / category.ratio_multiplier)
             return impact if isfinite(impact) else None
 
@@ -216,8 +223,11 @@ class ValuationEngine:
         if category.baseline is not None:
             return category.baseline
 
-        if _zero_min_count_ratio(category):
-            counts = [_ratio_counts(p.stats, category.numerator_stats, category.denominator_stats) for p in pool]
+        if _count_ratio(category):
+            counts = [
+                _ratio_counts(p.stats, category.numerator_stats, category.denominator_stats, category.optional_stats)
+                for p in pool
+            ]
             numerator = sum(pair[0] for pair in counts if pair is not None)
             denominator = sum(pair[1] for pair in counts if pair is not None)
             if denominator == 0:
@@ -225,19 +235,12 @@ class ValuationEngine:
             baseline = numerator * category.ratio_multiplier / denominator
             return baseline if isfinite(baseline) else None
 
-        if category.numerator_stats:
-            numerator = sum(_sum_stats(player.stats, category.numerator_stats) for player in pool)
-            denominator = sum(_sum_stats(player.stats, category.denominator_stats) for player in pool)
-            if denominator == 0:
-                return 0.0
-            return numerator * category.ratio_multiplier / denominator
-
         weighted_sum = 0.0
         denominator_sum = 0.0
         for player in pool:
             denominator = _sum_stats(player.stats, category.denominator_stats)
             value = player.stats.get(category.stat or "", category.missing_value)
-            if denominator <= category.min_denominator:
+            if value is None or denominator <= category.min_denominator:
                 continue
             weighted_sum += value * denominator
             denominator_sum += denominator
@@ -253,16 +256,15 @@ class ValuationEngine:
         if not category.is_ratio:
             return player.stats.get(category.stat or "", category.missing_value)
 
-        if _zero_min_count_ratio(category):
-            return _count_ratio_value(player.stats, category.numerator_stats, category.denominator_stats, category.ratio_multiplier)
+        if _count_ratio(category):
+            return _count_ratio_value(
+                player.stats, category.numerator_stats, category.denominator_stats, category.ratio_multiplier,
+                optional=category.optional_stats, min_denominator=category.min_denominator,
+            )
 
         denominator = _sum_stats(player.stats, category.denominator_stats)
         if denominator <= category.min_denominator:
             return None
-
-        if category.numerator_stats:
-            numerator = _sum_stats(player.stats, category.numerator_stats)
-            return numerator * category.ratio_multiplier / denominator
 
         if category.stat:
             return player.stats.get(category.stat, category.missing_value)
@@ -270,25 +272,28 @@ class ValuationEngine:
         return None
 
 
-def _zero_min_count_ratio(category: CategorySpec) -> bool:
-    return bool(category.numerator_stats and category.denominator_stats and category.min_denominator == 0)
+def _count_ratio(category: CategorySpec) -> bool:
+    return bool(category.numerator_stats and category.denominator_stats)
 
 
 def _ratio_counts(
     stats: Mapping[str, float], numerator_keys: tuple[str, ...], denominator_keys: tuple[str, ...],
+    optional: tuple[str, ...] = (),
 ) -> tuple[float, float] | None:
     """Require observed finite counts; an absent count is not an observed zero."""
-    values = [stats.get(key) for key in numerator_keys + denominator_keys]
+    values = [stats.get(key, 0.0) if key in optional else stats.get(key) for key in numerator_keys + denominator_keys]
     if any(not isinstance(value, (int, float)) or not isfinite(value) or value < 0 for value in values):
         return None
-    numerator = sum(stats[key] for key in numerator_keys)
-    denominator = sum(stats[key] for key in denominator_keys)
+    numerator = sum(stats.get(key, 0.0) for key in numerator_keys)
+    denominator = sum(stats.get(key, 0.0) for key in denominator_keys)
     return (numerator, denominator) if isfinite(numerator) and isfinite(denominator) else None
 
 
-def _count_ratio_value(stats, numerator_keys, denominator_keys, multiplier=1.0) -> float | None:
-    counts = _ratio_counts(stats, numerator_keys, denominator_keys)
-    if counts is None or counts[1] == 0:
+def _count_ratio_value(
+    stats, numerator_keys, denominator_keys, multiplier=1.0, *, optional=(), min_denominator=0.0,
+) -> float | None:
+    counts = _ratio_counts(stats, numerator_keys, denominator_keys, optional)
+    if counts is None or counts[1] <= min_denominator:
         return None
     value = counts[0] * multiplier / counts[1]
     return value if isfinite(value) else None
