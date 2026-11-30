@@ -10,7 +10,7 @@
   },
   "contract_name": "ValuCast MLB Roster Status Contract",
   "contract_version": "0.1.0",
-  "generated_at": "2026-11-23",
+  "generated_at": "2026-11-30",
   "profiles": [
     {
       "active_mlb_roster": true,
@@ -14184,6 +14184,19 @@
     },
     {
       "active_mlb_roster": true,
+      "mlbam_id": 670970,
+      "name": "Adrian Morejon",
+      "position": "P",
+      "position_name": "Pitcher",
+      "source": "official_mlb_statsapi_active_roster",
+      "status_code": "A",
+      "status_description": "Active",
+      "team_abbreviation": "TOR",
+      "team_id": 141,
+      "team_name": "Toronto Blue Jays"
+    },
+    {
+      "active_mlb_roster": true,
       "mlbam_id": 672386,
       "name": "Alejandro Kirk",
       "position": "C",
@@ -15237,7 +15250,7 @@
     "public_prospect_ranks_used": false
   },
   "validation": {
-    "active_roster_profile_count": 1170,
+    "active_roster_profile_count": 1171,
     "blockers": [],
     "duplicate_identity_count": 0,
     "ready_for_public_snapshot": true,

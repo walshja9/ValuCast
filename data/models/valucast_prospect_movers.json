@@ -1,79 +1,9 @@
 {
   "artifact": "valucast_prospect_movers",
-  "board": [
-    {
-      "age": 22,
-      "current_rank": 122,
-      "current_score": 31.6,
-      "eta": null,
-      "history_tail": [
-        {
-          "date": "2026-11-04",
-          "rank": 88,
-          "score": 33.83
-        },
-        {
-          "date": "2026-11-23",
-          "rank": 122,
-          "score": 31.6
-        }
-      ],
-      "id": "vc_mover_702281_pitcher",
-      "level": "AAA",
-      "mlbam_id": 702281,
-      "movement_label": "DOWN -2.2 over 19d",
-      "name": "Robby Snelling",
-      "player_id": "vc_prospect_702281_pitcher",
-      "pos": "P",
-      "positions": [
-        "P"
-      ],
-      "rank_delta": -34,
-      "role": "pitcher",
-      "score_delta": -2.23,
-      "team": "MIA",
-      "why": "AAA 29 IP, 1.86 ERA, .90 WHIP",
-      "window_days": 19
-    }
-  ],
-  "cooling": [
-    {
-      "age": 22,
-      "current_rank": 122,
-      "current_score": 31.6,
-      "eta": null,
-      "history_tail": [
-        {
-          "date": "2026-11-04",
-          "rank": 88,
-          "score": 33.83
-        },
-        {
-          "date": "2026-11-23",
-          "rank": 122,
-          "score": 31.6
-        }
-      ],
-      "id": "vc_mover_702281_pitcher",
-      "level": "AAA",
-      "mlbam_id": 702281,
-      "movement_label": "DOWN -2.2 over 19d",
-      "name": "Robby Snelling",
-      "player_id": "vc_prospect_702281_pitcher",
-      "pos": "P",
-      "positions": [
-        "P"
-      ],
-      "rank_delta": -34,
-      "role": "pitcher",
-      "score_delta": -2.23,
-      "team": "MIA",
-      "why": "AAA 29 IP, 1.86 ERA, .90 WHIP",
-      "window_days": 19
-    }
-  ],
+  "board": [],
+  "cooling": [],
   "epoch": "2026-07-30-bucket-calibration-0-3-2",
-  "generated_at": "2026-11-23T00:00:00+00:00",
+  "generated_at": "2026-11-30T00:00:00+00:00",
   "input_artifacts": {
     "prospect_rank_v1_count": 3207,
     "prospect_rank_v1_status": "candidate_ready",
@@ -220,9 +150,10 @@
       "2026-11-20",
       "2026-11-21",
       "2026-11-22",
-      "2026-11-23"
+      "2026-11-23",
+      "2026-11-30"
     ],
-    "rank_history_artifact_count": 142
+    "rank_history_artifact_count": 143
   },
   "rising": [],
   "signal_name": "ValuCast Prospect Movers",
@@ -241,20 +172,20 @@
   },
   "status": "candidate_ready",
   "summary": {
-    "cooling_count": 1,
+    "cooling_count": 0,
     "current_rank_cap": 250,
     "current_ranked_count": 3207,
     "excluded_step_guard_count": 6074,
-    "mover_count": 1,
+    "mover_count": 0,
     "rising_count": 0,
     "score_delta_threshold": 2.0
   },
   "validation": {
-    "below_threshold_count": 3199,
+    "below_threshold_count": 0,
     "blockers": [],
-    "cooling_count": 1,
+    "cooling_count": 0,
     "excluded_step_guard_count": 6074,
-    "history_limited_count": 0,
+    "history_limited_count": 3207,
     "ready_for_public_surface": true,
     "rising_count": 0
   },
@@ -264,81 +195,11 @@
       "rising": []
     },
     "21d": {
-      "cooling": [
-        {
-          "age": 22,
-          "current_rank": 122,
-          "current_score": 31.6,
-          "eta": null,
-          "history_tail": [
-            {
-              "date": "2026-11-04",
-              "rank": 88,
-              "score": 33.83
-            },
-            {
-              "date": "2026-11-23",
-              "rank": 122,
-              "score": 31.6
-            }
-          ],
-          "id": "vc_mover_702281_pitcher",
-          "level": "AAA",
-          "mlbam_id": 702281,
-          "movement_label": "DOWN -2.2 over 19d",
-          "name": "Robby Snelling",
-          "player_id": "vc_prospect_702281_pitcher",
-          "pos": "P",
-          "positions": [
-            "P"
-          ],
-          "rank_delta": -34,
-          "role": "pitcher",
-          "score_delta": -2.23,
-          "team": "MIA",
-          "why": "AAA 29 IP, 1.86 ERA, .90 WHIP",
-          "window_days": 19
-        }
-      ],
+      "cooling": [],
       "rising": []
     },
     "30d": {
-      "cooling": [
-        {
-          "age": 22,
-          "current_rank": 122,
-          "current_score": 31.6,
-          "eta": null,
-          "history_tail": [
-            {
-              "date": "2026-11-04",
-              "rank": 88,
-              "score": 33.83
-            },
-            {
-              "date": "2026-11-23",
-              "rank": 122,
-              "score": 31.6
-            }
-          ],
-          "id": "vc_mover_702281_pitcher",
-          "level": "AAA",
-          "mlbam_id": 702281,
-          "movement_label": "DOWN -2.2 over 19d",
-          "name": "Robby Snelling",
-          "player_id": "vc_prospect_702281_pitcher",
-          "pos": "P",
-          "positions": [
-            "P"
-          ],
-          "rank_delta": -34,
-          "role": "pitcher",
-          "score_delta": -2.23,
-          "team": "MIA",
-          "why": "AAA 29 IP, 1.86 ERA, .90 WHIP",
-          "window_days": 19
-        }
-      ],
+      "cooling": [],
       "rising": []
     },
     "7d": {

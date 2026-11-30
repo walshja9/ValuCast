@@ -2,12 +2,12 @@
   "artifact": "valucast_hp_promotion_sanity_report",
   "gates": [
     {
-      "detail": "hitters=808 pitchers=1140",
+      "detail": "hitters=807 pitchers=1140",
       "name": "both_pools_present",
       "passed": true
     },
     {
-      "detail": "manifest hitters=808 pitchers=1140",
+      "detail": "manifest hitters=807 pitchers=1140",
       "name": "manifest_counts_match_run",
       "passed": true
     },
@@ -37,7 +37,7 @@
       "passed": true
     }
   ],
-  "generated_at": "2026-11-23T11:37:06.955721+00:00",
+  "generated_at": "2026-11-30T17:34:57.808717+00:00",
   "generated_by": "valucast",
   "promotion": {
     "default_source": "steamer",
@@ -51,16 +51,16 @@
   "report_version": "0.1.0",
   "run": {
     "as_of_season": 2026,
-    "hitter_count": 808,
-    "manifest_hitter_count": 808,
+    "hitter_count": 807,
+    "manifest_hitter_count": 807,
     "manifest_pitcher_count": 1140,
     "pitcher_count": 1140,
     "pool_counts": {
-      "hitter": 808,
+      "hitter": 807,
       "reliever": 815,
       "starter": 325
     },
-    "projection_count": 1948,
+    "projection_count": 1947,
     "run_id": "valucast_hp_2026_v2",
     "source_name": "valucast"
   },
@@ -76,7 +76,7 @@
   "track_record": {
     "hitting_baseline": "classic Marcel",
     "pitching_baseline": "persistence",
-    "scorecard_generated_at": "2026-11-23T11:37:06.903513+00:00",
+    "scorecard_generated_at": "2026-11-30T17:34:57.765007+00:00",
     "scorecard_present": true,
     "scorecard_version": "ValuCast H+P v1"
   },

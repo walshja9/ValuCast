@@ -3302,6 +3302,7 @@
       "team": "WSN"
     },
     {
+      "age_days": 66,
       "claim_consensus_rank": 82,
       "claim_date": "2026-09-25",
       "claim_divergence": 25,
@@ -3309,12 +3310,14 @@
       "identity_key": "814409_hitter",
       "mlbam_id": "814409",
       "name": "Seaver King",
-      "outcome": "open",
+      "outcome": "expired_unresolved",
+      "resolved_date": "2026-11-30",
       "role": "hitter",
       "side": "higher",
       "team": "WSN"
     },
     {
+      "age_days": 64,
       "claim_consensus_rank": 102,
       "claim_date": "2026-09-27",
       "claim_divergence": 25,
@@ -3322,12 +3325,14 @@
       "identity_key": "694876_hitter",
       "mlbam_id": "694876",
       "name": "Cooper Ingle",
-      "outcome": "open",
+      "outcome": "expired_unresolved",
+      "resolved_date": "2026-11-30",
       "role": "hitter",
       "side": "higher",
       "team": "CLE"
     },
     {
+      "age_days": 61,
       "claim_consensus_rank": 254,
       "claim_date": "2026-09-30",
       "claim_divergence": 146,
@@ -3335,7 +3340,8 @@
       "identity_key": "814490_pitcher",
       "mlbam_id": "814490",
       "name": "Ethan Pecko",
-      "outcome": "open",
+      "outcome": "expired_unresolved",
+      "resolved_date": "2026-11-30",
       "role": "pitcher",
       "side": "higher",
       "team": "HOU"
@@ -7480,6 +7486,7 @@
       "team": "STL"
     },
     {
+      "age_days": 63,
       "claim_consensus_rank": 152,
       "claim_date": "2026-09-28",
       "claim_divergence": -27,
@@ -7487,12 +7494,14 @@
       "identity_key": "694494_pitcher",
       "mlbam_id": "694494",
       "name": "Ty Johnson",
-      "outcome": "open",
+      "outcome": "expired_unresolved",
+      "resolved_date": "2026-11-30",
       "role": "pitcher",
       "side": "lower",
       "team": "TBR"
     },
     {
+      "age_days": 62,
       "claim_consensus_rank": 226,
       "claim_date": "2026-09-29",
       "claim_divergence": -50,
@@ -7500,7 +7509,8 @@
       "identity_key": "802411_pitcher",
       "mlbam_id": "802411",
       "name": "JT Quinn",
-      "outcome": "open",
+      "outcome": "expired_unresolved",
+      "resolved_date": "2026-11-30",
       "role": "pitcher",
       "side": "lower",
       "team": "BAL"
@@ -7647,6 +7657,32 @@
       "role": "pitcher",
       "side": "lower",
       "team": "BAL"
+    },
+    {
+      "claim_consensus_rank": 135,
+      "claim_date": "2026-11-30",
+      "claim_divergence": -26,
+      "claim_valucast_rank": 161,
+      "identity_key": "701339_hitter",
+      "mlbam_id": "701339",
+      "name": "Marek Houston",
+      "outcome": "open",
+      "role": "hitter",
+      "side": "lower",
+      "team": "MIN"
+    },
+    {
+      "claim_consensus_rank": 59,
+      "claim_date": "2026-11-30",
+      "claim_divergence": -26,
+      "claim_valucast_rank": 85,
+      "identity_key": "815896_hitter",
+      "mlbam_id": "815896",
+      "name": "Emil Morales",
+      "outcome": "open",
+      "role": "hitter",
+      "side": "lower",
+      "team": "LAD"
     }
   ],
   "dials": {
@@ -7655,7 +7691,7 @@
     "launch_date": "2026-06-16",
     "model_move_floor_spots": 10
   },
-  "generated_at": "2026-11-23T12:32:05.466708+00:00",
+  "generated_at": "2026-11-30T18:18:51.217367+00:00",
   "generated_by": "valucast",
   "signal_name": "ValuCast Gaps Claim Ledger",
   "signal_version": "0.1.0",
@@ -7675,20 +7711,20 @@
   "summary": {
     "expiry_days": 60,
     "higher": {
-      "expired_unresolved": 43,
-      "open": 11,
+      "expired_unresolved": 46,
+      "open": 8,
       "resolved_by_callup": 10,
       "resolved_by_consensus_move": 48,
       "retracted_by_model_move": 127,
       "total": 239
     },
     "lower": {
-      "expired_unresolved": 67,
+      "expired_unresolved": 69,
       "open": 13,
       "resolved_by_callup": 3,
       "resolved_by_consensus_move": 41,
       "retracted_by_model_move": 150,
-      "total": 274
+      "total": 276
     }
   },
   "taxonomy": {
