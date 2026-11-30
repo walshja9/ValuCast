@@ -215,6 +215,16 @@ def test_attach_seasonal_age_falls_back_only_in_season(monkeypatch, preseason, e
     assert "seasonal_age" not in player.metadata
 
 
+@pytest.mark.parametrize("preseason,expected", [(True, None), (False, 27)])
+def test_attach_seasonal_age_unparsable_birth_date_falls_back_like_a_missing_one(monkeypatch, preseason, expected):
+    monkeypatch.setattr(season_config, "CONTEXT_SEASON", 2026)
+    monkeypatch.setattr(season_config, "TARGET_SEASON", 2027 if preseason else 2026)
+    player = _hitter(metadata={"age": 27, "mlbam_id": "123"})
+    enriched = dynasty._attach_ages([player], {"123": {"birth_date": "not-a-date"}}, 2027)[0]
+
+    assert enriched.metadata["seasonal_age"] == expected
+
+
 def test_layer_without_seasonal_age_uses_this_season_dollars(preseason_phase):
     payload = dynasty.build_mlb_dynasty_layer(
         [_hitter(metadata={"age": 27}), _hitter(player_id="h2", mlbam_id="2", hr=10, sb=2)],

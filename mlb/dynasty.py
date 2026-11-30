@@ -225,8 +225,8 @@ def _attach_ages(
         )
         birth_date = identity.get("birth_date")
         seasonal_age = _seasonal_age(birth_date, season)
-        # V9-QUESTION: Only absent birth dates allow fallback; malformed nonempty dates keep None.
-        if not birth_date and not season_config.is_preseason():
+        # In season, a missing or unparsable birth date falls back to the projection row's age.
+        if seasonal_age is None and not season_config.is_preseason():
             seasonal_age = _coerce_age(player.metadata.get("age"))
         metadata = dict(player.metadata)
         metadata["age"] = age
@@ -688,7 +688,7 @@ def _dollar_step(hitter_results, pitcher_results, *, points: bool, league: dict)
     positive_h = sum(value for value in hitter_vars if value > 0)
     positive_p = sum(value for value in pitcher_vars if value > 0)
     money = league["teams"] * league["budget"]
-    # V9-QUESTION: Empty groups have no rate; required rate keys use 0.0.
+    # An empty group pays nothing: its rate is 0.0 (its replacement level stays None).
     rate_h = rate_p = 0.0
     if points:
         positive = positive_h + positive_p
@@ -1167,7 +1167,7 @@ def build_mlb_dynasty_layer(
         "promotion": {
             "live_consumer": "candidate_ready" if ready_for_live_consumers else "blocked",
             "feeds_live_valucast_snapshot": ready_for_live_consumers,
-            "next_allowed_step": "review_separate_verification_and_cross_universe_calibration",
+            "next_allowed_step": "owner_review_of_v9_shadow_before_publication",
             "reason": (
                 "MLB layer passes standalone multi-year horizon gates."
                 if ready_for_live_consumers
