@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from collections import Counter, OrderedDict
+from bisect import bisect_left, insort
+from collections import OrderedDict
 import csv
 import gzip
 import io
@@ -46,7 +47,7 @@ from web.category_registry import (
     DEFAULT_CATS,
     DEFAULT_PCATS,
 )
-from web.config_builder import build_config, build_url_params, parse_list
+from web.config_builder import POINT_ABS_MAX, build_config, build_url_params, clamp_weight, parse_list
 from web.public_snapshot_store import PublicSnapshotStore
 from web.roster_event_display import qualified_appearance_display, qualified_roster_display, roster_event_badges
 from web.site_metrics import SiteMetricsStore
@@ -1283,46 +1284,41 @@ def _compute_dynasty_tiers(rows, num_tiers=8, value_of=None):
     return tiers
 
 
+def _tier_breaks(values, num_tiers=8, min_size=3):
+    """Choose largest positive gaps without creating undersized tiers."""
+    n = len(values)
+    if n < 3:
+        min_size = 1
+    gaps = sorted(
+        ((values[i] - values[i + 1], i) for i in range(n - 1)
+         if values[i] - values[i + 1] > 0),
+        key=lambda gap: (-gap[0], gap[1]),
+    )
+    breaks = []
+    for _gap, i in gaps:
+        if len(breaks) >= num_tiers - 1:
+            break
+        pos = bisect_left(breaks, i)
+        left = breaks[pos - 1] + 1 if pos else 0
+        right = breaks[pos] if pos < len(breaks) else n - 1
+        if i - left + 1 >= min_size and right - i >= min_size:
+            insort(breaks, i)
+    return breaks
+
+
 def _gap_tiers(rows, num_tiers=8, value_of=None):
-    """Gap-based tiering with the min-3-per-tier merge rule."""
+    """Gap-based tiering; allow smaller tiers only on boards with fewer than three rows."""
     value_of = value_of or (lambda r: r.dynasty_value)
     if len(rows) < 2:
         return {r.id: 1 for r in rows}
-    gaps = []
-    for i in range(len(rows) - 1):
-        gap = value_of(rows[i]) - value_of(rows[i + 1])
-        if gap > 0:
-            gaps.append((gap, i))
-    sorted_gaps = sorted(gaps, key=lambda x: x[0], reverse=True)
-    break_indices = sorted([g[1] for g in sorted_gaps[:num_tiers - 1]])
-    tiers_list = []
+    break_indices = set(_tier_breaks([value_of(row) for row in rows], num_tiers))
+    tiers = {}
     current_tier = 1
     for i, r in enumerate(rows):
-        tiers_list.append([r.id, current_tier])
+        tiers[r.id] = current_tier
         if i in break_indices:
             current_tier += 1
-    if len(rows) >= 3:
-        changed = True
-        while changed:
-            changed = False
-            tier_counts = Counter(t for _, t in tiers_list)
-            for tier_num in sorted(tier_counts.keys()):
-                if tier_counts[tier_num] < 3:
-                    if tier_num == min(tier_counts.keys()):
-                        merge_target = tier_num + 1 if tier_num + 1 in tier_counts else tier_num
-                    else:
-                        merge_target = tier_num - 1
-                    if merge_target != tier_num:
-                        for entry in tiers_list:
-                            if entry[1] == tier_num:
-                                entry[1] = merge_target
-                        changed = True
-                        break
-        unique_tiers = sorted(set(t for _, t in tiers_list))
-        remap = {old: new for new, old in enumerate(unique_tiers, 1)}
-        for entry in tiers_list:
-            entry[1] = remap[entry[1]]
-    return {pid: t for pid, t in tiers_list}
+    return tiers
 
 
 def _dynasty_tiers_for(rows, settings, value_of=None):
@@ -4770,47 +4766,14 @@ def _compute_tiers(results: list[ValuationResult], num_tiers: int = 8) -> dict[s
     if len(results) < 2:
         return {r.player.id: 1 for r in results}
 
-    gaps = []
-    for i in range(len(results) - 1):
-        gap = results[i].total_value - results[i + 1].total_value
-        gaps.append((gap, i))
-
-    sorted_gaps = sorted(gaps, key=lambda x: x[0], reverse=True)
-    # Only use gaps with a positive magnitude as tier boundaries
-    break_indices = sorted([g[1] for g in sorted_gaps[:num_tiers - 1] if g[0] > 0])
-
-    tiers_list = []
+    break_indices = set(_tier_breaks([r.total_value for r in results], num_tiers))
+    tiers = {}
     current_tier = 1
     for i, r in enumerate(results):
-        tiers_list.append([r.player.id, current_tier])
+        tiers[r.player.id] = current_tier
         if i in break_indices:
             current_tier += 1
-
-    if len(results) >= 3:
-        changed = True
-        while changed:
-            changed = False
-            tier_counts = Counter(t for _, t in tiers_list)
-
-            for tier_num in sorted(tier_counts.keys()):
-                if tier_counts[tier_num] < 3:
-                    if tier_num == min(tier_counts.keys()):
-                        merge_target = tier_num + 1 if tier_num + 1 in tier_counts else tier_num
-                    else:
-                        merge_target = tier_num - 1
-                    if merge_target != tier_num:
-                        for entry in tiers_list:
-                            if entry[1] == tier_num:
-                                entry[1] = merge_target
-                        changed = True
-                        break
-
-        unique_tiers = sorted(set(t for _, t in tiers_list))
-        remap = {old: new for new, old in enumerate(unique_tiers, 1)}
-        for entry in tiers_list:
-            entry[1] = remap[entry[1]]
-
-    return {pid: t for pid, t in tiers_list}
+    return tiers
 
 
 def _config_summary(mode: str, cats: list[str], pcats: list[str], split_rp: bool) -> str:
@@ -4889,7 +4852,7 @@ def _redraft_board_bundle(active, config, source_name, generation,
 def _build_context(args):
     """Parse request args and build template context."""
     mode = args.get("mode", "categories")
-    from web.category_registry import canonicalize_cats
+    from web.category_registry import _ALL_CATEGORIES, canonicalize_cats
     cats = canonicalize_cats(parse_list(args.getlist("cats"))) or list(DEFAULT_CATS)
     pcats = canonicalize_cats(parse_list(args.getlist("pcats"))) or list(DEFAULT_PCATS)
     pool = args.get("pool", "")
@@ -4929,18 +4892,20 @@ def _build_context(args):
             except ValueError:
                 continue
             if math.isfinite(pts):
-                pt_params[stat] = pts
+                pt_params[stat] = max(-POINT_ABS_MAX, min(POINT_ABS_MAX, pts))
 
     # Collect w_* params for category weights
     weights: dict[str, float] = {}
     for key in args:
-        if key.startswith("w_"):
+        if key.startswith("w_") and key[2:] in _ALL_CATEGORIES:
             try:
                 w = float(args[key])
             except ValueError:
                 continue
             if math.isfinite(w):  # inf/nan parse as floats and would poison the board
-                weights[key[2:]] = w
+                w = clamp_weight(w)
+                if w != 1.0:
+                    weights[key[2:]] = w
 
     # Build config and run engine
     config = build_config(
@@ -5148,16 +5113,17 @@ def _my_players_context(args, watch_keys) -> dict:
     clean_args = _watch_context_args(args)
     mode = clean_args.get("mode", "categories")
     display_rows: dict[str, tuple[int, dict]] = {}
+    wanted = set(watch_keys)
 
     if mode in ("dd_dynasty", "prospects") and dd_store.is_available:
-        ctx = _build_dynasty_context(clean_args)
+        ctx = _build_dynasty_context(clean_args, full_export=True)
         if mode == "prospects":
             _apply_prospect_board_context(ctx, clean_args)
         active_store = store
         active_preset = ctx.get("active_preset")
         for index, row in enumerate(ctx.get("dd_rows") or [], 1):
             key = _row_identity_key(row)
-            if not key:
+            if not key or key not in wanted:
                 continue
             # Sort position and displayed board rank are intentionally distinct.
             # "Now" and custom Prospect views re-order rows, but the primary
@@ -5184,10 +5150,10 @@ def _my_players_context(args, watch_keys) -> dict:
     else:
         ctx = _build_context(clean_args)
         active_store = ctx["active_store"]
-        for index, result in enumerate(ctx.get("results") or [], 1):
+        for index, result in enumerate(ctx.get("canonical_results") or [], 1):
             player = result.player
             key = _identity_key(_mlbam_id(player), _watch_role_for_pool(player.pool))
-            if not key:
+            if not key or key not in wanted:
                 continue
             rank = ctx.get("overall_ranks", {}).get(player.id)
             display_rows[key] = (index, {
@@ -8249,8 +8215,8 @@ def value_map_players_api():
 # written, no accounts. The honesty guards below are the whole point: never
 # claim precision the two separate 0-100 normalizations do not support.
 # ---------------------------------------------------------------------------
-_TRADE_NOISE_PER_PLAYER = 9.0  # a fixed tolerance (~+/-9/player). MLB rows carry no
-# per-row error bar (only prospect rows have uncertainty.lower/upper), so a uniform
+_TRADE_NOISE_PER_PLAYER = 9.0  # cap each piece's tolerance at its nonnegative value.
+# MLB rows carry no per-row error bar (only prospect rows have uncertainty.lower/upper), so a uniform
 # heuristic band is the honest choice over a false per-row band. See plan 022 4a.
 _TRADE_SCOPE_NOTE = (
     "Player-only verdict: draft picks, FAAB, roster spots, and league context "
@@ -8289,13 +8255,21 @@ def _trade_verdict(give_rows, get_rows, value_of=None):
     value_of = value_of or (
         lambda r: float(getattr(r, "dynasty_value", 0.0) or 0.0)
     )
-    def _val(r):
-        return float(value_of(r) or 0.0)
-    give_total = sum(_val(r) for r in give_rows)
-    get_total = sum(_val(r) for r in get_rows)
+    give_vals = [float(value_of(r) or 0.0) for r in give_rows]
+    get_vals = [float(value_of(r) or 0.0) for r in get_rows]
+    if not all(math.isfinite(value) for value in give_vals + get_vals):
+        return None
+    give_total, get_total = sum(give_vals), sum(get_vals)
+    if not (math.isfinite(give_total) and math.isfinite(get_total)):
+        return None
     margin = get_total - give_total                     # + = you win, - = you lose
-    n = max(len(give_rows), len(get_rows), 1)
-    noise = _TRADE_NOISE_PER_PLAYER * n                 # band scales with side size
+    if not math.isfinite(margin):
+        return None
+
+    def _side_noise(values):
+        return sum(min(_TRADE_NOISE_PER_PLAYER, max(value, 0.0)) for value in values)
+
+    noise = max(_TRADE_NOISE_PER_PLAYER, _side_noise(give_vals), _side_noise(get_vals))
     inside_noise = abs(margin) <= noise
     all_rows = list(give_rows) + list(get_rows)
     crosses_universes = (
@@ -8377,6 +8351,7 @@ def _trade_piece(row, value=None):
         row.confidence.get("level") if isinstance(row.confidence, dict)
         else row.confidence if isinstance(row.confidence, str) else None
     )
+    value = row.dynasty_value if value is None else value
     return {
         "id": row.id,
         "name": row.name,
@@ -8384,7 +8359,7 @@ def _trade_piece(row, value=None):
         "pos": pos,
         "level": row.level if is_prospect else None,
         "is_prospect": is_prospect,
-        "value": _trade_display_value(row.dynasty_value if value is None else value),
+        "value": _trade_display_value(value) if math.isfinite(float(value)) else "-",
         "rank_label": rank_label,
         "confidence": confidence,
         "momentum": _trade_momentum_label(row),   # None when not a prominent mover
@@ -8441,7 +8416,9 @@ def _trade_league_context(args, trade_rows):
 
     def value_of(row):
         value = selected_value(row)
-        return max(0.0, value - replacement) if enabled else value
+        if enabled:
+            value -= replacement
+        return max(0.0, value) if enabled and math.isfinite(value) else value
 
     scoring_label = _TRADE_PRESET_LABELS.get(preset, "Base dynasty values")
     disclosures = []
@@ -8604,6 +8581,8 @@ def _trade_share_card_png(
         league_args or {}, give_rows + get_rows
     )
     verdict = _trade_verdict(give_rows, get_rows, value_of=value_of)
+    if verdict is None:
+        return None
 
     f_note = _graphic_font(17)
     row_h = 58
@@ -8617,7 +8596,7 @@ def _trade_share_card_png(
         notes.extend((green, note) for note in league_context["disclosures"])
     notes.append((muted, league_context["scope_note"]))
     if verdict["inside_noise"]:
-        notes.append((muted, "Totals are within the value band (about +/-9 per player). That is a coin-flip on these numbers - call it even, not a win."))
+        notes.append((muted, "Totals are within the value band (up to +/-9 per player, capped at each player's value; minimum band +/-9). That is a coin-flip on these numbers - call it even, not a win."))
     if verdict["count_mismatch"]:
         notes.append((clay, "The sides have different player counts. Fewer, better players usually win dynasty trades - depth sums to a big number but you still start one lineup."))
     if verdict["crosses_universes"]:

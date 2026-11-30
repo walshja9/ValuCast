@@ -235,11 +235,12 @@ def get_split_pitching_categories(ids: list[str]) -> list[CategorySpec]:
 # the board (stat * inf = inf), and the rule count is capped so a giant rules
 # string can't multiply engine work by players * rules.
 _MAX_POINT_RULES = 64
+POINT_ABS_MAX = 100.0
 
 
 def get_point_rules(rules_str: str) -> list[PointRule]:
     """Parse 'HR:4,K:1,ER:-2' into PointRule objects. Hostile-input tolerant:
-    non-numeric / non-finite / over-cap rules are dropped, never raised."""
+    non-numeric / non-finite / over-cap rules are dropped; finite points are bounded."""
     if not rules_str.strip():
         return []
     rules = []
@@ -254,5 +255,6 @@ def get_point_rules(rules_str: str) -> list[PointRule]:
             continue
         if not math.isfinite(value):
             continue
+        value = max(-POINT_ABS_MAX, min(POINT_ABS_MAX, value))
         rules.append(PointRule(stat=stat.strip(), points=value))
     return rules

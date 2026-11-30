@@ -1381,7 +1381,7 @@ class TestConfidenceIntegration(unittest.TestCase):
 
 class TestComputeTiers(unittest.TestCase):
     def test_single_player_tier_merges_down(self):
-        """If tier 1 has only 1 player, merge it into tier 2."""
+        """Keep every tier at three or more players."""
         from app import _compute_tiers
         from league_values.models import PlayerProjection, ValuationResult
 
@@ -1401,6 +1401,17 @@ class TestComputeTiers(unittest.TestCase):
             tier_counts[t] = tier_counts.get(t, 0) + 1
         for tier_num, count in tier_counts.items():
             self.assertGreaterEqual(count, 3, f"Tier {tier_num} has only {count} players")
+
+    def test_min_size_never_cascades_across_big_gaps(self):
+        from types import SimpleNamespace
+
+        values = [90, 89, 88, 70, 69, 68, 40, 39, 38]
+        results = [
+            SimpleNamespace(player=SimpleNamespace(id=str(i)), total_value=value)
+            for i, value in enumerate(values)
+        ]
+        tiers = app_module._compute_tiers(results)
+        self.assertEqual([tiers[str(i)] for i in range(9)], [1, 1, 1, 2, 2, 2, 3, 3, 3])
 
     def test_all_same_value_single_tier(self):
         """If all players have the same value, one tier."""
@@ -1720,6 +1731,49 @@ class TestInputHardening(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         r = self.client.get("/?mode=categories&w_HR=nan")
         self.assertEqual(r.status_code, 200)
+
+    def test_negative_weight_is_clamped_not_500(self):
+        from werkzeug.datastructures import MultiDict
+
+        for path in ("/", "/rankings", "/export"):
+            for weight in ("-1", "-1e308"):
+                with self.subTest(path=path, weight=weight):
+                    response = self.client.get(
+                        path, query_string={"mode": "categories", "w_HR": weight}
+                    )
+                    self.assertEqual(response.status_code, 200)
+        context = app_module._build_context(MultiDict({"w_HR": "-1"}))
+        self.assertEqual(context["weights"], {"HR": 0.0})
+
+    def test_huge_weight_is_clamped_and_board_stays_finite(self):
+        import math
+        from werkzeug.datastructures import MultiDict
+
+        context = app_module._build_context(MultiDict({"w_HR": "1e308", "w_R": "1e308"}))
+        self.assertEqual(context["weights"], {"HR": 5.0, "R": 5.0})
+        self.assertTrue(context["canonical_results"])
+        self.assertTrue(all(math.isfinite(r.total_value) for r in context["canonical_results"]))
+
+    def test_unknown_weight_suffix_does_not_mint_bundle_cache_keys(self):
+        from collections import OrderedDict
+        from werkzeug.datastructures import MultiDict
+
+        with patch.object(app_module, "_REDRAFT_BUNDLE_CACHE", OrderedDict()):
+            for args in ({}, {"w_ZZZ": "2"}, {"w_YYY": "3"}, {"w_HR": "1"}):
+                context = app_module._build_context(MultiDict(args))
+                self.assertEqual(context["weights"], {})
+                self.assertEqual(len(app_module._REDRAFT_BUNDLE_CACHE), 1)
+
+    def test_extreme_point_values_are_clamped(self):
+        import math
+        from werkzeug.datastructures import MultiDict
+
+        context = app_module._build_context(MultiDict({
+            "mode": "points", "pt_HR": "1e308", "pt_CS": "-1e308",
+        }))
+        self.assertEqual(context["pt_params"], {"HR": 100.0, "CS": -100.0})
+        self.assertTrue(context["canonical_results"])
+        self.assertTrue(all(math.isfinite(r.total_value) for r in context["canonical_results"]))
 
     def test_csv_formula_cells_are_escaped(self):
         from app import _csv_safe
@@ -2341,6 +2395,97 @@ class TestTradeAnalyzer(unittest.TestCase):
         self.assertFalse(v["inside_noise"])
         self.assertEqual(v["favored_side"], "get")
         self.assertNotIn("call it even", v["headline"])
+
+    def test_verdict_zero_value_filler_cannot_flip_ahead_to_even(self):
+        verdict = app_module._trade_verdict(
+            [self._row(80)], [self._row(95), self._row(0)]
+        )
+        self.assertEqual(verdict["favored_side"], "get")
+        self.assertEqual(verdict["noise"], 9.0)
+
+    def test_verdict_adding_value_never_worsens(self):
+        order = {"give": 0, None: 1, "get": 2}
+        for margin in range(-30, 31):
+            give, get = [self._row(80)], [self._row(80 + margin)]
+            baseline = order[app_module._trade_verdict(give, get)["favored_side"]]
+            for value in (0, 1, 5, 9, 20):
+                with self.subTest(margin=margin, value=value):
+                    more_get = app_module._trade_verdict(give, get + [self._row(value)])
+                    more_give = app_module._trade_verdict(give + [self._row(value)], get)
+                    self.assertGreaterEqual(order[more_get["favored_side"]], baseline)
+                    self.assertLessEqual(order[more_give["favored_side"]], baseline)
+
+    def test_verdict_non_finite_value_is_withheld(self):
+        for value in (float("nan"), float("inf"), -float("inf")):
+            with self.subTest(value=value):
+                self.assertIsNone(app_module._trade_verdict([self._row(80)], [self._row(value)]))
+                self.assertIsNone(app_module._trade_verdict([self._row(value)], [self._row(80)]))
+                self.assertIsNone(app_module._trade_verdict(
+                    [self._row(80)], [self._row(95)], value_of=lambda row: value
+                ))
+
+    def test_verdict_noise_has_a_floor_and_caps_each_piece_at_its_value(self):
+        verdict = app_module._trade_verdict([self._row(1)], [self._row(2)])
+        self.assertEqual(verdict["noise"], 9.0)
+        verdict = app_module._trade_verdict(
+            [self._row(80)], [self._row(95), self._row(3), self._row(0)]
+        )
+        self.assertEqual(verdict["noise"], 12.0)
+        self.assertEqual(verdict["favored_side"], "get")
+
+    def test_verdict_non_finite_totals_or_margin_are_withheld(self):
+        self.assertIsNone(app_module._trade_verdict(
+            [self._row(1e308), self._row(1e308)], [self._row(80)]
+        ))
+        self.assertIsNone(app_module._trade_verdict(
+            [self._row(-1e308)], [self._row(1e308)]
+        ))
+
+    def test_trade_share_card_returns_none_when_unvaluable(self):
+        from types import SimpleNamespace
+
+        rows = {
+            "give": SimpleNamespace(id="give", dynasty_value=80, is_prospect=False),
+            "get": SimpleNamespace(id="get", dynasty_value=95, is_prospect=False),
+        }
+        with patch.object(app_module, "dd_store", SimpleNamespace(get_by_id=rows.get)), \
+             patch.object(app_module, "_trade_verdict", return_value=None):
+            self.assertIsNone(app_module._trade_share_card_png(["give"], ["get"]))
+
+    def test_trade_unusable_value_message_replaces_one_sided_prompt(self):
+        from flask import render_template
+
+        piece = {"id": "test", "name": "Test", "value": "-", "is_prospect": False}
+        with app.test_request_context("/"):
+            body = render_template(
+                "partials/_trade_result.html", verdict=None,
+                give_pieces=[piece], get_pieces=[piece],
+            )
+        self.assertIn("One of these players has no usable value right now.", body)
+        self.assertNotIn("Add at least one player to each side", body)
+
+    def test_trade_league_context_preserves_non_finite_values(self):
+        from types import SimpleNamespace
+
+        for value in (float("nan"), float("inf"), -float("inf")):
+            rows = [self._row(80), self._row(value)]
+            with self.subTest(value=value), patch.object(
+                app_module, "dd_store", SimpleNamespace(get_all=lambda: rows)
+            ):
+                _, value_of = app_module._trade_league_context({"league": "1"}, rows)
+                self.assertIsNone(app_module._trade_verdict(rows[:1], rows[1:], value_of=value_of))
+
+    def test_trade_piece_hides_non_finite_value(self):
+        from types import SimpleNamespace
+
+        row = SimpleNamespace(
+            id="unusable", name="Unusable", team="FA", positions=("OF",), role="hitter",
+            is_prospect=False, dynasty_rank=1, prospect_rank=None, confidence=None,
+        )
+        with patch.object(app_module, "_trade_momentum_label", return_value=None):
+            for value in (float("nan"), float("inf"), -float("inf")):
+                with self.subTest(value=value):
+                    self.assertEqual(app_module._trade_piece(row, value)["value"], "-")
 
     def test_verdict_band_boundary_is_inclusive(self):
         # margin == noise is INSIDE; margin == noise + 0.1 is OUTSIDE.

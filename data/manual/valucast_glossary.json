@@ -163,8 +163,8 @@
     {
       "id": "value-band",
       "term": "Value band",
-      "definition": "The uncertainty tolerance used by The Second Opinion. Margins inside roughly nine points per player are treated as a coin flip, not a win.",
-      "formula": "about ±9 × players on the larger side",
+      "definition": "The uncertainty tolerance used by The Second Opinion. Each side sums player tolerances capped at nine points or the player's nonnegative value, whichever is smaller. The larger side total sets the band, with a minimum of nine points. Margins inside the band are treated as a coin flip, not a win.",
+      "formula": "band = max(9, give-side tolerance, get-side tolerance); each player adds min(9, max(value, 0))",
       "origin": "original to ValuCast",
       "see_also": ["trade-margin", "dynasty-value"]
     },

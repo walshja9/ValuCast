@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from urllib.parse import urlencode
 
 from league_values.models import LeagueConfig, ScoringMode, PointRule, PlayerPool
@@ -7,11 +8,22 @@ from league_values.models import LeagueConfig, ScoringMode, PointRule, PlayerPoo
 from .category_registry import (
     DEFAULT_CATS,
     DEFAULT_PCATS,
+    POINT_ABS_MAX as POINT_ABS_MAX,
     POINTS_PRESETS,
     get_categories,
     get_point_rules,
     get_split_pitching_categories,
 )
+
+
+WEIGHT_MIN = 0.0
+WEIGHT_MAX = 5.0
+
+
+def clamp_weight(weight: float) -> float:
+    if not math.isfinite(weight):
+        return 1.0
+    return min(WEIGHT_MAX, max(WEIGHT_MIN, weight))
 
 
 def parse_list(values: list[str]) -> list[str]:
@@ -94,6 +106,7 @@ def build_config(
                 w = weights.get(base_id, 1.0)
             else:
                 w = weights.get(cat.id, 1.0)
+            w = clamp_weight(w)
             if w != 1.0:
                 cat = dc_replace(cat, weight=w)
             weighted.append(cat)
