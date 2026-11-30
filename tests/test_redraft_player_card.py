@@ -543,7 +543,8 @@ def test_offseason_hold_on_dynasty_card(client, monkeypatch, player_type, held, 
         }} if player_type == "prospect" else {},
     )
     monkeypatch.setattr(app_module, "dd_store", SimpleNamespace(is_available=True))
-    monkeypatch.setattr(app_module, "_build_dynasty_player_detail_context", lambda *_: {"row": row})
+    # AUDIT: positional-only mock -> accept the route's explicit prospect_score_mode keyword.
+    monkeypatch.setattr(app_module, "_build_dynasty_player_detail_context", lambda *_, **kwargs: {"row": row})
     monkeypatch.setattr(app_module, "_mlb_availability_by_id", lambda: {
         "1": {"status": "injured", "offseason_hold": held, "hold_note": note},
     })

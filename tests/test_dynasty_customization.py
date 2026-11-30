@@ -367,6 +367,30 @@ class TestProspectModelScoreBoard(unittest.TestCase):
         self.assertIn('<td class="col-value val-pos">80.0</td>', body)
         self.assertIn('<td class="col-value val-pos">70.0</td>', body)
 
+    def test_score_range_renders_only_with_the_prospect_model_score(self):
+        from flask import render_template
+
+        row = replace(self.rows[0], context={
+            "prospect_model_score": 75.88,
+            "components": {"uncertainty": {
+                "band": "moderate", "lower": 68.88, "upper": 82.88,
+            }},
+        })
+        bodies = {}
+        for mode in ("prospects", "dd_dynasty"):
+            with flask_app.test_request_context(f"/rankings?mode={mode}"):
+                bodies[mode] = render_template(
+                    "partials/rankings_table_dynasty.html", mode=mode,
+                    dd_rows=[row], tiers={}, dd_schema_version="1.1",
+                    active_preset=None, dyn_z_map={}, prospect_movers=[],
+                    dynasty_dollars={}, callups="",
+                )
+        # The board table shows the score only (the range stays on the prospect card; keeps the row narrow on mobile).
+        self.assertIn('>75.9</td>', bodies["prospects"])
+        self.assertIn('>47.9</td>', bodies["dd_dynasty"])
+        self.assertNotIn("68.9-82.9", bodies["dd_dynasty"])
+        self.assertNotIn("Prospect score range", bodies["dd_dynasty"])
+
     def test_prospect_csv_keeps_model_values_and_prospect_order(self):
         context = {
             "dd_rows": app_module._prospect_rows(), "dynasty_dollars": {},

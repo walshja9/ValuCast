@@ -131,13 +131,24 @@ def _prospect_curve_scores(rank, role, table) -> dict:
     }
 
 
-def _apply_prospect_rank_curve(prospect_rows: list[dict], table: dict) -> None:
+def _apply_prospect_rank_curve(
+    prospect_rows: list[dict], table: dict, mlb_rows_by_id: dict[str, dict] | None = None,
+) -> None:
     for row in prospect_rows:
         rank, role = row["prospect_rank"], row["role"]
         context = dict(row.get("context") or {})
         context["prospect_model_score"] = row["value"]
         context["prospect_model_score_source"] = row.get("value_source")
-        row["value_by_preset"] = _prospect_curve_scores(rank, role, table)
+        curve_values = _prospect_curve_scores(rank, role, table)
+        mlb_row = (mlb_rows_by_id or {}).get(_mlbam_id(row)) or {}
+        mlb_values = dict(mlb_row.get("value_by_preset") or {})
+        row["value_by_preset"] = {
+            preset: max(
+                curve_value,
+                require_finite(mlb_values[preset], f"{mlb_row.get('id')}.value_by_preset.{preset}"),
+            ) if preset in mlb_values else curve_value
+            for preset, curve_value in curve_values.items()
+        }
         row["value"] = row["value_by_preset"]["5x5"]
         row["value_source"] = "valucast_prospect_rank_curve_v10"
         context["prospect_curve"] = {
@@ -146,6 +157,12 @@ def _apply_prospect_rank_curve(prospect_rows: list[dict], table: dict) -> None:
             "role": role,
             "t": round(_prospect_curve_t(rank, role), 4),
             "extrapolated": rank > PROSPECT_CURVE_FIT_MAX_RANK,
+            "curve_value_by_preset": curve_values,
+            "mlb_layer_floor": any(
+                value > curve_values[preset] for preset, value in row["value_by_preset"].items()
+            ),
+            "mlb_layer_value_by_preset": mlb_values,
+            "mlb_layer_row_id": mlb_row.get("id"),
         }
         row["context"] = context
 
@@ -1405,13 +1422,16 @@ def build_snapshot(
     # rookie line stays a ranked prospect (the Hughes case — called up at 0 MLB IP,
     # the old roster-membership test graduated him overnight and gutted his card).
     # His thin MLB-layer row is suppressed so the same identity never serves twice;
-    # value continuity stays with the prospect score until real graduation.
+    # Keep that row available as a floor on the prospect rank-curve value.
     retained_callup_ids = {
         mlbam_id
         for row in all_prospect_rows
         if (mlbam_id := _mlbam_id(row)) in active_mlb_ids
         and not _rookie_graduated(row)
     }
+    retained_callup_mlb_rows = [
+        row for row in mlb_rows if _mlbam_id(row) in retained_callup_ids
+    ]
     if retained_callup_ids:
         mlb_rows = [
             row for row in mlb_rows if _mlbam_id(row) not in retained_callup_ids
@@ -1520,7 +1540,14 @@ def build_snapshot(
         main_board_rows=prospect_rank.get("board") or [],
     )
     prospect_rows = _assign_visible_prospect_ranks(prospect_rows)
-    _apply_prospect_rank_curve(prospect_rows, table)
+    _apply_prospect_rank_curve(
+        prospect_rows,
+        table,
+        mlb_rows_by_id={
+            _mlbam_id(row): row
+            for row in retained_callup_mlb_rows + suppressed_mlb_rows
+        },
+    )
     prospects_excluded_by_mlb_identity_count = len(graduated_prospect_rows)
     graduated_prospect_sample = [
         {

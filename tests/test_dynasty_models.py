@@ -150,6 +150,21 @@ class TestDynastyRankingRow(unittest.TestCase):
         self.assertTrue(row.bucket_calibration_adjusted)
         self.assertEqual(row.bucket_calibration_label, "Lower-minors context")
 
+    def test_prospect_score_range_is_separate_from_qualitative_uncertainty(self):
+        row = self._row(dict(SAMPLE_PROSPECT, components={
+            "uncertainty": {"band": "moderate", "lower": 68.88, "upper": 82.88},
+        }))
+        self.assertEqual(row.uncertainty_label, "Moderate")
+        self.assertEqual(row.prospect_score_range_label, "Prospect score range 68.9-82.9")
+        self.assertIn("prospect model score", row.uncertainty_note)
+        self.assertFalse(any(char.isdigit() for char in row.uncertainty_note))
+        incomplete = self._row(dict(SAMPLE_PROSPECT, components={
+            "uncertainty": {"band": "wide", "lower": 68.88},
+        }))
+        self.assertEqual(incomplete.uncertainty_label, "Wide")
+        self.assertIsNone(incomplete.prospect_score_range_label)
+        self.assertIsNone(self._row(SAMPLE_PROSPECT).prospect_score_range_label)
+
     def test_is_prospect(self):
         mlb_row = self._row(SAMPLE_MLB)
         prospect_row = self._row(SAMPLE_PROSPECT)

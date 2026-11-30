@@ -51,12 +51,14 @@
             {% if row.dna %}<p class="dna-subtitle">{{ row.dna }}</p>{% endif %}
         </div>
         <div class="dynasty-headline">
-            <span class="headline-value"><span>ValuCast Value <a href="/glossary#dynasty-value" class="value-explainer-link" title="The format-specific 0-100 fantasy decision score.">(?)</a></span>{{ "%.1f" | format(headline_value if headline_value is defined else row.dynasty_value) }}</span>
-            {% set headline_context = namespace(parts=["Dynasty"]) %}
+            <span class="headline-value"><span>{% if prospect_score_mode %}Prospect Score{% else %}ValuCast Value <a href="/glossary#dynasty-value" class="value-explainer-link" title="The format-specific 0-100 fantasy decision score.">(?)</a>{% endif %}</span>{{ "%.1f" | format(headline_value if headline_value is defined else row.dynasty_value) }}</span>
+            {% set headline_context = namespace(parts=["Prospect" if prospect_score_mode else "Dynasty"]) %}
             {% if preset_label %}
             {% set headline_context.parts = headline_context.parts + [preset_label] %}
             {% endif %}
-            {% if confidence_range.get('low') is not none and confidence_range.get('high') is not none %}
+            {% if prospect_score_mode and row.prospect_score_range_label %}
+            {% set headline_context.parts = headline_context.parts + [row.prospect_score_range_label] %}
+            {% elif not row.is_prospect and confidence_range.get('low') is not none and confidence_range.get('high') is not none %}
             {% set headline_context.parts = headline_context.parts + ["Range " ~ ("%.0f" | format(confidence_range.get('low'))) ~ "–" ~ ("%.0f" | format(confidence_range.get('high')))] %}
             {% endif %}
             {% if row.tier is not none %}
@@ -124,7 +126,7 @@
                 {# Merged from the orphaned "Why this range?" block (net declutter). #}
                 {% if row.uncertainty_note %}
                 <div class="attribution-range">
-                    <span class="attribution-range-label">Why this range?</span>
+                    <span class="attribution-range-label">Prospect score uncertainty</span>
                     <p class="sample-context-note">{{ row.uncertainty_note }}</p>
                     {% if row.uncertainty_driver_items %}
                     <div class="uncertainty-driver-row">

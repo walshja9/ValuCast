@@ -3667,11 +3667,15 @@ def _prospect_player_card_png(row):
     draw.text((76, 314), _graphic_fit_text(draw, meta, _graphic_font(22, mono=True), 600), fill=muted, font=_graphic_font(22, mono=True))
     draw.text((76, 350), _graphic_fit_text(draw, pool_label, _graphic_font(18, mono=True), 600), fill=muted, font=_graphic_font(18, mono=True))
 
-    draw.rounded_rectangle((806, 250, 984, 360), radius=8, fill=(14, 29, 30), outline=(20, 59, 55), width=1)
-    draw.text((824, 266), "VALUCAST VALUE", fill=muted, font=_graphic_font(13, bold=True))
-    draw.text((824, 286), f"{row.dynasty_value:.1f}", fill=green, font=_graphic_font(38, bold=True, mono=True))
+    draw.rounded_rectangle((718, 250, 984, 368), radius=8, fill=(14, 29, 30), outline=(20, 59, 55), width=1)
+    draw.text((736, 266), "PROSPECT SCORE", fill=muted, font=_graphic_font(13, bold=True))
+    prospect_score = getattr(row, "prospect_score", row.dynasty_value)
+    draw.text((736, 286), f"{prospect_score:.1f}", fill=green, font=_graphic_font(38, bold=True, mono=True))
     rank_text = f"P#{row.prospect_rank}" if row.prospect_rank is not None else f"#{row.dynasty_rank}"
-    draw.text((824, 332), rank_text, fill=muted, font=_graphic_font(16, bold=True, mono=True))
+    draw.text((736, 332), rank_text, fill=muted, font=_graphic_font(16, bold=True, mono=True))
+    score_range = getattr(row, "prospect_score_range_label", None)
+    if score_range:
+        draw.text((736, 350), score_range, fill=muted, font=_graphic_font(12))
 
     receipt = context.get("ahead_of_consensus")
     receipt_text = _ahead_of_consensus_receipt_text(receipt)
@@ -4055,11 +4059,12 @@ def _dynasty_confidence_lines(row):
     level = _format_context_label(confidence.get("level"))
     if level:
         lines.append(f"{level} confidence")
-    value_range = confidence.get("range") or {}
-    low = value_range.get("low")
-    high = value_range.get("high")
-    if isinstance(low, (int, float)) and isinstance(high, (int, float)):
-        lines.append(f"Range {low:.0f}-{high:.0f}")
+    if not getattr(row, "is_prospect", False):
+        value_range = confidence.get("range") or {}
+        low = value_range.get("low")
+        high = value_range.get("high")
+        if isinstance(low, (int, float)) and isinstance(high, (int, float)):
+            lines.append(f"Range {low:.0f}-{high:.0f}")
     return lines
 
 
@@ -11011,7 +11016,7 @@ def health_ready():
     return jsonify(body), (200 if ready else 503)
 
 
-def _build_dynasty_player_detail_context(player_id, args):
+def _build_dynasty_player_detail_context(player_id, args, *, prospect_score_mode=False):
     """Shared DD player-detail context for dynasty/prospect detail surfaces."""
     dd_row = dd_store.get_by_id(player_id)
     if dd_row is None:
@@ -11150,15 +11155,24 @@ def _build_dynasty_player_detail_context(player_id, args):
             ]
         dyn_category_summary = _dynasty_category_summary(dyn_cats, dyn_pcats)
 
+    prospect_score_mode = prospect_score_mode and dd_row.is_prospect
     active_preset = _active_value_preset(args)
     has_preset_values = hasattr(dd_row, "value_for")
-    tuned = bool(has_preset_values and active_preset and dd_row.value_is_league_tuned(active_preset))
+    tuned = bool(
+        not prospect_score_mode and has_preset_values and active_preset
+        and dd_row.value_is_league_tuned(active_preset)
+    )
     context = {
         "row": dd_row,
+        "prospect_score_mode": prospect_score_mode,
         "active_preset": active_preset,
-        "headline_value": dd_row.value_for(active_preset) if has_preset_values else dd_row.dynasty_value,
+        "headline_value": (
+            getattr(dd_row, "prospect_score", dd_row.dynasty_value) if prospect_score_mode
+            else dd_row.value_for(active_preset) if has_preset_values else dd_row.dynasty_value
+        ),
         "headline_rank": (
-            _preset_rank_by_id(active_preset).get(dd_row.id) if tuned else dd_row.dynasty_rank
+            dd_row.prospect_rank if prospect_score_mode and dd_row.prospect_rank is not None
+            else _preset_rank_by_id(active_preset).get(dd_row.id) if tuned else dd_row.dynasty_rank
         ),
         "preset_label": _TRADE_PRESET_LABELS.get(active_preset) if tuned else None,
         "dyn_result": dyn_result,
@@ -11203,7 +11217,9 @@ def player_detail(player_id):
             return redirect("/?" + urlencode({"mode": mode, "search": player_name}))
 
     if mode in ("dd_dynasty", "prospects") and dd_store.is_available:
-        context = _build_dynasty_player_detail_context(player_id, request.args)
+        context = _build_dynasty_player_detail_context(
+            player_id, request.args, prospect_score_mode=mode == "prospects",
+        )
         if context is None:
             abort(404)
         return render_template("partials/player_detail_dynasty.html", **context)

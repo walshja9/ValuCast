@@ -502,11 +502,16 @@ class PublicSnapshotRow:
     def uncertainty_label(self) -> str | None:
         context = self.uncertainty_context
         band = str(context.get("band") or "").replace("_", " ").title()
+        return band or None
+
+    @property
+    def prospect_score_range_label(self) -> str | None:
+        context = self.uncertainty_context
         lower = _clean_float(context.get("lower"))
         upper = _clean_float(context.get("upper"))
         if lower is None or upper is None:
-            return band or None
-        return f"{band or 'Model'} band: {lower:.1f}-{upper:.1f}"
+            return None
+        return f"Prospect score range {lower:.1f}-{upper:.1f}"
 
     @property
     def uncertainty_driver_items(self) -> tuple[dict[str, str], ...]:
