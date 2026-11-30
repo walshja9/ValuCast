@@ -17,6 +17,7 @@ from prospects.rank_v1 import (
     _confidence,
     _input_lookup,
     _sample_reliability_score,
+    _score_components,
     _universal_outcome_index,
     _with_verified_investment_facts,
     build_prospect_rank_from_stage1,
@@ -49,7 +50,8 @@ def test_rank_v1_wrapper_equals_shared_core_exactly():
         contract,
         investment_permitted_use="prospect_rank_v1_factual_investment_context_only",
         rank_name="ValuCast Prospect Rank v1",
-        rank_version="0.2.9",
+        # AUDIT-4: one rank-version bump covers the combined formula fixes.
+        rank_version="0.2.10",
         score_source="prospect_model_v0_6",
         model_score_field=None,
         normalize_role_quantiles=True,
@@ -69,6 +71,53 @@ def test_layer_reliability_wins_over_model_profile():
         {},
         {"sample_reliability": 0.573},
     ) == 57.3
+
+
+def test_blended_model_score_uses_outcome_for_rejected_impact():
+    impact = "expected_category_impact_score"
+    outcome = "expected_outcome_score"
+    normalized = rank_v1._model_score_field_normalized_key(impact)
+    profile = {outcome: 0.6, impact: 0.2, normalized: 0.2}
+    assert rank_v1._model_score(profile) == 43.2
+    assert rank_v1._model_score({**profile, "impact_gate": "active"}) == 43.2
+    assert rank_v1._model_score({outcome: 0.6, impact: 0.0, "impact_gate": "active"}) == 34.8
+
+    for status in ("fallback", "failed", "insufficient_sample", "unknown", None):
+        rejected = {**profile, "impact_gate": status}
+        assert rank_v1._model_score(rejected) == 60.0
+        assert rank_v1._model_score({**rejected, outcome: 0.0}) == 0.0
+        assert rank_v1._model_score({**rejected, outcome: None}) is None
+        assert rank_v1._model_score(rejected, model_score_field=impact) == 20.0
+        normalization = rank_v1._model_score_normalization_component(rejected)
+        assert normalization is None
+
+
+def test_rejected_impact_is_excluded_from_both_role_quantile_passes():
+    impact = "expected_category_impact_score"
+    outcome = "expected_outcome_score"
+    normalized = rank_v1._model_score_field_normalized_key(impact)
+    percentile = rank_v1._model_score_field_percentile_key(impact)
+    rows = [
+        {"mlbam_id": "1", "role": "pitcher", outcome: 0.5, impact: 0.3, "impact_gate": "active"},
+        {"mlbam_id": "2", "role": "pitcher", outcome: 0.7, impact: 0.6, "impact_gate": "active"},
+        {"mlbam_id": "3", "role": "hitter", outcome: 0.8, impact: 0.9, "impact_gate": "active"},
+        {"mlbam_id": "4", "role": "hitter", outcome: 0.3, impact: 0.99, "impact_gate": "fallback",
+         normalized: 0.99, percentile: 0.99},
+    ]
+    expected = [dict(row) for row in rows]
+    for field in (impact, normalized, percentile):
+        expected[-1].pop(field)
+    rank_v1._apply_role_quantile_model_score_normalization(expected)
+
+    lookup = rank_v1._model_lookup({"ranked": rows})
+    actual = [lookup[row["mlbam_id"], row["role"]] for row in rows]
+    assert rows[-1][normalized] == rows[-1][percentile] == 0.99
+    for board_pass in (False, True):
+        if board_pass:
+            rank_v1._apply_role_quantile_model_score_normalization(actual)
+        assert actual[:-1] == expected[:-1]
+        assert actual[-1] == {**expected[-1], impact: 0.99}
+        assert rank_v1._model_score(actual[-1]) == rank_v1._model_score(expected[-1])
 
 
 def test_tiny_return_sample_cannot_penalize_prior_model_more_than_inactivity():
@@ -227,37 +276,226 @@ def test_verified_investment_overlay_fails_closed(evidence, message):
         )
 
 
-def test_universal_outcome_index_excludes_star_ceiling():
-    # 7/7: star_probability fails its own held-out validation gate (worse than
-    # a naive historical-neighbor baseline for hitters; below the promotion
-    # threshold for pitchers), while role/regular-probability passes. The old
-    # formula (role*50 + star*100, or the equivalent expected_factual_outcome_tier
-    # = role + 2*star shortcut) let the losing signal outweigh the winning one
-    # 2:1 inside a component that drives 15-76% of live rank. Two prospects
-    # with IDENTICAL role-or-better odds but very different star upside must
-    # now score identically here -- star must contribute nothing.
-    # role_or_better_probability = role + star (cumulative, per decision_signal
-    # in prospects/dynasty.py) -- both fixtures hold the pure role component at
-    # 0.5 constant and only vary star, so role_or_better differs accordingly.
-    high_star = {"dynasty_signal": {
-        "role_or_better_probability": 0.9, "star_ceiling_probability": 0.4,
-        "expected_factual_outcome_tier": 1.7,
-    }}
-    low_star = {"dynasty_signal": {
-        "role_or_better_probability": 0.5, "star_ceiling_probability": 0.0,
-        "expected_factual_outcome_tier": 0.5,
-    }}
-    assert _universal_outcome_index(high_star) == _universal_outcome_index(low_star) == 25.0
+def test_universal_outcome_index_is_role_or_better_only():
+    def sig(role_or_better, star):
+        return {"dynasty_signal": {
+            "role_or_better_probability": role_or_better,
+            "star_ceiling_probability": star,
+        }}
 
-    # A pure role_probability/star_probability distribution (no dynasty_signal
-    # tier shortcut) must fall back the same way -- role only, no star.
-    dist_high_star = {"outcome_distribution": {"role_probability": 0.3, "star_probability": 0.4}}
-    dist_low_star = {"outcome_distribution": {"role_probability": 0.3, "star_probability": 0.0}}
-    assert _universal_outcome_index(dist_high_star) == _universal_outcome_index(dist_low_star) == 15.0
+    assert _universal_outcome_index(sig(0.6, 0.0)) == 30.0
+    # AUDIT-4: cumulative role-or-better is no longer reduced by star upside.
+    assert _universal_outcome_index(sig(0.6, 0.4)) == 30.0  # was 10.0
+    assert _universal_outcome_index(sig(0.9, 0.4)) == 45.0  # was 25.0
+    assert _universal_outcome_index(sig(0.5, 0.0)) == 25.0
+    assert _universal_outcome_index(sig(1.0, 0.28)) == 50.0
 
-    # Missing/empty profile still degrades safely to 0, not an exception.
+    def dist(role, star):
+        return {"outcome_distribution": {
+            "role_probability": role, "star_probability": star,
+        }}
+
+    # AUDIT-4: the fallback uses role + star, matching the cumulative signal.
+    assert _universal_outcome_index(dist(0.6, 0.0)) == 30.0
+    assert _universal_outcome_index(dist(0.2, 0.4)) == 30.0  # was 10.0
+    assert _universal_outcome_index(dist(0.3, 0.4)) == 35.0  # was 15.0
     assert _universal_outcome_index(None) == 0.0
     assert _universal_outcome_index({}) == 0.0
+
+
+def test_score_components_do_not_lower_a_prospect_for_star_upside():
+    def layer(star):
+        return {"role": "hitter", "sample_reliability": 0.5, "dynasty_signal": {
+            "role_or_better_probability": 0.6, "star_ceiling_probability": star,
+        }}
+
+    low, low_source, low_c = _score_components(
+        None, layer(0.0), None, normalize_role_quantiles=False,
+    )
+    high, high_source, high_c = _score_components(
+        None, layer(0.4), None, normalize_role_quantiles=False,
+    )
+    assert low_source == high_source == "universal_fallback"
+    assert low_c["universal_outcome_index"] == high_c["universal_outcome_index"] == 30.0
+    # AUDIT-4: 0.76*30 + 0.14*25 + 0.10*50 = 31.3 (was 31.3 vs 16.1).
+    assert low == high == 31.3
+
+
+@pytest.mark.parametrize("role", ["hitter", "pitcher"])
+def test_pedigree_cap_is_monotone_in_uncapped_score(monkeypatch, role):
+    monkeypatch.setattr(rank_v1, "_age_level_context_score", lambda *args: 0.0)
+    weight = rank_v1.SCORE_WEIGHTS[rank_v1.PEDIGREE_SCORE_SOURCE]["universal_outcome_index"]
+
+    def score(uncapped):
+        value, components = rank_v1._pedigree_fallback_score_components(
+            {"role": role, "level": "A"}, None, role, uncapped / weight, 0.0, 0.0,
+        )
+        assert components["pedigree_score_uncapped"] == uncapped
+        assert value < components["pedigree_score_cap"]
+        return value
+
+    # AUDIT-7: crossing the cap must never reverse the uncapped score order.
+    assert score(56.40) >= score(47.45)
+    assert score(56.40) >= score(48.00)
+    values = [score(step / 2) for step in range(201)]
+    assert all(left <= right for left, right in zip(values, values[1:]))
+
+
+def test_prior_year_hitter_strength_uses_raw_milb_ops():
+    factual = rank_v1._factual_current_context(
+        {"level": "AAA", "plate_appearances": 450, "ops": 0.900,
+         "source_kind": "latest_milb_history"},
+        "hitter",
+    )
+    assert factual["ops_milb"] == 0.900
+    assert "ops" not in factual
+    _, components = _bucket_calibration_adjustment(
+        30.0, "prospect_model_v0_6", None, {"level": "AAA"},
+        {"role": "hitter", "level": "AAA"}, {"factual_current_context": factual},
+    )
+    # AUDIT-6: min(1,450/400)*clamp((.900-.650)/.200,0,1)=1;
+    # -20*(1-.30*1)=-14.00, rather than the missing-OPS penalty of -20.00.
+    assert components["bucket_calibration"]["adjustment"] == -14.00
+
+
+def test_prior_year_hitter_strength_preserves_raw_history_ops_fallback():
+    assert rank_v1._prior_year_strength({"sample": 450, "ops": 0.900}, "hitter") == 1.0
+    assert rank_v1._prior_year_strength(
+        {"sample": 450, "ops_milb": 0.0, "ops": 0.900}, "hitter",
+    ) == 0.0
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf")])
+@pytest.mark.parametrize("field", [
+    "expected_outcome_score", "expected_category_impact_score", "sample_reliability",
+])
+def test_rank_v1_refuses_non_finite_model_fields_instead_of_falling_back(field, bad):
+    model = _prospect_model()
+    model["ranked"][0][field] = bad
+    with pytest.raises(ValueError, match="non-finite"):
+        build_prospect_rank_v1(_universe(), _dynasty_layer(), model, _input_contract())
+
+
+@pytest.mark.parametrize("source", ["model", "outcome"])
+def test_rank_v1_refuses_non_finite_off_board_stage1_profiles(source):
+    model = _prospect_model()
+    layer = _dynasty_layer()
+    universe = _universe()
+    universe["players"] = universe["players"][1:]
+    universe["candidate_count"] = 1
+    profile = model["ranked"][0] if source == "model" else layer["profiles"][0]
+    profile["sample_reliability"] = float("nan")
+    with pytest.raises(ValueError, match="non-finite"):
+        build_prospect_rank_v1(universe, layer, model, _input_contract())
+
+
+@pytest.mark.parametrize("source", ["input", "signal", "distribution"])
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf"), "NaN"])
+def test_rank_v1_refuses_non_finite_unselected_inputs_before_quantiles(monkeypatch, source, bad):
+    contract = _input_contract()
+    layer = _dynasty_layer()
+    if source == "input":
+        contract["current"]["hitters"].append({"mlbam_id": 999, "ops": bad})
+    elif source == "signal":
+        layer["profiles"][0]["dynasty_signal"]["role_or_better_probability"] = bad
+    else:
+        layer["profiles"][0]["outcome_distribution"]["star_probability"] = bad
+
+    def unexpected_quantile(*args, **kwargs):
+        pytest.fail("non-finite inputs reached role-quantile normalization")
+
+    monkeypatch.setattr(rank_v1, "_apply_role_quantile_model_score_normalization", unexpected_quantile)
+    with pytest.raises(ValueError, match="non-finite"):
+        build_prospect_rank_v1(_universe(), layer, _prospect_model(), contract)
+
+
+def test_rank_v1_rejects_non_finite_bonus_before_verified_overlay():
+    contract = _input_contract()
+    contract["current"]["hitters"][1]["signing_bonus"] = float("nan")
+    with pytest.raises(ValueError, match="signing_bonus: non-finite"):
+        build_prospect_rank_v1(
+            _universe(), _dynasty_layer(), _prospect_model(), contract,
+            investment_evidence=_investment_evidence(),
+        )
+
+
+@pytest.mark.parametrize("missing", [None, "", "not a number"])
+def test_rank_v1_keeps_missing_model_values_legal(missing):
+    model = _prospect_model()
+    model["ranked"][0]["expected_category_impact_score"] = missing
+    assert build_prospect_rank_v1(
+        _universe(), _dynasty_layer(), model, _input_contract(),
+    )["board"]
+    del model["ranked"][0]["expected_category_impact_score"]
+    assert build_prospect_rank_v1(
+        _universe(), _dynasty_layer(), model, _input_contract(),
+    )["board"]
+
+
+def test_shared_rank_refuses_non_finite_custom_score_without_quantiles():
+    stage1 = rank_v1.build_stage1_contract(
+        _prospect_model(), _dynasty_layer(), _input_contract()["generated_at"],
+    )
+    stage1["profiles_by_key"][("1", "hitter")]["model_profile"]["custom_score"] = float("inf")
+    with pytest.raises(ValueError, match="non-finite.*custom_score"):
+        build_prospect_rank_from_stage1(
+            _universe(), stage1, _input_contract(),
+            investment_permitted_use="prospect_rank_v1_factual_investment_context_only",
+            rank_name=rank_v1.RANK_NAME, rank_version=rank_v1.RANK_VERSION,
+            score_source="prospect_model_v0_6", model_score_field="custom_score",
+            normalize_role_quantiles=False,
+        )
+
+
+@pytest.mark.parametrize("graduated", [False, True])
+def test_rank_v1_refuses_non_finite_final_scores_before_sorting(monkeypatch, graduated):
+    monkeypatch.setattr(
+        rank_v1, "_bucket_calibration_adjustment",
+        lambda score, source, layer, input_row, universe_row, components, career_entry=None, **kwargs:
+            (float("nan") if universe_row["mlbam_id"] == 1 else score, components),
+    )
+    contract = _input_contract()
+    contract["mlb_service"] = [
+        {"mlbam_id": 1, "role": "hitter", "graduated": graduated},
+    ]
+    with pytest.raises(ValueError, match=r"prospect rank 1/hitter\.score: non-finite"):
+        build_prospect_rank_v1(
+            _universe(), _dynasty_layer(), _prospect_model(), contract,
+            mlb_roster_status=_mlb_roster_status([1]) if graduated else None,
+        )
+
+
+def test_archive_rank_refuses_non_finite_values_and_preserves_previous_file(tmp_path):
+    payload = build_prospect_rank_v1(
+        _universe(), _dynasty_layer(), _prospect_model(), _input_contract(),
+    )
+    payload["board"][0]["score"] = float("inf")
+    path = tmp_path / "2026-06-13.json"
+    path.write_text("previous archive", encoding="utf-8")
+    with pytest.raises(ValueError, match="non-finite"):
+        rank_v1.archive_rank(payload, "2026-06-13", archive_dir=tmp_path)
+    assert path.read_text(encoding="utf-8") == "previous archive"
+    assert not path.with_suffix(".json.tmp").exists()
+
+
+def test_run_rank_v1_refuses_non_finite_payload_and_preserves_previous_file(tmp_path, monkeypatch):
+    payload = {"board": [{"score": float("nan")}]}
+    monkeypatch.setattr(rank_v1, "build_prospect_rank_v1", lambda *args, **kwargs: payload)
+    monkeypatch.setattr(rank_v1, "load_milb_history_index", lambda: {})
+    input_path = tmp_path / "input.json"
+    input_path.write_text("{}", encoding="utf-8")
+    artifact_path = tmp_path / "rank.json"
+    artifact_path.write_text("previous artifact", encoding="utf-8")
+    with pytest.raises(ValueError, match="non-finite"):
+        run_prospect_rank_v1(
+            prospect_universe_path=input_path, dynasty_layer_path=input_path,
+            prospect_model_path=input_path, input_contract_path=input_path,
+            investment_evidence_path=None, availability_path=None, mlb_roster_status_path=None,
+            artifact_path=artifact_path, archive_dir=tmp_path / "archive",
+        )
+    assert artifact_path.read_text(encoding="utf-8") == "previous artifact"
+    assert not artifact_path.with_suffix(".json.tmp").exists()
+    assert not (tmp_path / "archive").exists()
 
 
 def _feed(extra_players=None):
@@ -1132,6 +1370,16 @@ def test_rank_v1_reports_the_served_stage1_contract():
     assert payload["input_artifacts"]["stage1_contract_version"] == "1.0.0"
     assert payload["input_artifacts"]["stage1_state"] == "incumbent"
     assert payload["input_artifacts"]["stage1_profile_count"] == 2
+
+
+def test_rank_v1_rejects_a_hitter_model_profile_without_impact_gate():
+    prospect_model = _prospect_model()
+    del prospect_model["ranked"][0]["impact_gate"]
+
+    with pytest.raises(ValueError, match="hitter model profile 1 is missing impact_gate"):
+        build_prospect_rank_v1(
+            _universe(), _dynasty_layer(), prospect_model, _input_contract()
+        )
 
 
 def test_rank_v1_rejects_a_research_stage1_state():

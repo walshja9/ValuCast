@@ -11,7 +11,7 @@ The public product and experimental research lineages have separate release gate
 ## What It Does
 
 - **Season outlook:** current-season YTD actuals (MLB Stats API) + Steamer ROS projections (FanGraphs) = projected full-season stat lines; before a season starts, Steamer full-season projections for the upcoming season
-- **Any format:** H2H Categories, Roto (SGP), or Points leagues
+- **Any format:** H2H Categories, Roto (player-pool gaps), or Points leagues
 - **26 categories:** 13 hitting + 13 pitching, with custom weights
 - **SP/RP split:** Separate baselines for starters and relievers
 - **Instant results:** No uploads, no accounts — pick your format, see rankings
@@ -53,7 +53,7 @@ FanGraphs API  →  scraper/fangraphs.py    →  scraper/combine.py  →  data/p
 
 ## Engine
 
-The valuation engine is format-agnostic. A league config declares scoring mode, categories, weights, and roster settings. The engine produces z-scores (or SGP/points) against the player pool.
+The valuation engine is format-agnostic. A league config declares scoring mode, categories, weights, and roster settings. H2H Categories uses z-scores. Roto scales each weighted category impact by the average gap between adjacent eligible players sorted by category impact. Its inputs are player projections. Points leagues use their configured scoring rules.
 
 Post-processors adjust raw scores:
 

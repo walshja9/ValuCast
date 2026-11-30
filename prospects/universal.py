@@ -13,6 +13,8 @@ from pathlib import Path
 from statistics import mean
 from zoneinfo import ZoneInfo
 
+from quality.finite import dumps_strict, require_finite, require_finite_inputs
+
 from prospects.gate import decide_gate
 from prospects import model as _prospect_model_flags
 from prospects.level_translation_challenger import (
@@ -48,7 +50,7 @@ ARCHIVE_DIR = (
 OUTCOME_HORIZON_YEARS = 4  # fixed training-label window (mirrors adapter/dynasty backtests)
 
 MODEL_NAME = "ValuCast Universal Prospect Model"
-MODEL_VERSION = "0.4.0"
+MODEL_VERSION = "0.4.1"
 MODEL_STATUS = "shadow_only"
 INPUT_SCHEMA_SOURCES = {
     "1.0": {
@@ -178,6 +180,7 @@ def validate_input_contract(contract: dict) -> None:
     for key in ("historical", "historical_mlb_seasons", "current", "mlb_service"):
         if key not in contract:
             raise ValueError(f"Prospect input contract missing {key}")
+    require_finite_inputs(contract, "universal input")
 
 
 def load_input_contract(path: Path = INPUT_PATH) -> dict:
@@ -530,6 +533,7 @@ TARGET_SPECS = {
 
 
 def _clamp(value: float) -> float:
+    value = require_finite(value, "universal clamp")
     return max(0.0, min(1.0, value))
 
 
@@ -883,13 +887,17 @@ def _coherent_outcome_distribution(outcomes: dict) -> dict:
     # => an impossible 0.84 bust). Clamp established up to the stricter-volume head so
     # bust = 1 - established stays coherent, and write it back so the stored node
     # agrees with the distribution.
+    star_ceiling = 1.0
     for stricter_key in ("regular_probability", "rotation_probability"):
         node = outcomes.get(stricter_key)
         if isinstance(node, dict) and node.get("prediction") is not None:
-            established = max(established, _clamp(float(node["prediction"])))
+            stricter_probability = _clamp(float(node["prediction"]))
+            established = max(established, stricter_probability)
+            star_ceiling = min(star_ceiling, stricter_probability)
     outcomes["established_probability"]["prediction"] = round(established, 4)
     star = min(
         established,
+        star_ceiling,
         _clamp(float(outcomes["star_probability"]["prediction"])),
     )
     outcomes["star_probability"]["prediction"] = round(star, 4)
@@ -979,7 +987,8 @@ def _target_contract() -> dict:
         ),
         "outcome_distribution": (
             "bust = 1 - established; star is a factual volume/production "
-            "probability capped at established; role is the remainder"
+            "probability capped at established and the regular/rotation threshold; "
+            "role is the remainder"
         ),
         "validation": "player-grouped expanding-window",
         "mature_through": MATURE_THROUGH,
@@ -1152,7 +1161,7 @@ def archive_predictions(
         "candidate_count": payload["candidate_count"],
         "profiles": payload["profiles"],
     }
-    text = json.dumps(archive, sort_keys=True, separators=(",", ":"))
+    text = dumps_strict(archive, "universal prediction archive", sort_keys=True, separators=(",", ":"))
     if path.exists() and path.read_text(encoding="utf-8") == text:
         return path, False
     tmp = path.with_suffix(path.suffix + ".tmp")
@@ -1164,7 +1173,7 @@ def archive_predictions(
 def write_artifact(payload: dict, path: Path = ARTIFACT_PATH) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
+    tmp.write_text(dumps_strict(payload, "universal model", indent=2, sort_keys=True), encoding="utf-8")
     os.replace(tmp, path)
     return path
 

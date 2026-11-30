@@ -286,7 +286,8 @@ def _movement_sides(
         if not start or not end:
             counters["history_limited_count"] += 1
             continue
-        score_delta = end["score"] - start["score"]
+        # Compare the published two-decimal delta, as _movement_row displays it.
+        score_delta = round(end["score"] - start["score"], 2)
         if abs(score_delta) < MIN_SCORE_DELTA:
             counters["below_threshold_count"] += 1
             continue

@@ -31,6 +31,12 @@ from prospects.model import (
 )
 from prospects.stage1_contract import build_stage1_contract
 from prospects.universe import ARTIFACT_PATH as PROSPECT_UNIVERSE_PATH
+from quality.finite import (
+    NonFiniteValueError,
+    dumps_strict,
+    require_finite,
+    require_finite_inputs,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 MILB_SEASON_STATS_PATH = ROOT / "data" / "prospects" / "raw" / "milb_season_stats.json"
@@ -43,7 +49,7 @@ ARTIFACT_PATH = ROOT / "data" / "models" / "valucast_prospect_rank_v1.json"
 ARCHIVE_DIR = ROOT / "data" / "prediction_archive" / "valucast_prospect_rank_v1"
 
 RANK_NAME = "ValuCast Prospect Rank v1"
-RANK_VERSION = "0.2.9"
+RANK_VERSION = "0.2.10"
 
 PITCHER_POSITIONS = {"P", "SP", "RP"}
 PEDIGREE_SCORE_SOURCE = "prospect_pedigree_v0_7"
@@ -347,6 +353,31 @@ def _model_lookup(
         if key:
             lookup[key] = row
     return lookup
+
+
+def _require_finite_stage1_scores(stage1_by_key: dict, model_score_field: str | None) -> None:
+    bad = []
+    model_fields = (
+        *MODEL_COMPONENT_WEIGHTS, "sample_reliability",
+        *([model_score_field] if model_score_field else []),
+    )
+    for key, profile in stage1_by_key.items():
+        for source, fields in (
+            (profile.get("model_profile") or {}, model_fields),
+            (profile.get("outcome_profile") or {}, ("sample_reliability",)),
+        ):
+            for field in fields:
+                value = source.get(field)
+                if value in (None, ""):
+                    continue
+                try:
+                    numeric = float(value)
+                except (TypeError, ValueError):
+                    continue
+                if not math.isfinite(numeric):
+                    bad.append(f"{key[0]}/{key[1]}.{field}={value!r}")
+    if bad:
+        raise NonFiniteValueError(f"non-finite stage 1 score input(s), first 10: {', '.join(bad[:10])}")
 
 
 def _layer_lookup(dynasty_layer: dict) -> dict[tuple[str, str], dict]:
@@ -896,14 +927,26 @@ def _pooled_quantile_value(sorted_values: list[float], percentile: float) -> flo
     return lower + (upper - lower) * (position - lower_index)
 
 
+def _model_score_component_enabled(model_profile: dict, field: str) -> bool:
+    # Legacy profiles omit the gate. A recorded gate must approve the impact head.
+    return (
+        field != "expected_category_impact_score"
+        or model_profile.get("impact_gate", "active") == "active"
+    )
+
+
 def _apply_role_quantile_model_score_normalization(rows: list[dict]) -> None:
     for field in MODEL_COMPONENT_WEIGHTS:
-        scored_rows = [
-            row
-            for row in rows
-            if row.get("role") in {"hitter", "pitcher"}
-            and _clean_float(row.get(field)) is not None
-        ]
+        normalized_key = _model_score_field_normalized_key(field)
+        percentile_key = _model_score_field_percentile_key(field)
+        scored_rows = []
+        for row in rows:
+            if not _model_score_component_enabled(row, field):
+                row.pop(normalized_key, None)
+                row.pop(percentile_key, None)
+                continue
+            if row.get("role") in {"hitter", "pitcher"} and _clean_float(row.get(field)) is not None:
+                scored_rows.append(row)
         pooled_values = sorted(_clean_float(row.get(field)) for row in scored_rows)
         if not pooled_values:
             continue
@@ -935,12 +978,14 @@ def _apply_role_quantile_model_score_normalization(rows: list[dict]) -> None:
                     row = role_rows[index]
                     if normalized is None:
                         continue
-                    row[_model_score_field_percentile_key(field)] = round(percentile, 6)
-                    row[_model_score_field_normalized_key(field)] = round(normalized, 6)
+                    row[percentile_key] = round(percentile, 6)
+                    row[normalized_key] = round(normalized, 6)
                 start = end + 1
 
 
 def _model_score_component_value(model_profile: dict, field: str) -> float | None:
+    if not _model_score_component_enabled(model_profile, field):
+        return None
     normalized = _clean_float(
         model_profile.get(_model_score_field_normalized_key(field))
     )
@@ -954,6 +999,8 @@ def _model_score_normalization_component(model_profile: dict | None) -> dict | N
         return None
     fields = {}
     for field in MODEL_COMPONENT_WEIGHTS:
+        if not _model_score_component_enabled(model_profile, field):
+            continue
         normalized = _clean_float(
             model_profile.get(_model_score_field_normalized_key(field))
         )
@@ -1027,12 +1074,14 @@ def _universal_outcome_index(layer_profile: dict | None) -> float:
     signal = (layer_profile or {}).get("dynasty_signal") or {}
     role_or_better = _clean_float(signal.get("role_or_better_probability"))
     if role_or_better is not None:
-        star = _clean_float(signal.get("star_ceiling_probability")) or 0.0
-        role = max(0.0, role_or_better - star)
-        return round(max(0.0, min(100.0, role * 50.0)), 2)
+        return round(max(0.0, min(100.0, role_or_better * 50.0)), 2)
     distribution = (layer_profile or {}).get("outcome_distribution") or {}
-    role = _clean_float(distribution.get("role_probability")) or 0.0
-    return round(max(0.0, min(100.0, role * 50.0)), 2)
+    # role_probability is exclusive; role-or-better includes the star bucket.
+    role_or_better = (
+        (_clean_float(distribution.get("role_probability")) or 0.0)
+        + (_clean_float(distribution.get("star_probability")) or 0.0)
+    )
+    return round(max(0.0, min(100.0, role_or_better * 50.0)), 2)
 
 
 def _sample_reliability_score(
@@ -1162,21 +1211,13 @@ def _pedigree_fallback_score_components(
         reliability_score,
         investment_score,
     )
-    cap_compressed = uncapped_score > cap
+    compression_start = cap - PEDIGREE_CAP_COMPRESSION_WINDOW
+    cap_compressed = uncapped_score > compression_start
     if cap_compressed:
-        overage = min(1.0, (uncapped_score - cap) / 20.0)
-        context_blend = (
-            0.35 * max(0.0, min(1.0, (investment_score - PEDIGREE_MIN_INVESTMENT_SCORE) / 10.0))
-            + 0.25 * max(0.0, min(1.0, reliability_score / 100.0))
-            + 0.25 * max(0.0, min(1.0, universal_score / 100.0))
-            + 0.15 * max(0.0, min(1.0, age_level_score / 100.0))
-        )
-        score = min(
-            cap - 0.01,
-            cap
-            - PEDIGREE_CAP_COMPRESSION_WINDOW
-            + 0.8 * overage
-            + 0.4 * context_blend,
+        # Start below the cap so compression stays continuous and monotone.
+        overage = uncapped_score - compression_start
+        score = cap - PEDIGREE_CAP_COMPRESSION_WINDOW / (
+            1.0 + overage / PEDIGREE_CAP_COMPRESSION_WINDOW
         )
     else:
         score = uncapped_score
@@ -1369,7 +1410,10 @@ def _prior_year_strength(factual: dict, role: str) -> float:
         prod = max(0.0, min(1.0, (kbb - 5.0) / 15.0))
     elif role == "hitter":
         size = min(1.0, samp / 400.0)
-        ops = _clean_float((factual or {}).get("ops")) or 0.0
+        ops = _clean_float((factual or {}).get("ops_milb"))
+        if ops is None:
+            # Career-continuity callers pass raw history rows with ops.
+            ops = _clean_float((factual or {}).get("ops")) or 0.0
         prod = max(0.0, min(1.0, (ops - 0.650) / 0.200))
     else:
         return 0.0
@@ -2187,12 +2231,26 @@ def build_prospect_rank_from_stage1(
 ) -> dict:
     if stage1.get("score_source") != score_source:
         raise ValueError("Stage 1 score source does not match the requested rank lineage")
+    stage1_by_key = stage1["profiles_by_key"]
+    _require_finite_stage1_scores(stage1_by_key, model_score_field)
+    require_finite_inputs(
+        {
+            "stage1": stage1,
+            "universe": prospect_universe,
+            "input_contract": input_contract,
+            "availability": prospect_availability,
+            "milb_history": milb_history_by_key,
+            "mlb_roster_status": mlb_roster_status,
+            "investment_evidence": investment_evidence,
+            "consensus_snapshots": consensus_snapshots,
+        },
+        "prospect rank inputs",
+    )
     input_contract, investment_evidence_audit = _with_verified_investment_facts(
         input_contract,
         investment_evidence,
         expected_permitted_use=investment_permitted_use,
     )
-    stage1_by_key = stage1["profiles_by_key"]
     model_by_key = _model_lookup(
         {
             "ranked": [
@@ -2408,6 +2466,8 @@ def build_prospect_rank_from_stage1(
             pipeline_by_mlbam, hkb_by_mlbam,
         )
 
+    for row in board + active_mlb_roster_board:
+        require_finite(row["score"], f"prospect rank {row['mlbam_id']}/{row['role']}.score")
     board.sort(
         key=lambda row: (
             -row["score"],
@@ -2633,6 +2693,10 @@ def build_prospect_rank_v1(
         expected_model_feed=True,
         expected_layer_feed=True,
     )
+    for (mlbam_id, role), entry in stage1["profiles_by_key"].items():
+        profile = entry["model_profile"]
+        if role == "hitter" and profile is not None and "impact_gate" not in profile:
+            raise ValueError(f"Served hitter model profile {mlbam_id} is missing impact_gate")
     return build_prospect_rank_from_stage1(
         prospect_universe,
         stage1,
@@ -2667,7 +2731,7 @@ def archive_rank(
         "validation": payload["validation"],
         "board": payload["board"],
     }
-    text = json.dumps(archive, sort_keys=True, separators=(",", ":"))
+    text = dumps_strict(archive, "prospect rank archive", sort_keys=True, separators=(",", ":"))
     if path.exists() and path.read_text(encoding="utf-8") == text:
         return path, False
     tmp = path.with_suffix(path.suffix + ".tmp")
@@ -2720,7 +2784,7 @@ def run_prospect_rank_v1(
     )
     artifact_path.parent.mkdir(parents=True, exist_ok=True)
     tmp = artifact_path.with_suffix(artifact_path.suffix + ".tmp")
-    tmp.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
+    tmp.write_text(dumps_strict(payload, "prospect rank", indent=2, sort_keys=True), encoding="utf-8")
     os.replace(tmp, artifact_path)
 
     generated_at = payload.get("generated_at")
