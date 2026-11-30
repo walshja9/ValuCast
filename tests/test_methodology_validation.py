@@ -83,12 +83,25 @@ class TestMethodologyValidation(unittest.TestCase):
         self.assertEqual(len(entries), 1)
         entry = entries[0]
         self.assertIn(entry["title"], self.html)
-        self.assertIn("age on April 1 of a named season", entry["detail"])
+        # V9: The glossary age basis follows the June 30 seasonal value chain.
+        self.assertIn("age on June 30 of a named season", entry["detail"])
         self.assertIn("published projection data", entry["detail"])
         self.assertIn("reworded to hold in every phase", entry["detail"])
         for text in (entry["title"], entry["detail"]):
             self.assertNotIn("2027", text)
             self.assertNotIn("preseason", text.lower())
+
+    def test_changelog_records_seasonal_valued_age(self):
+        glossary = json.loads(
+            (ROOT / "data" / "manual" / "valucast_glossary.json").read_text(encoding="utf-8")
+        )
+        entries = [c for c in glossary["changelog"] if c["date"] == "2026-11-29"]
+        self.assertEqual(len(entries), 1)
+        entry = entries[0]
+        self.assertIn(entry["title"], self.html)
+        self.assertIn("completed years on June 30", entry["detail"])
+        self.assertIn("July 1 birthday counts from the next season", entry["detail"])
+        self.assertIn("prospect age behavior is unchanged", entry["detail"])
 
     # The glossary is static, so it says "the season the board covers", never a phase.
     def test_now_dollar_definition_holds_in_every_phase(self):

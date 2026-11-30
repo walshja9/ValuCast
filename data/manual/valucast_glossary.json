@@ -4,9 +4,14 @@
   "principle": "Missing data stays missing; estimates are labeled.",
   "changelog": [
     {
+      "date": "2026-11-29",
+      "title": "MLB valued age follows the seasonal value chain",
+      "detail": "MLB dynasty values use completed years on June 30 of the season valued; a July 1 birthday counts from the next season. The MLB player card and dynasty CSV export now show that seasonal age when the chain carries it, while the board still shows age on the board date. Legacy rows retain their carried model-age fallback; prospect age behavior is unchanged."
+    },
+    {
       "date": "2026-11-17",
       "title": "Age basis stated; season wording follows the data",
-      "detail": "The board now states which age it shows (age on the board date) and which age MLB dynasty values use (age on April 1 of a named season); the dynasty CSV export and MLB player card also show the valued age where the data carries it. Board wording about which season a projection covers now follows the published projection data; the glossary and site description were reworded to hold in every phase. No value, rank, or projection input changed."
+      "detail": "The board now states which age it shows (age on the board date) and which age MLB dynasty values use (originally age on April 1 of a named season; now age on June 30 of a named season); the dynasty CSV export and MLB player card also show the valued age where the data carries it. Board wording about which season a projection covers now follows the published projection data; the glossary and site description were reworded to hold in every phase. No value, rank, or projection input changed."
     },
     {
       "date": "2026-07-30",

@@ -256,11 +256,13 @@ class TestDynastyPresetValueContext(unittest.TestCase):
 
 
 class TestValuedAgeExport(unittest.TestCase):
-    CARRIED = {"model_age": 26, "components": {"age_source": "valucast_identity_birth_date"}}
+    CARRIED = {"model_age": 26, "components": {
+        "age_source": "valucast_identity_birth_date", "chain": {"seasonal_age": 27},
+    }}
 
     def setUp(self):
         rows = [
-            replace(_snapshot_row("a", "Carried Age", 1, 90.0), context=self.CARRIED),
+            replace(_snapshot_row("a", "Carried Age", 1, 90.0), age=26, context=self.CARRIED),
             _snapshot_row("b", "No Context", 2, 80.0),
             replace(_snapshot_row("c", "Prospect", 3, 70.0, player_type="prospect"),
                     context=self.CARRIED),
@@ -278,10 +280,40 @@ class TestValuedAgeExport(unittest.TestCase):
         self.assertEqual(header[-1], "Valued Age")
         self.assertEqual(header[header.index("Age")], "Age")
         rows = {row[header.index("Player")]: row for row in reader}
-        self.assertEqual(rows["Carried Age"][-1], "26")
-        self.assertEqual(rows["Carried Age"][header.index("Age")], "27")
+        # V9: Valued age is the June 30 chain age; displayed age remains the row age.
+        self.assertEqual(rows["Carried Age"][-1], "27")
+        self.assertEqual(rows["Carried Age"][header.index("Age")], "26")
         self.assertEqual(rows["No Context"][-1], "")
         self.assertEqual(rows["Prospect"][-1], "")
+
+    def test_seasonal_age_overrides_row_and_model_age_in_export(self):
+        row = app_module.dd_store.get_all()[0]
+        self.assertEqual(row.age, 26)
+        self.assertEqual(row.context["model_age"], 26)
+        self.assertEqual(row.valued_age, 27)
+        with flask_app.test_request_context("/export?mode=dd_dynasty"):
+            response = app_module.export_csv()
+        rows = list(csv.DictReader(io.StringIO(response.get_data(as_text=True))))
+        self.assertEqual(rows[0]["Age"], "26")
+        self.assertEqual(rows[0]["Valued Age"], "27")
+
+    def test_noninteger_seasonal_age_keeps_legacy_model_age(self):
+        row = app_module.dd_store.get_all()[0]
+        for seasonal_age in (None, "27", 27.0, True, False):
+            with self.subTest(seasonal_age=seasonal_age):
+                carried = {"model_age": 26, "components": {
+                    "age_source": "valucast_identity_birth_date",
+                    "chain": {"seasonal_age": seasonal_age},
+                }}
+                self.assertEqual(replace(row, context=carried).valued_age, 26)
+
+    def test_merged_two_way_row_reads_the_role_chain_age(self):
+        row = app_module.dd_store.get_all()[0]
+        merged = {"kind": "valucast_mlb_two_way_context",
+                  "role_components": [{"role": "hitter", "context": self.CARRIED},
+                                      {"role": "starter", "context": self.CARRIED}]}
+        self.assertEqual(replace(row, context=merged).valued_age, 27)
+        self.assertIsNone(replace(row, context={"role_components": []}).valued_age)
 
 
 class TestProspectExportParity(unittest.TestCase):

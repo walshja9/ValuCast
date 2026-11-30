@@ -25,7 +25,7 @@ def published_phase(phase, target):
 def valued_age_years():
     """(label, phase, target season, year the valued-age sentence must name).
 
-    The MLB dynasty value uses age on April 1 of ONE season: the target season before a
+    The MLB dynasty value uses age on June 30 of ONE season: the target season before a
     season starts, otherwise the context season. In season the expected year is computed
     the way the page computes it, never typed in; the preseason target is the literal the
     preseason tests patch in."""
@@ -226,11 +226,14 @@ class TestPlayerCardDecisionHierarchy(unittest.TestCase):
             )
 
     def test_mlb_card_states_the_age_the_value_used(self):
-        carried = {"model_age": 26, "components": {"age_source": "valucast_identity_birth_date"}}
+        # V9: The June 30 chain age overrides the legacy April 1 model age.
+        carried = {"model_age": 26, "components": {
+            "age_source": "valucast_identity_birth_date", "chain": {"seasonal_age": 27},
+        }}
         for label, phase, target, year in valued_age_years():
             with self.subTest(phase=label), published_phase(phase, target):
                 self.assertIn(
-                    f"Valued at age 26 (age on April 1, {year}).",
+                    f"Valued at age 27 (age on June 30, {year}).",
                     self.render_snapshot_card(**carried),
                 )
         # Omitted, never guessed, when the row does not carry the valued age.
@@ -632,13 +635,14 @@ class TestDynastyMode(unittest.TestCase):
         self.assertIn(b"Overall Dynasty Rank", response.data)
 
     def test_dynasty_age_header_states_which_age_is_shown_and_valued(self):
+        # V9: MLB dynasty values use the June 30 seasonal age.
         from app import dd_store
         if not dd_store.is_available:
             self.skipTest("DD feed not available")
         for label, phase, target, year in valued_age_years():
             header = (
                 '<button type="button" class="sort-btn" '
-                f'title="Age on the board date. MLB values use age on April 1, {year}." '
+                f'title="Age on the board date. MLB values use age on June 30, {year}." '
                 'onclick="sortTable(4)">Age</button>'
             )
             with published_phase(phase, target):
@@ -648,6 +652,7 @@ class TestDynastyMode(unittest.TestCase):
                         self.assertIn(header, html)
 
     def test_dynasty_compare_age_label_states_the_basis(self):
+        # V9: MLB dynasty values use the June 30 seasonal age.
         from app import dd_store
         if not dd_store.is_available:
             self.skipTest("DD feed not available")
@@ -657,7 +662,7 @@ class TestDynastyMode(unittest.TestCase):
                 response = self.client.get(f"/compare?mode=dd_dynasty&p1={ids[0]}&p2={ids[1]}")
                 self.assertEqual(response.status_code, 200)
                 self.assertIn(
-                    f'<td title="Age on the board date. MLB values use age on April 1, {year}.">Age</td>',
+                    f'<td title="Age on the board date. MLB values use age on June 30, {year}.">Age</td>',
                     response.data.decode("utf-8"),
                 )
 
@@ -876,11 +881,12 @@ class TestDynastyMode(unittest.TestCase):
         self.assertIn("metaEl.textContent =", source)
 
     def test_value_map_caption_states_the_age_basis(self):
+        # V9: MLB dynasty values use the June 30 seasonal age.
         for label, phase, target, year in valued_age_years():
             with self.subTest(phase=label), published_phase(phase, target):
                 html = self.client.get("/map").data.decode("utf-8")
                 self.assertIn(
-                    f"<p>Age on the board date. MLB values use age on April 1, {year}.</p>",
+                    f"<p>Age on the board date. MLB values use age on June 30, {year}.</p>",
                     html,
                 )
                 # The axis label stays a plain 'Age' set through textContent.
@@ -3268,6 +3274,7 @@ class TestLlmsTxt(unittest.TestCase):
         app.config["TESTING"] = True
 
     def test_llms_txt_serves_plain_text_with_citation_rules(self):
+        # V9: MLB dynasty values use the June 30 seasonal age.
         r = self.client.get("/llms.txt")
         self.assertEqual(r.status_code, 200)
         self.assertIn("text/plain", r.headers["Content-Type"])
@@ -3287,7 +3294,7 @@ class TestLlmsTxt(unittest.TestCase):
         self.assertIn(
             "On the dynasty and prospect boards and the value map, the age shown is the "
             "player's age on the board date; MLB dynasty values use the player's age on "
-            "April 1 of the season those values are based on, and each of those pages "
+            "June 30 of the season those values are based on, and each of those pages "
             "names the year.",
             body,
         )
