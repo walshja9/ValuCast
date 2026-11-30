@@ -71,6 +71,53 @@ def test_layer_reliability_wins_over_model_profile():
     ) == 57.3
 
 
+def test_blended_model_score_uses_outcome_for_rejected_impact():
+    impact = "expected_category_impact_score"
+    outcome = "expected_outcome_score"
+    normalized = rank_v1._model_score_field_normalized_key(impact)
+    profile = {outcome: 0.6, impact: 0.2, normalized: 0.2}
+    assert rank_v1._model_score(profile) == 43.2
+    assert rank_v1._model_score({**profile, "impact_gate": "active"}) == 43.2
+    assert rank_v1._model_score({outcome: 0.6, impact: 0.0, "impact_gate": "active"}) == 34.8
+
+    for status in ("fallback", "failed", "insufficient_sample", "unknown", None):
+        rejected = {**profile, "impact_gate": status}
+        assert rank_v1._model_score(rejected) == 60.0
+        assert rank_v1._model_score({**rejected, outcome: 0.0}) == 0.0
+        assert rank_v1._model_score({**rejected, outcome: None}) is None
+        assert rank_v1._model_score(rejected, model_score_field=impact) == 20.0
+        normalization = rank_v1._model_score_normalization_component(rejected)
+        assert normalization is None
+
+
+def test_rejected_impact_is_excluded_from_both_role_quantile_passes():
+    impact = "expected_category_impact_score"
+    outcome = "expected_outcome_score"
+    normalized = rank_v1._model_score_field_normalized_key(impact)
+    percentile = rank_v1._model_score_field_percentile_key(impact)
+    rows = [
+        {"mlbam_id": "1", "role": "pitcher", outcome: 0.5, impact: 0.3, "impact_gate": "active"},
+        {"mlbam_id": "2", "role": "pitcher", outcome: 0.7, impact: 0.6, "impact_gate": "active"},
+        {"mlbam_id": "3", "role": "hitter", outcome: 0.8, impact: 0.9, "impact_gate": "active"},
+        {"mlbam_id": "4", "role": "hitter", outcome: 0.3, impact: 0.99, "impact_gate": "fallback",
+         normalized: 0.99, percentile: 0.99},
+    ]
+    expected = [dict(row) for row in rows]
+    for field in (impact, normalized, percentile):
+        expected[-1].pop(field)
+    rank_v1._apply_role_quantile_model_score_normalization(expected)
+
+    lookup = rank_v1._model_lookup({"ranked": rows})
+    actual = [lookup[row["mlbam_id"], row["role"]] for row in rows]
+    assert rows[-1][normalized] == rows[-1][percentile] == 0.99
+    for board_pass in (False, True):
+        if board_pass:
+            rank_v1._apply_role_quantile_model_score_normalization(actual)
+        assert actual[:-1] == expected[:-1]
+        assert actual[-1] == {**expected[-1], impact: 0.99}
+        assert rank_v1._model_score(actual[-1]) == rank_v1._model_score(expected[-1])
+
+
 def test_tiny_return_sample_cannot_penalize_prior_model_more_than_inactivity():
     _, components = _bucket_calibration_adjustment(
         42.25,
@@ -1132,6 +1179,16 @@ def test_rank_v1_reports_the_served_stage1_contract():
     assert payload["input_artifacts"]["stage1_contract_version"] == "1.0.0"
     assert payload["input_artifacts"]["stage1_state"] == "incumbent"
     assert payload["input_artifacts"]["stage1_profile_count"] == 2
+
+
+def test_rank_v1_rejects_a_hitter_model_profile_without_impact_gate():
+    prospect_model = _prospect_model()
+    del prospect_model["ranked"][0]["impact_gate"]
+
+    with pytest.raises(ValueError, match="hitter model profile 1 is missing impact_gate"):
+        build_prospect_rank_v1(
+            _universe(), _dynasty_layer(), prospect_model, _input_contract()
+        )
 
 
 def test_rank_v1_rejects_a_research_stage1_state():

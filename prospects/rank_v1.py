@@ -896,14 +896,26 @@ def _pooled_quantile_value(sorted_values: list[float], percentile: float) -> flo
     return lower + (upper - lower) * (position - lower_index)
 
 
+def _model_score_component_enabled(model_profile: dict, field: str) -> bool:
+    # Legacy profiles omit the gate. A recorded gate must approve the impact head.
+    return (
+        field != "expected_category_impact_score"
+        or model_profile.get("impact_gate", "active") == "active"
+    )
+
+
 def _apply_role_quantile_model_score_normalization(rows: list[dict]) -> None:
     for field in MODEL_COMPONENT_WEIGHTS:
-        scored_rows = [
-            row
-            for row in rows
-            if row.get("role") in {"hitter", "pitcher"}
-            and _clean_float(row.get(field)) is not None
-        ]
+        normalized_key = _model_score_field_normalized_key(field)
+        percentile_key = _model_score_field_percentile_key(field)
+        scored_rows = []
+        for row in rows:
+            if not _model_score_component_enabled(row, field):
+                row.pop(normalized_key, None)
+                row.pop(percentile_key, None)
+                continue
+            if row.get("role") in {"hitter", "pitcher"} and _clean_float(row.get(field)) is not None:
+                scored_rows.append(row)
         pooled_values = sorted(_clean_float(row.get(field)) for row in scored_rows)
         if not pooled_values:
             continue
@@ -935,12 +947,14 @@ def _apply_role_quantile_model_score_normalization(rows: list[dict]) -> None:
                     row = role_rows[index]
                     if normalized is None:
                         continue
-                    row[_model_score_field_percentile_key(field)] = round(percentile, 6)
-                    row[_model_score_field_normalized_key(field)] = round(normalized, 6)
+                    row[percentile_key] = round(percentile, 6)
+                    row[normalized_key] = round(normalized, 6)
                 start = end + 1
 
 
 def _model_score_component_value(model_profile: dict, field: str) -> float | None:
+    if not _model_score_component_enabled(model_profile, field):
+        return None
     normalized = _clean_float(
         model_profile.get(_model_score_field_normalized_key(field))
     )
@@ -954,6 +968,8 @@ def _model_score_normalization_component(model_profile: dict | None) -> dict | N
         return None
     fields = {}
     for field in MODEL_COMPONENT_WEIGHTS:
+        if not _model_score_component_enabled(model_profile, field):
+            continue
         normalized = _clean_float(
             model_profile.get(_model_score_field_normalized_key(field))
         )
@@ -2633,6 +2649,10 @@ def build_prospect_rank_v1(
         expected_model_feed=True,
         expected_layer_feed=True,
     )
+    for (mlbam_id, role), entry in stage1["profiles_by_key"].items():
+        profile = entry["model_profile"]
+        if role == "hitter" and profile is not None and "impact_gate" not in profile:
+            raise ValueError(f"Served hitter model profile {mlbam_id} is missing impact_gate")
     return build_prospect_rank_from_stage1(
         prospect_universe,
         stage1,
