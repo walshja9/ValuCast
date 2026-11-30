@@ -140,8 +140,9 @@ class TestProjectionStore(unittest.TestCase):
     def test_pitcher_derived_stats_not_computed(self):
         """Pitchers shouldn't get TB/NSB — they don't have the source stats."""
         burnes = self.store.get_by_id("3")
-        self.assertAlmostEqual(burnes.stats["TB"], 0.0)
-        self.assertAlmostEqual(burnes.stats["NSB"], 0.0)
+        # AUDIT: absent batting components leave derived stats unobserved, not zero.
+        self.assertNotIn("TB", burnes.stats)
+        self.assertNotIn("NSB", burnes.stats)
 
 
 class TestProjectionStoreMetadata(unittest.TestCase):

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
+from math import isfinite
 from typing import Any, Mapping
 
 
@@ -42,6 +43,18 @@ def _tuple(value: Any) -> tuple[str, ...]:
     return tuple(value)
 
 
+def _finite_stats(stats: Mapping[str, Any]) -> dict[str, float]:
+    out = {}
+    for key, value in stats.items():
+        try:
+            value = float(value)
+        except (TypeError, ValueError):
+            continue
+        if isfinite(value):
+            out[str(key)] = value
+    return out
+
+
 @dataclass(frozen=True)
 class CategorySpec:
     """One configurable league category.
@@ -61,13 +74,15 @@ class CategorySpec:
     ratio_multiplier: float = 1.0
     min_denominator: float = 0.0
     baseline: float | None = None
-    missing_value: float = 0.0
+    missing_value: float | None = 0.0
+    optional_stats: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "pool", _enum_value(PlayerPool, self.pool))
         object.__setattr__(self, "direction", _enum_value(Direction, self.direction))
         object.__setattr__(self, "numerator_stats", _tuple(self.numerator_stats))
         object.__setattr__(self, "denominator_stats", _tuple(self.denominator_stats))
+        object.__setattr__(self, "optional_stats", _tuple(self.optional_stats))
         if not self.stat and not self.numerator_stats:
             raise ValueError(f"Category '{self.id}' needs a stat or numerator_stats.")
         if self.ratio_multiplier == 0:
@@ -92,6 +107,7 @@ class CategorySpec:
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> "CategorySpec":
+        missing_value = data.get("missing_value", 0.0)
         return cls(
             id=str(data["id"]),
             label=str(data.get("label", data["id"])),
@@ -104,7 +120,8 @@ class CategorySpec:
             ratio_multiplier=float(data.get("ratio_multiplier", 1.0)),
             min_denominator=float(data.get("min_denominator", 0.0)),
             baseline=data.get("baseline"),
-            missing_value=float(data.get("missing_value", 0.0)),
+            missing_value=None if missing_value is None else float(missing_value),
+            optional_stats=_tuple(data.get("optional_stats")),
         )
 
 
@@ -214,7 +231,7 @@ class PlayerProjection:
     def __post_init__(self) -> None:
         object.__setattr__(self, "pool", _enum_value(PlayerPool, self.pool))
         object.__setattr__(self, "positions", _tuple(self.positions))
-        object.__setattr__(self, "stats", {str(k): float(v) for k, v in self.stats.items()})
+        object.__setattr__(self, "stats", _finite_stats(self.stats))
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> "PlayerProjection":

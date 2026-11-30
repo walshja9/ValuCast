@@ -12,6 +12,8 @@ DEFAULT_TEAMS = 12
 DEFAULT_BUDGET = 200
 DEFAULT_ROSTER = 26
 DEFAULT_PSLOTS = 5
+DEFAULT_HIT_SLOTS = 14
+DEFAULT_PIT_SLOTS = 9
 
 # (min, max) clamps per spec.
 _BOUNDS = {
@@ -20,6 +22,24 @@ _BOUNDS = {
     "roster": (10, 50),
     "pslots": (0, 20),
 }
+
+# Keep these separate: _BOUNDS also drives dynasty URLs and form controls.
+_REDRAFT_BOUNDS = {"hit_slots": (5, 20), "pit_slots": (3, 15)}
+
+
+@dataclass(frozen=True)
+class RedraftSettings:
+    teams: int = DEFAULT_TEAMS
+    budget: int = DEFAULT_BUDGET
+    hit_slots: int = DEFAULT_HIT_SLOTS
+    pit_slots: int = DEFAULT_PIT_SLOTS
+
+    @property
+    def total_budget(self) -> int:
+        return self.teams * self.budget
+
+
+DEFAULT_REDRAFT_SETTINGS = RedraftSettings()
 
 
 @dataclass(frozen=True)
@@ -58,7 +78,7 @@ def _clamp_int(raw, field: str, default: int) -> int:
         value = int(str(raw))
     except (TypeError, ValueError):
         return default
-    lo, hi = _BOUNDS[field]
+    lo, hi = _BOUNDS[field] if field in _BOUNDS else _REDRAFT_BOUNDS[field]
     return max(lo, min(hi, value))
 
 
@@ -69,4 +89,14 @@ def parse_league_settings(args) -> LeagueSettings:
         budget=_clamp_int(args.get("budget"), "budget", DEFAULT_BUDGET),
         roster=_clamp_int(args.get("roster"), "roster", DEFAULT_ROSTER),
         pslots=_clamp_int(args.get("pslots"), "pslots", DEFAULT_PSLOTS),
+    )
+
+
+def parse_redraft_settings(args) -> RedraftSettings:
+    """Parse redraft URL settings with the same defaults and clamps as dynasty."""
+    return RedraftSettings(
+        teams=_clamp_int(args.get("teams"), "teams", DEFAULT_TEAMS),
+        budget=_clamp_int(args.get("budget"), "budget", DEFAULT_BUDGET),
+        hit_slots=_clamp_int(args.get("hit_slots"), "hit_slots", DEFAULT_HIT_SLOTS),
+        pit_slots=_clamp_int(args.get("pit_slots"), "pit_slots", DEFAULT_PIT_SLOTS),
     )

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from collections import Counter, OrderedDict
+from bisect import bisect_left, insort
+from collections import OrderedDict
 import csv
 import gzip
 import io
@@ -46,12 +47,15 @@ from web.category_registry import (
     DEFAULT_CATS,
     DEFAULT_PCATS,
 )
-from web.config_builder import build_config, build_url_params, parse_list
+from web.config_builder import POINT_ABS_MAX, build_config, build_url_params, clamp_weight, parse_list
 from web.public_snapshot_store import PublicSnapshotStore
 from web.roster_event_display import qualified_appearance_display, qualified_roster_display, roster_event_badges
 from web.site_metrics import SiteMetricsStore
 from web.valucast_buy_store import ValuCastBuyStore
-from web.league_settings import _BOUNDS, parse_league_settings
+from web.league_settings import (
+    _BOUNDS, DEFAULT_REDRAFT_SETTINGS, RedraftSettings,
+    parse_league_settings, parse_redraft_settings,
+)
 from web.league_import import import_league, ImportError_
 from web.season_outlook import (
     build_outlook_match_index,
@@ -214,7 +218,7 @@ _PNG_CACHE_PARAMS = frozenset({
     "n", "limit", "pool", "position", "search", "callups",
     "mode", "source", "cats", "pcats", "rules", "split_rp", "display",
     "fit_cats", "preset", "rank_by",
-    "teams", "budget", "roster", "pslots",
+    "teams", "budget", "roster", "pslots", "hit_slots", "pit_slots",
     "window",           # /movers/share-card.png renders 7/14/21/30d rows from this;
     # omitting it collapsed every window to one key and served the first-rendered
     # (e.g. 7d) image to a visitor asking for 21d (cross-user poisoning). Bounded
@@ -761,7 +765,11 @@ MIN_HITTER_PA = 100
 MIN_SP_IP = 40
 MIN_RP_IP = 20
 
-_PROJECTION_ONLY_UNAVAILABLE_STATUSES = {"injured", "rehab"}
+_UNAVAILABLE_STATUS_RE = re.compile(r"(?:^|_)(?:injur\w*|il\d*|rehab\w*)(?:_|$)")
+
+
+def _is_unavailable_status(raw):
+    return bool(_UNAVAILABLE_STATUS_RE.search(_enum_key(raw)))
 
 _INELIGIBLE_PLAYERS_PATH = Path(__file__).parent / "data" / "manual" / "ineligible_players.json"
 
@@ -819,8 +827,10 @@ def _is_live_redraft_projection(player):
     # A hold keeps a value discount on an activated player; it never removes them from the board.
     if profile.get("offseason_hold") is True:
         return True
-    status = str(profile.get("status") or "").lower()
-    return status not in _PROJECTION_ONLY_UNAVAILABLE_STATUSES
+    return not any(
+        _is_unavailable_status(profile.get(key))
+        for key in ("status", "availability_status")
+    )
 
 
 def _offseason_hold_note(player):
@@ -1283,46 +1293,41 @@ def _compute_dynasty_tiers(rows, num_tiers=8, value_of=None):
     return tiers
 
 
+def _tier_breaks(values, num_tiers=8, min_size=3):
+    """Choose largest positive gaps without creating undersized tiers."""
+    n = len(values)
+    if n < 3:
+        min_size = 1
+    gaps = sorted(
+        ((values[i] - values[i + 1], i) for i in range(n - 1)
+         if values[i] - values[i + 1] > 0),
+        key=lambda gap: (-gap[0], gap[1]),
+    )
+    breaks = []
+    for _gap, i in gaps:
+        if len(breaks) >= num_tiers - 1:
+            break
+        pos = bisect_left(breaks, i)
+        left = breaks[pos - 1] + 1 if pos else 0
+        right = breaks[pos] if pos < len(breaks) else n - 1
+        if i - left + 1 >= min_size and right - i >= min_size:
+            insort(breaks, i)
+    return breaks
+
+
 def _gap_tiers(rows, num_tiers=8, value_of=None):
-    """Gap-based tiering with the min-3-per-tier merge rule."""
+    """Gap-based tiering; allow smaller tiers only on boards with fewer than three rows."""
     value_of = value_of or (lambda r: r.dynasty_value)
     if len(rows) < 2:
         return {r.id: 1 for r in rows}
-    gaps = []
-    for i in range(len(rows) - 1):
-        gap = value_of(rows[i]) - value_of(rows[i + 1])
-        if gap > 0:
-            gaps.append((gap, i))
-    sorted_gaps = sorted(gaps, key=lambda x: x[0], reverse=True)
-    break_indices = sorted([g[1] for g in sorted_gaps[:num_tiers - 1]])
-    tiers_list = []
+    break_indices = set(_tier_breaks([value_of(row) for row in rows], num_tiers))
+    tiers = {}
     current_tier = 1
     for i, r in enumerate(rows):
-        tiers_list.append([r.id, current_tier])
+        tiers[r.id] = current_tier
         if i in break_indices:
             current_tier += 1
-    if len(rows) >= 3:
-        changed = True
-        while changed:
-            changed = False
-            tier_counts = Counter(t for _, t in tiers_list)
-            for tier_num in sorted(tier_counts.keys()):
-                if tier_counts[tier_num] < 3:
-                    if tier_num == min(tier_counts.keys()):
-                        merge_target = tier_num + 1 if tier_num + 1 in tier_counts else tier_num
-                    else:
-                        merge_target = tier_num - 1
-                    if merge_target != tier_num:
-                        for entry in tiers_list:
-                            if entry[1] == tier_num:
-                                entry[1] = merge_target
-                        changed = True
-                        break
-        unique_tiers = sorted(set(t for _, t in tiers_list))
-        remap = {old: new for new, old in enumerate(unique_tiers, 1)}
-        for entry in tiers_list:
-            entry[1] = remap[entry[1]]
-    return {pid: t for pid, t in tiers_list}
+    return tiers
 
 
 def _dynasty_tiers_for(rows, settings, value_of=None):
@@ -1343,6 +1348,34 @@ _DYNASTY_METADATA_CACHE: OrderedDict[tuple, tuple] = OrderedDict()
 # settings fields are clamped user input and presets are a fixed vocabulary, but
 # the cross product is still user-driven — bound the LRU like the redraft bundle.
 _DYNASTY_METADATA_MAX = 16
+_DYNASTY_PRESET_RANK_CACHE: OrderedDict[tuple, dict] = OrderedDict()
+
+
+def _active_value_preset(args):
+    raw = args.get("preset")
+    enabled = os.environ.get("VALUCAST_DYNASTY_PRESET_VALUE", "1") == "1"
+    return raw if enabled and raw in DYNASTY_VALUE_PRESETS else None
+
+
+def _preset_rank_by_id(preset):
+    if not preset:
+        return {}
+    key = (dd_store.generated_at, preset)
+    hit = _DYNASTY_PRESET_RANK_CACHE.get(key)
+    if hit is not None:
+        return hit
+    rows = sorted(
+        dd_store.get_all(),
+        key=lambda row: (-row.value_for(preset), row.dynasty_rank, row.name),
+    )
+    ranks = {row.id: position for position, row in enumerate(rows, 1)}
+    _DYNASTY_PRESET_RANK_CACHE[key] = ranks
+    while len(_DYNASTY_PRESET_RANK_CACHE) > _DYNASTY_METADATA_MAX:
+        try:
+            _DYNASTY_PRESET_RANK_CACHE.popitem(last=False)
+        except KeyError:
+            break
+    return ranks
 
 
 def _dynasty_metadata(settings, preset=None):
@@ -1585,7 +1618,7 @@ def _custom_dynasty_values(cats, pcats, teams, budget):
     """Feed-row id -> this-season auction dollars for a custom category tuple."""
     config = build_config(mode="categories", cats=list(cats), pcats=list(pcats))
     results = _redraft_value_players(_valuation_players(active_store=store), config)
-    dollars = _compute_dollar_values(results, num_teams=teams, budget=budget)
+    dollars = _compute_replacement_dollars(results, RedraftSettings(teams=teams, budget=budget))
     result_by_projection_id = {}
     for result in results:
         result_by_projection_id[result.player.id] = result
@@ -3047,7 +3080,11 @@ def _graphic_updated_year(row):
 def _graphic_availability_status(row):
     context = getattr(row, "availability_context", {})
     if isinstance(context, dict):
-        return str(context.get("status") or "").lower()
+        for key in ("status", "availability_status"):
+            status = _enum_key(context.get(key))
+            if _is_unavailable_status(status):
+                return "rehab" if any(part.startswith("rehab") for part in status.split("_")) else "injured"
+        return _enum_key(context.get("status"))
     return ""
 
 
@@ -4329,8 +4366,8 @@ def _card_value_fields(mode, row, context):
             "headline": "DYNASTY VALUE CARD",
             "subtitle": subtitle,
             "meta": meta,
-            "value": getattr(row, "dynasty_value", None),
-            "rank": getattr(row, "dynasty_rank", None),
+            "value": context.get("headline_value", getattr(row, "dynasty_value", None)),
+            "rank": context.get("headline_rank", getattr(row, "dynasty_rank", None)),
             "momentum_label": momentum_label,
             "value_notes": value_notes,
             "read_label": "THE DYNASTY READ",
@@ -4538,13 +4575,8 @@ def _build_dynasty_context(args, *, full_export=False):
     rank_by = args.get("rank_by", "dynasty")
     if rank_by not in ("dynasty", "now") or not custom_cats_active:
         rank_by = "dynasty"
-    raw_preset = args.get("preset")
     preset_value_enabled = os.environ.get("VALUCAST_DYNASTY_PRESET_VALUE", "1") == "1"
-    active_preset = (
-        raw_preset
-        if (preset_value_enabled and raw_preset in DYNASTY_VALUE_PRESETS)
-        else None
-    )
+    active_preset = _active_value_preset(args)
     value_of = (lambda r: r.value_for(active_preset)) if active_preset else None
     rows = dd_store.filter(pool=pool or None, position=position or None, search=search or None)
     now_dollars = (
@@ -4568,16 +4600,7 @@ def _build_dynasty_context(args, *, full_export=False):
     total_rows = len(rows)
     row_limit = None if full_export or args.get("limit") == "all" else 200
     rows = rows[:row_limit]
-    if active_preset:
-        preset_rank_rows = sorted(
-            dd_store.get_all(),
-            key=lambda row: (-value_of(row), row.dynasty_rank, row.name),
-        )
-        preset_rank_by_id = {
-            row.id: position for position, row in enumerate(preset_rank_rows, 1)
-        }
-    else:
-        preset_rank_by_id = {}
+    preset_rank_by_id = _preset_rank_by_id(active_preset)
     # `active_preset` (not the value_of closure) is the cache identity: it fully
     # determines value_of above, and it's a stable string/None.
     dynasty_dollars, tiers = _dynasty_metadata(settings, preset=active_preset)
@@ -4746,19 +4769,32 @@ def _compute_position_ranks(results: list[ValuationResult]) -> dict[str, str]:
     return position_ranks
 
 
-def _compute_dollar_values(results: list[ValuationResult], num_teams: int = 12, budget: int = 200) -> dict[str, float]:
-    """Convert z-score values to auction dollar values proportionally."""
-    positive_results = [r for r in results if r.total_value > 0]
-    total_positive = sum(r.total_value for r in positive_results)
-    total_budget = budget * num_teams
-    dollar_values: dict[str, float] = {}
-    if total_positive > 0:
-        for r in results:
-            if r.total_value > 0:
-                dollar_values[r.player.id] = round(r.total_value / total_positive * total_budget, 1)
-            else:
-                dollar_values[r.player.id] = 0.0
-    return dollar_values
+def _compute_replacement_dollars(
+    results: list[ValuationResult], settings: RedraftSettings,
+) -> dict[str, float]:
+    """Fund rostered hitters and pitchers above each pool's replacement value."""
+    pools = {"H": [], "P": []}
+    for result in results:
+        if math.isfinite(result.total_value):
+            pools["P" if result.player.pool in _PITCHER_POOLS else "H"].append(result)
+    slots = {"H": settings.teams * settings.hit_slots,
+             "P": settings.teams * settings.pit_slots}
+    surplus = {}
+    for key, pool in pools.items():
+        n = slots[key]
+        if not pool or n <= 0:
+            continue
+        pool.sort(key=lambda result: result.total_value, reverse=True)
+        replacement = pool[min(n, len(pool) - 1)].total_value
+        for result in pool[:n]:
+            surplus[result.player.id] = max(0.0, result.total_value - replacement)
+    total_surplus = sum(surplus.values())
+    spendable = settings.total_budget - len(surplus)
+    rate = spendable / total_surplus if total_surplus > 0 else 0.0
+    dollars = {result.player.id: 0.0 for result in results}
+    for player_id, value in surplus.items():
+        dollars[player_id] = round(1.0 + rate * value, 1)
+    return dollars
 
 
 def _compute_tiers(results: list[ValuationResult], num_tiers: int = 8) -> dict[str, int]:
@@ -4770,62 +4806,33 @@ def _compute_tiers(results: list[ValuationResult], num_tiers: int = 8) -> dict[s
     if len(results) < 2:
         return {r.player.id: 1 for r in results}
 
-    gaps = []
-    for i in range(len(results) - 1):
-        gap = results[i].total_value - results[i + 1].total_value
-        gaps.append((gap, i))
-
-    sorted_gaps = sorted(gaps, key=lambda x: x[0], reverse=True)
-    # Only use gaps with a positive magnitude as tier boundaries
-    break_indices = sorted([g[1] for g in sorted_gaps[:num_tiers - 1] if g[0] > 0])
-
-    tiers_list = []
+    break_indices = set(_tier_breaks([r.total_value for r in results], num_tiers))
+    tiers = {}
     current_tier = 1
     for i, r in enumerate(results):
-        tiers_list.append([r.player.id, current_tier])
+        tiers[r.player.id] = current_tier
         if i in break_indices:
             current_tier += 1
-
-    if len(results) >= 3:
-        changed = True
-        while changed:
-            changed = False
-            tier_counts = Counter(t for _, t in tiers_list)
-
-            for tier_num in sorted(tier_counts.keys()):
-                if tier_counts[tier_num] < 3:
-                    if tier_num == min(tier_counts.keys()):
-                        merge_target = tier_num + 1 if tier_num + 1 in tier_counts else tier_num
-                    else:
-                        merge_target = tier_num - 1
-                    if merge_target != tier_num:
-                        for entry in tiers_list:
-                            if entry[1] == tier_num:
-                                entry[1] = merge_target
-                        changed = True
-                        break
-
-        unique_tiers = sorted(set(t for _, t in tiers_list))
-        remap = {old: new for new, old in enumerate(unique_tiers, 1)}
-        for entry in tiers_list:
-            entry[1] = remap[entry[1]]
-
-    return {pid: t for pid, t in tiers_list}
+    return tiers
 
 
-def _config_summary(mode: str, cats: list[str], pcats: list[str], split_rp: bool) -> str:
+def _config_summary(
+    mode: str, cats: list[str], pcats: list[str], split_rp: bool,
+    redraft_settings: RedraftSettings = DEFAULT_REDRAFT_SETTINGS,
+) -> str:
     """Build a human-readable summary of the active config."""
     from web.category_registry import CATEGORY_PRESETS
+    league = f"{redraft_settings.teams} teams \u00b7 ${redraft_settings.budget} budget"
     if mode == "points":
-        return "Points League \u00b7 12 teams \u00b7 $200 budget"
+        return f"Points League \u00b7 {league}"
     for name, preset in CATEGORY_PRESETS.items():
         if set(cats) == set(preset["cats"]) and set(pcats) == set(preset["pcats"]):
             label = "Standard 5x5" if name == "5x5" else "6x6 (OBP/QS)" if name == "6x6" else name
             suffix = " \u00b7 SP/RP split" if split_rp else ""
-            return f"{label} \u00b7 12 teams \u00b7 $200 budget{suffix}"
+            return f"{label} \u00b7 {league}{suffix}"
     cat_count = len(cats) + len(pcats)
     suffix = " \u00b7 SP/RP split" if split_rp else ""
-    return f"Custom {cat_count} categories \u00b7 12 teams \u00b7 $200 budget{suffix}"
+    return f"Custom {cat_count} categories \u00b7 {league}{suffix}"
 
 
 def _horizon_of(mode: str) -> str:
@@ -4844,17 +4851,19 @@ _REDRAFT_BUNDLE_MAX = 16
 
 
 def _redraft_board_bundle(active, config, source_name, generation,
-                          mode, cats_t, pcats_t, rules_str, pt_t, split_rp, weights_t):
+                          mode, cats_t, pcats_t, rules_str, pt_t, split_rp, weights_t,
+                          *, redraft_settings=DEFAULT_REDRAFT_SETTINGS):
     """Value the canonical universe and its display metadata once per
-    (source, config) generation. Everything here depends ONLY on the active
-    store and the config — never on pool/position/search filter args — so it's
+    (source, config, settings) generation. Everything here depends ONLY on the active
+    store, config and settings - never on pool/position/search filter args - so it's
     safe to memoize across every filtered view of the same board. The key
     includes the store's generation (`active.as_of`), so a daily refresh (new
     `as_of`) misses and recomputes; nothing can go stale within a process.
     Cached objects are treated as immutable by callers (filtering rebinds new
     lists; it never mutates `all_results`/`metadata_pool`/the metadata dicts)."""
     key = (source_name, generation, mode, cats_t, pcats_t, rules_str, pt_t,
-           split_rp, weights_t)
+           split_rp, weights_t, redraft_settings.teams, redraft_settings.budget,
+           redraft_settings.hit_slots, redraft_settings.pit_slots)
     hit = _REDRAFT_BUNDLE_CACHE.get(key)
     if hit is not None:
         return hit
@@ -4863,7 +4872,7 @@ def _redraft_board_bundle(active, config, source_name, generation,
     redraft_value_scale = _redraft_value_scale(all_results)
     metadata_pool = all_results[:200]
     position_ranks = _compute_position_ranks(metadata_pool)
-    dollar_values = _compute_dollar_values(metadata_pool)
+    dollar_values = _compute_replacement_dollars(all_results, redraft_settings)
     tiers = _compute_tiers(metadata_pool)
     overall_ranks = {r.player.id: i for i, r in enumerate(all_results, 1)}
     canonical_ids = {r.player.id for r in all_results}
@@ -4886,10 +4895,11 @@ def _redraft_board_bundle(active, config, source_name, generation,
     return bundle
 
 
-def _build_context(args):
+def _build_context(args, *, full_export=False):
     """Parse request args and build template context."""
     mode = args.get("mode", "categories")
-    from web.category_registry import canonicalize_cats
+    redraft_settings = parse_redraft_settings(args)
+    from web.category_registry import _ALL_CATEGORIES, canonicalize_cats
     cats = canonicalize_cats(parse_list(args.getlist("cats"))) or list(DEFAULT_CATS)
     pcats = canonicalize_cats(parse_list(args.getlist("pcats"))) or list(DEFAULT_PCATS)
     pool = args.get("pool", "")
@@ -4929,18 +4939,20 @@ def _build_context(args):
             except ValueError:
                 continue
             if math.isfinite(pts):
-                pt_params[stat] = pts
+                pt_params[stat] = max(-POINT_ABS_MAX, min(POINT_ABS_MAX, pts))
 
     # Collect w_* params for category weights
     weights: dict[str, float] = {}
     for key in args:
-        if key.startswith("w_"):
+        if key.startswith("w_") and key[2:] in _ALL_CATEGORIES:
             try:
                 w = float(args[key])
             except ValueError:
                 continue
             if math.isfinite(w):  # inf/nan parse as floats and would poison the board
-                weights[key[2:]] = w
+                w = clamp_weight(w)
+                if w != 1.0:
+                    weights[key[2:]] = w
 
     # Build config and run engine
     config = build_config(
@@ -4951,7 +4963,7 @@ def _build_context(args):
     # Value the canonical universe (search/filter-independent) so display metadata is
     # stable. A search may surface sub-threshold players for DISPLAY only; it must not
     # change the pool the metadata is computed on. The whole bundle (results, scale,
-    # metadata_pool, $/ranks/tiers, overall ranks) depends only on (source, config)
+    # metadata_pool, $/ranks/tiers, overall ranks) depends only on (source, config, settings)
     # generation, so it is memoized per that key — filtering below rebinds new lists
     # and never mutates the cached objects.
     bundle = _redraft_board_bundle(
@@ -4960,12 +4972,11 @@ def _build_context(args):
         mode, tuple(cats), tuple(pcats), rules_str,
         tuple(sorted(pt_params.items())), split_rp,
         tuple(sorted(weights.items())),
+        redraft_settings=redraft_settings,
     )
     all_results = bundle["all_results"]
     redraft_value_scale = bundle["redraft_value_scale"]
-    # Metadata pool = the fixed top-200-by-value of the full universe (the same set the
-    # default unfiltered board shows). Computing $/ranks/tiers here keeps the default
-    # board byte-identical AND makes filtered views show the SAME numbers.
+    # Position ranks and tiers use the top 200; dollars use the full canonical universe.
     metadata_pool = bundle["metadata_pool"]
 
     # Display set: filter the full universe, then surface sub-threshold search matches.
@@ -4997,8 +5008,9 @@ def _build_context(args):
                 )
                 results = [r for r in extra if query in fold_search(r.player.name)]
 
-    # Limit to top 200 for display
-    results = results[:200]
+    # Keep the display cap while exporting every matching player's allocation.
+    if not full_export:
+        results = results[:200]
 
     # Active categories for column headers
     active_categories = list(config.categories) if hasattr(config, "categories") else []
@@ -5071,7 +5083,8 @@ def _build_context(args):
         "overall_ranks": overall_ranks,
         "canonical_ids": canonical_ids,
         "redraft_value_scale": redraft_value_scale,
-        "config_summary": _config_summary(mode, cats, pcats, split_rp),
+        "redraft_settings": redraft_settings,
+        "config_summary": _config_summary(mode, cats, pcats, split_rp, redraft_settings),
         "as_of": active.as_of,
         "source": source or "steamer",
         "source_paused": source != requested_source,  # asked for the paused in-house source
@@ -5148,16 +5161,17 @@ def _my_players_context(args, watch_keys) -> dict:
     clean_args = _watch_context_args(args)
     mode = clean_args.get("mode", "categories")
     display_rows: dict[str, tuple[int, dict]] = {}
+    wanted = set(watch_keys)
 
     if mode in ("dd_dynasty", "prospects") and dd_store.is_available:
-        ctx = _build_dynasty_context(clean_args)
+        ctx = _build_dynasty_context(clean_args, full_export=True)
         if mode == "prospects":
             _apply_prospect_board_context(ctx, clean_args)
         active_store = store
         active_preset = ctx.get("active_preset")
         for index, row in enumerate(ctx.get("dd_rows") or [], 1):
             key = _row_identity_key(row)
-            if not key:
+            if not key or key not in wanted:
                 continue
             # Sort position and displayed board rank are intentionally distinct.
             # "Now" and custom Prospect views re-order rows, but the primary
@@ -5184,10 +5198,10 @@ def _my_players_context(args, watch_keys) -> dict:
     else:
         ctx = _build_context(clean_args)
         active_store = ctx["active_store"]
-        for index, result in enumerate(ctx.get("results") or [], 1):
+        for index, result in enumerate(ctx.get("canonical_results") or [], 1):
             player = result.player
             key = _identity_key(_mlbam_id(player), _watch_role_for_pool(player.pool))
-            if not key:
+            if not key or key not in wanted:
                 continue
             rank = ctx.get("overall_ranks", {}).get(player.id)
             display_rows[key] = (index, {
@@ -5423,6 +5437,10 @@ def rankings():
         pt_params=ctx["pt_params"] if ctx["pt_params"] else None,
     )
     extra = []
+    for name in ("teams", "budget", "hit_slots", "pit_slots"):
+        value = getattr(ctx["redraft_settings"], name)
+        if value != getattr(DEFAULT_REDRAFT_SETTINGS, name):
+            extra.append(f"{name}={value}")
     if ctx.get("source") and ctx["source"] != "steamer":
         extra.append(f"source={ctx['source']}")
     if ctx.get("display") and ctx["display"] != "projections":
@@ -8249,8 +8267,8 @@ def value_map_players_api():
 # written, no accounts. The honesty guards below are the whole point: never
 # claim precision the two separate 0-100 normalizations do not support.
 # ---------------------------------------------------------------------------
-_TRADE_NOISE_PER_PLAYER = 9.0  # a fixed tolerance (~+/-9/player). MLB rows carry no
-# per-row error bar (only prospect rows have uncertainty.lower/upper), so a uniform
+_TRADE_NOISE_PER_PLAYER = 9.0  # cap each piece's tolerance at its nonnegative value.
+# MLB rows carry no per-row error bar (only prospect rows have uncertainty.lower/upper), so a uniform
 # heuristic band is the honest choice over a false per-row band. See plan 022 4a.
 _TRADE_SCOPE_NOTE = (
     "Player-only verdict: draft picks, FAAB, roster spots, and league context "
@@ -8289,13 +8307,21 @@ def _trade_verdict(give_rows, get_rows, value_of=None):
     value_of = value_of or (
         lambda r: float(getattr(r, "dynasty_value", 0.0) or 0.0)
     )
-    def _val(r):
-        return float(value_of(r) or 0.0)
-    give_total = sum(_val(r) for r in give_rows)
-    get_total = sum(_val(r) for r in get_rows)
+    give_vals = [float(value_of(r) or 0.0) for r in give_rows]
+    get_vals = [float(value_of(r) or 0.0) for r in get_rows]
+    if not all(math.isfinite(value) for value in give_vals + get_vals):
+        return None
+    give_total, get_total = sum(give_vals), sum(get_vals)
+    if not (math.isfinite(give_total) and math.isfinite(get_total)):
+        return None
     margin = get_total - give_total                     # + = you win, - = you lose
-    n = max(len(give_rows), len(get_rows), 1)
-    noise = _TRADE_NOISE_PER_PLAYER * n                 # band scales with side size
+    if not math.isfinite(margin):
+        return None
+
+    def _side_noise(values):
+        return sum(min(_TRADE_NOISE_PER_PLAYER, max(value, 0.0)) for value in values)
+
+    noise = max(_TRADE_NOISE_PER_PLAYER, _side_noise(give_vals), _side_noise(get_vals))
     inside_noise = abs(margin) <= noise
     all_rows = list(give_rows) + list(get_rows)
     crosses_universes = (
@@ -8377,6 +8403,7 @@ def _trade_piece(row, value=None):
         row.confidence.get("level") if isinstance(row.confidence, dict)
         else row.confidence if isinstance(row.confidence, str) else None
     )
+    value = row.dynasty_value if value is None else value
     return {
         "id": row.id,
         "name": row.name,
@@ -8384,7 +8411,7 @@ def _trade_piece(row, value=None):
         "pos": pos,
         "level": row.level if is_prospect else None,
         "is_prospect": is_prospect,
-        "value": _trade_display_value(row.dynasty_value if value is None else value),
+        "value": _trade_display_value(value) if math.isfinite(float(value)) else "-",
         "rank_label": rank_label,
         "confidence": confidence,
         "momentum": _trade_momentum_label(row),   # None when not a prominent mover
@@ -8441,7 +8468,9 @@ def _trade_league_context(args, trade_rows):
 
     def value_of(row):
         value = selected_value(row)
-        return max(0.0, value - replacement) if enabled else value
+        if enabled:
+            value -= replacement
+        return max(0.0, value) if enabled and math.isfinite(value) else value
 
     scoring_label = _TRADE_PRESET_LABELS.get(preset, "Base dynasty values")
     disclosures = []
@@ -8604,6 +8633,8 @@ def _trade_share_card_png(
         league_args or {}, give_rows + get_rows
     )
     verdict = _trade_verdict(give_rows, get_rows, value_of=value_of)
+    if verdict is None:
+        return None
 
     f_note = _graphic_font(17)
     row_h = 58
@@ -8617,7 +8648,7 @@ def _trade_share_card_png(
         notes.extend((green, note) for note in league_context["disclosures"])
     notes.append((muted, league_context["scope_note"]))
     if verdict["inside_noise"]:
-        notes.append((muted, "Totals are within the value band (about +/-9 per player). That is a coin-flip on these numbers - call it even, not a win."))
+        notes.append((muted, "Totals are within the value band (up to +/-9 per player, capped at each player's value; minimum band +/-9). That is a coin-flip on these numbers - call it even, not a win."))
     if verdict["count_mismatch"]:
         notes.append((clay, "The sides have different player counts. Fewer, better players usually win dynasty trades - depth sums to a big number but you still start one lineup."))
     if verdict["crosses_universes"]:
@@ -11118,8 +11149,16 @@ def _build_dynasty_player_detail_context(player_id, args):
             ]
         dyn_category_summary = _dynasty_category_summary(dyn_cats, dyn_pcats)
 
+    active_preset = _active_value_preset(args)
+    tuned = bool(active_preset and dd_row.value_is_league_tuned(active_preset))
     context = {
         "row": dd_row,
+        "active_preset": active_preset,
+        "headline_value": dd_row.value_for(active_preset),
+        "headline_rank": (
+            _preset_rank_by_id(active_preset).get(dd_row.id) if tuned else dd_row.dynasty_rank
+        ),
+        "preset_label": _TRADE_PRESET_LABELS.get(active_preset) if tuned else None,
         "dyn_result": dyn_result,
         "dyn_categories": dyn_categories,
         "dyn_category_summary": dyn_category_summary,
@@ -11288,7 +11327,7 @@ def export_csv():
         response.headers["Content-Disposition"] = f"attachment; filename=valucast-{board_name}-rankings.csv"
         return response
 
-    ctx = _build_context(request.args)
+    ctx = _build_context(request.args, full_export=True)
     results = ctx["results"]
     display_columns = ctx["display_columns"]
     position_ranks = ctx["position_ranks"]
@@ -11628,14 +11667,17 @@ def dynasty_player_card_preview(player_id):
     row = context["row"]
     slug = _share_player_slug(row.name, "dynasty-player")
     filename = f"valucast-{slug}.png"
-    png_url = f"/dynasty/player-card/{escape(player_id)}.png"
+    query = request.query_string.decode("utf-8")
+    suffix = f"?{query}" if query else ""
+    png_url = f"/dynasty/player-card/{escape(player_id)}.png{suffix}"
+    page_url = f"/dynasty/player-card/{player_id}{suffix}"
     html = build_share_preview_html(
         title=f"{row.name} | Dynasty Value Card",
         subtitle=f"{row.name} - dynasty value + MLB Statcast context",
         png_url=png_url,
         filename=filename,
         public_png_url=_public_url(png_url),
-        public_page_url=_public_url(f"/dynasty/player-card/{player_id}"),
+        public_page_url=_public_url(page_url),
         description=f"{row.name} ValuCast dynasty card with value, MLB Statcast context, and category fit.",
         image_alt=f"{row.name} ValuCast dynasty player card",
         back_url="/?mode=dd_dynasty",

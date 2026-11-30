@@ -51,8 +51,11 @@
             {% if row.dna %}<p class="dna-subtitle">{{ row.dna }}</p>{% endif %}
         </div>
         <div class="dynasty-headline">
-            <span class="headline-value"><span>ValuCast Value <a href="/glossary#dynasty-value" class="value-explainer-link" title="The format-specific 0-100 fantasy decision score.">(?)</a></span>{{ "%.1f" | format(row.dynasty_value) }}</span>
+            <span class="headline-value"><span>ValuCast Value <a href="/glossary#dynasty-value" class="value-explainer-link" title="The format-specific 0-100 fantasy decision score.">(?)</a></span>{{ "%.1f" | format(headline_value if headline_value is defined else row.dynasty_value) }}</span>
             {% set headline_context = namespace(parts=["Dynasty"]) %}
+            {% if preset_label %}
+            {% set headline_context.parts = headline_context.parts + [preset_label] %}
+            {% endif %}
             {% if confidence_range.get('low') is not none and confidence_range.get('high') is not none %}
             {% set headline_context.parts = headline_context.parts + ["Range " ~ ("%.0f" | format(confidence_range.get('low'))) ~ "–" ~ ("%.0f" | format(confidence_range.get('high')))] %}
             {% endif %}
@@ -72,7 +75,7 @@
             {% if row.is_prospect %}
                 <a class="player-share-link" data-metric="share_card" href="/prospects/player-card/{{ row.id }}" target="_blank" rel="noopener">Share graphic</a>
             {% else %}
-                <a class="player-share-link" data-metric="share_card" href="/dynasty/player-card/{{ row.id }}" target="_blank" rel="noopener">Share graphic</a>
+                <a class="player-share-link" data-metric="share_card" href="/dynasty/player-card/{{ row.id }}{% if active_preset %}?preset={{ active_preset }}{% endif %}" target="_blank" rel="noopener">Share graphic</a>
             {% endif %}
             </div>
         </div>

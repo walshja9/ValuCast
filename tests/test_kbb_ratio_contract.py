@@ -95,7 +95,8 @@ def test_positive_denominator_algebra_and_existing_minimum_policies():
     baseline = 22 / 5
     for p in players:
         assert engine._category_impact(p, cat, players, baseline) == pytest.approx((p.stats["K"] / p.stats["BB"] - baseline) * p.stats["BB"])
-    for cid, stats in [("AVG", {"AB": 30, "H": 10}), ("OBP", {"AB": 30, "H": 10}),
+    # AUDIT: the OBP minimum-policy fixture must include its required BB count.
+    for cid, stats in [("AVG", {"AB": 30, "H": 10}), ("OBP", {"AB": 30, "H": 10, "BB": 0}),
                        ("ERA", {"IP": 10, "ER": 3}), ("WHIP", {"IP": 10, "BB": 2, "H_ALLOWED": 9})]:
         c = get_categories([cid])[0]
         p = PlayerProjection(cid, cid, c.pool, stats)

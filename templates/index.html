@@ -40,6 +40,9 @@
     {% endif %}
 
     {% if horizon == 'redraft' %}
+    {% for name in ['teams', 'budget', 'hit_slots', 'pit_slots'] %}
+    <input type="hidden" name="{{ name }}" value="{{ redraft_settings[name] }}">
+    {% endfor %}
     <fieldset class="scoring-seg" aria-label="Scoring format">
         <label class="seg-opt">
             <input type="radio" name="mode" value="categories" {{ 'checked' if mode == 'categories' else '' }}>
