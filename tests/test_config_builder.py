@@ -4,6 +4,7 @@ import unittest
 from web.config_builder import build_config, parse_list, build_url_params
 from league_values.engine import value_players
 from league_values.models import CategorySpec, PlayerPool, ScoringMode
+from web.category_registry import POINTS_PRESETS
 
 
 class TestParseList(unittest.TestCase):
@@ -53,7 +54,8 @@ class TestBuildConfig(unittest.TestCase):
             pt_params={"R": "1", "HR": "4", "K": "1", "ER": "-2"},
         )
         self.assertEqual(config.scoring_mode, ScoringMode.POINTS)
-        self.assertEqual(len(config.point_rules), 4)
+        # AUDIT: Partial pt_ controls retain every unspecified default rule.
+        self.assertEqual(config.point_rules, POINTS_PRESETS["default"])
 
     def test_points_mode_default_preset(self):
         config = build_config(mode="points")
@@ -111,11 +113,13 @@ class TestBuildConfig(unittest.TestCase):
         self.assertEqual(results[0].points, 2820.0)
         self.assertTrue(math.isfinite(results[0].total_value))
 
-    def test_extreme_point_params_are_clamped_without_preset_overlay(self):
+    def test_extreme_point_params_are_clamped_with_preset_overlay(self):
         config = build_config(mode="points", pt_params={"HR": "1e308", "ER": "-1e308"})
-        self.assertEqual({rule.stat: rule.points for rule in config.point_rules}, {
-            "HR": 100.0, "ER": -100.0,
-        })
+        # AUDIT: Clamped overrides retain the other default rules and their pools.
+        expected = {(rule.stat, rule.pool): rule.points for rule in POINTS_PRESETS["default"]}
+        expected[("HR", PlayerPool.HITTER)] = 100.0
+        expected[("ER", PlayerPool.PITCHER)] = -100.0
+        self.assertEqual({(rule.stat, rule.pool): rule.points for rule in config.point_rules}, expected)
 
 
 class TestBuildUrlParams(unittest.TestCase):

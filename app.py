@@ -762,7 +762,11 @@ MIN_HITTER_PA = 100
 MIN_SP_IP = 40
 MIN_RP_IP = 20
 
-_PROJECTION_ONLY_UNAVAILABLE_STATUSES = {"injured", "rehab"}
+_UNAVAILABLE_STATUS_RE = re.compile(r"(?:^|_)(?:injur\w*|il\d*|rehab\w*)(?:_|$)")
+
+
+def _is_unavailable_status(raw):
+    return bool(_UNAVAILABLE_STATUS_RE.search(_enum_key(raw)))
 
 _INELIGIBLE_PLAYERS_PATH = Path(__file__).parent / "data" / "manual" / "ineligible_players.json"
 
@@ -820,8 +824,10 @@ def _is_live_redraft_projection(player):
     # A hold keeps a value discount on an activated player; it never removes them from the board.
     if profile.get("offseason_hold") is True:
         return True
-    status = str(profile.get("status") or "").lower()
-    return status not in _PROJECTION_ONLY_UNAVAILABLE_STATUSES
+    return not any(
+        _is_unavailable_status(profile.get(key))
+        for key in ("status", "availability_status")
+    )
 
 
 def _offseason_hold_note(player):
@@ -1339,6 +1345,34 @@ _DYNASTY_METADATA_CACHE: OrderedDict[tuple, tuple] = OrderedDict()
 # settings fields are clamped user input and presets are a fixed vocabulary, but
 # the cross product is still user-driven — bound the LRU like the redraft bundle.
 _DYNASTY_METADATA_MAX = 16
+_DYNASTY_PRESET_RANK_CACHE: OrderedDict[tuple, dict] = OrderedDict()
+
+
+def _active_value_preset(args):
+    raw = args.get("preset")
+    enabled = os.environ.get("VALUCAST_DYNASTY_PRESET_VALUE", "1") == "1"
+    return raw if enabled and raw in DYNASTY_VALUE_PRESETS else None
+
+
+def _preset_rank_by_id(preset):
+    if not preset:
+        return {}
+    key = (dd_store.generated_at, preset)
+    hit = _DYNASTY_PRESET_RANK_CACHE.get(key)
+    if hit is not None:
+        return hit
+    rows = sorted(
+        dd_store.get_all(),
+        key=lambda row: (-row.value_for(preset), row.dynasty_rank, row.name),
+    )
+    ranks = {row.id: position for position, row in enumerate(rows, 1)}
+    _DYNASTY_PRESET_RANK_CACHE[key] = ranks
+    while len(_DYNASTY_PRESET_RANK_CACHE) > _DYNASTY_METADATA_MAX:
+        try:
+            _DYNASTY_PRESET_RANK_CACHE.popitem(last=False)
+        except KeyError:
+            break
+    return ranks
 
 
 def _dynasty_metadata(settings, preset=None):
@@ -3043,7 +3077,11 @@ def _graphic_updated_year(row):
 def _graphic_availability_status(row):
     context = getattr(row, "availability_context", {})
     if isinstance(context, dict):
-        return str(context.get("status") or "").lower()
+        for key in ("status", "availability_status"):
+            status = _enum_key(context.get(key))
+            if _is_unavailable_status(status):
+                return "rehab" if any(part.startswith("rehab") for part in status.split("_")) else "injured"
+        return _enum_key(context.get("status"))
     return ""
 
 
@@ -4325,8 +4363,8 @@ def _card_value_fields(mode, row, context):
             "headline": "DYNASTY VALUE CARD",
             "subtitle": subtitle,
             "meta": meta,
-            "value": getattr(row, "dynasty_value", None),
-            "rank": getattr(row, "dynasty_rank", None),
+            "value": context.get("headline_value", getattr(row, "dynasty_value", None)),
+            "rank": context.get("headline_rank", getattr(row, "dynasty_rank", None)),
             "momentum_label": momentum_label,
             "value_notes": value_notes,
             "read_label": "THE DYNASTY READ",
@@ -4534,13 +4572,8 @@ def _build_dynasty_context(args, *, full_export=False):
     rank_by = args.get("rank_by", "dynasty")
     if rank_by not in ("dynasty", "now") or not custom_cats_active:
         rank_by = "dynasty"
-    raw_preset = args.get("preset")
     preset_value_enabled = os.environ.get("VALUCAST_DYNASTY_PRESET_VALUE", "1") == "1"
-    active_preset = (
-        raw_preset
-        if (preset_value_enabled and raw_preset in DYNASTY_VALUE_PRESETS)
-        else None
-    )
+    active_preset = _active_value_preset(args)
     value_of = (lambda r: r.value_for(active_preset)) if active_preset else None
     rows = dd_store.filter(pool=pool or None, position=position or None, search=search or None)
     now_dollars = (
@@ -4564,16 +4597,7 @@ def _build_dynasty_context(args, *, full_export=False):
     total_rows = len(rows)
     row_limit = None if full_export or args.get("limit") == "all" else 200
     rows = rows[:row_limit]
-    if active_preset:
-        preset_rank_rows = sorted(
-            dd_store.get_all(),
-            key=lambda row: (-value_of(row), row.dynasty_rank, row.name),
-        )
-        preset_rank_by_id = {
-            row.id: position for position, row in enumerate(preset_rank_rows, 1)
-        }
-    else:
-        preset_rank_by_id = {}
+    preset_rank_by_id = _preset_rank_by_id(active_preset)
     # `active_preset` (not the value_of closure) is the cache identity: it fully
     # determines value_of above, and it's a stable string/None.
     dynasty_dollars, tiers = _dynasty_metadata(settings, preset=active_preset)
@@ -11097,8 +11121,16 @@ def _build_dynasty_player_detail_context(player_id, args):
             ]
         dyn_category_summary = _dynasty_category_summary(dyn_cats, dyn_pcats)
 
+    active_preset = _active_value_preset(args)
+    tuned = bool(active_preset and dd_row.value_is_league_tuned(active_preset))
     context = {
         "row": dd_row,
+        "active_preset": active_preset,
+        "headline_value": dd_row.value_for(active_preset),
+        "headline_rank": (
+            _preset_rank_by_id(active_preset).get(dd_row.id) if tuned else dd_row.dynasty_rank
+        ),
+        "preset_label": _TRADE_PRESET_LABELS.get(active_preset) if tuned else None,
         "dyn_result": dyn_result,
         "dyn_categories": dyn_categories,
         "dyn_category_summary": dyn_category_summary,
@@ -11607,14 +11639,17 @@ def dynasty_player_card_preview(player_id):
     row = context["row"]
     slug = _share_player_slug(row.name, "dynasty-player")
     filename = f"valucast-{slug}.png"
-    png_url = f"/dynasty/player-card/{escape(player_id)}.png"
+    query = request.query_string.decode("utf-8")
+    suffix = f"?{query}" if query else ""
+    png_url = f"/dynasty/player-card/{escape(player_id)}.png{suffix}"
+    page_url = f"/dynasty/player-card/{player_id}{suffix}"
     html = build_share_preview_html(
         title=f"{row.name} | Dynasty Value Card",
         subtitle=f"{row.name} - dynasty value + MLB Statcast context",
         png_url=png_url,
         filename=filename,
         public_png_url=_public_url(png_url),
-        public_page_url=_public_url(f"/dynasty/player-card/{player_id}"),
+        public_page_url=_public_url(page_url),
         description=f"{row.name} ValuCast dynasty card with value, MLB Statcast context, and category fit.",
         image_alt=f"{row.name} ValuCast dynasty player card",
         back_url="/?mode=dd_dynasty",

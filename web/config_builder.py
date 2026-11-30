@@ -62,18 +62,22 @@ def build_config(
             pools.update({cat.id: cat.pool for cat in get_categories(list(pt_params))})
             pools["BB_P"] = PlayerPool.PITCHER
             # Form controls are role-specific; legacy rules= keeps its all-pool contract.
-            point_rules = tuple(
+            overrides = tuple(
                 dc_replace(rule, stat="BB" if rule.stat == "BB_P" else rule.stat,
                            pool=pools.get(rule.stat, PlayerPool.ALL))
                 for rule in get_point_rules(
                     ",".join(f"{stat}:{pts}" for stat, pts in pt_params.items())
                 )
             )
+            merged = {(rule.stat, rule.pool): rule for rule in POINTS_PRESETS["default"]}
+            for rule in overrides:
+                merged[(rule.stat, rule.pool)] = rule
+            point_rules = tuple(merged.values())
         elif rules_str:
             point_rules = tuple(get_point_rules(rules_str))
         else:
             point_rules = ()
-        # A hostile or all-invalid rules= / pt_ set parses to zero rules; an empty
+        # A hostile or all-invalid rules= set parses to zero rules; an empty
         # points league is a ValueError (models.py) -> 500. Fall back to the default
         # preset instead, same fail-soft-to-default as the unknown-mode guard above.
         if not point_rules:

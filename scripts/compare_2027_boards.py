@@ -9,6 +9,7 @@ from functools import lru_cache
 import json
 import math
 from pathlib import Path
+import re
 from statistics import mean
 import sys
 
@@ -52,7 +53,7 @@ def _existing_nodes(path, names, namespace):
 
 def app_helpers(app_path=None):
     """Reuse app functions verbatim without starting its archive-reading stores."""
-    namespace = dict(__file__=str(ROOT / "app.py"), Path=Path, json=json, math=math,
+    namespace = dict(__file__=str(ROOT / "app.py"), Path=Path, json=json, math=math, re=re,
                      lru_cache=lru_cache, dc_replace=dc_replace, PlayerPool=PlayerPool,
                      ValuationResult=ValuationResult, ValuationEngine=ValuationEngine,
                      VolumeMultiplier=VolumeMultiplier,
@@ -60,7 +61,7 @@ def app_helpers(app_path=None):
     _existing_nodes(ROOT / "mlb/dynasty.py", {"_percentile", "_scale_value"}, namespace)
     _existing_nodes(Path(app_path) if app_path else ROOT / "app.py", {
         "_PITCHER_POOLS", "REDRAFT_PITCHER_ANCHOR", "engine", "MIN_HITTER_PA",
-        "MIN_SP_IP", "MIN_RP_IP", "_PROJECTION_ONLY_UNAVAILABLE_STATUSES",
+        "MIN_SP_IP", "MIN_RP_IP", "_UNAVAILABLE_STATUS_RE", "_is_unavailable_status", "_enum_key",
         "_INELIGIBLE_PLAYERS_PATH", "MLB_AVAILABILITY_PATH", "_ineligible_mlbam_ids",
         "_mlb_availability_by_id", "_has_current_actual_stats", "_mlbam_id",
         "_is_live_redraft_projection", "_valuation_players", "_merge_two_way_players",

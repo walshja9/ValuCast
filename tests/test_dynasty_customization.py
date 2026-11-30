@@ -56,6 +56,9 @@ class _PresetValueStore:
     def get_all(self):
         return list(self._rows)
 
+    def get_by_id(self, player_id):
+        return next((row for row in self._rows if row.id == player_id), None)
+
     def filter(self, player_type=None, position=None, search=None, pool=None):
         rows = self._rows
         if player_type:
@@ -237,6 +240,61 @@ class TestDynastyPresetValueContext(unittest.TestCase):
         self.assertTrue(garbage["preset_value_enabled"])
         self.assertEqual(garbage["preset_rank_by_id"], {})
         self._assert_same_board(garbage, default)
+
+    def _detail(self, player_id, *pairs):
+        with patch.object(app_module.store, "get_all", return_value=[]), \
+             patch("app._artifact_context_for_row", return_value={}):
+            return app_module._build_dynasty_player_detail_context(
+                player_id, MultiDict(pairs),
+            )
+
+    def test_dynasty_detail_headline_uses_selected_preset_value_and_rank(self):
+        self._set_flag(True)
+        board = self._context(("preset", "sv_hld"))
+        detail = self._detail("reliever", ("preset", "sv_hld"))
+
+        self.assertEqual(detail["active_preset"], board["active_preset"])
+        self.assertEqual(detail["headline_value"], 140.0)
+        self.assertEqual(detail["headline_rank"], board["preset_rank_by_id"]["reliever"])
+        self.assertEqual(detail["headline_rank"], 1)
+        self.assertEqual(detail["preset_label"], "SV+HLD")
+
+    def test_invalid_or_disabled_detail_preset_falls_back(self):
+        for enabled, pairs in (
+            (True, ()),
+            (True, (("preset", "bogus"),)),
+            (False, (("preset", "sv_hld"),)),
+        ):
+            with self.subTest(enabled=enabled, pairs=pairs):
+                self._set_flag(enabled)
+                detail = self._detail("reliever", *pairs)
+                self.assertIsNone(detail["active_preset"])
+                self.assertEqual(detail["headline_value"], 70.0)
+                self.assertEqual(detail["headline_rank"], 4)
+                self.assertIsNone(detail["preset_label"])
+
+    def test_untuned_detail_value_keeps_base_rank_and_no_preset_label(self):
+        self._set_flag(True)
+        detail = self._detail("bat", ("preset", "7x7_ops"))
+
+        self.assertEqual(detail["active_preset"], "7x7_ops")
+        self.assertEqual(detail["headline_value"], 110.0)
+        self.assertEqual(detail["headline_rank"], 2)
+        self.assertIsNone(detail["preset_label"])
+
+    def test_preset_rank_cache_is_shared_and_refreshes_with_feed_generation(self):
+        self._set_flag(True)
+        with patch.object(app_module.dd_store, "generated_at", "rank-test-first"), \
+             patch.object(app_module.dd_store, "get_all", wraps=app_module.dd_store.get_all) as get_all:
+            ranks = app_module._preset_rank_by_id("sv_hld")
+            self.assertEqual(ranks["reliever"], 1)
+            self.assertIs(app_module._preset_rank_by_id("sv_hld"), ranks)
+            self.assertEqual(get_all.call_count, 1)
+            with patch.object(app_module.dd_store, "generated_at", "rank-test-next"):
+                refreshed = app_module._preset_rank_by_id("sv_hld")
+            self.assertEqual(refreshed, ranks)
+            self.assertIsNot(refreshed, ranks)
+            self.assertEqual(get_all.call_count, 2)
 
     def test_export_uses_the_selected_preset_rank_value_and_dollars(self):
         self._set_flag(True)

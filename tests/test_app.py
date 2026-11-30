@@ -1037,6 +1037,27 @@ class TestDynastyMode(unittest.TestCase):
             _graphic_availability_badge(SimpleNamespace(availability_context={}))
         )
 
+    def test_graphic_availability_badge_normalises_both_status_fields(self):
+        from types import SimpleNamespace
+
+        for profile, expected in (
+            ({"status": "Injured "}, "INJURED"),
+            ({"status": "injured-list"}, "INJURED"),
+            ({"status": "IL-60"}, "INJURED"),
+            ({"status": "Rehab Assignment"}, "REHAB"),
+            ({"status": "available", "availability_status": "injured_list"}, "INJURED"),
+            ({"availability_status": "rehab_assignment"}, "REHAB"),
+            ({"status": " Stale-or-inactive "}, "INACTIVE"),
+            ({"status": "available", "availability_status": "active_mlb_roster"}, None),
+        ):
+            with self.subTest(profile=profile):
+                self.assertEqual(
+                    app_module._graphic_availability_badge(
+                        SimpleNamespace(availability_context=profile)
+                    ),
+                    expected,
+                )
+
     def test_graphic_read_calls_rehab_a_rehab(self):
         from app import _graphic_read_intro
         from types import SimpleNamespace
@@ -1642,15 +1663,19 @@ class TestPlayingTimeFilter(unittest.TestCase):
         # never drifts when someone comes off the IL (Jason Foley did on 7/13).
         from app import (
             store, _mlb_availability_by_id, _mlbam_id,
-            _has_current_actual_stats, _PROJECTION_ONLY_UNAVAILABLE_STATUSES,
+            _has_current_actual_stats, _is_unavailable_status,
         )
         byid = _mlb_availability_by_id()
         inactive = next(
             (p for p in store.get_all()
              if getattr(p, "name", None)
              and not _has_current_actual_stats(p)
-             and str((byid.get(_mlbam_id(p)) or {}).get("status") or "").lower()
-                 in _PROJECTION_ONLY_UNAVAILABLE_STATUSES),
+             # AUDIT: use both normalised fields and preserve the hold exemption.
+             and (byid.get(_mlbam_id(p)) or {}).get("offseason_hold") is not True
+             and any(
+                 _is_unavailable_status((byid.get(_mlbam_id(p)) or {}).get(key))
+                 for key in ("status", "availability_status")
+             )),
             None,
         )
         if inactive is None:
@@ -1658,6 +1683,78 @@ class TestPlayingTimeFilter(unittest.TestCase):
         response = self.client.get("/?search=" + inactive.name.replace(" ", "+"))
         self.assertNotIn(
             f"Add {inactive.name} to compare".encode(), response.data)
+
+    def test_unavailable_status_matcher_is_normalised(self):
+        for status in (
+            "injured", "Injured ", "injured_list", "injured-list", "IL-60",
+            "il60", "il", "il_60", "10_day_il", "Rehab Assignment",
+            "rehab_assignment",
+        ):
+            with self.subTest(status=status):
+                self.assertTrue(app_module._is_unavailable_status(status))
+        for status in (
+            "active", "active_mlb_roster", "minors", "thin_sample",
+            "stale_or_inactive", "available", "", None,
+        ):
+            with self.subTest(status=status):
+                self.assertFalse(app_module._is_unavailable_status(status))
+
+    def test_is_live_redraft_projection_uses_both_status_fields(self):
+        from types import SimpleNamespace
+
+        for profile in (
+            {"status": "active", "availability_status": "injured_list"},
+            {"status": " Injured ", "availability_status": "active_mlb_roster"},
+            {"availability_status": "Rehab Assignment"},
+        ):
+            with self.subTest(profile=profile), patch.object(
+                app_module, "_mlb_availability_by_id", return_value={"123": profile}
+            ):
+                player = SimpleNamespace(metadata={"mlbam_id": 123})
+                self.assertFalse(app_module._is_live_redraft_projection(player))
+                player.metadata["stats_actual"] = {"PA": 1}
+                self.assertTrue(app_module._is_live_redraft_projection(player))
+                player.metadata.pop("stats_actual")
+                profile["offseason_hold"] = True
+                self.assertTrue(app_module._is_live_redraft_projection(player))
+
+    def test_is_live_redraft_projection_keeps_stale_and_missing_context(self):
+        from types import SimpleNamespace
+
+        for profile in ({}, {"status": "available"}, {"status": " Stale-or-inactive "}):
+            with self.subTest(profile=profile), patch.object(
+                app_module, "_mlb_availability_by_id", return_value={"123": profile}
+            ):
+                self.assertTrue(app_module._is_live_redraft_projection(
+                    SimpleNamespace(metadata={"mlbam_id": 123})
+                ))
+                self.assertTrue(app_module._is_live_redraft_projection(
+                    SimpleNamespace(metadata={})
+                ))
+
+    def test_availability_artifact_has_no_unclassified_injury_values(self):
+        import json
+
+        path = app_module.MLB_AVAILABILITY_PATH
+        if not path.exists():
+            self.skipTest("availability artifact is absent")
+        profiles = json.loads(path.read_text(encoding="utf-8"))["profiles"]
+        observed = {
+            key: {profile[key] for profile in profiles if key in profile}
+            for key in ("status", "availability_status")
+        }
+        # AUDIT: pin the raw producer vocabulary tallied in the 2026-11-29 dispatch.
+        self.assertEqual(observed, {
+            "status": {"available", "injured", "rehab"},
+            "availability_status": set(),
+        })
+        for statuses in observed.values():
+            for status in statuses:
+                with self.subTest(status=status):
+                    self.assertEqual(
+                        app_module._is_unavailable_status(status),
+                        status in {"injured", "rehab"},
+                    )
 
     def test_qualifying_player_still_shown(self):
         # End-to-end sanity: a real everyday player still appears by default.
