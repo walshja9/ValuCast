@@ -14,6 +14,13 @@ def chart_value_history(row):
     return history if history is not None else getattr(row, "value_history", None)
 
 
+def movement_value_history(row):
+    """Use the chart method mask for MLB signals; keep prospect history unchanged."""
+    if getattr(row, "is_prospect", True):
+        return getattr(row, "value_history", None)
+    return chart_value_history(row)
+
+
 def build_spark(value_history, width: int = W, height: int = H, window_days: int | None = None):
     """value_history: ((date, value), ...) chronological. None when < 2 pts.
 

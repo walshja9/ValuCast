@@ -10,6 +10,8 @@ from __future__ import annotations
 import math
 from datetime import date
 
+from web.value_spark import movement_value_history
+
 # Operator controls. EXCLUDE_IDS is the manual guard for the public graphic
 # (injury news the data hasn't caught up to, identity doubts) — the feed has
 # no injury signal, so this is the only brake.
@@ -163,7 +165,7 @@ def _breakout_label(row):
 def score_row(row):
     label = _breakout_label(row)
     terms = {
-        "momentum": momentum_score(row.value_history),
+        "momentum": momentum_score(movement_value_history(row)),
         "breakout": breakout_score(label),
         "gap": consensus_gap_score(row.source_ranks),
         "runway": runway_score(row.age, row.level),
@@ -249,7 +251,7 @@ def build_board(rows, n=BOARD_SIZE):
             "reason": graphic_reason(terms, label),
             "headshot_url": HEADSHOT_URL.format(mlbam_id=mlbam),
             "logo_url": LOGO_URL.format(team_id=team_id) if team_id else None,
-            "value_history": row.value_history,
+            "value_history": movement_value_history(row),
         })
     return board
 
