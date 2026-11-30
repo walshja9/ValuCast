@@ -13,6 +13,7 @@ sys.path.insert(0, str(ROOT))
 
 from prospects.buys import PROSPECT_BUYS_EPOCH  # noqa: E402
 from prospects.milb_stat_freshness import build_milb_stat_freshness_audit  # noqa: E402
+from quality.finite import dumps_strict, require_finite_inputs  # noqa: E402
 from quality.valucast_governor import load_previous_prospect_rank  # noqa: E402
 from web.public_snapshot_store import required_field_problems  # noqa: E402
 
@@ -816,6 +817,13 @@ def _assign_visible_prospect_ranks(rows: list[dict]) -> list[dict]:
     return rows
 
 
+def _require_finite_row_values(rows: list[dict]) -> None:
+    for row in rows:
+        row_id = row.get("id")
+        require_finite_inputs(row.get("value"), f"{row_id}.value")
+        require_finite_inputs(row.get("value_by_preset"), f"{row_id}.value_by_preset")
+
+
 def _assign_global_ranks(players: list[dict]) -> list[dict]:
     ranked = sorted(
         players,
@@ -1287,9 +1295,9 @@ def build_snapshot(
             generated_at = build_time.isoformat()
         else:
             generated_at = inherited or build_time.isoformat()
-    mlb_rows = _merge_two_way_mlb_rows(
-        _mlb_rows(mlb_layer, generated_at, identities)
-    )
+    mlb_rows = _mlb_rows(mlb_layer, generated_at, identities)
+    _require_finite_row_values(mlb_rows)
+    mlb_rows = _merge_two_way_mlb_rows(mlb_rows)
     mlb_identity_ids = {
         mlbam_id
         for row in mlb_rows
@@ -1307,6 +1315,7 @@ def build_snapshot(
         mlb_stat_line_by_id=_mlb_stat_line_by_id(actuals),
         identities=identities,
     )
+    _require_finite_row_values(all_prospect_rows)
     # Rookie-rule retention (7/2): an active-roster call-up who has NOT crossed the
     # rookie line stays a ranked prospect (the Hughes case — called up at 0 MLB IP,
     # the old roster-membership test graduated him overnight and gutted his card).
@@ -1382,6 +1391,7 @@ def build_snapshot(
         mlb_stat_line_by_id=_mlb_stat_line_by_id(actuals),
         identities=identities,
     )
+    _require_finite_row_values(active_roster_prospect_rows)
     graduated_callup_bridge_rows = [
         _active_callup_bridge_row(row)
         for row in active_roster_prospect_rows
@@ -1481,6 +1491,7 @@ def build_snapshot(
         )[:12]
     ]
     combined_rows = mlb_rows + prospect_rows
+    _require_finite_row_values(combined_rows)
     identity_keys = [key for row in combined_rows if (key := _identity_key(row))]
     duplicate_identity_count = len(identity_keys) - len(set(identity_keys))
     generated_date = _date_part(generated_at)
@@ -1602,9 +1613,10 @@ def build_snapshot(
 
 
 def write_snapshot(payload: dict, path: Path = OUTPUT_PATH) -> Path:
+    serialized = dumps_strict(payload, "public snapshot", indent=2, sort_keys=True)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
+    tmp.write_text(serialized, encoding="utf-8")
     os.replace(tmp, path)
     return path
 

@@ -31,6 +31,7 @@ from mlb.value_table import (
     table_value,
 )
 from projections.data.identity import age_for, load_identity_store
+from quality.finite import NonFiniteValueError, dumps_strict, require_all_finite, require_finite
 from scraper import season as season_config
 from scraper.season import context_season
 from web.config_builder import build_config
@@ -357,6 +358,7 @@ def _confidence(player: PlayerProjection, reliability: float) -> str:
 def _percentile(values: list[float], percentile: float) -> float:
     if not values:
         return 0.0
+    require_all_finite(values, "dynasty percentile input")
     ordered = sorted(values)
     if len(ordered) == 1:
         return ordered[0]
@@ -370,9 +372,25 @@ def _percentile(values: list[float], percentile: float) -> float:
 
 
 def _scale_value(value: float, floor: float, ceiling: float) -> float:
+    require_finite(value, "dynasty scale value")
+    require_finite(floor, "dynasty scale floor")
+    require_finite(ceiling, "dynasty scale ceiling")
     if ceiling <= floor:
         return 50.0
     return max(0.0, min(100.0, 100.0 * (value - floor) / (ceiling - floor)))
+
+
+def _assert_finite_projection_stats(players: Iterable[PlayerProjection]) -> None:
+    bad = [
+        f"{player.id}.{key}={value}"
+        for player in players
+        for key, value in player.stats.items()
+        if not math.isfinite(value)
+    ]
+    if bad:
+        raise NonFiniteValueError(
+            f"{len(bad)} non-finite projection stat(s), first 10: {', '.join(bad[:10])}"
+        )
 
 
 def _projection_stats(player: PlayerProjection) -> dict[str, float]:
@@ -432,6 +450,8 @@ def _ros_lookup(
         _ros_players(players),
         league or build_config(mode="categories"),
     )
+    for result in ros_results:
+        require_finite(result.total_value, f"dynasty ROS engine {result.player.id}.total_value")
     return {
         key: result
         for result in ros_results
@@ -656,6 +676,9 @@ def _dynasty_preset_league(preset_id: str) -> LeagueConfig:
 
 def _dollar_step(hitter_results, pitcher_results, *, points: bool, league: dict) -> dict:
     """Price deduped raw values without changing result order or inputs."""
+    for group in (hitter_results, pitcher_results):
+        for result in group:
+            require_finite(result.total_value, f"dynasty dollar input {result.player.id}.total_value")
     hitters = sorted(hitter_results, key=lambda result: -result.total_value)
     pitchers = sorted(pitcher_results, key=lambda result: -result.total_value)
     hitter_slots, pitcher_slots = league["hitters"], league["pitchers"]
@@ -736,11 +759,14 @@ def _scores_for_config(
     table = cached_value_table()
 
     results = engine.value_players(players, league)
+    for result in results:
+        require_finite(result.total_value, f"dynasty engine {result.player.id}.total_value")
     ros_by_key = {} if season_config.is_preseason() else _ros_lookup(engine, players, league)
     stability_by_player_id: dict[str, dict[str, Any]] = {}
     adjusted_results = []
     for result in results:
         adjusted, stability = _stability_adjusted_result(result, ros_by_key)
+        require_finite(adjusted.total_value, f"dynasty adjusted {adjusted.player.id}.total_value")
         adjusted_results.append(adjusted)
         stability_by_player_id[adjusted.player.id] = stability
 
@@ -769,18 +795,35 @@ def _scores_for_config(
                 else "RP" if _is_reliever_only(player) else "SP"
             )
             seasonal_age = player.metadata.get("seasonal_age")
-            value = table_value(table, table_role, seasonal_age, season_dollars)
+            if seasonal_age is not None:
+                require_finite(seasonal_age, f"dynasty {player.id}.seasonal_age")
+            require_finite(season_dollars, f"dynasty {player.id}.dollars")
+            value = require_finite(
+                table_value(table, table_role, seasonal_age, season_dollars),
+                f"dynasty {player.id}.table_value",
+            )
             availability_profile = availability_by_mlbam.get(str(player.metadata.get("mlbam_id")))
             discount = _availability_discount(player, availability_profile)
-            T = value * (1.0 - discount)
-            order = order_value(T, season_dollars, table["order_weight"])
-            score = table_score(table, preset_id, order)
+            T = require_finite(value * (1.0 - discount), f"dynasty {player.id}.T")
+            order = require_finite(
+                order_value(T, season_dollars, table["order_weight"]),
+                f"dynasty {player.id}.order",
+            )
+            score = require_finite(table_score(table, preset_id, order), f"dynasty {player.id}.score")
+            score_before = score
+            if discount > 0:
+                order_before = require_finite(
+                    order_value(value, season_dollars, table["order_weight"]),
+                    f"dynasty {player.id}.order_before_availability",
+                )
+                score_before = require_finite(
+                    table_score(table, preset_id, order_before),
+                    f"dynasty {player.id}.score_before_availability",
+                )
             availability_component = _availability_component(
                 availability_profile,
                 discount,
-                table_score(
-                    table, preset_id, order_value(value, season_dollars, table["order_weight"])
-                ) if discount > 0 else score,
+                score_before,
             )
             chain = {
                 "table_role": table_role,
@@ -913,6 +956,7 @@ def build_mlb_dynasty_layer(
     phase = "preseason" if preseason else "in_season"
     season = season_config.TARGET_SEASON if preseason else _season_from_generated_at(generated_at)
     players = _attach_ages(players, identities or {}, season)
+    _assert_finite_projection_stats(players)
     track_record_by_key = _track_record_lookup(track_record)
     availability_by_mlbam = mlb_availability_lookup(availability)
     eligible = filter_by_playing_time(
@@ -1194,7 +1238,7 @@ def archive_layer(
         "validation": payload["validation"],
         "players": payload["players"],
     }
-    text = json.dumps(archive, sort_keys=True, separators=(",", ":"))
+    text = dumps_strict(archive, "mlb dynasty archive", sort_keys=True, separators=(",", ":"))
     if path.exists() and path.read_text(encoding="utf-8") == text:
         return path, False
     tmp = path.with_suffix(path.suffix + ".tmp")
@@ -1242,7 +1286,7 @@ def run_mlb_dynasty_layer(
     )
     artifact_path.parent.mkdir(parents=True, exist_ok=True)
     tmp = artifact_path.with_suffix(artifact_path.suffix + ".tmp")
-    tmp.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
+    tmp.write_text(dumps_strict(payload, "mlb dynasty layer", indent=2, sort_keys=True), encoding="utf-8")
     os.replace(tmp, artifact_path)
 
     date_str = _date_part(payload["generated_at"]) or datetime.now(

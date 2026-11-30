@@ -3,8 +3,11 @@ import json
 from datetime import date, datetime, timedelta, timezone
 from types import SimpleNamespace
 
+import pytest
+
 import scripts.build_public_dynasty_snapshot as snapshot_builder
 from prospects.rank_v1 import _confidence
+from quality.finite import NonFiniteValueError
 from scripts.build_public_dynasty_snapshot import (
     COMMON_VALUE_SCALE,
     GRAD_FLOOR_DECAY_DAYS,
@@ -480,6 +483,61 @@ def _write_snapshot(tmp_path, payload):
     path = tmp_path / "snapshot.json"
     path.write_text(json.dumps(payload), encoding="utf-8")
     return path
+
+
+@pytest.mark.parametrize("source", ["mlb", "prospect", "active_roster_prospect"])
+def test_build_snapshot_rejects_nan_row_before_writing(tmp_path, source):
+    path = _write_snapshot(tmp_path, {"previous": True})
+    previous = path.read_bytes()
+    rank = _rank_payload()
+    mlb = _mlb_payload()
+    if source == "mlb":
+        mlb["players"][0]["value"] = float("nan")
+        row_id = "vc_mlb_99_hitter"
+    else:
+        rank["board"][0]["score"] = float("nan")
+        mlb = _mlb_payload(mlbam_id=1, value=10.0)
+        row_id = "vc_prospect_1_hitter"
+        if source == "active_roster_prospect":
+            rank["active_mlb_roster_board"] = [rank["board"].pop(0)]
+
+    with pytest.raises(NonFiniteValueError, match=rf"{row_id}\.value: non-finite"):
+        payload = build_snapshot(
+            rank,
+            mlb_layer=mlb,
+            mlb_value_history_archive_dir=None,
+            prospect_value_history_archive_dir=None,
+        )
+        snapshot_builder.write_snapshot(payload, path)
+
+    assert path.read_bytes() == previous
+    assert not path.with_suffix(".json.tmp").exists()
+
+
+def test_build_snapshot_rejects_non_finite_preset_before_two_way_merge():
+    mlb_layer = _mlb_payload()
+    pitcher = _mlb_payload(role="pitcher", value=80.0, rank=2)["players"][0]
+    pitcher["value_by_preset"] = {"points": "Infinity"}
+    mlb_layer["players"].append(pitcher)
+
+    with pytest.raises(NonFiniteValueError, match=r"vc_mlb_99_pitcher\.value_by_preset\.points"):
+        build_snapshot(
+            _rank_payload(),
+            mlb_layer=mlb_layer,
+            mlb_value_history_archive_dir=None,
+            prospect_value_history_archive_dir=None,
+        )
+
+
+def test_write_snapshot_rejects_nan_without_touching_existing_output(tmp_path):
+    path = _write_snapshot(tmp_path, {"previous": True})
+    previous = path.read_bytes()
+
+    with pytest.raises(NonFiniteValueError, match=r"public snapshot: non-finite values at \$\.context\.stat"):
+        snapshot_builder.write_snapshot({"context": {"stat": float("nan")}}, path)
+
+    assert path.read_bytes() == previous
+    assert not path.with_suffix(".json.tmp").exists()
 
 
 def test_build_snapshot_is_valid_but_not_live_ready():
