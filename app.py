@@ -1890,7 +1890,8 @@ def _apply_prospect_board_context(ctx, args):
         if str(getattr(row, "mlbam_id", "")) in debuted_ids
     }
 
-    # League-fit ranks are within-role context; the board keeps its 5x5 value order.
+    # Opt-in league re-ranking changes row order only; it never touches
+    # dynasty_value, P#, or the prospect score.
     cats, pcats, custom_active, preset_label = _prospect_category_state(args)
     ctx["custom_cats_active"] = False
     ctx["prospect_preset"] = (args.get("preset") or "").strip()
@@ -1915,7 +1916,7 @@ def _apply_prospect_board_context(ctx, args):
             # which categories the universal model cannot rank (roto_5x5 hits this
             # because the model has no W / SV projections).
             ctx["coverage_notice"] = (
-                f"{preset_label} league fit needs categories ValuCast's prospect "
+                f"{preset_label} re-ranking needs categories ValuCast's prospect "
                 f"model doesn't project yet ({', '.join(missing)}). Showing the "
                 "default prospect order."
             )
@@ -1926,6 +1927,8 @@ def _apply_prospect_board_context(ctx, args):
                 hit = scored["ranks"].get(key) if key else None
                 if hit:
                     adapter_ranks[row.id] = hit["adapter_rank"]
+            # Ranked rows lead; unmatched rows keep their relative default order.
+            rows = sorted(rows, key=lambda r: (r.id not in adapter_ranks, adapter_ranks.get(r.id, 0)))
             ctx["league_adapter_ranks"] = adapter_ranks
             ctx["custom_cats_active"] = True
     # Bind the prospects publication gate: the build computes a per-surface
@@ -2441,7 +2444,7 @@ def _prospect_graphic_png(
         draw.text((70, 398 + (len(hero_name_lines) - 1) * 26), fit_text(draw, tag(hero), font(18, mono=True), 320), fill=muted, font=font(18, mono=True))
         hero_value = value_label(hero)
         draw.text((70, 455), f"VAL {hero_value or '--'}", fill=green, font=font(39, bold=True, mono=True))
-        draw.text((70, 503), "MODEL SCORE", fill=muted, font=font(16, bold=True))
+        draw.text((70, 503), "REDRAFT VALUE" if noun == "Redraft" else "DYNASTY VALUE", fill=muted, font=font(16, bold=True))
 
         supports = rows[1:5]
         for idx, row in enumerate(supports):

@@ -76,7 +76,7 @@ def test_future_timestamp_is_not_fresh():
     assert site._artifact_is_fresh(future) is False
 
 
-def test_league_fit_keeps_published_order_and_display_limit():
+def test_league_order_is_applied_before_display_limit():
     all_rows = site._prospect_rows(limit=None)
     target = all_rows[200]
     ranks = {site._prospect_adapter_key(row): {'adapter_rank': index + 2}
@@ -89,8 +89,7 @@ def test_league_fit_keeps_published_order_and_display_limit():
         site._apply_prospect_board_context(ctx, args)
         response = site.app.test_client().get('/export?mode=prospects&rank_by=league&cats=HR')
     exported = list(csv.DictReader(io.StringIO(response.get_data(as_text=True))))
-    # AUDIT: league #1 jumped from position 201 to first -> P# order stays fixed.
-    assert ctx['dd_rows'][0].id == all_rows[0].id
-    assert target.id not in {row.id for row in ctx['dd_rows']}
+    assert ctx['dd_rows'][0].id == target.id
+    assert ctx['dd_rows'][0].prospect_rank == target.prospect_rank
     assert ctx['league_adapter_ranks'][target.id] == 1
     assert [str(row.mlbam_id) for row in ctx['dd_rows']] == [row['MLBAM ID'] for row in exported[:200]]

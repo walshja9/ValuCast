@@ -9,7 +9,7 @@
 <div class="notice prospect-gate-notice" role="status">{{ prospect_gate_notice }}</div>
 {% endif %}
 {% if mode == 'prospects' and custom_cats_active %}
-<p class="profile-note prospect-rerank-caption">League fit ({{ prospect_preset_label }}) from ValuCast's factual prospect projections, within hitters and pitchers separately. Not a dollar value. Board order and values stay in 5x5.</p>
+<p class="profile-note prospect-rerank-caption">League fit ({{ prospect_preset_label }}) from ValuCast's factual prospect projections, within hitters and pitchers separately. Not a dollar value. Sorted by league fit; P# is the dynasty-value order.</p>
 {% endif %}
 {% if mode == 'prospects' and prospect_movers %}
 <div class="movers-strip" aria-label="Biggest prospect movers">
@@ -62,7 +62,7 @@
             {% if v11 %}
             <th class="col-confidence">Confidence <a href="/glossary#confidence" title="How stable the read is given sample and coverage.">?</a></th>
             {% endif %}
-            {% if prospect_rerank %}<th class="col-league-rank" title="Your league re-rank — hitters and pitchers ranked separately (H#/P#), not a value or dollar amount">Your League # <a href="/glossary#valucast-rank">?</a></th>{% endif %}
+            {% if prospect_rerank %}<th class="col-league-rank" title="League-fit order for your selected categories. Hitters and pitchers rank separately (H#/P#).">Your League # <a href="/glossary#valucast-rank">?</a></th>{% endif %}
             {% if show_stats %}{% for cat in dyn_stat_cats %}{% set _cl = (dyn_stat_labels | default({})).get(cat, cat) %}<th class="col-cat" title="Projected {{ _cl }} — full-season line">{{ _cl }}</th>{% endfor %}{% endif %}
             <th class="col-compare"></th>
         </tr>
@@ -75,10 +75,9 @@
         {% set prev_computed_tier = tiers.get(dd_rows[loop.index0 - 1].id, 0) if loop.index0 > 0 else computed_tier %}
         {% set confidence = row.confidence or {} %}
         {% set _pr = (preset_rank_by_id|default({})).get(row.id) if _ap else None %}
-        {# When re-ranked the displayed order is the adapter order, so the cutoff
-           divider must follow the displayed position. League fit keeps P# order. #}
-        {% set this_rank = loop.index if (callups_rerank or dyn_rerank) else (row.prospect_rank if mode == 'prospects' else row.dynasty_rank) %}
-        {% set prev_rank = loop.index0 if (callups_rerank or dyn_rerank) else ((dd_rows[loop.index0 - 1].prospect_rank if mode == 'prospects' else dd_rows[loop.index0 - 1].dynasty_rank) if loop.index0 > 0 else 0) %}
+        {# The cutoff divider follows display position in a reordered view. #}
+        {% set this_rank = loop.index if (prospect_rerank or callups_rerank or dyn_rerank) else (row.prospect_rank if mode == 'prospects' else row.dynasty_rank) %}
+        {% set prev_rank = loop.index0 if (prospect_rerank or callups_rerank or dyn_rerank) else ((dd_rows[loop.index0 - 1].prospect_rank if mode == 'prospects' else dd_rows[loop.index0 - 1].dynasty_rank) if loop.index0 > 0 else 0) %}
         {% if cutoff_rank and this_rank and prev_rank and prev_rank <= cutoff_rank < this_rank %}
         <tr class="cutoff-row"><td colspan="{{ ncols }}">&asymp; replacement level in your league ({{ cutoff_rank }} {% if mode == 'prospects' %}prospect slots{% else %}rostered{% endif %})</td></tr>
         {% endif %}
@@ -92,7 +91,7 @@
             data-z-scores="{{ z_row | tojson | forceescape if z_row else '{}' }}"
             onclick="toggleDetail('{{ row.id }}', this)">
             <td class="col-rank">
-                {% if callups_rerank %}
+                {% if callups_rerank and not prospect_rerank %}
                     {{ loop.index }}
                 {% elif mode == 'prospects' and row.prospect_rank %}
                     {{ row.prospect_rank }}

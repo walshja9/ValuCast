@@ -150,7 +150,9 @@ def _apply_prospect_rank_curve(
 ) -> None:
     for row in prospect_rows:
         context = dict(row.get("context") or {})
-        rank = context.setdefault("prospect_model_rank", row["prospect_rank"])
+        if "prospect_model_rank" not in context:
+            context["prospect_model_rank"] = row["prospect_rank"]
+        rank = context["prospect_model_rank"]
         role = row["role"]
         context.setdefault("prospect_model_score", row["value"])
         context.setdefault("prospect_model_score_source", row.get("value_source"))
@@ -1183,7 +1185,7 @@ def _validation(
         for row in players
         if row.get("player_type") == "prospect"
     ]
-    # Role discounts can interleave visible prospect ranks on the mixed-value board.
+    # Published P# must cover 1..N without duplicates or gaps.
     visible_prospect_ranks_contiguous = sorted(prospect_visible_ranks) == list(
         range(1, len(prospect_visible_ranks) + 1)
     )

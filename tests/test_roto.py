@@ -130,6 +130,33 @@ class TestRotoSGP(unittest.TestCase):
         self.assertGreaterEqual(roto_max, h2h_max / 3)
         self.assertLessEqual(roto_max, h2h_max * 3)
 
+    def test_roto_flat_category_is_excluded_from_unit_average(self):
+        league = LeagueConfig(
+            name="Varying and flat Roto categories", scoring_mode=ScoringMode.ROTO,
+            categories=tuple(
+                CategorySpec(id=stat, label=stat, pool=PlayerPool.HITTER, stat=stat)
+                for stat in ("HR", "SB", "R")
+            ),
+        )
+        players = [
+            {"id": str(i), "name": str(i), "pool": "hitter",
+             "stats": {"HR": hr, "SB": sb, "R": 30}}
+            for i, (hr, sb) in enumerate(((10, 4), (20, 8), (40, 12)))
+        ]
+        unit = (pstdev([10, 20, 40]) / 15 + pstdev([4, 8, 12]) / 4) / 2
+
+        results = value_players(players, league)
+
+        self.assertEqual(len(results), 3)
+        for result in results:
+            stats = result.player.stats
+            self.assertAlmostEqual(result.category_values["HR"], stats["HR"] / 15 / unit)
+            self.assertAlmostEqual(result.category_values["SB"], stats["SB"] / 4 / unit)
+            self.assertAlmostEqual(result.category_values["R"], 30 / unit)
+            self.assertAlmostEqual(
+                result.total_value, (stats["HR"] / 15 + stats["SB"] / 4 + 30) / unit,
+            )
+
     def test_roto_constant_categories_leave_scale_at_one(self):
         league = LeagueConfig(
             name="Constant Roto pool", scoring_mode=ScoringMode.ROTO,

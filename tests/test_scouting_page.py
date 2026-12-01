@@ -183,7 +183,7 @@ def test_scouting_page_survives_mlb_reports_in_every_filter():
     for url in ("/scouting?team=ATL", "/scouting?team=LAD", "/scouting?q=Ohtani"):
         response = client.get(url)
         assert response.status_code == 200, url
-        assert b"P#None" not in response.data, url
+        assert b"Scouting #None" not in response.data, url
 
 
 def test_prospect_player_detail_surfaces_scouting_and_role_context():

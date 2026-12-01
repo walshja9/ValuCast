@@ -111,6 +111,18 @@ def test_curve_preserves_model_score_and_scores_all_presets_from_model_rank(tabl
     }
 
 
+def test_curve_uses_model_rank_without_a_published_rank(table):
+    row = {
+        "role": "hitter", "value": 55.5,
+        "context": {"prospect_model_rank": 8},
+    }
+
+    snapshot._apply_prospect_rank_curve([row], table)
+
+    assert row["context"]["prospect_curve"]["rank"] == 8
+    assert row["value_by_preset"] == snapshot._prospect_curve_scores(8, "hitter", table)
+
+
 def test_value_order_uses_model_rank_then_string_id_for_ties():
     rows = [
         {"id": 2, "value": 10.0, "context": {"prospect_model_rank": 3}},

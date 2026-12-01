@@ -815,6 +815,33 @@ class TestDynastyMode(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(calls[0]["as_of"], "2026-06-21T00:00:00+00:00")
 
+    def test_redraft_share_card_hero_uses_redraft_value_caption(self):
+        # AUDIT: The shared redraft hero must label its value for the selected board.
+        from types import SimpleNamespace
+
+        from PIL import ImageDraw
+
+        row = SimpleNamespace(
+            name="Caption Hero", team="TST", positions=["OF"],
+            age=25, level="MLB", value=80.0,
+        )
+        rendered = []
+        original_text = ImageDraw.ImageDraw.text
+
+        def capture_text(draw, xy, value, *args, **kwargs):
+            rendered.append((xy, str(value)))
+            return original_text(draw, xy, value, *args, **kwargs)
+
+        with patch.object(ImageDraw.ImageDraw, "text", new=capture_text):
+            png = app_module._prospect_graphic_png(
+                [row], limit=20, noun="Redraft", hero_kicker="TOP REDRAFT VALUE",
+                as_of="2026-11-30",
+            )
+
+        self.assertEqual(png[:8], b"\x89PNG\r\n\x1a\n")
+        self.assertIn(((70, 503), "REDRAFT VALUE"), rendered)
+        self.assertNotIn(((70, 503), "DYNASTY VALUE"), rendered)
+
     def test_prospects_position_graphic_png(self):
         from app import dd_store
         if not dd_store.is_available:

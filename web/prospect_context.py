@@ -209,7 +209,7 @@ def uncertainty_note(context: dict | None) -> str | None:
     if not band or width is None:
         return None
     return (
-        f"This {band} prospect score range shows confidence in the prospect model "
+        f"This {band} scouting score range shows confidence in the prospect model "
         "score and doesn't move the rank or value."
     )
 

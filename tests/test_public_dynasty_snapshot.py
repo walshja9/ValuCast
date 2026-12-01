@@ -1510,10 +1510,10 @@ def test_public_snapshot_rows_expose_prospect_sample_context(tmp_path):
     )
     # AUDIT: numeric dynasty uncertainty label -> qualitative label and separate prospect score range.
     assert row.uncertainty_label == "Moderate"
-    assert row.prospect_score_range_label == "Prospect score range 48.0-62.0"
+    assert row.prospect_score_range_label == "Scouting score range 48.0-62.0"
     # AUDIT: a present width-based note -> an explicit prospect model note with no interval numbers.
     assert row.uncertainty_note == (
-        "This moderate prospect score range shows confidence in the prospect model "
+        "This moderate scouting score range shows confidence in the prospect model "
         "score and doesn't move the rank or value."
     )
     assert row.uncertainty_driver_items[0]["label"] == "Source"

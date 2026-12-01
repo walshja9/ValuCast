@@ -43,21 +43,25 @@ class TestMethodologyValidation(unittest.TestCase):
         flat = " ".join(self.html.split())
         self.assertIn("The prospect board is ranked by dynasty value", flat)
         self.assertIn("the scouting score and rank stay on each card", flat)
-        self.assertIn("steeper slope measured on organisation lists from 2010-2017", flat)
+        self.assertIn("steeper slope measured on organization lists from 2010-2017", flat)
         self.assertIn("checked to about rank 900", flat)
-        self.assertIn("Deeper ranks continue that slope and are marked extrapolated", flat)
+        self.assertIn("Deeper ranks continue that slope.", flat)
+        self.assertIn("produces the scouting score and rank shown on each card", flat)
         self.assertNotIn("The prospect board keeps its own order and score", flat)
+        self.assertNotIn("marked extrapolated", flat)
+        self.assertNotIn("organisation", flat)
         glossary = json.loads(
             (ROOT / "data" / "manual" / "valucast_glossary.json").read_text(encoding="utf-8")
         )
-        entry = glossary["changelog"][0]
+        entry = next(c for c in glossary["changelog"] if c["title"] == "Prospect board ranked by dynasty value")
         self.assertEqual(entry["date"], "2026-11-30")
-        self.assertEqual(entry["title"], "Prospect board ranked by dynasty value")
         self.assertIn("5x5 dynasty value", entry["detail"])
         self.assertIn("scouting score and rank stay on each card", entry["detail"])
         self.assertIn("2010-2017", entry["detail"])
         self.assertIn("rank 900", entry["detail"])
-        self.assertIn("extrapolated", entry["detail"])
+        # AUDIT: The changelog uses "organization lists" and no longer claims ranks are marked extrapolated.
+        self.assertNotIn("marked extrapolated", entry["detail"])
+        self.assertIn("organization lists", entry["detail"])
 
     # E3/E6: equations render the real params (page <-> params drift-lock)
     def test_equations_locked_to_params(self):
@@ -214,9 +218,12 @@ class TestMethodologyValidation(unittest.TestCase):
 
     def test_prospect_rank_v1_explains_scoring_boundary(self):
         flat = " ".join(self.html.split())
-        self.assertIn("Top prospects are generated", flat)
+        # AUDIT: The Prospects board is no longer described as ordered by the model itself;
+        # the model produces the scouting score and rank shown on each card. The old phrases
+        # "Top prospects are generated" and "universal prospect board" were removed from the copy.
+        self.assertIn("produces the scouting score and rank shown on each card", flat)
         self.assertIn("eligible prospect universe", flat)
-        self.assertIn("universal prospect board", flat)
+        self.assertIn("assign scouting ranks", flat)
         self.assertIn("current performance", flat)
         self.assertIn("age/level context", flat)
         self.assertIn("draft/signing investment", flat)

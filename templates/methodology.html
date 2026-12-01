@@ -64,8 +64,8 @@
             what prospects at the same scouting rank and role went on to earn in MLB, in the same discounted-dollar unit as MLB
             values (fitted on published preseason top-prospect lists, 2009-2017). A pitching prospect carries about half a hitting
             prospect's value at the same rank. The prospect board is ranked by dynasty value; the scouting score and rank stay on each card.
-            Beyond the top 100, values follow the steeper slope measured on organisation lists from 2010-2017, checked to about rank 900.
-            Deeper ranks continue that slope and are marked extrapolated.</li>
+            Beyond the top 100, values follow the steeper slope measured on organization lists from 2010-2017, checked to about rank 900.
+            Deeper ranks continue that slope.</li>
             <li><strong>Age on the dynasty board.</strong> Age shown is the player's age on the board date. MLB dynasty values use age on June 30, {{ target_season if preseason else served_season }}.</li>
             <li><strong>The $ column.</strong> The dollar figure is a
             replacement-adjusted auction price: total payout equals teams &times; budget,
@@ -78,9 +78,8 @@
 
     <section>
         <h3>Prospect Rank v1</h3>
-        <p>The <strong>Prospects board</strong> is ValuCast's own prospect ordering.
-        Top prospects are generated from a universal baseball profile first, then
-        translated into a public rank and value. The score is built from factual current
+        <p>ValuCast's prospect model produces the scouting score and rank shown on each card.
+        The score is built from factual current
         performance, age/level context, draft/signing investment, historical outcome
         patterns, and availability/sample risk.</p>
 
@@ -95,7 +94,7 @@
                     outcome index.</li>
                 <li>Apply sample, availability, and bucket calibration rules by group,
                     not by name.</li>
-                <li>Rank the final scores into one universal prospect board.</li>
+                <li>Order the final scores to assign scouting ranks.</li>
             </ol>
             <p><strong>Category Fit</strong> is a separate league-settings view. It can
             help a user understand roster fit, but it does not generate the public
@@ -569,8 +568,8 @@
 
     <section id="board-time-machine">
         <h3>The Archives: committed boards, replayed</h3>
-        <p><a href="/board">The Archives</a> replays ValuCast's prospect board
-        exactly as it stood on any archived date. These are the <strong>exact daily board
+        <p><a href="/board">The Archives</a> replays the ValuCast scouting-rank board as it stood each day.
+        These are the <strong>exact daily board
         snapshots</strong> the build commits every morning &mdash; the page is a replay of
         the committed artifact as published that day (&ldquo;as-shown&rdquo;), never a
         current-model re-scoring of the past (&ldquo;as-reconstructed&rdquo;). The as-of

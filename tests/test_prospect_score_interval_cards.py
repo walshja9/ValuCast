@@ -51,7 +51,7 @@ def prospect_card(monkeypatch):
 
 
 @pytest.mark.parametrize("mode, expected_value, expected_rank, expected_preset", [
-    # AUDIT: score headline P#7 -> scouting rank12; 5x5 value P# stays7.
+    # AUDIT: score headline P#7 -> scouting rank 12; 5x5 value P# stays 7.
     ("prospects", 75.88, 12, None),
     ("dd_dynasty", 64.0, 1, "SV+HLD"),
 ])
@@ -78,7 +78,7 @@ def test_player_detail_explicitly_selects_score_or_dynasty_headline(
 
 
 @pytest.mark.parametrize("mode, expected_label, expected_value", [
-    # AUDIT: Prospect Score -> Scouting score; the model score remains75.88.
+    # AUDIT: Prospect Score -> Scouting score; the model score remains 75.88.
     ("prospects", "Scouting score", "75.9"),
     ("dd_dynasty", "ValuCast Value", "64.0"),
 ])
@@ -99,9 +99,10 @@ def test_rendered_player_detail_keeps_interval_only_with_prospect_score(
     assert f"</span>{expected_value}</span>" in headline
     assert "Medium confidence" in body
     assert "Scouting rank #12" in body
-    assert "This medium prospect score range shows confidence in the prospect model" in body
+    assert "Scouting score uncertainty" in body
+    assert "This medium scouting score range shows confidence in the prospect model" in body
     if mode == "prospects":
-        assert "Prospect score range 68.9-82.9" in body
+        assert "Scouting score range 68.9-82.9" in body
     else:
         for interval_text in ("68.9", "82.9", "68.88", "82.88", "Range 69", "14.0", "plus/minus", "±"):
             assert interval_text not in body
@@ -170,7 +171,7 @@ def test_prospect_png_labels_its_model_score_and_range(prospect_card, monkeypatc
     assert "Scouting rank #12" in rendered
     assert "75.9" in rendered
     assert f"{prospect_card.dynasty_value:.1f}" not in rendered
-    assert "Prospect score range 68.9-82.9" in rendered
+    assert "Scouting score range 68.9-82.9" in rendered
     assert len(range_boxes) == 1
     assert range_boxes[0][2] <= 984
     assert range_boxes[0][3] <= 368

@@ -85,7 +85,9 @@
                             {% if result.z_scores %}{{ "%.2f" | format(z) }}{% else %}&mdash;{% endif %}
                         </td>
                         <td class="zbar-cell" aria-hidden="true">
+                            {% if result.z_scores %}
                             <div class="zbar"><div class="zbar-fill {{ 'pos' if z >= 0 else 'neg' }}" style="width: {{ "%.1f" | format(([z | abs, 3.0] | min) / 3.0 * 50) }}%"></div></div>
+                            {% endif %}
                         </td>
                         <td class="{{ 'val-pos' if result.category_values.get(cat.id, 0) > 0 else '' }}{{ 'val-neg' if result.category_values.get(cat.id, 0) < 0 else '' }}">
                             {{ "%.2f" | format(result.category_values.get(cat.id, 0)) }}

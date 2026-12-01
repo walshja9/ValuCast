@@ -325,6 +325,7 @@ class TestDynastyPresetValueContext(unittest.TestCase):
 
 class TestProspectDynastyValueBoard(unittest.TestCase):
     def setUp(self):
+        # AUDIT: scouting order bat/arm -> published P# arm/bat from 47.93 > 43.21.
         self.rows = [
             replace(_snapshot_row("arm", "Curve Arm", 1, 47.93,
                                   player_type="prospect", positions=("SP",),
@@ -392,7 +393,7 @@ class TestProspectDynastyValueBoard(unittest.TestCase):
         self.assertIn('>47.9</td>', bodies["prospects"])
         self.assertIn('>47.9</td>', bodies["dd_dynasty"])
         self.assertNotIn("68.9-82.9", bodies["dd_dynasty"])
-        self.assertNotIn("Prospect score range", bodies["dd_dynasty"])
+        self.assertNotIn("Scouting score range", bodies["dd_dynasty"])
 
     def test_prospect_csv_keeps_5x5_values_and_separate_scouting_fields(self):
         context = {
@@ -529,17 +530,16 @@ class TestProspectExportParity(unittest.TestCase):
                 rows = list(csv.DictReader(io.StringIO(response.get_data(as_text=True))))
                 self.assertEqual([row["Player"] for row in rows], expected)
 
-    def test_export_keeps_p_rank_order_after_filtering(self):
+    def test_export_keeps_the_league_order_after_filtering(self):
         with flask_app.test_request_context(
             "/export?mode=prospects&callups=undebuted&rank_by=league"
             "&cats=HR,SB,OPS&pcats=K,ERA,WHIP"
         ):
             response = app_module.export_csv()
         rows = list(csv.DictReader(io.StringIO(response.get_data(as_text=True))))
-        # AUDIT: league order Gamma,Beta -> fixed P# order Beta,Gamma.
-        self.assertEqual([row["Player"] for row in rows], ["Beta", "Gamma"])
-        self.assertEqual([row["Prospect Rank"] for row in rows], ["2", "3"])
-        self.assertEqual([row["League Rank"] for row in rows], ["2", "1"])
+        self.assertEqual([row["Player"] for row in rows], ["Gamma", "Beta"])
+        self.assertEqual([row["Prospect Rank"] for row in rows], ["3", "2"])
+        self.assertEqual([row["League Rank"] for row in rows], ["1", "2"])
 
 
 class TestDynastyRoutes(unittest.TestCase):

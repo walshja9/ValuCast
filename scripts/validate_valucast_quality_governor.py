@@ -91,6 +91,8 @@ def main() -> int:
     args = parser.parse_args()
 
     payload, problems = validate_governor(args.path)
+    for warning in (payload or {}).get("warnings") or []:
+        print(f"  warning: {warning}")
     if problems:
         print(f"VALUCAST QUALITY GOVERNOR VALIDATION FAILED for {args.path}:")
         for problem in problems:

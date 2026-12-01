@@ -129,7 +129,7 @@
                 {# Merged from the orphaned "Why this range?" block (net declutter). #}
                 {% if row.uncertainty_note %}
                 <div class="attribution-range">
-                    <span class="attribution-range-label">Prospect score uncertainty</span>
+                    <span class="attribution-range-label">Scouting score uncertainty</span>
                     <p class="sample-context-note">{{ row.uncertainty_note }}</p>
                     {% if row.uncertainty_driver_items %}
                     <div class="uncertainty-driver-row">
@@ -511,14 +511,14 @@
 
         {# With the skill card present this section would be a one-stat (Age) box — Age
            moved to the header detail-meta line instead. It still renders in full as the
-           no-skill-card fallback (Prospect Rank / Level live only here on that path),
+           no-skill-card fallback (P# / Level live only here on that path),
            and stays for the rare skill-card player carrying a Rookie Limit label. #}
         {% if not has_skill_card or row.graduation_context_label %}
         <div class="detail-section">
             <h4>Prospect Profile</h4>
             <div class="stat-grid">
                 {% if row.prospect_rank is not none and not has_skill_card %}
-                <div class="stat-item"><span class="stat-label">Prospect Rank</span><span class="stat-value">#{{ row.prospect_rank }}</span></div>
+                <div class="stat-item"><span class="stat-label">P#</span><span class="stat-value">{{ row.prospect_rank }}</span></div>
                 {% endif %}
                 {% if row.level and not has_skill_card %}
                 <div class="stat-item"><span class="stat-label">Level</span><span class="stat-value">{{ row.card_level_label or row.level }}</span></div>

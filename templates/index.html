@@ -189,9 +189,9 @@
             <option value="200" {{ 'selected' if row_limit == 200 else '' }}>Top 200 matches</option>
             <option value="all" {{ 'selected' if row_limit is none else '' }}>Show all prospects</option>
         </select>
-        {# Category presets show within-role league fit while retaining value/P# order. #}
+        {# Category presets re-rank by within-role league fit. #}
         <input type="hidden" name="rank_by" id="prospect-rank-by" value="{{ 'league' if custom_cats_active else 'default' }}">
-        <select name="preset" id="prospect-preset" class="position-select" aria-label="Score for your league"
+        <select name="preset" id="prospect-preset" class="position-select" aria-label="Rank for your league"
                 onchange="document.getElementById('prospect-rank-by').value = this.value ? 'league' : 'default'; if (this.value) { (document.getElementById('prospect-category-fit')||{}).querySelectorAll && document.getElementById('prospect-category-fit').querySelectorAll('input[type=checkbox]:checked').forEach(function(cb){cb.checked=false;}); }">
             <option value="">Default order (P#)</option>
             <option value="ops_7x7" {{ 'selected' if prospect_preset == 'ops_7x7' else '' }}>7x7 OPS</option>
