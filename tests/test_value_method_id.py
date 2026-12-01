@@ -165,6 +165,20 @@ def test_value_method_id_differs_by_phase():
     assert value_method_id("preseason", "k").startswith("mlb-5x5-r")
 
 
+def test_established_players_flag_has_a_distinct_stable_method_id(monkeypatch):
+    monkeypatch.setattr(dynasty, "ESTABLISHED_PLAYERS", False)
+    old_id = value_method_id("preseason", "k")
+    assert old_id == "mlb-5x5-r2-preseason-k"
+
+    monkeypatch.setattr(dynasty, "ESTABLISHED_PLAYERS", True)
+    a3_id = value_method_id("preseason", "k")
+    assert a3_id == old_id + "-a3"
+    assert value_method_id("preseason", "k") == a3_id
+
+    monkeypatch.setattr(dynasty, "ESTABLISHED_PLAYERS", False)
+    assert value_method_id("preseason", "k") == old_id
+
+
 def test_archive_layer_writes_method_id_and_tolerates_its_absence(tmp_path):
     payload = {
         "layer_version": "0.0.0",

@@ -9,6 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
+import mlb.dynasty as dynasty
 from scripts import build_public_dynasty_snapshot as snapshot
 from web import buy_score
 from web.public_snapshot_models import PublicSnapshotRow
@@ -83,6 +84,37 @@ def test_missing_current_method_id_keeps_independent_complete_histories(tmp_path
     assert full == chart == {"99": [("2026-12-01", 40.0), ("2026-12-02", 75.0)]}
     assert chart is not full
     assert chart["99"] is not full["99"]
+
+
+@pytest.mark.parametrize("archive_current", [False, True])
+def test_a3_method_boundary_restarts_chart_and_preserves_full_history(tmp_path, monkeypatch, archive_current):
+    monkeypatch.setattr(dynasty, "ESTABLISHED_PLAYERS", False)
+    old_id = dynasty.value_method_id("preseason", "k")
+    _write_archive(tmp_path, "2026-12-01", old_id, [{"mlbam_id": 99, "value": 70.0}])
+    _write_archive(tmp_path, "2026-12-02", old_id, [{"mlbam_id": 99, "value": 71.0}])
+
+    monkeypatch.setattr(dynasty, "ESTABLISHED_PLAYERS", True)
+    layer = {
+        "method_id": dynasty.value_method_id("preseason", "k"),
+        "generated_at": "2026-12-03T12:00:00+00:00",
+        "players": [{"mlbam_id": 99, "value": 67.0, "rank": 4, "context": {}}],
+    }
+    if archive_current:
+        _write_archive(tmp_path, "2026-12-03", layer["method_id"], layer["players"])
+
+    full, chart = snapshot._mlb_value_histories_from_archives(tmp_path, layer["method_id"])
+    snapshot._attach_mlb_value_history(layer["players"], full, layer["generated_at"])
+    snapshot._attach_mlb_value_history(
+        layer["players"], chart, layer["generated_at"], context_key="chart_value_history",
+    )
+
+    row = layer["players"][0]
+    assert row["context"]["value_history"] == [
+        ("2026-12-01", 70.0), ("2026-12-02", 71.0), ("2026-12-03", 67.0),
+    ]
+    assert row["context"]["chart_value_history"] == [("2026-12-03", 67.0)]
+    assert row["value"] == 67.0
+    assert row["rank"] == 4
 
 
 @pytest.mark.parametrize("chart_has_today", [False, True])

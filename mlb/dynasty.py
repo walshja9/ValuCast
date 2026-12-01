@@ -57,7 +57,8 @@ VALUE_METHOD_REVISION = 2
 
 
 def value_method_id(phase: str, projection_source_kind: str) -> str:
-    return f"mlb-5x5-r{VALUE_METHOD_REVISION}-{phase}-{projection_source_kind}"
+    suffix = "-a3" if ESTABLISHED_PLAYERS else ""
+    return f"mlb-5x5-r{VALUE_METHOD_REVISION}-{phase}-{projection_source_kind}{suffix}"
 
 
 MIN_HITTER_PA = 100
