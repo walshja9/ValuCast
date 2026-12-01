@@ -16,6 +16,7 @@ from prospects.buys import PROSPECT_BUYS_EPOCH  # noqa: E402
 from prospects.milb_stat_freshness import build_milb_stat_freshness_audit  # noqa: E402
 from quality.finite import dumps_strict, require_finite, require_finite_inputs  # noqa: E402
 from quality.valucast_governor import load_previous_prospect_rank  # noqa: E402
+from web.public_snapshot_models import sort_dynasty_value_ties  # noqa: E402
 from web.public_snapshot_store import required_field_problems  # noqa: E402
 
 # Plan 036 R3: the snapshot builder no longer evaluates a governor verdict of
@@ -566,24 +567,38 @@ def _apply_graduation_transition_floor(
             days_since_debut = None
             decay = info["ratio"]
             decay_basis = "rookie_eligibility_ratio_fallback"
-        floor_t = require_finite(
-            info["t"] * GRAD_FLOOR_DISCOUNT * (1.0 - decay),
-            f"{row.get('id') or mlbam_id}.graduation_transition.floor_t",
-        )
-        floor_value = require_finite(
-            table_score(table, "5x5", floor_t), f"{mlbam_id}.graduation_transition.floored_value"
-        )
+        floor_t = info["t"] * GRAD_FLOOR_DISCOUNT
+        remaining = 1.0 - decay
         current = _clean_float(row.get("value")) or 0.0
-        value_by_preset = row.get("value_by_preset") or {}
+        value_by_preset = dict(row.get("value_by_preset") or {})
+        context = row.get("context") or {}
+        orders = dict(context.get("order_by_preset") or {})
         lifted = False
-        for preset, value in value_by_preset.items():
-            preset_floor = require_finite(
-                table_score(table, preset, floor_t), f"{mlbam_id}.graduation_transition.{preset}"
-            )
-            value_by_preset[preset] = max(value, preset_floor)
-            lifted = lifted or value_by_preset[preset] > value
-        row["value"] = value_by_preset.get("5x5", max(current, floor_value))
-        lifted = lifted or row["value"] > current
+        for preset, value in {"5x5": current, **value_by_preset}.items():
+            if remaining == 0:
+                continue
+            raw_order = orders.get(preset)
+            if raw_order is None:
+                # Legacy rows have only the rounded display value, so fade from it directly.
+                target = table_score(table, preset, floor_t)
+                adjusted = max(value, round(value + remaining * max(0.0, target - value), 2))
+            else:
+                label = f"{mlbam_id}.graduation_transition.{preset}"
+                order = require_finite(raw_order, f"{label}.order")
+                adjusted_order = order + remaining * max(0.0, floor_t - order)
+                if adjusted_order == order:
+                    continue
+                orders[preset] = adjusted_order
+                adjusted = max(value, require_finite(table_score(table, preset, adjusted_order), label))
+            if preset in value_by_preset:
+                value_by_preset[preset] = adjusted
+            if preset == "5x5":
+                row["value"] = adjusted
+            lifted = lifted or adjusted > value
+        if orders:
+            row["context"] = {**context, "order_by_preset": orders}
+        if value_by_preset:
+            row["value_by_preset"] = value_by_preset
         row["graduation_transition"] = {
             "applied": lifted,
             "prospect_value": None if info["prospect_value"] is None else round(info["prospect_value"], 2),
@@ -595,11 +610,11 @@ def _apply_graduation_transition_floor(
             "mlb_debut_date": debut,
             "rookie_ratio": info["ratio"],
             "raw_mlb_value": round(current, 2),
-            "floored_value": floor_value,
-            "floor_t": round(floor_t, 4),
+            "floored_value": row["value"],
+            "floor_t_at_debut": round(floor_t, 4),
             "floor_rank": info["floor_rank"],
             "floor_rank_source": info["floor_rank_source"],
-            "basis": "market_discounted_prospect_value_decaying_on_calendar_time",
+            "basis": "market_discounted_prospect_value_gap_decaying_on_calendar_time",
         }
         if lifted:
             applied += 1
@@ -629,6 +644,8 @@ def _mlb_rows(
                 else "model_season_age_fallback"
             ),
         }
+        if row.get("order_by_preset"):
+            context["order_by_preset"] = row["order_by_preset"]
         rows.append(
             {
                 "id": row.get("id"),
@@ -968,6 +985,11 @@ def _assign_global_ranks(players: list[dict]) -> list[dict]:
             str(row.get("name") or ""),
             str(row.get("id") or ""),
         ),
+    )
+    sort_dynasty_value_ties(
+        ranked,
+        lambda row: float(row.get("value") or 0.0),
+        lambda row: ((row.get("context") or {}).get("order_by_preset") or {}).get("5x5"),
     )
     for rank, row in enumerate(ranked, 1):
         row["rank"] = rank

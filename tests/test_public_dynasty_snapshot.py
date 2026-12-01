@@ -118,14 +118,14 @@ def test_graduation_floor_lifts_crashed_value_for_fresh_callup():
     applied = _apply_graduation_transition_floor(mlb_rows, graduated)
 
     assert applied == 1
-    # AUDIT: floor the retained rank/role's T, then score it in the MLB unit.
-    floor_t = 52.609684140697 * 8 ** -0.401 * GRAD_FLOOR_DISCOUNT * (1 - 0.02)
-    assert mlb_rows[0]["value"] == table_score(cached_value_table(), "5x5", floor_t)
+    floor_t = 52.609684140697 * 8 ** -0.401 * GRAD_FLOOR_DISCOUNT
+    target = table_score(cached_value_table(), "5x5", floor_t)
+    assert mlb_rows[0]["value"] == round(3.0 + 0.98 * (target - 3.0), 2)
     transition = mlb_rows[0]["graduation_transition"]
     assert transition["applied"] is True
     assert transition["raw_mlb_value"] == 3.0
     assert transition["prospect_value"] == 50.0
-    assert transition["floor_t"] == round(floor_t, 4)
+    assert transition["floor_t_at_debut"] == round(floor_t, 4)
 
 
 def test_graduation_floor_is_noop_when_mlb_value_already_exceeds_floor():
@@ -139,20 +139,19 @@ def test_graduation_floor_is_noop_when_mlb_value_already_exceeds_floor():
     assert mlb_rows[0]["value"] == 60.0
     assert mlb_rows[0]["graduation_transition"]["applied"] is False
     floor_t = 52.609684140697 * 8 ** -0.401 * GRAD_FLOOR_DISCOUNT
-    assert mlb_rows[0]["graduation_transition"]["floored_value"] == table_score(cached_value_table(), "5x5", floor_t)
+    assert mlb_rows[0]["graduation_transition"]["floor_t_at_debut"] == round(floor_t, 4)
+    assert mlb_rows[0]["graduation_transition"]["floored_value"] == 60.0
 
 
 def test_graduation_floor_fades_as_rookie_eligibility_exhausts():
-    # AUDIT: exhausted decay yields T=0; compare its display score with the MLB value.
     graduated = [{"mlbam_id": "2", "rank": 8, "role": "hitter", "value": 50.0, "context": {"graduation_context": {"ratio": 1.0}}}]
     mlb_rows = [{"mlbam_id": "2", "value": 3.0}]
 
     applied = _apply_graduation_transition_floor(mlb_rows, graduated)
 
-    expected = max(3.0, table_score(cached_value_table(), "5x5", 0.0))
-    assert applied == int(expected > 3.0)
-    assert mlb_rows[0]["value"] == expected
-    assert mlb_rows[0]["graduation_transition"]["floor_t"] == 0.0
+    assert applied == 0
+    assert mlb_rows[0]["value"] == 3.0
+    assert mlb_rows[0]["graduation_transition"]["decay"] == 1.0
 
 
 def test_graduation_floor_decays_on_calendar_time_when_debut_known():
@@ -167,9 +166,9 @@ def test_graduation_floor_decays_on_calendar_time_when_debut_known():
         mlb_rows, graduated, debut_by_id={"5": debut}, as_of_date=as_of
     )
 
-    # AUDIT: calendar decay acts on rank-curve T before the MLB display conversion.
-    floor_t = 52.609684140697 * 8 ** -0.401 * GRAD_FLOOR_DISCOUNT * (1 - days / GRAD_FLOOR_DECAY_DAYS)
-    expected = table_score(cached_value_table(), "5x5", floor_t)
+    floor_t = 52.609684140697 * 8 ** -0.401 * GRAD_FLOOR_DISCOUNT
+    target = table_score(cached_value_table(), "5x5", floor_t)
+    expected = round(3.0 + (1 - days / GRAD_FLOOR_DECAY_DAYS) * (target - 3.0), 2)
     assert applied == 1
     assert mlb_rows[0]["value"] == expected
     transition = mlb_rows[0]["graduation_transition"]
@@ -683,8 +682,10 @@ def test_graduation_floor_uses_virtual_main_board_rank_for_unranked_graduate():
     }]
     rank["active_mlb_roster_board"][0].pop("rank")
     rank["active_mlb_roster_board"][0]["context_only"] = {"graduation_context": {"ratio": 0.0}}
+    mlb_layer = _mlb_payload(mlbam_id=3, value=3.0)
+    mlb_layer["players"][0]["order_by_preset"] = {"5x5": -0.5}
     payload = build_snapshot(
-        rank, mlb_layer=_mlb_payload(mlbam_id=3, value=3.0),
+        rank, mlb_layer=mlb_layer,
         mlb_roster_status={"profiles": [{"mlbam_id": 3, "active_mlb_roster": True}]},
         mlb_value_history_archive_dir=None, prospect_value_history_archive_dir=None,
     )
@@ -693,7 +694,8 @@ def test_graduation_floor_uses_virtual_main_board_rank_for_unranked_graduate():
     expected_t = 0.75 * 52.609684140697 * 2 ** -0.401
     assert floor["floor_rank"] == 2
     assert floor["floor_rank_source"] == "virtual_board_rank"
-    assert floor["floor_t"] == round(expected_t, 4)
+    assert floor["floor_t_at_debut"] == round(expected_t, 4)
+    assert graduate["context"]["order_by_preset"]["5x5"] == pytest.approx(expected_t)
     assert floor["applied"] is True
     assert graduate["value"] == table_score(cached_value_table(), "5x5", expected_t)
 

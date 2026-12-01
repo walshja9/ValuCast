@@ -192,6 +192,7 @@ def test_missing_preset_key_is_omitted_not_defaulted(monkeypatch):
     speed_row = next(row for row in payload["players"] if row["name"] == "Speed Bat")
     # The preset whose score map dropped the key must be omitted entirely...
     assert "7x7" not in speed_row["value_by_preset"]
+    assert speed_row["order_by_preset"].keys() == speed_row["value_by_preset"].keys()
     # ...and crucially must NOT have been defaulted to the 5x5 value.
     assert speed_row["value_by_preset"].get("7x7") != speed_row["value_by_preset"]["5x5"]
     # Other presets are unaffected and remain present.

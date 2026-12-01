@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import statistics
 from dataclasses import dataclass, field
+from math import isfinite
 
 from prospects.availability import eta_window as prospect_eta_window
 from prospects.availability import eta_window_label
@@ -42,6 +43,34 @@ def _clean_float(raw) -> float | None:
         return float(raw)
     except (TypeError, ValueError):
         return None
+
+
+def sort_dynasty_value_ties(ranked, display_value, raw_order):
+    """Break displayed ties in place using comparable, unrounded orders."""
+    by_value = {}
+    for index, row in enumerate(ranked):
+        order = raw_order(row)
+        if type(order) in (int, float) and isfinite(order):
+            by_value.setdefault(display_value(row), []).append((index, order))
+    # Move only comparable MLB rows within each displayed tie.
+    for tied in by_value.values():
+        if len(tied) > 1:
+            ordered_rows = [ranked[index] for index, _ in sorted(tied, key=lambda pair: -pair[1])]
+            for (index, _), row in zip(tied, ordered_rows):
+                ranked[index] = row
+    return ranked
+
+
+def sort_dynasty_preset_rows(rows, preset):
+    def display_value(row):
+        return row.value_for(preset)
+
+    def raw_order(row):
+        context = getattr(row, "context", None) or {}
+        return (context.get("order_by_preset") or {}).get(preset)
+
+    ranked = sorted(rows, key=lambda row: (-display_value(row), row.dynasty_rank, row.name))
+    return sort_dynasty_value_ties(ranked, display_value, raw_order)
 
 
 def _format_status(raw) -> str | None:
