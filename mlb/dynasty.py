@@ -63,7 +63,7 @@ def value_method_id(phase: str, projection_source_kind: str) -> str:
 MIN_HITTER_PA = 100
 MIN_SP_IP = 40
 MIN_RP_IP = 20
-ESTABLISHED_PLAYERS = False
+ESTABLISHED_PLAYERS = True
 
 ROS_STABILITY_BASE_WEIGHT = 0.35
 ROS_STABILITY_MAX_WEIGHT = 0.70
