@@ -45,6 +45,7 @@ TRACK_RECORD_PATH = ROOT / "data" / "models" / "valucast_mlb_track_record.json"
 ARCHIVE_DIR = ROOT / "data" / "prediction_archive" / "valucast_mlb_dynasty_layer"
 IDENTITY_DATA_DIR = ROOT / "projections" / "data"
 MISSING_MLBAM_EXCEPTIONS_PATH = ROOT / "data" / "manual" / "missing_mlbam_exceptions.json"
+ESTABLISHED_HISTORY_PATH = ROOT / "data" / "models" / "valucast_mlb_established_history.json"
 
 LAYER_NAME = "ValuCast MLB Dynasty Value Layer"
 LAYER_VERSION = "0.7.0"
@@ -62,6 +63,7 @@ def value_method_id(phase: str, projection_source_kind: str) -> str:
 MIN_HITTER_PA = 100
 MIN_SP_IP = 40
 MIN_RP_IP = 20
+ESTABLISHED_PLAYERS = False
 
 ROS_STABILITY_BASE_WEIGHT = 0.35
 ROS_STABILITY_MAX_WEIGHT = 0.70
@@ -528,6 +530,73 @@ def _is_starter(player: PlayerProjection) -> bool:
     )
 
 
+def _established_players(
+    players: Iterable[PlayerProjection],
+    eligible: Iterable[PlayerProjection],
+    history: dict,
+) -> list[PlayerProjection]:
+    """Add only R1 floor failures, with the frozen R2' workload in their projected role."""
+    if not isinstance(history, dict) or history.get("schema_version") != 1:
+        raise ValueError("Invalid established-player history schema")
+    latest = history.get("latest_completed_season")
+    if isinstance(latest, bool) or not isinstance(latest, int) or latest != season_config.CONTEXT_SEASON:
+        raise ValueError("Established-player history season does not match the completed season")
+    coefficients = history.get("coefficients")
+    histories = history.get("players")
+    if not isinstance(coefficients, dict) or not isinstance(histories, dict):
+        raise ValueError("Invalid established-player history payload")
+    for role in ("H", "SP", "RP"):
+        fitted = coefficients.get(role)
+        if not isinstance(fitted, dict) or any(
+            isinstance(fitted.get(key), bool) or not isinstance(fitted.get(key), (int, float))
+            or not math.isfinite(fitted[key]) for key in ("a", "b1", "b2")
+        ):
+            raise ValueError(f"Invalid established-player coefficient for {role}")
+    years = {str(latest - offset) for offset in range(3)}
+    for role_rows in histories.values():
+        if not isinstance(role_rows, dict):
+            raise ValueError("Invalid established-player history workload")
+        for role, seasons in role_rows.items():
+            if role not in coefficients or not isinstance(seasons, dict) or not seasons.keys() <= years:
+                raise ValueError("Invalid established-player history workload")
+            if any(isinstance(value, bool) or not isinstance(value, (int, float))
+                   or not math.isfinite(value) or value < 0 for value in seasons.values()):
+                raise ValueError("Invalid established-player history workload")
+
+    passing = {id(player) for player in eligible}
+    out = []
+    for player in players:
+        if id(player) in passing:
+            out.append(player)
+            continue
+        mlbam_id = player.metadata.get("mlbam_id")
+        if mlbam_id in (None, ""):
+            continue
+        role = "H" if player.pool is PlayerPool.HITTER else "RP" if _is_reliever_only(player) else "SP"
+        seasons = histories.get(str(mlbam_id), {}).get(role, {})
+        workloads = [seasons.get(str(latest - offset), 0) for offset in range(3)]
+        annual, cumulative = (150, 300) if role == "H" else (30, 60)
+        if workloads[0] < annual and sum(workloads) < cumulative:
+            continue
+        original = player.stats.get("PA" if role == "H" else "IP", 0.0)
+        if original <= 0:
+            continue  # no projected rates to keep; the player stays off, as before
+        fitted = coefficients[role]
+        workload = max(0.0, fitted["a"] + fitted["b1"] * workloads[0] + fitted["b2"] * workloads[1])
+        scale = workload / original
+        stats = {key: value if key in ROS_RATE_STATS else value * scale for key, value in player.stats.items()}
+        stats["PA" if role == "H" else "IP"] = workload
+        metadata = dict(player.metadata)
+        metadata["established_workload"] = {
+            "role": role, "latest_completed_season": latest, "history": seasons,
+            "original_workload": original, "workload": workload, "scale": scale,
+            "coefficients": fitted, "coefficient_sha256": history.get("coefficient_sha256"),
+        }
+        out.append(replace(player, stats=stats, metadata=metadata))
+    _assert_finite_projection_stats(out)
+    return out
+
+
 def _established_true_talent_floor(
     player: PlayerProjection,
     ros_value: float | None,
@@ -902,6 +971,8 @@ def _row(
             for name, value in chain.items()
         },
     }
+    if "established_workload" in player.metadata:
+        components["established_workload"] = player.metadata["established_workload"]
     if availability_component:
         discount = _finite_float(availability_component.get("risk_discount")) or 0.0
         components["availability"] = availability_component
@@ -956,6 +1027,7 @@ def build_mlb_dynasty_layer(
     projection_source_kind: str = "valucast_current_projection",
     missing_mlbam_exceptions: dict[str, dict] | None = None,
     missing_mlbam_exception_error: str | None = None,
+    established_history: dict | None = None,
 ) -> dict:
     preseason = season_config.is_preseason()
     phase = "preseason" if preseason else "in_season"
@@ -970,6 +1042,10 @@ def build_mlb_dynasty_layer(
         sp_ip=MIN_SP_IP,
         rp_ip=MIN_RP_IP,
     )
+    if ESTABLISHED_PLAYERS:
+        if established_history is None:
+            established_history = json.loads(ESTABLISHED_HISTORY_PATH.read_text(encoding="utf-8"))
+        eligible = _established_players(players, eligible, established_history)
     engine = ValuationEngine()
     table = cached_value_table()
     preset_ids = list(DYNASTY_VALUE_PRESETS)
@@ -1268,6 +1344,7 @@ def run_mlb_dynasty_layer(
     projection_source: str | None = None,
     projection_source_kind: str = "valucast_current_projection",
     missing_mlbam_exceptions_path: Path = MISSING_MLBAM_EXCEPTIONS_PATH,
+    established_history_path: Path = ESTABLISHED_HISTORY_PATH,
 ) -> dict:
     store = ProjectionStore(projection_path)
     identities = load_identity_store(identity_data_dir)
@@ -1294,6 +1371,10 @@ def run_mlb_dynasty_layer(
         missing_mlbam_exception_error=missing_mlbam_exception_error,
         projection_source=projection_source or _display_path(projection_path),
         projection_source_kind=projection_source_kind,
+        established_history=(
+            json.loads(established_history_path.read_text(encoding="utf-8"))
+            if ESTABLISHED_PLAYERS else None
+        ),
     )
     artifact_path.parent.mkdir(parents=True, exist_ok=True)
     tmp = artifact_path.with_suffix(artifact_path.suffix + ".tmp")
