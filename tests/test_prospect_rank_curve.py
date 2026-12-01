@@ -272,7 +272,7 @@ def test_snapshot_retained_prospect_uses_suppressed_mlb_floor(active_roster):
 
 
 def test_graduation_floor_raises_low_presets_and_keeps_higher_values(table):
-    floor_t = 0.75 * (1 - 0.2) * 52.609684140697 * 8 ** -0.401 * 0.485
+    floor_t = 0.75 * 52.609684140697 * 8 ** -0.401 * 0.485
     floors = {preset: score(table, preset, floor_t) for preset in PRESETS}
     original = {
         preset: floors[preset] + (5 if index % 2 else -5)
@@ -285,10 +285,11 @@ def test_graduation_floor_raises_low_presets_and_keeps_higher_values(table):
     }
     assert snapshot._apply_graduation_transition_floor([mlb_row], [graduate], table=table) == 1
     assert mlb_row["value_by_preset"] == {
-        preset: max(original[preset], floors[preset]) for preset in PRESETS
+        preset: round(value + 0.8 * max(0, floors[preset] - value), 2)
+        for preset, value in original.items()
     }
     assert mlb_row["value"] == mlb_row["value_by_preset"]["5x5"]
-    assert mlb_row["graduation_transition"]["floor_t"] == round(floor_t, 4)
+    assert mlb_row["graduation_transition"]["floor_t_at_debut"] == round(floor_t, 4)
     assert mlb_row["graduation_transition"]["floor_rank"] == 8
     assert mlb_row["graduation_transition"]["floor_rank_source"] == "board_rank"
 

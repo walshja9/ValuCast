@@ -280,7 +280,7 @@ def test_D_grad_floor_reaches_active_roster_graduate_with_mlb_row():
     # AUDIT: the retained r90 hitter supplies discounted T, not 75% of model score 53.17.
     floor_t = 0.75 * 52.609684140697 * 90 ** -0.401
     assert row["value"] == table_score(cached_value_table(), "5x5", floor_t)
-    assert row["graduation_transition"]["floor_t"] == round(floor_t, 4)
+    assert row["graduation_transition"]["floor_t_at_debut"] == round(floor_t, 4)
     assert row["value"] > 2.97, (
         f"Guzman served at {row['value']} despite 53.17 retained value — "
         f"floor source omits the active-roster graduate"

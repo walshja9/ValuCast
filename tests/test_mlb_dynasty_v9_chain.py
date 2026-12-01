@@ -184,14 +184,17 @@ def test_scores_rank_by_unrounded_order_then_name_then_text_mlbam(monkeypatch, p
         dynasty, "table_value", lambda table, role, age, dollars: 10.12345649 if age == 28 else 10.12345641
     )
     details = {}
+    orders = {}
     scores = dynasty._scores_for_config(
-        engine, players, dynasty._dynasty_preset_league("5x5"), 2027, details=details, preset_id="5x5"
+        engine, players, dynasty._dynasty_preset_league("5x5"), 2027, details=details,
+        preset_id="5x5", order_by_key=orders,
     )
 
     rows = details["rows"]
     assert [str(row["result"].player.metadata["mlbam_id"]) for row in rows] == ["4", "3", "10", "2", "1"]
     assert [row["rank"] for row in rows] == [1, 2, 3, 4, 5]
     assert len({round(row["chain"]["order"], 6) for row in rows}) == 1
+    assert sorted(set(orders.values())) == [10.12345641, 10.12345649]
     assert len(set(scores.values())) == 1
 
 

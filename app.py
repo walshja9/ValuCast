@@ -48,6 +48,7 @@ from web.category_registry import (
     DEFAULT_PCATS,
 )
 from web.config_builder import POINT_ABS_MAX, build_config, build_url_params, clamp_weight, parse_list
+from web.public_snapshot_models import sort_dynasty_preset_rows
 from web.public_snapshot_store import PublicSnapshotStore
 from web.roster_event_display import qualified_appearance_display, qualified_roster_display, roster_event_badges
 from web.site_metrics import SiteMetricsStore
@@ -1364,10 +1365,7 @@ def _preset_rank_by_id(preset):
     hit = _DYNASTY_PRESET_RANK_CACHE.get(key)
     if hit is not None:
         return hit
-    rows = sorted(
-        dd_store.get_all(),
-        key=lambda row: (-row.value_for(preset), row.dynasty_rank, row.name),
-    )
+    rows = sort_dynasty_preset_rows(dd_store.get_all(), preset)
     ranks = {row.id: position for position, row in enumerate(rows, 1)}
     _DYNASTY_PRESET_RANK_CACHE[key] = ranks
     while len(_DYNASTY_PRESET_RANK_CACHE) > _DYNASTY_METADATA_MAX:
@@ -1399,7 +1397,12 @@ def _dynasty_metadata(settings, preset=None):
     value_of = (
         (lambda r: r.value_for(preset)) if preset else (lambda r: r.dynasty_value)
     )
-    all_rows = sorted(dd_store.get_all(), key=value_of, reverse=True)
+    all_rows = dd_store.get_all()
+    if preset:
+        ranks = _preset_rank_by_id(preset)
+        all_rows = sorted(all_rows, key=lambda row: ranks[row.id])
+    else:
+        all_rows = sorted(all_rows, key=value_of, reverse=True)
     result = (
         _compute_dynasty_dollars(all_rows, settings, value_of=value_of),
         _dynasty_tiers_for(all_rows, settings, value_of=value_of),
@@ -4577,8 +4580,8 @@ def _build_dynasty_context(args, *, full_export=False):
         rank_by = "dynasty"
     preset_value_enabled = os.environ.get("VALUCAST_DYNASTY_PRESET_VALUE", "1") == "1"
     active_preset = _active_value_preset(args)
-    value_of = (lambda r: r.value_for(active_preset)) if active_preset else None
     rows = dd_store.filter(pool=pool or None, position=position or None, search=search or None)
+    preset_rank_by_id = _preset_rank_by_id(active_preset)
     now_dollars = (
         _custom_dynasty_values(tuple(cats), tuple(pcats), settings.teams, settings.budget)
         if custom_cats_active else {}
@@ -4586,7 +4589,7 @@ def _build_dynasty_context(args, *, full_export=False):
     if active_preset:
         rows = sorted(
             rows,
-            key=lambda row: (-value_of(row), row.dynasty_rank, row.name),
+            key=lambda row: preset_rank_by_id[row.id],
         )
     elif rank_by == "now":
         rows = sorted(
@@ -4600,9 +4603,6 @@ def _build_dynasty_context(args, *, full_export=False):
     total_rows = len(rows)
     row_limit = None if full_export or args.get("limit") == "all" else 200
     rows = rows[:row_limit]
-    preset_rank_by_id = _preset_rank_by_id(active_preset)
-    # `active_preset` (not the value_of closure) is the cache identity: it fully
-    # determines value_of above, and it's a stable string/None.
     dynasty_dollars, tiers = _dynasty_metadata(settings, preset=active_preset)
     summary = f"{settings.summary()} · {_dynasty_category_summary(cats, pcats)}"
     return {

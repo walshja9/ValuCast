@@ -754,6 +754,7 @@ def _scores_for_config(
     details: dict[str, Any] | None = None,
     *,
     preset_id,
+    order_by_key: dict[tuple[str, str], float] | None = None,
 ) -> dict[tuple[str, str], float]:
     players = list(eligible)
     track_record_by_key = track_record_by_key or {}
@@ -838,6 +839,8 @@ def _scores_for_config(
             }
             if key:
                 score_by_key[key] = score
+                if order_by_key is not None:
+                    order_by_key[key] = order
             rows.append({
                 "result": result,
                 "stability": stability_by_player_id.get(player.id, {}),
@@ -975,8 +978,10 @@ def build_mlb_dynasty_layer(
         for preset_id in preset_ids
     }
     preset_scores: dict[str, dict[tuple[str, str], float]] = {}
+    preset_orders: dict[str, dict[tuple[str, str], float]] = {}
     default_details: dict[str, Any] = {}
     for preset_id in preset_ids:
+        orders = preset_orders[preset_id] = {}
         preset_scores[preset_id] = _scores_for_config(
             engine,
             eligible,
@@ -986,6 +991,7 @@ def build_mlb_dynasty_layer(
             availability_by_mlbam,
             default_details if preset_id == "5x5" else None,
             preset_id=preset_id,
+            order_by_key=orders,
         )
 
     rows = default_details.get("rows", [])
@@ -1015,6 +1021,9 @@ def build_mlb_dynasty_layer(
                 continue
             value_by_preset[preset_id] = round(preset_value, 2)
         row["value_by_preset"] = value_by_preset
+        row["order_by_preset"] = {
+            preset_id: preset_orders[preset_id][key] for preset_id in value_by_preset
+        }
         board.append(row)
     age_coverage_count = sum(1 for row in board if row.get("age") is not None)
     seasonal_age_count = sum(
