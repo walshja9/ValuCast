@@ -103,7 +103,7 @@
 
         <div class="detail-section">
             <span class="profile-card-kicker">Skill</span>
-            <h4>Projected performance</h4>
+            <h4>{% if target_season %}{{ target_season }} projection{% else %}Projected performance{% endif %}</h4>
             <p class="profile-note"><strong>Opportunity:</strong> PA/IP show projected playing time. If role or availability is absent, ValuCast has not rated it.</p>
             {% if projection_split and projection_split.hitting and projection_split.pitching %}
             <div class="stat-group two-way-stats"><h5>Hitting</h5>{{ projection_grid(projection_split.hitting) }}</div>
