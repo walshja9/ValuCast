@@ -940,7 +940,7 @@
         {% if loop.first %}
         <div class="detail-section">
             <span class="profile-card-kicker">Skill</span> <a href="/glossary#skill" title="What the expected or projected rate evidence supports.">(?)</a>
-            <h4>Projected performance</h4>
+            <h4>{% if target_season %}{{ target_season }} projection{% else %}Projected performance{% endif %}</h4>
             <p class="profile-note"><strong>Opportunity:</strong> PA/IP show projected playing time. If role or availability is absent, ValuCast has not rated it.</p>
             {% if split and split.hitting and split.pitching %}
             <div class="stat-group two-way-stats"><h5>Hitting</h5>{{ outlook_grid(split.hitting) }}</div>

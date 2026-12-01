@@ -14,6 +14,12 @@ import app as app_module
 from app import app, _valuation_players, store
 
 
+def projection_heading():
+    """The card's projection heading names the projected season when the store knows it."""
+    season = store.target_season
+    return f"<h4>{season} projection</h4>" if season else "<h4>Projected performance</h4>"
+
+
 @contextmanager
 def published_phase(phase, target):
     """Serve pages as if the projection feed had been published with this phase and target season."""
@@ -324,7 +330,7 @@ class TestPlayerCardDecisionHierarchy(unittest.TestCase):
         )
         self.assertIn('<span class="headline-context">Dynasty', body)
         self.assertIn('<span class="profile-card-kicker">Skill</span>', body)
-        self.assertIn("<h4>Projected performance</h4>", body)
+        self.assertIn(projection_heading(), body)
         self.assertIn(
             "<strong>Opportunity:</strong> PA/IP show projected playing time. "
             "If role or availability is absent, ValuCast has not rated it.",
@@ -339,7 +345,7 @@ class TestPlayerCardDecisionHierarchy(unittest.TestCase):
         body = self.render_mlb_without_role_or_availability()
 
         self.assertIn('<span class="profile-card-kicker">Skill</span>', body)
-        self.assertIn("<h4>Projected performance</h4>", body)
+        self.assertIn(projection_heading(), body)
         self.assertIn(
             "<strong>Opportunity:</strong> PA/IP show projected playing time. "
             "If role or availability is absent, ValuCast has not rated it.",
@@ -364,7 +370,7 @@ class TestPlayerCardDecisionHierarchy(unittest.TestCase):
         self.assertIn('<span class="profile-card-kicker">ValuCast Value</span>', body)
         self.assertIn("<h4>What this means in your league</h4>", body)
         self.assertIn('<span class="profile-card-kicker">Skill</span>', body)
-        self.assertIn("<h4>Projected performance</h4>", body)
+        self.assertIn(projection_heading(), body)
         self.assertIn(
             "<strong>Opportunity:</strong> PA/IP show projected playing time. "
             "If role or availability is absent, ValuCast has not rated it.",
@@ -391,7 +397,7 @@ class TestPlayerCardDecisionHierarchy(unittest.TestCase):
         self.assertIn(f"<h4>{app_module.context_season()} Actual Stats", body)
         self.assertIn("ValuCast Value: ", body)
         self.assertIn('<span class="profile-card-kicker">ValuCast Value</span>', body)
-        self.assertIn("<h4>Projected performance</h4>", body)
+        self.assertIn(projection_heading(), body)
         self.assert_reading_guide(body)
 
 
