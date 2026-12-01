@@ -1,5 +1,6 @@
 import html
 import sys
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -188,12 +189,18 @@ def test_dynasty_now_panel_uses_displayed_dynasty_rank_not_sort_position():
     assert panel["rank_label"] == f"#{row.dynasty_rank}"
 
 
-def test_custom_prospect_panel_uses_displayed_prospect_rank_not_sort_position():
+def test_custom_prospect_panel_uses_displayed_prospect_rank_not_sort_position(monkeypatch):
     args = MultiDict([
         ("mode", "prospects"),
         ("preset", "ops_7x7"),
         ("rank_by", "league"),
     ])
+    # AUDIT: league re-sort premise -> fixture P#7 at display position 1.
+    prospect = replace(
+        next(row for row in app_module._prospect_rows() if app_module._row_identity_key(row)),
+        prospect_rank=7,
+    )
+    monkeypatch.setattr(app_module, "_prospect_rows", lambda **_kwargs: [prospect])
     board = app_module._build_dynasty_context(args)
     app_module._apply_prospect_board_context(board, args)
     assert board["custom_cats_active"] is True

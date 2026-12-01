@@ -1890,9 +1890,7 @@ def _apply_prospect_board_context(ctx, args):
         if str(getattr(row, "mlbam_id", "")) in debuted_ids
     }
 
-    # Live settings-aware re-ranking (presets OR arbitrary custom cats). Re-ranking
-    # is a downstream VIEW: it never touches dynasty_value, P#, or the prospect
-    # score, and only orders within hitters and pitchers separately.
+    # League-fit ranks are within-role context; the board keeps its 5x5 value order.
     cats, pcats, custom_active, preset_label = _prospect_category_state(args)
     ctx["custom_cats_active"] = False
     ctx["prospect_preset"] = (args.get("preset") or "").strip()
@@ -1917,7 +1915,7 @@ def _apply_prospect_board_context(ctx, args):
             # which categories the universal model cannot rank (roto_5x5 hits this
             # because the model has no W / SV projections).
             ctx["coverage_notice"] = (
-                f"{preset_label} re-ranking needs categories ValuCast's prospect "
+                f"{preset_label} league fit needs categories ValuCast's prospect "
                 f"model doesn't project yet ({', '.join(missing)}). Showing the "
                 "default prospect order."
             )
@@ -1928,13 +1926,6 @@ def _apply_prospect_board_context(ctx, args):
                 hit = scored["ranks"].get(key) if key else None
                 if hit:
                     adapter_ranks[row.id] = hit["adapter_rank"]
-            # Re-sort by adapter rank; rows with no profile sort LAST in their
-            # existing default order.
-            rows = sorted(
-                rows,
-                key=lambda r: (r.id not in adapter_ranks,
-                               adapter_ranks.get(r.id, 0)),
-            )
             ctx["league_adapter_ranks"] = adapter_ranks
             ctx["custom_cats_active"] = True
     # Bind the prospects publication gate: the build computes a per-surface
@@ -3668,10 +3659,11 @@ def _prospect_player_card_png(row):
     draw.text((76, 350), _graphic_fit_text(draw, pool_label, _graphic_font(18, mono=True), 600), fill=muted, font=_graphic_font(18, mono=True))
 
     draw.rounded_rectangle((718, 250, 984, 368), radius=8, fill=(14, 29, 30), outline=(20, 59, 55), width=1)
-    draw.text((736, 266), "PROSPECT SCORE", fill=muted, font=_graphic_font(13, bold=True))
+    draw.text((736, 266), "SCOUTING SCORE", fill=muted, font=_graphic_font(13, bold=True))
     prospect_score = getattr(row, "prospect_score", row.dynasty_value)
     draw.text((736, 286), f"{prospect_score:.1f}", fill=green, font=_graphic_font(38, bold=True, mono=True))
-    rank_text = f"P#{row.prospect_rank}" if row.prospect_rank is not None else f"#{row.dynasty_rank}"
+    scouting_rank = context.get("prospect_model_rank", row.prospect_rank)
+    rank_text = f"Scouting rank #{scouting_rank}" if scouting_rank is not None else "Scouting rank n/a"
     draw.text((736, 332), rank_text, fill=muted, font=_graphic_font(16, bold=True, mono=True))
     score_range = getattr(row, "prospect_score_range_label", None)
     if score_range:
@@ -3703,7 +3695,7 @@ def _prospect_player_card_png(row):
         if consensus_value:
             chips.append(("CONSENSUS  ", consensus_value, text))
         if trend_text:
-            chips.append(("VC RANK  ", trend_text, green))
+            chips.append(("RANK  ", trend_text, green))
         if chips:
             span = receipt_box[2] - receipt_box[0]
             gap = 16 if len(chips) == 2 else 0
@@ -6121,7 +6113,7 @@ def _ahead_of_consensus_receipt_text(receipt) -> str | None:
         return None
 
     text = (
-        f"AHEAD OF THE CURVE \u2014 VC #{valucast_rank} "
+        f"AHEAD OF THE CURVE \u2014 Scouting rank #{valucast_rank} "
         f"vs field ~#{consensus_rank} \u00b7 +{divergence}"
     )
     try:
@@ -9585,7 +9577,7 @@ def _forward_ledger_badge(mlbam_id):
         field_rank = claim.get("claim_consensus_rank")
         title = f"Registered {claim_date}"
         if isinstance(vc_rank, int) and isinstance(field_rank, int):
-            title += f" — ValuCast #{vc_rank} vs field consensus #{field_rank}"
+            title += f" — Scouting rank #{vc_rank} vs field consensus #{field_rank}"
         chips.append({"label": " · ".join(parts), "title": title})
     if not chips:
         return None
@@ -11171,7 +11163,7 @@ def _build_dynasty_player_detail_context(player_id, args, *, prospect_score_mode
             else dd_row.value_for(active_preset) if has_preset_values else dd_row.dynasty_value
         ),
         "headline_rank": (
-            dd_row.prospect_rank if prospect_score_mode and dd_row.prospect_rank is not None
+            profile_stat_context.get("prospect_model_rank", dd_row.prospect_rank) if prospect_score_mode
             else _preset_rank_by_id(active_preset).get(dd_row.id) if tuned else dd_row.dynasty_rank
         ),
         "preset_label": _TRADE_PRESET_LABELS.get(active_preset) if tuned else None,
@@ -11316,18 +11308,21 @@ def export_csv():
         publication_note = _prospect_gate_notice()
         output = io.StringIO()
         writer = csv.writer(output)
-        writer.writerow(["Overall Dynasty Rank", "Player", "Type", "Positions", "Team",
-                         "Age", "Dynasty Value", "Dynasty $", "Confidence Level",
-                         "Prospect Rank", "Level", "ETA",
-                         "Board Rank", "MLBAM ID", "Role", "As Of", "Publication Status",
-                         "Publication Note", "League Rank", "Valued Age"])
+        header = ["Overall Dynasty Rank", "Player", "Type", "Positions", "Team",
+                  "Age", "Dynasty Value", "Dynasty $", "Confidence Level",
+                  "Prospect Rank", "Level", "ETA",
+                  "Board Rank", "MLBAM ID", "Role", "As Of", "Publication Status",
+                  "Publication Note", "League Rank", "Valued Age"]
+        if mode == "prospects":
+            header += ["Scouting score", "Scouting rank"]
+        writer.writerow(header)
         for board_rank, row in enumerate(rows, 1):
             confidence = row.confidence or {}
             value = (
-                getattr(row, "prospect_score", row.dynasty_value) if mode == "prospects"
+                getattr(row, "value", row.dynasty_value) if mode == "prospects"
                 else row.value_for(active_preset) if active_preset else row.dynasty_value
             )
-            writer.writerow([
+            csv_row = [
                 ctx["preset_rank_by_id"].get(row.id, row.dynasty_rank),
                 _csv_safe(row.name), row.player_type.upper(),
                 ", ".join(row.positions) or "", row.team, row.age or "",
@@ -11341,7 +11336,14 @@ def export_csv():
                 _csv_safe(publication_note) if row.is_prospect else "",
                 ctx.get("league_adapter_ranks", {}).get(row.id, ""),
                 row.valued_age or "",
-            ])
+            ]
+            if mode == "prospects":
+                model_context = getattr(row, "context", None) or row.metadata.get("context") or {}
+                csv_row += [
+                    getattr(row, "prospect_score", row.dynasty_value) if row.is_prospect else "",
+                    model_context.get("prospect_model_rank", row.prospect_rank) if row.is_prospect else "",
+                ]
+            writer.writerow(csv_row)
 
         response = make_response(output.getvalue())
         response.headers["Content-Type"] = "text/csv; charset=utf-8"

@@ -101,8 +101,13 @@ GRAD_FLOOR_DECAY_DAYS = 180
 PROSPECT_CURVE_A = 52.609684140697
 PROSPECT_CURVE_B = 0.401
 PROSPECT_CURVE_PITCHER_MULTIPLIER = 0.485
-PROSPECT_CURVE_FIT_MAX_RANK = 100
-PROSPECT_CURVE_METHOD = "v10_prospect_rank_curve"
+# V10-1 prospect history study (2026-11-30, frozen protocol sha256 fcdd7949...): ranks <= 100 exactly V10;
+# 100 < r <= 900 refit on BA/Pipeline lists 2010-17 (Q2 REPLACE); beyond 900 the same slope, flagged extrapolated.
+PROSPECT_CURVE_TAIL_START = 100
+PROSPECT_CURVE_TAIL_UNIT = 8.299763059568667   # = A * 100 ** -B, so the curve is continuous at 100
+PROSPECT_CURVE_TAIL_B = 1.024
+PROSPECT_CURVE_TAIL_MAX_RANK = 900
+PROSPECT_CURVE_METHOD = "v10_1_prospect_rank_curve"
 
 MIN_PROSPECT_COVERAGE_RATE = 0.98
 MIN_TOP_200_UNIQUE_SCORE_COUNT = 150
@@ -114,9 +119,18 @@ MIN_MLB_HORIZON_YEARS = 3
 def _prospect_curve_t(rank, role) -> float:
     if isinstance(rank, bool) or not isinstance(rank, int) or rank < 1:
         raise ValueError(f"Prospect rank must be an integer >= 1: {rank!r}")
+    if rank <= PROSPECT_CURVE_TAIL_START:
+        t = PROSPECT_CURVE_A * rank ** -PROSPECT_CURVE_B
+    elif rank <= PROSPECT_CURVE_TAIL_MAX_RANK:
+        t = PROSPECT_CURVE_TAIL_UNIT * (rank / PROSPECT_CURVE_TAIL_START) ** -PROSPECT_CURVE_TAIL_B
+    else:
+        t900 = PROSPECT_CURVE_TAIL_UNIT * (
+            PROSPECT_CURVE_TAIL_MAX_RANK / PROSPECT_CURVE_TAIL_START
+        ) ** -PROSPECT_CURVE_TAIL_B
+        t = t900 * (PROSPECT_CURVE_TAIL_MAX_RANK / rank) ** PROSPECT_CURVE_TAIL_B
     multiplier = PROSPECT_CURVE_PITCHER_MULTIPLIER if role == "pitcher" else 1.0
     return require_finite(
-        PROSPECT_CURVE_A * rank ** -PROSPECT_CURVE_B * multiplier,
+        t * multiplier,
         f"prospect rank {rank}/{role}.t",
     )
 
@@ -135,10 +149,11 @@ def _apply_prospect_rank_curve(
     prospect_rows: list[dict], table: dict, mlb_rows_by_id: dict[str, dict] | None = None,
 ) -> None:
     for row in prospect_rows:
-        rank, role = row["prospect_rank"], row["role"]
         context = dict(row.get("context") or {})
-        context["prospect_model_score"] = row["value"]
-        context["prospect_model_score_source"] = row.get("value_source")
+        rank = context.setdefault("prospect_model_rank", row["prospect_rank"])
+        role = row["role"]
+        context.setdefault("prospect_model_score", row["value"])
+        context.setdefault("prospect_model_score_source", row.get("value_source"))
         curve_values = _prospect_curve_scores(rank, role, table)
         mlb_row = (mlb_rows_by_id or {}).get(_mlbam_id(row)) or {}
         mlb_values = dict(mlb_row.get("value_by_preset") or {})
@@ -150,13 +165,18 @@ def _apply_prospect_rank_curve(
             for preset, curve_value in curve_values.items()
         }
         row["value"] = row["value_by_preset"]["5x5"]
-        row["value_source"] = "valucast_prospect_rank_curve_v10"
+        row["value_source"] = "valucast_prospect_rank_curve_v10_1"
         context["prospect_curve"] = {
             "method": PROSPECT_CURVE_METHOD,
             "rank": rank,
             "role": role,
             "t": round(_prospect_curve_t(rank, role), 4),
-            "extrapolated": rank > PROSPECT_CURVE_FIT_MAX_RANK,
+            "extrapolated": rank > PROSPECT_CURVE_TAIL_MAX_RANK,
+            "segment": (
+                "v10_top100" if rank <= PROSPECT_CURVE_TAIL_START
+                else "v10_1_tail" if rank <= PROSPECT_CURVE_TAIL_MAX_RANK
+                else "extrapolated"
+            ),
             "curve_value_by_preset": curve_values,
             "mlb_layer_floor": any(
                 value > curve_values[preset] for preset, value in row["value_by_preset"].items()
@@ -917,6 +937,18 @@ def _assign_visible_prospect_ranks(rows: list[dict]) -> list[dict]:
     return rows
 
 
+def _order_prospects_by_dynasty_value(rows: list[dict]) -> list[dict]:
+    ordered = sorted(
+        rows,
+        key=lambda row: (
+            -row["value"], row["context"]["prospect_model_rank"], str(row.get("id")),
+        ),
+    )
+    for rank, row in enumerate(ordered, 1):
+        row["prospect_rank"] = rank
+    return ordered
+
+
 def _require_finite_row_values(rows: list[dict]) -> None:
     for row in rows:
         row_id = row.get("id")
@@ -1540,6 +1572,8 @@ def build_snapshot(
         main_board_rows=prospect_rank.get("board") or [],
     )
     prospect_rows = _assign_visible_prospect_ranks(prospect_rows)
+    for row in prospect_rows:
+        row["context"]["prospect_model_rank"] = row["prospect_rank"]
     _apply_prospect_rank_curve(
         prospect_rows,
         table,
@@ -1548,6 +1582,7 @@ def build_snapshot(
             for row in retained_callup_mlb_rows + suppressed_mlb_rows
         },
     )
+    prospect_rows = _order_prospects_by_dynasty_value(prospect_rows)
     prospects_excluded_by_mlb_identity_count = len(graduated_prospect_rows)
     graduated_prospect_sample = [
         {

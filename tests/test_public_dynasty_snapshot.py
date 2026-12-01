@@ -668,7 +668,10 @@ def test_mixed_role_curve_order_keeps_visible_prospect_ranks_contiguous():
         rank, mlb_layer=_ready_mlb_payload(), buy_signals=_buy_payload(),
         mlb_value_history_archive_dir=None, prospect_value_history_archive_dir=None,
     )
-    assert [row["prospect_rank"] for row in payload["players"] if row["player_type"] == "prospect"] == [1, 3, 2]
+    # AUDIT: model-order P# [1, 3, 2] -> dynasty-value P# [1, 2, 3] on the mixed board.
+    prospects = [row for row in payload["players"] if row["player_type"] == "prospect"]
+    assert [row["prospect_rank"] for row in prospects] == [1, 2, 3]
+    assert [row["context"]["prospect_model_rank"] for row in prospects] == [1, 3, 2]
     assert payload["validation"]["visible_prospect_ranks_contiguous"] is True
 
 
@@ -702,7 +705,8 @@ def test_prospect_rank_contiguity_still_rejects_duplicates_and_gaps(monkeypatch,
             row["prospect_rank"] = rank
         return rows
 
-    monkeypatch.setattr(snapshot_builder, "_assign_visible_prospect_ranks", assign_invalid_ranks)
+    # AUDIT: inject invalid final P# after value ordering, which now replaces initial visible ranks.
+    monkeypatch.setattr(snapshot_builder, "_order_prospects_by_dynasty_value", assign_invalid_ranks)
     payload = build_snapshot(
         _rank_payload(), mlb_layer=_ready_mlb_payload(), buy_signals=_buy_payload(),
         mlb_value_history_archive_dir=None, prospect_value_history_archive_dir=None,

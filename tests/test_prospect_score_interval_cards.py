@@ -20,6 +20,7 @@ def prospect_card(monkeypatch):
         value_by_preset={"sv_hld": 64.0},
         context={
             "prospect_model_score": 75.88,
+            "prospect_model_rank": 12,
             "components": {"uncertainty": {
                 "band": "medium", "lower": 68.88, "upper": 82.88, "width": 14.0,
             }},
@@ -50,7 +51,8 @@ def prospect_card(monkeypatch):
 
 
 @pytest.mark.parametrize("mode, expected_value, expected_rank, expected_preset", [
-    ("prospects", 75.88, 7, None),
+    # AUDIT: score headline P#7 -> scouting rank12; 5x5 value P# stays7.
+    ("prospects", 75.88, 12, None),
     ("dd_dynasty", 64.0, 1, "SV+HLD"),
 ])
 def test_player_detail_explicitly_selects_score_or_dynasty_headline(
@@ -76,7 +78,8 @@ def test_player_detail_explicitly_selects_score_or_dynasty_headline(
 
 
 @pytest.mark.parametrize("mode, expected_label, expected_value", [
-    ("prospects", "Prospect Score", "75.9"),
+    # AUDIT: Prospect Score -> Scouting score; the model score remains75.88.
+    ("prospects", "Scouting score", "75.9"),
     ("dd_dynasty", "ValuCast Value", "64.0"),
 ])
 def test_rendered_player_detail_keeps_interval_only_with_prospect_score(
@@ -95,6 +98,7 @@ def test_rendered_player_detail_keeps_interval_only_with_prospect_score(
     assert expected_label in headline
     assert f"</span>{expected_value}</span>" in headline
     assert "Medium confidence" in body
+    assert "Scouting rank #12" in body
     assert "This medium prospect score range shows confidence in the prospect model" in body
     if mode == "prospects":
         assert "Prospect score range 68.9-82.9" in body
@@ -161,10 +165,49 @@ def test_prospect_png_labels_its_model_score_and_range(prospect_card, monkeypatc
     png = app_module._prospect_player_card_png(prospect_card)
 
     assert png[:8] == b"\x89PNG\r\n\x1a\n"
-    assert "PROSPECT SCORE" in rendered
+    # AUDIT: model score and rank get scouting labels, rather than value-order P#7.
+    assert "SCOUTING SCORE" in rendered
+    assert "Scouting rank #12" in rendered
     assert "75.9" in rendered
     assert f"{prospect_card.dynasty_value:.1f}" not in rendered
     assert "Prospect score range 68.9-82.9" in rendered
     assert len(range_boxes) == 1
     assert range_boxes[0][2] <= 984
     assert range_boxes[0][3] <= 368
+
+
+@pytest.mark.parametrize("scouting_rank, rank_text", [
+    (12, "Scouting rank #12"),
+    (None, "Scouting rank n/a"),
+])
+def test_prospect_png_keeps_full_dated_rank_receipt_with_consensus_chip(
+    prospect_card, monkeypatch, scouting_rank, rank_text,
+):
+    from PIL import ImageDraw
+
+    row = replace(prospect_card, prospect_rank=scouting_rank, context={
+        **prospect_card.context, "prospect_model_rank": scouting_rank,
+    })
+    caption = "Best #12 (Jun 18) - now #34"
+    monkeypatch.setattr(app_module.rank_history_store, "trend_for", lambda _: {"caption": caption})
+    rendered = []
+    bounds = {}
+    original_text = ImageDraw.ImageDraw.text
+
+    def capture_text(draw, xy, value, *args, **kwargs):
+        rendered.append(value)
+        if value in (caption, rank_text):
+            bounds[value] = draw.textbbox(xy, value, font=kwargs["font"])
+        return original_text(draw, xy, value, *args, **kwargs)
+
+    monkeypatch.setattr(ImageDraw.ImageDraw, "text", capture_text)
+    png = app_module._prospect_player_card_png(row)
+
+    assert png[:8] == b"\x89PNG\r\n\x1a\n"
+    assert "CONSENSUS  " in rendered
+    assert "outside top 100" in rendered
+    assert "RANK  " in rendered
+    assert caption in rendered
+    assert rank_text in rendered
+    assert bounds[caption][2] <= 984
+    assert bounds[rank_text][2] <= 984

@@ -8,6 +8,7 @@ import pytest
 from prospects.rank_v1 import _model_lookup, _model_score
 from quality.valucast_governor import (
     _prospect_pedigree_cap_plateau,
+    _prospect_published_board_pitcher_share,
     _prospect_transition_continuity,
     load_previous_prospect_rank,
 )
@@ -1024,6 +1025,104 @@ def test_quality_governor_blocks_pitcher_heavy_top_prospect_board():
     assert crowded_payload["surface_blockers"]["prospects"] == [
         "Pitcher representation exceeds the publication range. Rankings remain visible, but the current evidence cannot justify either a cross-role score adjustment or relaxing the publication gate."
     ]
+
+
+def _published_pitcher_share_payload(top25_pitcher_count, top50_pitcher_count):
+    prospects = [
+        _prospect_row(
+            index,
+            role="pitcher" if index <= 7 or 26 <= index <= 33 or 51 <= index <= 57 else "hitter",
+        )
+        for index in range(1, 76)
+    ]
+    pitchers = [row for row in prospects if row["role"] == "pitcher"]
+    hitters = [row for row in prospects if row["role"] == "hitter"]
+    published_order = [
+        *pitchers[:top25_pitcher_count],
+        *hitters[:25 - top25_pitcher_count],
+        *pitchers[top25_pitcher_count:top50_pitcher_count],
+        *hitters[25 - top25_pitcher_count:50 - top50_pitcher_count],
+        *pitchers[top50_pitcher_count:],
+        *hitters[50 - top50_pitcher_count:],
+    ]
+    public_rows = [
+        {**row, "prospect_rank": rank}
+        for rank, row in enumerate(published_order, 1)
+    ]
+    return evaluate_quality_governor(
+        [
+            _mlb_row(1, "MLB Star", "hitter", 1, 90.0),
+            _mlb_row(2, "MLB Anchor", "hitter", 2, 80.0),
+            *reversed(public_rows),
+        ],
+        prospect_rank=_prospect_rank(prospects),
+        prospect_coverage_audit=_coverage_audit(),
+        buy_signals=_buy_signals(ready=True),
+        buy_review={"review_status": "candidate_ready"},
+    )
+
+
+def test_published_prospect_pitcher_share_advisory_passes_at_limits():
+    payload = _published_pitcher_share_payload(9, 21)
+    check = next(
+        check for check in payload["advisory_checks"]
+        if check["id"] == "prospect_published_board_pitcher_share"
+    )
+
+    assert check["status"] == "passed"
+    assert check["severity"] == "warning"
+    assert check["surface"] == "prospects"
+    assert check["metrics"]["top25_pitcher_count"] == 9
+    assert check["metrics"]["top50_pitcher_count"] == 21
+    assert check["metrics"]["top25_evaluated_count"] == 25
+    assert check["metrics"]["top50_evaluated_count"] == 50
+    assert check["metrics"]["top50_pitcher_rate"] == 0.42
+    assert payload["warnings"] == []
+    assert payload["ready_for_public_snapshot"] is True
+    assert payload["ready_for_buys_promotion"] is True
+
+
+def test_published_prospect_pitcher_share_advisory_counts_short_boards():
+    check = _prospect_published_board_pitcher_share([
+        _prospect_row(index, role="pitcher" if index <= 10 else "hitter")
+        for index in range(1, 21)
+    ])
+
+    assert check["status"] == "warning"
+    assert check["metrics"]["top25_pitcher_count"] == 10
+    assert check["metrics"]["top50_pitcher_rate"] == 0.5
+
+
+@pytest.mark.parametrize("top25_pitcher_count,top50_pitcher_count", [(10, 21), (9, 22)])
+def test_published_prospect_pitcher_share_warning_preserves_readiness(
+    top25_pitcher_count, top50_pitcher_count,
+):
+    baseline = _published_pitcher_share_payload(9, 21)
+    payload = _published_pitcher_share_payload(top25_pitcher_count, top50_pitcher_count)
+    check = next(
+        check for check in payload["advisory_checks"]
+        if check["id"] == "prospect_published_board_pitcher_share"
+    )
+    model_gate = next(
+        check for check in payload["checks"]
+        if check["id"] == "prospect_top_board_role_shape"
+    )
+
+    assert check["status"] == "warning"
+    assert check["metrics"]["top25_pitcher_count"] == top25_pitcher_count
+    assert check["metrics"]["top50_pitcher_count"] == top50_pitcher_count
+    assert check["metrics"]["top50_pitcher_rate"] == top50_pitcher_count / 50
+    assert payload["warnings"] == [check["message"]]
+    assert model_gate["status"] == "passed"
+    assert model_gate["metrics"]["top25_pitcher_count"] == 7
+    assert model_gate["metrics"]["top50_pitcher_rate"] == 0.3
+    assert all(item["status"] == "passed" for item in payload["checks"][:-1])
+    for key in (
+        "status", "ready_for_public_snapshot", "ready_for_buys_promotion",
+        "ready_for_movers", "surface_readiness", "blockers", "buy_blockers",
+        "mover_blockers", "surface_blockers", "next_allowed_step",
+    ):
+        assert payload[key] == baseline[key], key
 
 
 def test_buy_gate_ignores_only_prospect_pitcher_shape_failure():

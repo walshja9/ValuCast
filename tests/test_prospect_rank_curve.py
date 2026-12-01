@@ -1,4 +1,6 @@
-"""V10 prospect rank values in the committed V9 MLB display unit."""
+"""V10-1 prospect rank values in the committed V9 MLB display unit."""
+
+from copy import deepcopy
 
 import pytest
 
@@ -27,10 +29,36 @@ def test_curve_scores_on_committed_v9_table(table, rank, role, expected):
 
 
 def test_curve_t_decreases_with_rank_and_discounts_pitchers():
-    hitters = [snapshot._prospect_curve_t(rank, "hitter") for rank in range(1, 502)]
+    # AUDIT: ranks 1..501 -> 1..3000 cover the fitted tail and extrapolation.
+    hitters = [snapshot._prospect_curve_t(rank, "hitter") for rank in range(1, 3001)]
     assert all(left > right for left, right in zip(hitters, hitters[1:]))
     for rank, hitter_t in enumerate(hitters, 1):
         assert snapshot._prospect_curve_t(rank, "pitcher") == pytest.approx(0.485 * hitter_t)
+
+
+@pytest.mark.parametrize("rank,expected", [
+    (100, 8.299763059568667),
+    (200, 8.299763059568667 * 2 ** -1.024),
+    (900, 8.299763059568667 * 9 ** -1.024),
+    (1800, 8.299763059568667 * 9 ** -1.024 * 0.5 ** 1.024),
+])
+def test_curve_tail_anchors_and_extrapolation(rank, expected):
+    assert snapshot._prospect_curve_t(rank, "hitter") == pytest.approx(
+        expected, rel=0, abs=1e-9,
+    )
+
+
+def test_curve_tail_meets_top100_at_rank100():
+    top100_t = 52.609684140697 * 100 ** -0.401
+    assert snapshot.PROSPECT_CURVE_TAIL_UNIT == pytest.approx(top100_t, rel=0, abs=1e-9)
+    assert snapshot._prospect_curve_t(100, "hitter") == pytest.approx(top100_t, rel=0, abs=1e-9)
+
+
+@pytest.mark.parametrize("rank", [50, 300, 2000])
+def test_pitcher_multiplier_is_unchanged_across_curve_segments(rank):
+    assert snapshot._prospect_curve_t(rank, "pitcher") == pytest.approx(
+        snapshot._prospect_curve_t(rank, "hitter") * 0.485,
+    )
 
 
 @pytest.mark.parametrize("rank", [0, -1, 1.0, 1.5, "1", None, True])
@@ -39,39 +67,86 @@ def test_curve_rejects_invalid_rank(rank):
         snapshot._prospect_curve_t(rank, "hitter")
 
 
-@pytest.mark.parametrize("rank,extrapolated", [(1, False), (100, False), (101, True)])
-def test_curve_marks_only_ranks_beyond_fit_window(table, rank, extrapolated):
+@pytest.mark.parametrize("rank,segment,extrapolated", [
+    (100, "v10_top100", False),
+    (101, "v10_1_tail", False),
+    (900, "v10_1_tail", False),
+    (901, "extrapolated", True),
+])
+def test_curve_marks_segments_and_only_extrapolates_beyond900(table, rank, segment, extrapolated):
+    # AUDIT: rank 101 extrapolated -> fitted tail; only ranks above 900 extrapolate.
     row = {"prospect_rank": rank, "role": "hitter", "value": 55.5, "value_source": "model"}
     snapshot._apply_prospect_rank_curve([row], table)
+    assert row["context"]["prospect_curve"]["segment"] == segment
     assert row["context"]["prospect_curve"]["extrapolated"] is extrapolated
 
 
-def test_curve_preserves_model_score_and_scores_all_presets_from_visible_rank(table):
-    # AUDIT: pure curve-only context now also records the curve and an absent MLB floor.
+def test_curve_preserves_model_score_and_scores_all_presets_from_model_rank(table):
+    # AUDIT: visible P#3 -> explicit model rank 8; V10 -> V10-1 context adds its segment.
     row = {
         "rank": 12, "prospect_rank": 3, "role": "pitcher", "value": 55.5,
-        "value_source": "prospect_model_v0_6", "context": {"other": "kept"},
+        "value_source": "prospect_model_v0_6",
+        "context": {"other": "kept", "prospect_model_rank": 8},
     }
     snapshot._apply_prospect_rank_curve([row], table)
-    expected_t = 52.609684140697 * 3 ** -0.401 * 0.485
+    expected_t = 52.609684140697 * 8 ** -0.401 * 0.485
     expected = {preset: score(table, preset, expected_t) for preset in PRESETS}
     assert row["value_by_preset"] == expected
     assert len(row["value_by_preset"]) == 7
     assert row["value"] == row["value_by_preset"]["5x5"]
-    assert row["value_source"] == "valucast_prospect_rank_curve_v10"
+    assert row["value_source"] == "valucast_prospect_rank_curve_v10_1"
     assert row["context"] == {
         "other": "kept",
+        "prospect_model_rank": 8,
         "prospect_model_score": 55.5,
         "prospect_model_score_source": "prospect_model_v0_6",
         "prospect_curve": {
-            "method": "v10_prospect_rank_curve", "rank": 3, "role": "pitcher",
-            "t": round(expected_t, 4), "extrapolated": False,
+            "method": "v10_1_prospect_rank_curve", "rank": 8, "role": "pitcher",
+            "t": round(expected_t, 4), "extrapolated": False, "segment": "v10_top100",
             "curve_value_by_preset": expected,
             "mlb_layer_floor": False,
             "mlb_layer_value_by_preset": {},
             "mlb_layer_row_id": None,
         },
     }
+
+
+def test_value_order_uses_model_rank_then_string_id_for_ties():
+    rows = [
+        {"id": 2, "value": 10.0, "context": {"prospect_model_rank": 3}},
+        {"id": 10, "value": 10.0, "context": {"prospect_model_rank": 3}},
+        {"id": "early", "value": 10.0, "context": {"prospect_model_rank": 2}},
+        {"id": "high", "value": 11.0, "context": {"prospect_model_rank": 9}},
+        {"value": 10.0, "context": {"prospect_model_rank": 3}},
+    ]
+
+    ordered = snapshot._order_prospects_by_dynasty_value(rows)
+
+    assert [row.get("id") for row in ordered] == ["high", "early", 10, 2, None]
+    assert [row["prospect_rank"] for row in ordered] == [1, 2, 3, 4, 5]
+
+
+def test_repeated_curve_and_value_order_preserve_model_rank_and_score(table):
+    rows = [
+        {"id": "pitcher", "prospect_rank": 1, "role": "pitcher", "value": 80.0,
+         "value_source": "model"},
+        {"id": "hitter2", "prospect_rank": 2, "role": "hitter", "value": 70.0,
+         "value_source": "model"},
+        {"id": "hitter3", "prospect_rank": 3, "role": "hitter", "value": 60.0,
+         "value_source": "model"},
+    ]
+    snapshot._apply_prospect_rank_curve(rows, table)
+    ordered = snapshot._order_prospects_by_dynasty_value(rows)
+    assert [row["id"] for row in ordered] == ["hitter2", "hitter3", "pitcher"]
+    assert [row["context"]["prospect_model_rank"] for row in ordered] == [2, 3, 1]
+    assert [row["context"]["prospect_model_score"] for row in ordered] == [70.0, 60.0, 80.0]
+    assert {row["context"]["prospect_model_score_source"] for row in ordered} == {"model"}
+    first_pass = deepcopy(ordered)
+
+    snapshot._apply_prospect_rank_curve(ordered, table)
+    ordered = snapshot._order_prospects_by_dynasty_value(ordered)
+
+    assert ordered == first_pass
 
 
 @pytest.mark.parametrize("missing_preset", ["points", "5x5"])
@@ -94,9 +169,11 @@ def test_retained_callup_mlb_floor_applies_each_preset_independently(table, miss
     assert row["value"] == expected["5x5"]
     assert row["value_by_preset"]["obp"] == curve["obp"]
     assert row["value_by_preset"][missing_preset] == curve[missing_preset]
+    # AUDIT: V10 -> V10-1 metadata; rank 3 remains in the original top-100 segment.
     assert row["context"]["prospect_curve"] == {
-        "method": "v10_prospect_rank_curve", "rank": 3, "role": "hitter",
+        "method": "v10_1_prospect_rank_curve", "rank": 3, "role": "hitter",
         "t": round(snapshot._prospect_curve_t(3, "hitter"), 4), "extrapolated": False,
+        "segment": "v10_top100",
         "curve_value_by_preset": curve,
         "mlb_layer_floor": True,
         "mlb_layer_value_by_preset": mlb_values,

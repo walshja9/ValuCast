@@ -92,6 +92,8 @@ MAX_TOP50_LOW_CONFIDENCE_RATE = 0.38
 MAX_TOP50_LOWER_MINORS_PEDIGREE_COUNT = 15
 MAX_TOP50_THIN_UPPER_LEVEL_PITCHER_COUNT = 4
 PROSPECT_INVESTMENT_TOP_N = 25
+MAX_TOP25_PUBLISHED_PROSPECT_PITCHER_COUNT = 9
+MAX_TOP50_PUBLISHED_PROSPECT_PITCHER_RATE = 0.42
 MAX_TOP25_NEUTRAL_INVESTMENT_RATE = 0.35
 MAX_TOP25_EXACT_PEDIGREE_CAP_COUNT = 3
 MAX_TOP50_MISSING_TEAM_COUNT = 0
@@ -690,6 +692,44 @@ def _prospect_top_board_role_shape(
             for row in top50_pitcher_rows[:10]
         ],
     )
+
+
+def _prospect_published_board_pitcher_share(players: list[dict]) -> dict:
+    top_rows = _public_prospect_rows(players)
+    top25_rows = top_rows[:PROSPECT_INVESTMENT_TOP_N]
+    top50_rows = top_rows[:PROSPECT_FALLBACK_TOP_N]
+    top25_pitcher_count = sum(_is_pitcher_row(row) for row in top25_rows)
+    top50_pitcher_count = sum(_is_pitcher_row(row) for row in top50_rows)
+    top25_ready = len(top25_rows) >= PROSPECT_INVESTMENT_TOP_N
+    top50_ready = len(top50_rows) >= PROSPECT_FALLBACK_TOP_N
+    top50_pitcher_rate = (
+        round(top50_pitcher_count / len(top50_rows), 4) if top50_rows else 0.0
+    )
+    passed = (
+        top25_pitcher_count <= MAX_TOP25_PUBLISHED_PROSPECT_PITCHER_COUNT
+        and top50_pitcher_rate <= MAX_TOP50_PUBLISHED_PROSPECT_PITCHER_RATE
+    )
+    check = _check(
+        "prospect_published_board_pitcher_share",
+        passed,
+        (
+            "Published prospect pitcher share is within advisory limits."
+            if passed
+            else "Published prospect pitcher share exceeds advisory limits."
+        ),
+        top25_evaluated_count=len(top25_rows),
+        top50_evaluated_count=len(top50_rows),
+        top25_pitcher_count=top25_pitcher_count,
+        max_top25_pitcher_count=MAX_TOP25_PUBLISHED_PROSPECT_PITCHER_COUNT,
+        top50_pitcher_count=top50_pitcher_count,
+        top50_pitcher_rate=top50_pitcher_rate,
+        max_top50_pitcher_rate=MAX_TOP50_PUBLISHED_PROSPECT_PITCHER_RATE,
+        top25_sample_ready=top25_ready,
+        top50_sample_ready=top50_ready,
+    )
+    check["status"] = "passed" if passed else "warning"
+    check["severity"] = "warning"
+    return check
 
 
 def _two_way_policy(players: list[dict]) -> dict:
@@ -1898,6 +1938,13 @@ def evaluate_quality_governor(
                 if row.get("mlbam_id") not in (None, "")
             }
 
+    # Advisory results stay outside legacy all-passed checks and readiness gates.
+    advisory_checks = [
+        _surface_check(
+            _prospect_published_board_pitcher_share(players),
+            SURFACE_PROSPECTS,
+        )
+    ]
     board_checks = [
         _surface_check(_top_mlb_value_gap(players), SURFACE_DYNASTY),
         _surface_check(_mlb_projection_stability_outliers(players), SURFACE_DYNASTY),
@@ -2112,6 +2159,11 @@ def evaluate_quality_governor(
             },
         },
         "checks": board_checks + buy_checks + [movers_check],
+        "advisory_checks": advisory_checks,
+        "warnings": [
+            check["message"] for check in advisory_checks
+            if check["status"] == "warning"
+        ],
         "blockers": board_blockers,
         "buy_blockers": buy_blockers,
         "mover_blockers": mover_blockers,

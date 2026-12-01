@@ -1,7 +1,7 @@
-"""Live URL-driven prospect league re-ranking (P2 Slice 1, presets only).
+"""URL-driven prospect league fit with fixed dynasty-value board order.
 
-Covers the route surface (every path 200, ops_7x7 re-orders + renders the re-rank
-column, roto_5x5 refuses partial coverage and keeps the default order, garbage
+Covers the route surface (every path 200, ops_7x7 keeps P# order and shows league fit,
+roto_5x5 refuses partial coverage and keeps the default order, garbage
 params degrade to the default board) and the re-scorer's category canonicalization
 plus the row join.
 """
@@ -24,7 +24,7 @@ class TestProspectLeagueAdapterRoute(unittest.TestCase):
     def _board_ready():
         return app.dd_store.is_available and app._UNIVERSAL_PROSPECT_AVAILABLE
 
-    def test_ops_7x7_reorders_and_renders_rerank_column(self):
+    def test_ops_7x7_preserves_value_order_and_renders_league_column(self):
         if not self._board_ready():
             self.skipTest("prospect board / universal model not available")
         default = self.client.get("/?mode=prospects")
@@ -37,9 +37,19 @@ class TestProspectLeagueAdapterRoute(unittest.TestCase):
         # never shows it.
         self.assertIn("Your League #", league_html)
         self.assertNotIn("Your League #", default_html)
-        # The re-ranked order differs from the model's default P# order.
-        self.assertNotEqual(
+        self.assertIn("Dynasty value (5x5)", league_html)
+        self.assertIn(
+            "Ranked by dynasty value: what prospects at this scouting rank and role went on to earn in MLB, "
+            "in the same unit as MLB players. The scouting score and rank are on each card.",
+            default_html,
+        )
+        # AUDIT: category selection reordered the board -> fixed 5x5 value/P# order.
+        self.assertEqual(
             _player_names(default_html), _player_names(league_html)
+        )
+        self.assertEqual(
+            re.findall(r'<td class="col-value val-pos">(.*?)</td>', default_html),
+            re.findall(r'<td class="col-value val-pos">(.*?)</td>', league_html),
         )
         # Independence/anchor caption is surfaced to the user.
         self.assertIn("Not a dollar value", league_html)
@@ -85,7 +95,7 @@ class TestProspectLeagueAdapterRoute(unittest.TestCase):
         self.assertIn("preset=ops_7x7", push_url)
         self.assertIn("rank_by=league", push_url)
 
-    def test_custom_cats_reorder_and_render_rerank_column(self):
+    def test_custom_cats_preserve_value_order_and_render_league_column(self):
         if not self._board_ready():
             self.skipTest("prospect board / universal model not available")
         default = self.client.get("/?mode=prospects")
@@ -101,7 +111,8 @@ class TestProspectLeagueAdapterRoute(unittest.TestCase):
         # labeled column + the independence caption.
         self.assertIn("Your League #", custom_html)
         self.assertIn("Not a dollar value", custom_html)
-        self.assertNotEqual(
+        # AUDIT: arbitrary categories reordered the board -> fixed 5x5 value/P# order.
+        self.assertEqual(
             _player_names(default_html), _player_names(custom_html)
         )
 

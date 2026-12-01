@@ -122,24 +122,30 @@ def test_source_evidence_rank_matches_receipt_not_feed_rank():
     html = _render_detail(_prospect_row_with(row.metadata), receipt)
 
     # The single source: rank/consensus/spots-ahead all come from the receipt.
-    assert 'class="source-summary-rank">P#3</span>' in html
+    # AUDIT: model P#3 -> scouting rank #3; receipt rank and gap remain authoritative.
+    assert 'class="source-summary-rank">#3</span>' in html
+    assert 'class="stat-label">Scouting rank</span>' in html
     assert "63 spots ahead of the field" in html
-    assert "~P#66" in html
+    assert "~#66" in html
     # The feed rank must not appear in the source-evidence block.
-    assert 'class="source-summary-rank">P#53</span>' not in html
+    assert 'class="source-summary-rank">#53</span>' not in html
 
 
-def test_source_evidence_falls_back_to_feed_rank_without_receipt():
-    """No receipt = no second source to contradict: the feed prospect_rank and the
-    feed-median consensus render exactly as before."""
+def test_source_evidence_falls_back_to_scouting_rank_without_receipt():
+    """No receipt: compare the scouting rank with the feed-median consensus."""
     row = _prospect_row()
     row.metadata["prospect_rank"] = 53
+    row.metadata["context"]["prospect_model_rank"] = 7
     row.metadata["source_ranks"] = {"ba": 40, "mlb": 50, "kb": 55}
 
     html = _render_detail(_prospect_row_with(row.metadata), None)
 
-    assert 'class="source-summary-rank">P#53</span>' in html
-    assert "~P#50" in html  # median of 40/50/55
+    # AUDIT: value P#53 -> scouting rank #7; consensus gap 50 - 7 = 43, not 50 - 53 = -3.
+    assert 'class="source-summary-rank">#7</span>' in html
+    assert "~#50" in html  # median of 40/50/55
+    assert "43 spots ahead of the field" in html
+    assert "Ahead of the Curve +43" in html
+    assert "3 spots behind the field" not in html
 
 
 def _prospect_row_with(metadata):

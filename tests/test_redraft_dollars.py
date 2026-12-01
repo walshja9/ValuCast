@@ -4,12 +4,15 @@ import io
 import re
 from collections import OrderedDict
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
 from werkzeug.datastructures import MultiDict
 
 import app as app_module
-from league_values.models import PlayerPool, PlayerProjection, ValuationResult
+from league_values.models import (
+    CategorySpec, LeagueConfig, PlayerPool, PlayerProjection, ScoringMode, ValuationResult,
+)
 from web.league_settings import (
     _BOUNDS, RedraftSettings, parse_redraft_settings,
 )
@@ -70,6 +73,31 @@ def test_dollars_monotone_within_pool():
     for pool in (PlayerPool.HITTER, PlayerPool.STARTER):
         values = [dollars[r.player.id] for r in results if r.player.pool == pool]
         assert values == sorted(values, reverse=True)
+
+
+def test_roto_engine_scale_preserves_replacement_dollars():
+    config = LeagueConfig(
+        name="Invented Roto dollars", scoring_mode=ScoringMode.ROTO,
+        categories=(
+            CategorySpec(id="HR", label="HR", pool=PlayerPool.HITTER, stat="HR"),
+            CategorySpec(id="K", label="K", pool=PlayerPool.PITCHER, stat="K"),
+        ),
+    )
+    players = [
+        PlayerProjection(f"h-{i}", f"Hitter {i}", PlayerPool.HITTER,
+                         {"HR": 300 - i, "PA": 600}, positions=("OF",))
+        for i in range(300)
+    ] + [
+        PlayerProjection(f"p-{i}", f"Pitcher {i}", PlayerPool.STARTER,
+                         {"K": 2 * (150 - i), "IP": 180}, positions=("SP",))
+        for i in range(150)
+    ]
+    scaled = app_module._redraft_value_players(players, config)
+    # A zero spread skips the divisor, reproducing the prior SGP scale.
+    with patch("league_values.engine._mean_stddev", return_value=(0.0, 0.0)):
+        unscaled = app_module._redraft_value_players(players, config)
+    assert unscaled[0].total_value > 10 * scaled[0].total_value
+    assert _dollars(scaled) == _dollars(unscaled)
 
 
 def test_small_pool_uses_last_player_as_replacement():

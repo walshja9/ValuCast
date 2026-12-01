@@ -9,7 +9,7 @@
 <div class="notice prospect-gate-notice" role="status">{{ prospect_gate_notice }}</div>
 {% endif %}
 {% if mode == 'prospects' and custom_cats_active %}
-<p class="profile-note prospect-rerank-caption">Re-ranked for your league's categories ({{ prospect_preset_label }}) from ValuCast's factual prospect projections — within hitters and pitchers separately. Not a dollar value.</p>
+<p class="profile-note prospect-rerank-caption">League fit ({{ prospect_preset_label }}) from ValuCast's factual prospect projections, within hitters and pitchers separately. Not a dollar value. Board order and values stay in 5x5.</p>
 {% endif %}
 {% if mode == 'prospects' and prospect_movers %}
 <div class="movers-strip" aria-label="Biggest prospect movers">
@@ -52,7 +52,7 @@
             <th class="col-pos">Pos</th>
             <th class="col-team sortable" aria-sort="none"><button type="button" class="sort-btn" onclick="sortTable(3)">Team</button></th>
             <th class="col-age sortable" aria-sort="none"><button type="button" class="sort-btn" title="Age on the board date. MLB values use age on June 30, {{ target_season if preseason else served_season }}." onclick="sortTable(4)">Age</button></th>
-            <th class="col-value sortable" aria-sort="none"><button type="button" class="sort-btn" onclick="sortTable(5)">{{ 'Prospect Score' if mode == 'prospects' else 'Dynasty Value' }}</button>{% if mode != 'prospects' %} <a href="/glossary#dynasty-value" title="The format-specific 0-100 fantasy decision score.">?</a>{% endif %}</th>
+            <th class="col-value sortable" aria-sort="none"><button type="button" class="sort-btn" onclick="sortTable(5)">{{ 'Dynasty value (5x5)' if mode == 'prospects' else 'Dynasty Value' }}</button>{% if mode != 'prospects' %} <a href="/glossary#dynasty-value" title="The format-specific 0-100 fantasy decision score.">?</a>{% endif %}</th>
             {% if mode == 'prospects' %}<th class="col-eta sortable" aria-sort="none" title="Estimated arrival. A year is a per-player ETA when we have one; otherwise a level-based window (everyone at that level shares it), not a per-player forecast."><button type="button" class="sort-btn" onclick="sortTable(6)">ETA</button> <a href="/glossary#eta" title="How the displayed arrival estimate is chosen.">?</a></th>{% endif %}
             {% if mode == 'dd_dynasty' %}
             <th class="col-dollar sortable" aria-sort="none"><button type="button" class="sort-btn" onclick="sortTable(6)">$</button> <a href="/glossary#auction-value" title="Replacement-adjusted auction value.">?</a></th>
@@ -76,9 +76,9 @@
         {% set confidence = row.confidence or {} %}
         {% set _pr = (preset_rank_by_id|default({})).get(row.id) if _ap else None %}
         {# When re-ranked the displayed order is the adapter order, so the cutoff
-           divider must follow the displayed position, not the model P#. #}
-        {% set this_rank = loop.index if (prospect_rerank or callups_rerank or dyn_rerank) else (row.prospect_rank if mode == 'prospects' else row.dynasty_rank) %}
-        {% set prev_rank = loop.index0 if (prospect_rerank or callups_rerank or dyn_rerank) else ((dd_rows[loop.index0 - 1].prospect_rank if mode == 'prospects' else dd_rows[loop.index0 - 1].dynasty_rank) if loop.index0 > 0 else 0) %}
+           divider must follow the displayed position. League fit keeps P# order. #}
+        {% set this_rank = loop.index if (callups_rerank or dyn_rerank) else (row.prospect_rank if mode == 'prospects' else row.dynasty_rank) %}
+        {% set prev_rank = loop.index0 if (callups_rerank or dyn_rerank) else ((dd_rows[loop.index0 - 1].prospect_rank if mode == 'prospects' else dd_rows[loop.index0 - 1].dynasty_rank) if loop.index0 > 0 else 0) %}
         {% if cutoff_rank and this_rank and prev_rank and prev_rank <= cutoff_rank < this_rank %}
         <tr class="cutoff-row"><td colspan="{{ ncols }}">&asymp; replacement level in your league ({{ cutoff_rank }} {% if mode == 'prospects' %}prospect slots{% else %}rostered{% endif %})</td></tr>
         {% endif %}
@@ -168,9 +168,9 @@
             <td class="col-pos">{{ row.positions | join(', ') if row.positions else '—' }}</td>
             <td class="col-team">{{ row.team or '—' }}</td>
             <td class="col-age">{{ row.age if row.age is not none else '—' }}</td>
-            {% set _value = row.prospect_score if mode == 'prospects' and row.prospect_score is defined else (row.value_for(_ap) if row.value_for is defined else row.dynasty_value) %}
+            {% set _value = (row.value if row.value is defined else row.dynasty_value) if mode == 'prospects' else (row.value_for(_ap) if row.value_for is defined else row.dynasty_value) %}
             {% set _league_tuned = row.value_is_league_tuned(_ap) if row.value_is_league_tuned is defined else true %}
-            <td class="col-value val-pos">{{ "%.1f" | format(_value) }}{% if _league_custom_preset_active and not _league_tuned %}<sup class="val-untuned-mark" aria-label="baseline value">+</sup>{% endif %}</td>
+            <td class="col-value val-pos">{{ "%.1f" | format(_value) }}{% if mode != 'prospects' and _league_custom_preset_active and not _league_tuned %}<sup class="val-untuned-mark" aria-label="baseline value">+</sup>{% endif %}</td>
             {% if mode == 'prospects' %}<td class="col-eta">{{ row.eta_display or '—' }}</td>{% endif %}
             {% if mode == 'dd_dynasty' %}
             <td class="col-dollar">{% set d = dynasty_dollars.get(row.id, 0) %}{% if d and d > 0 %}${{ "%.0f" | format(d) }}{% else %}$0{% endif %}</td>

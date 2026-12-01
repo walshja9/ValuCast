@@ -125,6 +125,7 @@ class ValuationEngine:
     ) -> list[ValuationResult]:
         raw_values: dict[str, dict[str, float | None]] = {p.id: {} for p in players}
         sgp_values: dict[str, dict[str, float]] = {p.id: {} for p in players}
+        unit_ratios: list[float] = []
 
         for category in league.categories:
             eligible = [p for p in players if category.applies_to(p.pool)]
@@ -135,6 +136,9 @@ class ValuationEngine:
             if len(sorted_impacts) >= 2:
                 gaps = [sorted_impacts[i] - sorted_impacts[i + 1] for i in range(len(sorted_impacts) - 1)]
                 sgp_denom = sum(gaps) / len(gaps) if gaps else 1.0
+                stddev = _mean_stddev(sorted_impacts)[1]
+                if stddev > 0 and sgp_denom > 0:
+                    unit_ratios.append(stddev / sgp_denom)
                 if sgp_denom == 0:
                     sgp_denom = 1.0
             else:
@@ -151,13 +155,14 @@ class ValuationEngine:
                 else:
                     sgp_values[player.id][category.id] = impacts[player.id] * category.weight / sgp_denom
 
+        unit = sum(unit_ratios) / len(unit_ratios) if unit_ratios else 1.0
         results = [
             ValuationResult(
                 player=player,
-                total_value=sum(sgp_values[player.id].values()),
+                total_value=sum(sgp_values[player.id].values()) / unit,
                 raw_values=raw_values[player.id],
                 z_scores={},
-                category_values=sgp_values[player.id],
+                category_values={key: value / unit for key, value in sgp_values[player.id].items()},
             )
             for player in players
         ]

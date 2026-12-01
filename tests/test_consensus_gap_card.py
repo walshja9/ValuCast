@@ -255,9 +255,10 @@ def test_card_renders_gap_backed_ahead_direction_once():
 
     html = _render_detail(_row(metadata), receipt)
 
-    assert 'class="source-summary-rank">P#3</span>' in html
+    # AUDIT: model P#3 -> scouting rank #3, with the same artifact-backed gap.
+    assert 'class="source-summary-rank">#3</span>' in html
     assert "63 spots ahead of the field" in html
-    assert "~P#66" in html
+    assert "~#66" in html
     # ONE spots-ahead statement on the card — never two sources.
     assert html.count("spots ahead of the field") == 1
     assert "spots behind the field" not in html
@@ -275,9 +276,10 @@ def test_card_renders_behind_direction_as_plainly_as_ahead():
 
     html = _render_detail(_row(metadata), receipt)
 
-    assert 'class="source-summary-rank">P#44</span>' in html
+    # AUDIT: model P#44 -> scouting rank #44, with the same -41 gap.
+    assert 'class="source-summary-rank">#44</span>' in html
     assert "41 spots behind the field" in html
-    assert "~P#3" in html
+    assert "~#3" in html
     assert "spots ahead of the field" not in html
     # A behind-consensus player never earns the Ahead of the Curve chip.
     assert "Ahead of the Curve" not in html
@@ -291,8 +293,9 @@ def test_absent_from_artifact_render_matches_todays_feed_rendering():
 
     html = _render_detail(_row(metadata), None)
 
-    assert 'class="source-summary-rank">P#53</span>' in html
-    assert "~P#50" in html  # median of 40/50/55 (ad-hoc feed math, unchanged)
+    # AUDIT: legacy model P#53 -> scouting rank #53 via fallback; gap remains 50 - 53 = -3.
+    assert 'class="source-summary-rank">#53</span>' in html
+    assert "~#50" in html  # median of 40/50/55 (ad-hoc feed math, unchanged)
     # Feed ad-hoc gap: 50 - 53 = -3 -> behind note still renders from feed math.
     assert "3 spots behind the field" in html
 
