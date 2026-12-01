@@ -1,5 +1,6 @@
 """Tests for MLB dynasty preset value parity."""
 
+from copy import deepcopy
 from dataclasses import replace
 from statistics import median
 
@@ -89,7 +90,15 @@ def test_mlb_dynasty_rows_carry_all_preset_values_with_5x5_parity():
         assert row["value_by_preset"]["5x5"] == row["value"]
 
 
-def test_mlb_dynasty_preset_values_are_settings_aware():
+def test_mlb_dynasty_preset_values_are_settings_aware(monkeypatch):
+    table = deepcopy(dynasty.cached_value_table())
+    # V9: Shared 5x5 display knots isolate scoring settings from display curves.
+    table["display_knots"] = {
+        preset_id: deepcopy(table["display_knots"]["5x5"])
+        for preset_id in PRESET_IDS
+    }
+    monkeypatch.setattr(dynasty, "cached_value_table", lambda: table)
+
     payload = build_mlb_dynasty_layer(
         [
             _hitter(

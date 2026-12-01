@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from urllib.parse import urlencode
 
 from league_values.models import LeagueConfig, ScoringMode, PointRule, PlayerPool
@@ -7,11 +8,22 @@ from league_values.models import LeagueConfig, ScoringMode, PointRule, PlayerPoo
 from .category_registry import (
     DEFAULT_CATS,
     DEFAULT_PCATS,
+    POINT_ABS_MAX as POINT_ABS_MAX,
     POINTS_PRESETS,
     get_categories,
     get_point_rules,
     get_split_pitching_categories,
 )
+
+
+WEIGHT_MIN = 0.0
+WEIGHT_MAX = 5.0
+
+
+def clamp_weight(weight: float) -> float:
+    if not math.isfinite(weight):
+        return 1.0
+    return min(WEIGHT_MAX, max(WEIGHT_MIN, weight))
 
 
 def parse_list(values: list[str]) -> list[str]:
@@ -50,18 +62,22 @@ def build_config(
             pools.update({cat.id: cat.pool for cat in get_categories(list(pt_params))})
             pools["BB_P"] = PlayerPool.PITCHER
             # Form controls are role-specific; legacy rules= keeps its all-pool contract.
-            point_rules = tuple(
+            overrides = tuple(
                 dc_replace(rule, stat="BB" if rule.stat == "BB_P" else rule.stat,
                            pool=pools.get(rule.stat, PlayerPool.ALL))
                 for rule in get_point_rules(
                     ",".join(f"{stat}:{pts}" for stat, pts in pt_params.items())
                 )
             )
+            merged = {(rule.stat, rule.pool): rule for rule in POINTS_PRESETS["default"]}
+            for rule in overrides:
+                merged[(rule.stat, rule.pool)] = rule
+            point_rules = tuple(merged.values())
         elif rules_str:
             point_rules = tuple(get_point_rules(rules_str))
         else:
             point_rules = ()
-        # A hostile or all-invalid rules= / pt_ set parses to zero rules; an empty
+        # A hostile or all-invalid rules= set parses to zero rules; an empty
         # points league is a ValueError (models.py) -> 500. Fall back to the default
         # preset instead, same fail-soft-to-default as the unknown-mode guard above.
         if not point_rules:
@@ -94,6 +110,7 @@ def build_config(
                 w = weights.get(base_id, 1.0)
             else:
                 w = weights.get(cat.id, 1.0)
+            w = clamp_weight(w)
             if w != 1.0:
                 cat = dc_replace(cat, weight=w)
             weighted.append(cat)

@@ -698,7 +698,7 @@ def value_suppressor_note(row, percentiles, exposure=None) -> str | None:
     ]
     elite_skill = any(p >= 90 for p in peaks) and sum(1 for p in peaks if p >= 75) >= 2
 
-    value = _float_value(getattr(row, "dynasty_value", None))
+    value = _float_value(getattr(row, "prospect_score", getattr(row, "dynasty_value", None)))
     if value is None:
         value = 0.0
     prospect_rank = getattr(row, "prospect_rank", None)

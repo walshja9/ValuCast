@@ -6,7 +6,9 @@ import pytest
 
 from prospects.gate import validate_gate
 from prospects.universal import (
+    MODEL_VERSION,
     TARGET_SPECS,
+    _clamp,
     _coherent_outcome_distribution,
     _raw_target,
     _representative_season,
@@ -16,6 +18,8 @@ from prospects.universal import (
     archive_predictions,
     build_shadow_model,
     run_model,
+    validate_input_contract,
+    write_artifact,
 )
 
 
@@ -272,6 +276,92 @@ def test_outcome_distribution_handles_pitcher_rotation_threshold():
     distribution = _coherent_outcome_distribution(outcomes)
     assert distribution["bust_probability"] == pytest.approx(0.55)
     assert outcomes["established_probability"]["prediction"] == pytest.approx(0.45)
+
+
+@pytest.mark.parametrize("volume_key", ["regular_probability", "rotation_probability"])
+def test_star_probability_cannot_exceed_the_stricter_volume_probability(volume_key):
+    # AUDIT-5: established 0.80 / volume 0.20 caps star at 0.20, previously 0.70.
+    outcomes = {
+        "established_probability": {"prediction": 0.80},
+        volume_key: {"prediction": 0.20},
+        "star_probability": {"prediction": 0.70},
+    }
+
+    distribution = _coherent_outcome_distribution(outcomes)
+
+    assert distribution == {
+        "bust_probability": 0.20,
+        "role_probability": 0.60,
+        "star_probability": 0.20,
+    }
+    assert outcomes["star_probability"]["prediction"] == 0.20
+    assert outcomes["established_probability"]["prediction"] == 0.80
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf")])
+def test_universal_clamp_refuses_non_finite_values(bad):
+    assert _clamp(1.5) == 1.0
+    assert _clamp(-1.0) == 0.0
+    with pytest.raises(ValueError, match="non-finite"):
+        _clamp(bad)
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf"), "NaN", "Infinity"])
+@pytest.mark.parametrize("location", ["historical", "current", "ineligible_current", "outcome_season", "service"])
+def test_universal_rejects_non_finite_inputs_before_training(location, bad, monkeypatch):
+    contract = _contract()
+    if location == "historical":
+        row = contract["historical"]["rows"][0]
+        row["cohort_year"] = 2099
+        row["ops"] = bad
+    elif location in {"current", "ineligible_current"}:
+        row = contract["current"]["hitters"][0]
+        row["ops"] = bad
+        if location == "ineligible_current":
+            row["plate_appearances"] = 0
+    elif location == "outcome_season":
+        row = next(seasons[0] for seasons in contract["historical_mlb_seasons"].values() if seasons)
+        row["ops"] = bad
+    else:
+        contract["mlb_service"][0]["current"] = bad
+
+    def unexpected_training(*args, **kwargs):
+        pytest.fail("non-finite inputs reached training")
+
+    monkeypatch.setattr("prospects.universal.train_target", unexpected_training)
+    with pytest.raises(ValueError, match="non-finite"):
+        build_shadow_model(contract)
+
+
+@pytest.mark.parametrize("missing", [None, "", "unparseable"])
+def test_universal_input_validation_keeps_missing_values_legal(missing):
+    contract = _contract()
+    contract["current"]["hitters"][0]["ops"] = missing
+    validate_input_contract(contract)
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf")])
+@pytest.mark.parametrize("writer", ["artifact", "archive"])
+def test_universal_writers_refuse_non_finite_values(writer, bad, tmp_path):
+    payload = {
+        "model_version": MODEL_VERSION,
+        "research_status": "mixed_evidence",
+        "target_status_counts": {},
+        "roles": {},
+        "candidate_count": 1,
+        "profiles": [{"sample_reliability": bad}],
+    }
+    path = tmp_path / ("universal.json" if writer == "artifact" else "2026-11-29.json")
+    path.write_text("previous artifact", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="non-finite"):
+        if writer == "artifact":
+            write_artifact(payload, path)
+        else:
+            archive_predictions(payload, "2026-11-29", tmp_path)
+
+    assert path.read_text(encoding="utf-8") == "previous artifact"
+    assert not path.with_suffix(".json.tmp").exists()
 
 
 def test_probability_gate_uses_brier_while_continuous_targets_use_mae():

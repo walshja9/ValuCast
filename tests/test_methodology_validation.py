@@ -39,6 +39,30 @@ class TestMethodologyValidation(unittest.TestCase):
         self.assertIn("Model equations", self.html)
         self.assertIn("Validation details", self.html)
 
+    def test_prospect_value_order_and_tail_copy(self):
+        flat = " ".join(self.html.split())
+        self.assertIn("The prospect board is ranked by dynasty value", flat)
+        self.assertIn("the scouting score and rank stay on each card", flat)
+        self.assertIn("steeper slope measured on organization lists from 2010-2017", flat)
+        self.assertIn("checked to about rank 900", flat)
+        self.assertIn("Deeper ranks continue that slope.", flat)
+        self.assertIn("produces the scouting score and rank shown on each card", flat)
+        self.assertNotIn("The prospect board keeps its own order and score", flat)
+        self.assertNotIn("marked extrapolated", flat)
+        self.assertNotIn("organisation", flat)
+        glossary = json.loads(
+            (ROOT / "data" / "manual" / "valucast_glossary.json").read_text(encoding="utf-8")
+        )
+        entry = next(c for c in glossary["changelog"] if c["title"] == "Prospect board ranked by dynasty value")
+        self.assertEqual(entry["date"], "2026-11-30")
+        self.assertIn("5x5 dynasty value", entry["detail"])
+        self.assertIn("scouting score and rank stay on each card", entry["detail"])
+        self.assertIn("2010-2017", entry["detail"])
+        self.assertIn("rank 900", entry["detail"])
+        # AUDIT: The changelog uses "organization lists" and no longer claims ranks are marked extrapolated.
+        self.assertNotIn("marked extrapolated", entry["detail"])
+        self.assertIn("organization lists", entry["detail"])
+
     # E3/E6: equations render the real params (page <-> params drift-lock)
     def test_equations_locked_to_params(self):
         from projections.models.marcel_params import MarcelParams
@@ -83,12 +107,29 @@ class TestMethodologyValidation(unittest.TestCase):
         self.assertEqual(len(entries), 1)
         entry = entries[0]
         self.assertIn(entry["title"], self.html)
-        self.assertIn("age on April 1 of a named season", entry["detail"])
+        # V9: The glossary age basis follows the June 30 seasonal value chain.
+        self.assertIn("age on June 30 of a named season", entry["detail"])
         self.assertIn("published projection data", entry["detail"])
         self.assertIn("reworded to hold in every phase", entry["detail"])
         for text in (entry["title"], entry["detail"]):
             self.assertNotIn("2027", text)
             self.assertNotIn("preseason", text.lower())
+
+    def test_changelog_records_seasonal_valued_age(self):
+        glossary = json.loads(
+            (ROOT / "data" / "manual" / "valucast_glossary.json").read_text(encoding="utf-8")
+        )
+        # AUDIT: one 2026-11-29 entry -> the age entry among that date's entries (redraft dollars shares the date).
+        entries = [
+            c for c in glossary["changelog"]
+            if c["date"] == "2026-11-29" and "valued age" in c["title"]
+        ]
+        self.assertEqual(len(entries), 1)
+        entry = entries[0]
+        self.assertIn(entry["title"], self.html)
+        self.assertIn("completed years on June 30", entry["detail"])
+        self.assertIn("July 1 birthday counts from the next season", entry["detail"])
+        self.assertIn("prospect age behavior is unchanged", entry["detail"])
 
     # The glossary is static, so it says "the season the board covers", never a phase.
     def test_now_dollar_definition_holds_in_every_phase(self):
@@ -177,9 +218,12 @@ class TestMethodologyValidation(unittest.TestCase):
 
     def test_prospect_rank_v1_explains_scoring_boundary(self):
         flat = " ".join(self.html.split())
-        self.assertIn("Top prospects are generated", flat)
+        # AUDIT: The Prospects board is no longer described as ordered by the model itself;
+        # the model produces the scouting score and rank shown on each card. The old phrases
+        # "Top prospects are generated" and "universal prospect board" were removed from the copy.
+        self.assertIn("produces the scouting score and rank shown on each card", flat)
         self.assertIn("eligible prospect universe", flat)
-        self.assertIn("universal prospect board", flat)
+        self.assertIn("assign scouting ranks", flat)
         self.assertIn("current performance", flat)
         self.assertIn("age/level context", flat)
         self.assertIn("draft/signing investment", flat)

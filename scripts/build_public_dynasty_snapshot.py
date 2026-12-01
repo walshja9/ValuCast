@@ -11,8 +11,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from mlb.value_table import PRESETS, cached_value_table, score as table_score  # noqa: E402
 from prospects.buys import PROSPECT_BUYS_EPOCH  # noqa: E402
 from prospects.milb_stat_freshness import build_milb_stat_freshness_audit  # noqa: E402
+from quality.finite import dumps_strict, require_finite, require_finite_inputs  # noqa: E402
 from quality.valucast_governor import load_previous_prospect_rank  # noqa: E402
 from web.public_snapshot_store import required_field_problems  # noqa: E402
 
@@ -85,7 +87,7 @@ MLB_COLLISION_PROMOTION_MAX_RANK = 75
 MLB_COLLISION_PROMOTION_MIN_VALUE = 45.0
 MLB_COLLISION_PROMOTION_MIN_MARGIN = 15.0
 # Graduation-transition floor: a freshly called-up prospect's value should not crater to
-# a 3-PA MLB line. Floor it at this fraction of his retained prospect score, fading as
+# a 3-PA MLB line. Floor it at this fraction of his retained rank-curve T, fading as
 # he accrues MLB sample.
 GRAD_FLOOR_DISCOUNT = 0.75
 # Calendar-time decay window: the floor fully releases this many days after MLB debut
@@ -95,11 +97,96 @@ GRAD_FLOOR_DISCOUNT = 0.75
 # debut date is known.
 GRAD_FLOOR_DECAY_DAYS = 180
 
+# V10 prospect study (2026-11-29, frozen protocol, sha256 54e14f4d...): realized T by overall prospect rank and role.
+PROSPECT_CURVE_A = 52.609684140697
+PROSPECT_CURVE_B = 0.401
+PROSPECT_CURVE_PITCHER_MULTIPLIER = 0.485
+# V10-1 prospect history study (2026-11-30, frozen protocol sha256 fcdd7949...): ranks <= 100 exactly V10;
+# 100 < r <= 900 refit on BA/Pipeline lists 2010-17 (Q2 REPLACE); beyond 900 the same slope, flagged extrapolated.
+PROSPECT_CURVE_TAIL_START = 100
+PROSPECT_CURVE_TAIL_UNIT = 8.299763059568667   # = A * 100 ** -B, so the curve is continuous at 100
+PROSPECT_CURVE_TAIL_B = 1.024
+PROSPECT_CURVE_TAIL_MAX_RANK = 900
+PROSPECT_CURVE_METHOD = "v10_1_prospect_rank_curve"
+
 MIN_PROSPECT_COVERAGE_RATE = 0.98
 MIN_TOP_200_UNIQUE_SCORE_COUNT = 150
 MIN_MLB_ROWS_ABOVE_TOP_PROSPECT = 3
 MAX_MLB_ROWS_ABOVE_TOP_PROSPECT = 50
 MIN_MLB_HORIZON_YEARS = 3
+
+
+def _prospect_curve_t(rank, role) -> float:
+    if isinstance(rank, bool) or not isinstance(rank, int) or rank < 1:
+        raise ValueError(f"Prospect rank must be an integer >= 1: {rank!r}")
+    if rank <= PROSPECT_CURVE_TAIL_START:
+        t = PROSPECT_CURVE_A * rank ** -PROSPECT_CURVE_B
+    elif rank <= PROSPECT_CURVE_TAIL_MAX_RANK:
+        t = PROSPECT_CURVE_TAIL_UNIT * (rank / PROSPECT_CURVE_TAIL_START) ** -PROSPECT_CURVE_TAIL_B
+    else:
+        t900 = PROSPECT_CURVE_TAIL_UNIT * (
+            PROSPECT_CURVE_TAIL_MAX_RANK / PROSPECT_CURVE_TAIL_START
+        ) ** -PROSPECT_CURVE_TAIL_B
+        t = t900 * (PROSPECT_CURVE_TAIL_MAX_RANK / rank) ** PROSPECT_CURVE_TAIL_B
+    multiplier = PROSPECT_CURVE_PITCHER_MULTIPLIER if role == "pitcher" else 1.0
+    return require_finite(
+        t * multiplier,
+        f"prospect rank {rank}/{role}.t",
+    )
+
+
+def _prospect_curve_scores(rank, role, table) -> dict:
+    t = _prospect_curve_t(rank, role)
+    return {
+        preset: require_finite(
+            table_score(table, preset, t), f"prospect rank {rank}/{role}.value_by_preset.{preset}"
+        )
+        for preset in PRESETS
+    }
+
+
+def _apply_prospect_rank_curve(
+    prospect_rows: list[dict], table: dict, mlb_rows_by_id: dict[str, dict] | None = None,
+) -> None:
+    for row in prospect_rows:
+        context = dict(row.get("context") or {})
+        if "prospect_model_rank" not in context:
+            context["prospect_model_rank"] = row["prospect_rank"]
+        rank = context["prospect_model_rank"]
+        role = row["role"]
+        context.setdefault("prospect_model_score", row["value"])
+        context.setdefault("prospect_model_score_source", row.get("value_source"))
+        curve_values = _prospect_curve_scores(rank, role, table)
+        mlb_row = (mlb_rows_by_id or {}).get(_mlbam_id(row)) or {}
+        mlb_values = dict(mlb_row.get("value_by_preset") or {})
+        row["value_by_preset"] = {
+            preset: max(
+                curve_value,
+                require_finite(mlb_values[preset], f"{mlb_row.get('id')}.value_by_preset.{preset}"),
+            ) if preset in mlb_values else curve_value
+            for preset, curve_value in curve_values.items()
+        }
+        row["value"] = row["value_by_preset"]["5x5"]
+        row["value_source"] = "valucast_prospect_rank_curve_v10_1"
+        context["prospect_curve"] = {
+            "method": PROSPECT_CURVE_METHOD,
+            "rank": rank,
+            "role": role,
+            "t": round(_prospect_curve_t(rank, role), 4),
+            "extrapolated": rank > PROSPECT_CURVE_TAIL_MAX_RANK,
+            "segment": (
+                "v10_top100" if rank <= PROSPECT_CURVE_TAIL_START
+                else "v10_1_tail" if rank <= PROSPECT_CURVE_TAIL_MAX_RANK
+                else "extrapolated"
+            ),
+            "curve_value_by_preset": curve_values,
+            "mlb_layer_floor": any(
+                value > curve_values[preset] for preset, value in row["value_by_preset"].items()
+            ),
+            "mlb_layer_value_by_preset": mlb_values,
+            "mlb_layer_row_id": mlb_row.get("id"),
+        }
+        row["context"] = context
 
 
 def _load_json(path: Path) -> dict:
@@ -236,6 +323,7 @@ def _attach_mlb_value_history(
 
 def _prospect_value_history_from_archives(
     archive_dir: Path | str | None = PROSPECT_VALUE_HISTORY_ARCHIVE_DIR,
+    table: dict | None = None,
 ) -> dict[tuple[str, str], list[tuple[str, float]]]:
     if not archive_dir:
         return {}
@@ -243,6 +331,7 @@ def _prospect_value_history_from_archives(
     if not archive_dir.exists():
         return {}
 
+    table = cached_value_table() if table is None else table
     history: dict[tuple[str, str], list[tuple[str, float]]] = {}
     files = sorted(archive_dir.glob("*.json"), key=lambda path: path.stem)[-MLB_VALUE_HISTORY_LIMIT:]
     for path in files:
@@ -254,9 +343,11 @@ def _prospect_value_history_from_archives(
             if not isinstance(row, dict):
                 continue
             key = _identity_key(row)
-            score = _clean_float(row.get("score"))
-            if not key or score is None or not math.isfinite(score):
+            rank, role = row.get("rank"), row.get("role")
+            # An archived row without a usable rank or role has no point on the curve.
+            if not key or isinstance(rank, bool) or not isinstance(rank, int) or rank < 1 or role not in ("hitter", "pitcher"):
                 continue
+            score = _prospect_curve_scores(rank, role, table)["5x5"]
             history.setdefault(key, []).append((date_str, score))
     return history
 
@@ -417,29 +508,45 @@ def _apply_graduation_transition_floor(
     graduated_prospect_rows: list[dict],
     debut_by_id: dict[str, str] | None = None,
     as_of_date: str | None = None,
+    table: dict | None = None,
+    main_board_rows: list[dict] | None = None,
 ) -> int:
     """Keep a freshly-graduated prospect's value from cratering to a 3-PA MLB line.
 
     When a prospect is called up his prospect row is swapped for a thin MLB row whose
     value can fall near the production floor (a 3-PA debut, with the track-record floor
     blocked at the experience-band gate). Floor that MLB value at a market-discounted
-    fraction of his retained prospect score, fading as he accrues MLB experience. The
-    recovery signal — prospect score + graduation_context — already lives on the graduated
+    fraction of his retained rank-curve T, fading as he accrues MLB experience. The
+    recovery signal — prospect rank/role + graduation_context — already lives on the graduated
     prospect row. Decay rides CALENDAR TIME (days since MLB debut / GRAD_FLOOR_DECAY_DAYS)
     when a debut date is known, falling back to the rookie-eligibility ratio when it is not
     (so the floor never depends on the debut feed being present)."""
     debut_by_id = debut_by_id or {}
+    table = cached_value_table() if table is None else table
     as_of = _parse_date(as_of_date)
     floor_by_id: dict[str, dict] = {}
     for row in graduated_prospect_rows:
         mlbam_id = _mlbam_id(row)
-        prospect_value = _clean_float(row.get("value"))
-        if not mlbam_id or prospect_value is None or prospect_value <= 0:
+        if not mlbam_id:
             continue
+        prospect_value = _clean_float(row.get("value"))
+        rank = row.get("rank")
+        rank_source = "board_rank"
+        if rank is None:
+            # No board rank: place the row by its model score; without either there is no floor basis.
+            prospect_value = require_finite(row.get("value"), f"{mlbam_id}.prospect_model_score")
+            rank = 1 + sum(
+                require_finite(candidate.get("score"), f"{_mlbam_id(candidate)}.prospect_model_score") > prospect_value
+                for candidate in main_board_rows or []
+            )
+            rank_source = "virtual_board_rank"
         grad_context = ((row.get("context") or {}).get("graduation_context")) or {}
         ratio = _clean_float(grad_context.get("ratio")) or 0.0
         floor_by_id[mlbam_id] = {
             "prospect_value": prospect_value,
+            "t": _prospect_curve_t(rank, row["role"]),
+            "floor_rank": rank,
+            "floor_rank_source": rank_source,
             "ratio": max(0.0, min(1.0, ratio)),
             "prospect_rank": row.get("prospect_rank"),
         }
@@ -459,13 +566,27 @@ def _apply_graduation_transition_floor(
             days_since_debut = None
             decay = info["ratio"]
             decay_basis = "rookie_eligibility_ratio_fallback"
-        floor_value = round(
-            info["prospect_value"] * GRAD_FLOOR_DISCOUNT * (1.0 - decay), 2
+        floor_t = require_finite(
+            info["t"] * GRAD_FLOOR_DISCOUNT * (1.0 - decay),
+            f"{row.get('id') or mlbam_id}.graduation_transition.floor_t",
+        )
+        floor_value = require_finite(
+            table_score(table, "5x5", floor_t), f"{mlbam_id}.graduation_transition.floored_value"
         )
         current = _clean_float(row.get("value")) or 0.0
+        value_by_preset = row.get("value_by_preset") or {}
+        lifted = False
+        for preset, value in value_by_preset.items():
+            preset_floor = require_finite(
+                table_score(table, preset, floor_t), f"{mlbam_id}.graduation_transition.{preset}"
+            )
+            value_by_preset[preset] = max(value, preset_floor)
+            lifted = lifted or value_by_preset[preset] > value
+        row["value"] = value_by_preset.get("5x5", max(current, floor_value))
+        lifted = lifted or row["value"] > current
         row["graduation_transition"] = {
-            "applied": floor_value > current,
-            "prospect_value": round(info["prospect_value"], 2),
+            "applied": lifted,
+            "prospect_value": None if info["prospect_value"] is None else round(info["prospect_value"], 2),
             "prospect_rank": info["prospect_rank"],
             "discount": GRAD_FLOOR_DISCOUNT,
             "decay": round(decay, 4),
@@ -475,10 +596,12 @@ def _apply_graduation_transition_floor(
             "rookie_ratio": info["ratio"],
             "raw_mlb_value": round(current, 2),
             "floored_value": floor_value,
+            "floor_t": round(floor_t, 4),
+            "floor_rank": info["floor_rank"],
+            "floor_rank_source": info["floor_rank_source"],
             "basis": "market_discounted_prospect_value_decaying_on_calendar_time",
         }
-        if floor_value > current:
-            row["value"] = floor_value
+        if lifted:
             applied += 1
     return applied
 
@@ -816,6 +939,25 @@ def _assign_visible_prospect_ranks(rows: list[dict]) -> list[dict]:
     return rows
 
 
+def _order_prospects_by_dynasty_value(rows: list[dict]) -> list[dict]:
+    ordered = sorted(
+        rows,
+        key=lambda row: (
+            -row["value"], row["context"]["prospect_model_rank"], str(row.get("id")),
+        ),
+    )
+    for rank, row in enumerate(ordered, 1):
+        row["prospect_rank"] = rank
+    return ordered
+
+
+def _require_finite_row_values(rows: list[dict]) -> None:
+    for row in rows:
+        row_id = row.get("id")
+        require_finite_inputs(row.get("value"), f"{row_id}.value")
+        require_finite_inputs(row.get("value_by_preset"), f"{row_id}.value_by_preset")
+
+
 def _assign_global_ranks(players: list[dict]) -> list[dict]:
     ranked = sorted(
         players,
@@ -1043,7 +1185,8 @@ def _validation(
         for row in players
         if row.get("player_type") == "prospect"
     ]
-    visible_prospect_ranks_contiguous = prospect_visible_ranks == list(
+    # Published P# must cover 1..N without duplicates or gaps.
+    visible_prospect_ranks_contiguous = sorted(prospect_visible_ranks) == list(
         range(1, len(prospect_visible_ranks) + 1)
     )
     generated_date = _date_part(payload.get("generated_at"))
@@ -1287,9 +1430,10 @@ def build_snapshot(
             generated_at = build_time.isoformat()
         else:
             generated_at = inherited or build_time.isoformat()
-    mlb_rows = _merge_two_way_mlb_rows(
-        _mlb_rows(mlb_layer, generated_at, identities)
-    )
+    table = cached_value_table()
+    mlb_rows = _mlb_rows(mlb_layer, generated_at, identities)
+    _require_finite_row_values(mlb_rows)
+    mlb_rows = _merge_two_way_mlb_rows(mlb_rows)
     mlb_identity_ids = {
         mlbam_id
         for row in mlb_rows
@@ -1307,17 +1451,21 @@ def build_snapshot(
         mlb_stat_line_by_id=_mlb_stat_line_by_id(actuals),
         identities=identities,
     )
+    _require_finite_row_values(all_prospect_rows)
     # Rookie-rule retention (7/2): an active-roster call-up who has NOT crossed the
     # rookie line stays a ranked prospect (the Hughes case — called up at 0 MLB IP,
     # the old roster-membership test graduated him overnight and gutted his card).
     # His thin MLB-layer row is suppressed so the same identity never serves twice;
-    # value continuity stays with the prospect score until real graduation.
+    # Keep that row available as a floor on the prospect rank-curve value.
     retained_callup_ids = {
         mlbam_id
         for row in all_prospect_rows
         if (mlbam_id := _mlbam_id(row)) in active_mlb_ids
         and not _rookie_graduated(row)
     }
+    retained_callup_mlb_rows = [
+        row for row in mlb_rows if _mlbam_id(row) in retained_callup_ids
+    ]
     if retained_callup_ids:
         mlb_rows = [
             row for row in mlb_rows if _mlbam_id(row) not in retained_callup_ids
@@ -1382,6 +1530,7 @@ def build_snapshot(
         mlb_stat_line_by_id=_mlb_stat_line_by_id(actuals),
         identities=identities,
     )
+    _require_finite_row_values(active_roster_prospect_rows)
     graduated_callup_bridge_rows = [
         _active_callup_bridge_row(row)
         for row in active_roster_prospect_rows
@@ -1421,8 +1570,21 @@ def build_snapshot(
         graduated_prospect_rows + graduated_floor_extra_rows,
         debut_by_id=_debut_dates_by_id(mlb_track_record),
         as_of_date=generated_at,
+        table=table,
+        main_board_rows=prospect_rank.get("board") or [],
     )
     prospect_rows = _assign_visible_prospect_ranks(prospect_rows)
+    for row in prospect_rows:
+        row["context"]["prospect_model_rank"] = row["prospect_rank"]
+    _apply_prospect_rank_curve(
+        prospect_rows,
+        table,
+        mlb_rows_by_id={
+            _mlbam_id(row): row
+            for row in retained_callup_mlb_rows + suppressed_mlb_rows
+        },
+    )
+    prospect_rows = _order_prospects_by_dynasty_value(prospect_rows)
     prospects_excluded_by_mlb_identity_count = len(graduated_prospect_rows)
     graduated_prospect_sample = [
         {
@@ -1481,6 +1643,7 @@ def build_snapshot(
         )[:12]
     ]
     combined_rows = mlb_rows + prospect_rows
+    _require_finite_row_values(combined_rows)
     identity_keys = [key for row in combined_rows if (key := _identity_key(row))]
     duplicate_identity_count = len(identity_keys) - len(set(identity_keys))
     generated_date = _date_part(generated_at)
@@ -1507,7 +1670,7 @@ def build_snapshot(
     )
     _attach_prospect_value_history(
         prospect_rows,
-        _prospect_value_history_from_archives(prospect_value_history_archive_dir),
+        _prospect_value_history_from_archives(prospect_value_history_archive_dir, table),
         generated_at,
     )
     players = _assign_global_ranks(combined_rows)
@@ -1602,9 +1765,10 @@ def build_snapshot(
 
 
 def write_snapshot(payload: dict, path: Path = OUTPUT_PATH) -> Path:
+    serialized = dumps_strict(payload, "public snapshot", indent=2, sort_keys=True)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
+    tmp.write_text(serialized, encoding="utf-8")
     os.replace(tmp, path)
     return path
 

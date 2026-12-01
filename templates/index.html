@@ -17,6 +17,7 @@
 
     <section class="positioning-strip" aria-labelledby="positioning-title">
         <h2 id="positioning-title">Independent prospect intelligence, translated for your dynasty league.</h2>
+        {% if mode == 'prospects' %}<p>Ranked by dynasty value: what prospects at this scouting rank and role went on to earn in MLB, in the same unit as MLB players. The scouting score and rank are on each card.</p>{% endif %}
         <p>ValuCast evaluates players independently, then turns that evidence into league-aware rankings, values, trades, buys, and call-up decisions.</p>
     </section>
 
@@ -40,6 +41,9 @@
     {% endif %}
 
     {% if horizon == 'redraft' %}
+    {% for name in ['teams', 'budget', 'hit_slots', 'pit_slots'] %}
+    <input type="hidden" name="{{ name }}" value="{{ redraft_settings[name] }}">
+    {% endfor %}
     <fieldset class="scoring-seg" aria-label="Scoring format">
         <label class="seg-opt">
             <input type="radio" name="mode" value="categories" {{ 'checked' if mode == 'categories' else '' }}>
@@ -47,7 +51,7 @@
         </label>
         <label class="seg-opt">
             <input type="radio" name="mode" value="roto" {{ 'checked' if mode == 'roto' else '' }}>
-            <span>Roto</span>
+            <span>Roto (player-pool gaps)</span>
         </label>
         <label class="seg-opt">
             <input type="radio" name="mode" value="points" {{ 'checked' if mode == 'points' else '' }}>
@@ -185,11 +189,9 @@
             <option value="200" {{ 'selected' if row_limit == 200 else '' }}>Top 200 matches</option>
             <option value="all" {{ 'selected' if row_limit is none else '' }}>Show all prospects</option>
         </select>
-        {# Re-rank the prospect board for a league's categories. Choosing a preset
-           sets rank_by=league and clears any custom category chips; "Default
-           order" clears it back to the model's P#. #}
+        {# Category presets re-rank by within-role league fit. #}
         <input type="hidden" name="rank_by" id="prospect-rank-by" value="{{ 'league' if custom_cats_active else 'default' }}">
-        <select name="preset" id="prospect-preset" class="position-select" aria-label="Score for your league"
+        <select name="preset" id="prospect-preset" class="position-select" aria-label="Rank for your league"
                 onchange="document.getElementById('prospect-rank-by').value = this.value ? 'league' : 'default'; if (this.value) { (document.getElementById('prospect-category-fit')||{}).querySelectorAll && document.getElementById('prospect-category-fit').querySelectorAll('input[type=checkbox]:checked').forEach(function(cb){cb.checked=false;}); }">
             <option value="">Default order (P#)</option>
             <option value="ops_7x7" {{ 'selected' if prospect_preset == 'ops_7x7' else '' }}>7x7 OPS</option>

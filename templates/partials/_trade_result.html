@@ -60,7 +60,7 @@
 
     {# 4a: margin inside the noise band -> "call it even", never a false winner. #}
     {% if verdict.inside_noise %}
-    <p class="trade-note trade-note-even">Totals are within the <a href="/glossary#value-band">value band</a> (about &plusmn;9 per player). That is a coin-flip on these numbers &mdash; call it even, not a win.</p>
+    <p class="trade-note trade-note-even">Totals are within the <a href="/glossary#value-band">value band</a> (up to &plusmn;9 per player, capped at each player's value; minimum band &plusmn;9). That is a coin-flip on these numbers &mdash; call it even, not a win.</p>
     {% endif %}
 
     {# 4b: unequal player counts -> static consolidation note (no computation). #}
@@ -83,6 +83,6 @@
 </section>
 {% elif give_pieces or get_pieces %}
 <section class="trade-verdict glass" aria-label="Trade verdict">
-    <p class="buys-fineprint">Add at least one player to each side to see the verdict.</p>
+    <p class="buys-fineprint">{% if give_pieces and get_pieces %}One of these players has no usable value right now.{% else %}Add at least one player to each side to see the verdict.{% endif %}</p>
 </section>
 {% endif %}

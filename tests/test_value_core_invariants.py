@@ -37,6 +37,7 @@ from pathlib import Path
 
 import pytest
 
+from mlb.value_table import cached_value_table, score as table_score
 from prospects.model import _current_line_is_bad
 from prospects.rank_v1 import (
     MODERATE_THIN_CAREER_SOFTENER,
@@ -276,6 +277,10 @@ def test_D_grad_floor_reaches_active_roster_graduate_with_mlb_row():
     assert len(guzman) == 1, f"expected one served Guzman row, got {len(guzman)}"
     row = guzman[0]
     assert row["player_type"] == "mlb"
+    # AUDIT: the retained r90 hitter supplies discounted T, not 75% of model score 53.17.
+    floor_t = 0.75 * 52.609684140697 * 90 ** -0.401
+    assert row["value"] == table_score(cached_value_table(), "5x5", floor_t)
+    assert row["graduation_transition"]["floor_t"] == round(floor_t, 4)
     assert row["value"] > 2.97, (
         f"Guzman served at {row['value']} despite 53.17 retained value — "
         f"floor source omits the active-roster graduate"

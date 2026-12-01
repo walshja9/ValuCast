@@ -47,7 +47,7 @@ RECENT_SIGNAL_REPORT_PATH = (
 )
 
 GOVERNOR_NAME = "ValuCast Quality Governor"
-GOVERNOR_VERSION = "0.2.4"
+GOVERNOR_VERSION = "0.2.5"
 SURFACE_DYNASTY = "dynasty"
 SURFACE_PROSPECTS = "prospects"
 SURFACE_BUYS = "buys"
@@ -633,20 +633,15 @@ def _mlb_top_board_role_shape(players: list[dict]) -> dict:
     )
 
 
-def _prospect_top_board_role_shape(
-    prospect_rank: dict | None,
-    players: list[dict],
-) -> dict:
-    top_rows = _prospect_rank_rows(prospect_rank)
-    if not top_rows:
-        top_rows = _public_prospect_rows(players)
-    top_rows.sort(
-        key=lambda row: (
-            _clean_int(row.get("rank") or row.get("prospect_rank")) or 999999,
-            str(row.get("name") or ""),
-            str(row.get("mlbam_id") or ""),
+def _prospect_role_shape(top_rows: list[dict], rank_key: str) -> tuple[bool, dict]:
+    if rank_key == "rank":
+        top_rows.sort(
+            key=lambda row: (
+                _clean_int(row.get("rank")) or 999999,
+                str(row.get("name") or ""),
+                str(row.get("mlbam_id") or ""),
+            )
         )
-    )
     top25_rows = top_rows[:PROSPECT_INVESTMENT_TOP_N]
     top50_rows = top_rows[:PROSPECT_FALLBACK_TOP_N]
     top25_pitcher_rows = [row for row in top25_rows if _is_pitcher_row(row)]
@@ -660,14 +655,8 @@ def _prospect_top_board_role_shape(
         (not top25_ready or len(top25_pitcher_rows) <= MAX_TOP25_PROSPECT_PITCHER_COUNT)
         and (not top50_ready or top50_pitcher_rate <= MAX_TOP50_PROSPECT_PITCHER_RATE)
     )
-    return _check(
-        "prospect_top_board_role_shape",
-        passed,
-        (
-            "Current prospect cross-role calibration is within the publication range."
-            if passed
-            else "Pitcher representation exceeds the publication range. Rankings remain visible, but the current evidence cannot justify either a cross-role score adjustment or relaxing the publication gate."
-        ),
+    return passed, dict(
+        order="model_rank_artifact" if rank_key == "rank" else "published_prospect_rank",
         top25_n=PROSPECT_INVESTMENT_TOP_N,
         top50_n=PROSPECT_FALLBACK_TOP_N,
         top25_evaluated_count=len(top25_rows),
@@ -681,7 +670,7 @@ def _prospect_top_board_role_shape(
         top50_sample_ready=top50_ready,
         pitcher_samples=[
             {
-                "rank": row.get("rank") or row.get("prospect_rank"),
+                "rank": row.get(rank_key),
                 "name": row.get("name"),
                 "role": row.get("role"),
                 "score": row.get("score") or row.get("value"),
@@ -690,6 +679,44 @@ def _prospect_top_board_role_shape(
             for row in top50_pitcher_rows[:10]
         ],
     )
+
+
+def _prospect_top_board_role_shape(
+    prospect_rank: dict | None,
+    players: list[dict],
+) -> dict:
+    top_rows = _public_prospect_rows(players)
+    if top_rows:
+        passed, metrics = _prospect_role_shape(top_rows, "prospect_rank")
+    else:
+        passed, metrics = _prospect_role_shape(_prospect_rank_rows(prospect_rank), "rank")
+    return _check(
+        "prospect_top_board_role_shape",
+        passed,
+        (
+            "Current prospect cross-role calibration is within the publication range."
+            if passed
+            else "Pitcher representation exceeds the publication range. Rankings remain visible, but the current evidence cannot justify either a cross-role score adjustment or relaxing the publication gate."
+        ),
+        **metrics,
+    )
+
+
+def _prospect_model_order_role_shape(prospect_rank: dict | None) -> dict:
+    passed, metrics = _prospect_role_shape(_prospect_rank_rows(prospect_rank), "rank")
+    check = _check(
+        "prospect_model_order_role_shape",
+        passed,
+        (
+            "Scouting model prospect pitcher share is within advisory limits."
+            if passed
+            else "Scouting model prospect pitcher share exceeds advisory limits."
+        ),
+        **metrics,
+    )
+    check["status"] = "passed" if passed else "warning"
+    check["severity"] = "warning"
+    return check
 
 
 def _two_way_policy(players: list[dict]) -> dict:
@@ -920,7 +947,9 @@ def _prospect_pedigree_cap_plateau(players: list[dict]) -> dict:
     for row in top_rows:
         components = _components(row)
         cap = _clean_float(components.get("pedigree_score_cap"))
-        score = _clean_float(row.get("value") or row.get("score"))
+        # The pedigree cap is on the prospect model's scale, not the dynasty-board curve value.
+        context = row.get("context") or {}
+        score = _clean_float(context.get("prospect_model_score", row.get("value") or row.get("score")))
         if cap is None or score is None:
             continue
         if abs(score - cap) < 0.005:
@@ -1896,6 +1925,13 @@ def evaluate_quality_governor(
                 if row.get("mlbam_id") not in (None, "")
             }
 
+    # Advisory results stay outside legacy all-passed checks and readiness gates.
+    advisory_checks = [
+        _surface_check(
+            _prospect_model_order_role_shape(prospect_rank),
+            SURFACE_PROSPECTS,
+        )
+    ]
     board_checks = [
         _surface_check(_top_mlb_value_gap(players), SURFACE_DYNASTY),
         _surface_check(_mlb_projection_stability_outliers(players), SURFACE_DYNASTY),
@@ -2036,6 +2072,8 @@ def evaluate_quality_governor(
             "max_top50_fallback_rate": MAX_TOP50_FALLBACK_RATE,
             "max_top25_prospect_pitcher_count": MAX_TOP25_PROSPECT_PITCHER_COUNT,
             "max_top50_prospect_pitcher_rate": MAX_TOP50_PROSPECT_PITCHER_RATE,
+            "max_top25_model_order_prospect_pitcher_count": MAX_TOP25_PROSPECT_PITCHER_COUNT,
+            "max_top50_model_order_prospect_pitcher_rate": MAX_TOP50_PROSPECT_PITCHER_RATE,
             "max_top50_pedigree_rate": MAX_TOP50_PEDIGREE_RATE,
             "max_top50_low_confidence_rate": MAX_TOP50_LOW_CONFIDENCE_RATE,
             "max_top50_lower_minors_pedigree_count": MAX_TOP50_LOWER_MINORS_PEDIGREE_COUNT,
@@ -2110,6 +2148,11 @@ def evaluate_quality_governor(
             },
         },
         "checks": board_checks + buy_checks + [movers_check],
+        "advisory_checks": advisory_checks,
+        "warnings": [
+            check["message"] for check in advisory_checks
+            if check["status"] == "warning"
+        ],
         "blockers": board_blockers,
         "buy_blockers": buy_blockers,
         "mover_blockers": mover_blockers,

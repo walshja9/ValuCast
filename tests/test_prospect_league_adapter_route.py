@@ -1,7 +1,7 @@
-"""Live URL-driven prospect league re-ranking (P2 Slice 1, presets only).
+"""URL-driven prospect league-fit re-ranking.
 
-Covers the route surface (every path 200, ops_7x7 re-orders + renders the re-rank
-column, roto_5x5 refuses partial coverage and keeps the default order, garbage
+Covers the route surface (every path 200, ops_7x7 re-ranks and shows league fit,
+roto_5x5 refuses partial coverage and keeps the default order, garbage
 params degrade to the default board) and the re-scorer's category canonicalization
 plus the row join.
 """
@@ -11,8 +11,13 @@ import unittest
 import app
 
 
-def _player_names(html, limit=10):
-    return re.findall(r"<strong>([^<]+)</strong>", html)[:limit]
+def _player_values(html):
+    return dict(re.findall(
+        r'<tr class="player-row[^"]*"\s+data-player-id="([^"]+)".*?'
+        r'<td class="col-value val-pos">(.*?)</td>',
+        html,
+        re.DOTALL,
+    ))
 
 
 class TestProspectLeagueAdapterRoute(unittest.TestCase):
@@ -24,7 +29,7 @@ class TestProspectLeagueAdapterRoute(unittest.TestCase):
     def _board_ready():
         return app.dd_store.is_available and app._UNIVERSAL_PROSPECT_AVAILABLE
 
-    def test_ops_7x7_reorders_and_renders_rerank_column(self):
+    def test_ops_7x7_reorders_and_renders_league_column(self):
         if not self._board_ready():
             self.skipTest("prospect board / universal model not available")
         default = self.client.get("/?mode=prospects")
@@ -37,12 +42,24 @@ class TestProspectLeagueAdapterRoute(unittest.TestCase):
         # never shows it.
         self.assertIn("Your League #", league_html)
         self.assertNotIn("Your League #", default_html)
-        # The re-ranked order differs from the model's default P# order.
-        self.assertNotEqual(
-            _player_names(default_html), _player_names(league_html)
+        self.assertIn("Dynasty value (5x5)", league_html)
+        self.assertIn(
+            "Ranked by dynasty value: what prospects at this scouting rank and role went on to earn in MLB, "
+            "in the same unit as MLB players. The scouting score and rank are on each card.",
+            default_html,
         )
+        default_values = _player_values(default_html)
+        league_values = _player_values(league_html)
+        self.assertTrue(default_values)
+        self.assertTrue(league_values)
+        self.assertNotEqual(list(default_values)[:10], list(league_values)[:10])
+        common_players = default_values.keys() & league_values.keys()
+        self.assertTrue(common_players)
+        for player in common_players:
+            self.assertEqual(default_values[player], league_values[player], player)
         # Independence/anchor caption is surfaced to the user.
         self.assertIn("Not a dollar value", league_html)
+        self.assertIn("Sorted by league fit; P# is the dynasty-value order.", league_html)
 
     def test_roto_5x5_falls_back_to_default_order_with_coverage_notice(self):
         if not self._board_ready():
@@ -55,10 +72,9 @@ class TestProspectLeagueAdapterRoute(unittest.TestCase):
         # re-rank: coverage notice shown, NO partial re-rank column, default order.
         self.assertIn("coverage-notice", roto_html)
         self.assertNotIn("Your League #", roto_html)
-        self.assertEqual(
-            _player_names(default.get_data(as_text=True)),
-            _player_names(roto_html),
-        )
+        default_players = list(_player_values(default.get_data(as_text=True)))
+        self.assertTrue(default_players)
+        self.assertEqual(default_players, list(_player_values(roto_html)))
 
     def test_garbage_preset_degrades_to_default_board(self):
         if not self._board_ready():
@@ -85,7 +101,7 @@ class TestProspectLeagueAdapterRoute(unittest.TestCase):
         self.assertIn("preset=ops_7x7", push_url)
         self.assertIn("rank_by=league", push_url)
 
-    def test_custom_cats_reorder_and_render_rerank_column(self):
+    def test_custom_cats_reorder_and_render_league_column(self):
         if not self._board_ready():
             self.skipTest("prospect board / universal model not available")
         default = self.client.get("/?mode=prospects")
@@ -101,9 +117,11 @@ class TestProspectLeagueAdapterRoute(unittest.TestCase):
         # labeled column + the independence caption.
         self.assertIn("Your League #", custom_html)
         self.assertIn("Not a dollar value", custom_html)
-        self.assertNotEqual(
-            _player_names(default_html), _player_names(custom_html)
-        )
+        default_players = list(_player_values(default_html))[:10]
+        custom_players = list(_player_values(custom_html))[:10]
+        self.assertTrue(default_players)
+        self.assertTrue(custom_players)
+        self.assertNotEqual(default_players, custom_players)
 
     def test_custom_cats_with_unsupported_cat_falls_back_with_notice(self):
         if not self._board_ready():
@@ -119,10 +137,9 @@ class TestProspectLeagueAdapterRoute(unittest.TestCase):
         custom_html = custom.get_data(as_text=True)
         self.assertIn("coverage-notice", custom_html)
         self.assertNotIn("Your League #", custom_html)
-        self.assertEqual(
-            _player_names(default.get_data(as_text=True)),
-            _player_names(custom_html),
-        )
+        default_players = list(_player_values(default.get_data(as_text=True)))
+        self.assertTrue(default_players)
+        self.assertEqual(default_players, list(_player_values(custom_html)))
 
     def test_ui_exposes_only_supported_prospect_categories(self):
         if not self._board_ready():

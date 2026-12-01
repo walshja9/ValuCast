@@ -20,7 +20,7 @@ def published_phase(phase, target):
 def valued_age_years():
     """(label, phase, target season, year the valued-age sentence must name).
 
-    The MLB dynasty value uses age on April 1 of ONE season: the target season before a
+    The MLB dynasty value uses age on June 30 of ONE season: the target season before a
     season starts, otherwise the context season. In season the expected year is computed
     the way the page computes it, never typed in; the preseason target is the literal the
     preseason tests patch in."""
@@ -199,8 +199,9 @@ class TestSourceSelection(unittest.TestCase):
 
     @staticmethod
     def age_basis(year):
+        # V9: MLB dynasty values use the June 30 seasonal age.
         return (f"Age shown is the player's age on the board date. "
-                f"MLB dynasty values use age on April 1, {year}.")
+                f"MLB dynasty values use age on June 30, {year}.")
 
     def test_dynasty_and_prospect_footers_state_the_age_basis(self):
         for label, phase, target, year in valued_age_years():

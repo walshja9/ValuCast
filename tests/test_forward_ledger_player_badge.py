@@ -213,8 +213,9 @@ def test_multiple_claims_all_render_newest_first_retraction_included(monkeypatch
 def test_registration_proof_ranks_in_title(monkeypatch):
     _serve_ledger(monkeypatch, [_claim()], provisional=False)
     badge = app_module._forward_ledger_badge("999999")
+    # AUDIT: historical ValuCast #53 -> Scouting rank #53, independent of current value P#.
     assert badge["claims"][0]["title"] == (
-        "Registered 2026-06-24 — ValuCast #53 vs field consensus #105"
+        "Registered 2026-06-24 — Scouting rank #53 vs field consensus #105"
     )
 
 

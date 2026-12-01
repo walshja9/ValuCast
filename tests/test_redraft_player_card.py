@@ -266,6 +266,69 @@ def test_dynasty_player_card_fields_skip_empty_value_momentum():
     assert fields["momentum_label"] == ""
 
 
+@pytest.mark.parametrize("context,expected_value,expected_rank", [
+    ({"headline_value": 55.5, "headline_rank": 7}, 55.5, 7),
+    ({"headline_value": 0.0, "headline_rank": 1}, 0.0, 1),
+    ({}, 70.0, 12),
+])
+def test_dynasty_player_card_fields_use_headline_context_with_legacy_fallback(
+    context, expected_value, expected_rank,
+):
+    fields = app_module._card_value_fields(
+        "dynasty", _card_dynasty_row(), {"statcast_groups": [], **context},
+    )
+
+    assert fields["value"] == expected_value
+    assert fields["rank"] == expected_rank
+
+
+def test_dynasty_player_detail_uses_selected_preset_value_and_share_link(client, monkeypatch):
+    monkeypatch.setenv("VALUCAST_DYNASTY_PRESET_VALUE", "1")
+    row = next((
+        row for row in app_module.dd_store.get_all()
+        if not row.is_prospect and row.value_for("7x7_ops") != row.dynasty_value
+    ), None)
+    if row is None:
+        pytest.skip("no MLB dynasty row with a distinct 7x7 OPS value")
+
+    response = client.get(
+        f"/player/{row.id}?mode=dd_dynasty&preset=7x7_ops",
+        headers={"HX-Request": "true"},
+    )
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    headline = html.split('<span class="headline-value">', 1)[1].split('</span>', 2)
+    assert headline[1] == f"{row.value_for('7x7_ops'):.1f}"
+    context = html.split('<span class="headline-context">', 1)[1].split('</span>', 1)[0]
+    assert context.startswith("Dynasty")
+    assert "7x7 OPS" in context
+    assert f'href="/dynasty/player-card/{row.id}?preset=7x7_ops"' in html
+
+    base_response = client.get(
+        f"/player/{row.id}?mode=dd_dynasty", headers={"HX-Request": "true"},
+    )
+    assert base_response.status_code == 200
+    base_html = base_response.get_data(as_text=True)
+    base_headline = base_html.split('<span class="headline-value">', 1)[1].split('</span>', 2)
+    assert base_headline[1] == f"{row.dynasty_value:.1f}"
+    base_context = base_html.split('<span class="headline-context">', 1)[1].split('</span>', 1)[0]
+    assert "7x7 OPS" not in base_context
+    assert f'href="/dynasty/player-card/{row.id}"' in base_html
+
+
+def test_dynasty_share_preview_forwards_query_to_png_and_public_page(client, monkeypatch):
+    row = SimpleNamespace(id="preset-test", name="Preset Bat", is_prospect=False)
+    monkeypatch.setattr(app_module, "dd_store", SimpleNamespace(is_available=True))
+    monkeypatch.setattr(app_module, "_build_dynasty_player_detail_context", lambda *_: {"row": row})
+
+    response = client.get(f"/dynasty/player-card/{row.id}?preset=7x7_ops")
+
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    assert f'/dynasty/player-card/{row.id}.png?preset=7x7_ops' in html
+    assert f'/dynasty/player-card/{row.id}?preset=7x7_ops' in html
+
+
 def test_redraft_player_card_fields_use_joined_dynasty_value_history():
     row = SimpleNamespace(
         id="redraft-1",
@@ -480,7 +543,8 @@ def test_offseason_hold_on_dynasty_card(client, monkeypatch, player_type, held, 
         }} if player_type == "prospect" else {},
     )
     monkeypatch.setattr(app_module, "dd_store", SimpleNamespace(is_available=True))
-    monkeypatch.setattr(app_module, "_build_dynasty_player_detail_context", lambda *_: {"row": row})
+    # AUDIT: positional-only mock -> accept the route's explicit prospect_score_mode keyword.
+    monkeypatch.setattr(app_module, "_build_dynasty_player_detail_context", lambda *_, **kwargs: {"row": row})
     monkeypatch.setattr(app_module, "_mlb_availability_by_id", lambda: {
         "1": {"status": "injured", "offseason_hold": held, "hold_note": note},
     })

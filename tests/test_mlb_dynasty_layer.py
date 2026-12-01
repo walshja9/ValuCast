@@ -10,14 +10,8 @@ import mlb.dynasty as dynasty_module
 import scraper.season as season_config
 from league_values.models import PlayerPool, PlayerProjection, ValuationResult
 from mlb.dynasty import (
-    FUTURE_RELIABILITY_FLOOR,
     MISSING_MLBAM_EXCEPTIONS_PATH,
-    RELIEVER_DYNASTY_SCORE_CAP,
     VALUE_SOURCE,
-    _future_reliability_factor,
-    _horizon_profile,
-    _limited_track_record_discount,
-    _role_adjusted_score,
     build_mlb_dynasty_layer,
     load_missing_mlbam_exceptions,
     value_method_id,
@@ -164,9 +158,8 @@ def test_projected_pitcher_pool_is_authoritative_over_eligibility():
 def test_starter_eligibility_does_not_change_projected_role_adjustments():
     starter = _pitcher(ip=180, metadata={"age": 24, "stats_actual": {"IP": 90}})
     rp_eligible = replace(starter, positions=("RP",))
-    stability = {"current_season_category_value": 10.0, "ros_category_value": 0.0}
     assert dynasty_module._playing_time_reliability(rp_eligible) == dynasty_module._playing_time_reliability(starter)
-    assert _role_adjusted_score(rp_eligible, 80.0, stability) == _role_adjusted_score(starter, 80.0, stability)
+    # V9: Role score adjustments are removed; projected role still controls reliability and the ROS floor.
     assert dynasty_module._established_true_talent_floor(rp_eligible, 2.0, 80.0) == 1.7
 
 
@@ -218,7 +211,7 @@ def test_mlb_layer_is_shadow_only_and_independent():
     )
 
     assert payload["status"] == "shadow_only"
-    assert payload["layer_version"] == "0.6.2"
+    assert payload["layer_version"] == "0.7.0"  # V9: The history-table chain replaces version 0.6.2.
     assert payload["source_policy"]["dd_values_used"] is False
     assert payload["source_policy"]["dd_ranks_used"] is False
     assert payload["source_policy"]["external_rankings_used_for_score"] is False
@@ -273,36 +266,49 @@ def test_value_contract_text_follows_the_season_phase():
 
     assert in_season["phase"] == "in_season"
     assert preseason["phase"] == "preseason"
-    # Keys other code reads keep their names and values.
-    for key in ("value_kind", "horizon_years", "horizon_year_weights", "age_adjustment"):
+    # V9: Age multipliers are removed; the fixed table chain is shared across phases.
+    for key in ("value_kind", "horizon_years", "horizon_year_weights", "seasonal_age", "chain", "value_table"):
         assert preseason[key] == in_season[key]
 
-    # In season the text is what it always was.
+    # V9: ROS stability uses raw engine units before replacement pricing and table lookup.
     assert in_season["projection_stability"] == (
-        "Blends current-season category value with the same player's ROS "
-        "true-talent annualized category value; extreme current-over-ROS outliers receive the "
-        "largest pullback before dynasty-horizon scaling."
+        "Blends raw current-season engine value with the same player's annualized "
+        "ROS true-talent engine value before replacement pricing and table lookup; "
+        "larger current-over-ROS gaps receive larger pullbacks. "
+        "No separate volatility discounts are applied."
     )
     assert in_season["true_talent_floor"] == (
         "Established high-reliability MLB hitters and starters with positive "
-        "annualized ROS category value cannot fall below 85% of that value."
+        "annualized ROS raw engine value cannot fall below 85% of that value before table lookup."
     )
-    assert in_season["horizon_production_score"].endswith("after ROS stability adjustment.")
+    # V9: Projection value is raw, and April 1 row age is separate from seasonal table age.
+    assert in_season["projection_value"] == (
+        "Raw stability-adjusted engine value before replacement pricing and table lookup."
+    )
     assert in_season["age_source"] == (
-        "projection metadata first, else projections/data/identity.json birth_date by MLBAM ID."
+        "Row age only: projection metadata first, else April 1 age from "
+        "projections/data/identity.json birth_date by MLBAM ID."
     )
 
-    # Before the season the layer says what is not applied, and why.
-    stability = preseason["projection_stability"]
-    assert stability.startswith("Not applied before the season: no current-season results exist")
-    assert "current-line volatility discounts" in stability
-    floor = preseason["true_talent_floor"]
-    assert floor.startswith("Not applied before the season")
-    assert "track-record floor" in floor and "stays active" in floor
-    assert "after ROS stability adjustment" not in preseason["horizon_production_score"]
-    assert "no ROS stability adjustment" in preseason["horizon_production_score"]
-    assert preseason["age_source"].startswith("projections/data/identity.json birth_date")
-    assert "only" in preseason["age_source"] and "metadata" in preseason["age_source"]
+    # V9: Preseason omits the ROS blend and floor; track record never changes value.
+    assert preseason["projection_stability"] == (
+        "Before the season the raw full-season engine value is used with no ROS blend."
+    )
+    assert preseason["true_talent_floor"] == (
+        "Before the season no annualized ROS true-talent floor is applied."
+    )
+    assert preseason["mlb_track_record"] == (
+        "Optional ValuCast-owned factual MLB history context carried on each row "
+        "and checked for readiness; it does not change the value or apply a floor."
+    )
+    assert preseason["age_source"] == (
+        "Row age only: April 1 age from projections/data/identity.json birth_date "
+        "by MLBAM ID; projection metadata age is not used before the season."
+    )
+    # V9: Removed formula contract fields must not survive the chain replacement.
+    removed = {"score_weights", "role_adjustments", "horizon_model", "horizon_production_score", "age_adjustment"}
+    assert removed.isdisjoint(in_season)
+    assert removed.isdisjoint(preseason)
 
 
 def test_mlb_layer_skips_missing_mlbam_and_records_blocker_context():
@@ -544,16 +550,16 @@ def test_mlb_layer_applies_age_from_valucast_identity_store(monkeypatch):
 
     row = payload["players"][0]
     assert row["age"] == 24
-    assert row["components"]["age_adjustment_status"] == "applied"
-    assert row["components"]["age_adjustment"] == 1.4967
     assert row["components"]["age_source"] == "valucast_identity_birth_date"
-    assert row["dynasty_horizon_value"] == row["components"]["dynasty_horizon_value"]
-    assert len(row["components"]["horizon_years"]) == 3
-    assert row["components"]["horizon_years"][0]["season"] == 2026
-    assert row["components"]["horizon_years"][1]["age"] == 25
+    # V9: June 30 table age replaces age multipliers and per-row three-year forecasts.
+    assert row["components"]["chain"]["seasonal_age"] == 24
+    assert payload["value_contract"]["horizon_years"] == 10
+    assert payload["value_contract"]["horizon_year_weights"] == [
+        {"offset": offset, "weight": 0.72 ** offset} for offset in range(10)
+    ]
     assert payload["validation"]["age_coverage_count"] == 1
     assert payload["validation"]["age_coverage_rate"] == 1.0
-    assert payload["validation"]["horizon_year_count"] == 3
+    assert payload["validation"]["horizon_year_count"] == 10  # V9: The table covers ten seasons, formerly three.
     assert payload["validation"]["ready_for_live_consumers"] is True
     assert payload["promotion"]["live_consumer"] == "candidate_ready"
     assert not any("age coverage" in blocker for blocker in payload["validation"]["blockers"])
@@ -570,72 +576,8 @@ def test_mlb_layer_prefers_projection_metadata_age_over_identity(monkeypatch):
     row = payload["players"][0]
     assert row["age"] == 30
     assert row["components"]["age_source"] == "projection_metadata"
-    assert row["components"]["age_adjustment"] == 0.97
-
-
-@pytest.mark.parametrize("preseason", [False, True])
-def test_mlb_layer_horizon_declines_for_older_player_future_years(monkeypatch, preseason):
-    monkeypatch.setattr(
-        season_config, "TARGET_SEASON", season_config.CONTEXT_SEASON + int(preseason)
-    )
-    # Ageing must hold in both phases. Born 1991-07-01: 34 on April 1, 2026 (agrees
-    # with the row age in-season), 35 on April 1, 2027 (the only age preseason uses).
-    payload = build_mlb_dynasty_layer(
-        [_hitter(mlbam_id="1", metadata={"age": 34})],
-        "2026-06-13",
-        identities={"1": {"birth_date": "1991-07-01"}},
-    )
-
-    years = payload["players"][0]["components"]["horizon_years"]
-    assert years[0]["age_factor"] == 1.0
-    assert years[1]["age_factor"] < 1.0
-    assert years[2]["age_factor"] < years[1]["age_factor"]
-    assert years[1]["reliability_factor"] < 1.0
-
-
-def test_future_reliability_factor_does_not_compound_across_years():
-    # Regression (Bug 2): reliability is sample-size uncertainty, not a
-    # per-year decay. It must be applied ONCE, so year-2 must NOT be the
-    # square of year-1 (which crushed part-time-but-good players).
-    reliability = 60.0  # -> stability 0.60, above the 0.55 floor
-    y0 = _future_reliability_factor(reliability, 0)
-    y1 = _future_reliability_factor(reliability, 1)
-    y2 = _future_reliability_factor(reliability, 2)
-    assert y0 == 1.0
-    assert y1 == 0.60
-    # Flat, not compounded: year-2 equals year-1, and stays well above the
-    # old compounded 0.60 ** 2 = 0.36.
-    assert y2 == y1
-    assert y2 > 0.60 ** 2
-
-
-def test_horizon_penalty_cannot_improve_a_negative_value():
-    result = ValuationResult(
-        player=_hitter(metadata={"age": 34}),
-        total_value=-5.0,
-        raw_values={},
-        z_scores={},
-        category_values={},
-    )
-
-    horizon = _horizon_profile(result, 2026, baseline=-10.0)
-
-    assert horizon["years"][1]["projected_value"] < result.total_value
-
-
-def test_partial_time_good_player_year2_horizon_not_crushed():
-    # End-to-end (Bug 2): a good but part-time hitter's year-2 reliability
-    # haircut must equal its year-1 haircut, not the compounded square.
-    payload = build_mlb_dynasty_layer(
-        [_hitter(mlbam_id="1", pa=300, metadata={"age": 27})],
-        "2026-06-13",
-    )
-    years = payload["players"][0]["components"]["horizon_years"]
-    r1 = years[1]["reliability_factor"]
-    r2 = years[2]["reliability_factor"]
-    assert r1 < 1.0  # a haircut is applied to future years
-    assert r2 == r1  # but it does not compound
-    assert r2 >= FUTURE_RELIABILITY_FLOOR
+    # V9: Metadata still supplies row age, while table age comes from the identity birth date.
+    assert row["components"]["chain"]["seasonal_age"] == 24
 
 
 def test_mlb_layer_records_ros_stability_pull_for_current_outlier(monkeypatch):
@@ -780,327 +722,8 @@ def test_mlb_layer_annualizes_ros_as_true_talent_prior_and_applies_star_floor(mo
     assert stability["stability_adjusted_category_value"] > stability["current_season_category_value"]
 
 
-def test_mlb_layer_caps_pure_reliever_dynasty_score():
-    payload = build_mlb_dynasty_layer(
-        [
-            _reliever(),
-            _hitter(metadata={"age": 25}),
-            _pitcher(metadata={"age": 28}),
-        ],
-        "2026-06-13",
-    )
-
-    row = next(item for item in payload["players"] if item["name"] == "Ninth Inning Monster")
-    adjustments = row["components"]["role_adjustments"]
-
-    assert adjustments["reliever_score_cap"] == RELIEVER_DYNASTY_SCORE_CAP
-    assert adjustments["score_before_role_adjustment"] >= RELIEVER_DYNASTY_SCORE_CAP
-    assert row["value"] <= RELIEVER_DYNASTY_SCORE_CAP
-
-
-def test_mlb_layer_track_record_floor_cannot_bypass_reliever_cap():
-    player = _reliever()
-    score, adjustments = _role_adjusted_score(
-        player,
-        80.0,
-        {},
-        {
-            "experience_band": "established",
-            "track_record_certainty": 80.0,
-            "track_record_floor_score": 59.0,
-            "volume": {"prior_mlb": 400, "career": 450},
-        },
-    )
-
-    assert score == RELIEVER_DYNASTY_SCORE_CAP
-    assert adjustments["reliever_score_cap"] == RELIEVER_DYNASTY_SCORE_CAP
-    assert adjustments["track_record_floor_score"] == 59.0
-    assert adjustments["track_record_floor_applied"] is False
-
-
-def test_mlb_layer_discounts_young_starter_current_line_volatility(monkeypatch):
+def test_mlb_layer_track_record_context_does_not_change_values(monkeypatch):
     monkeypatch.setattr(season_config, "TARGET_SEASON", season_config.CONTEXT_SEASON)
-    payload = build_mlb_dynasty_layer(
-        [
-            _pitcher(
-                player_id="young",
-                mlbam_id="30",
-                name="Young Current Spike",
-                ip=170,
-                strikeouts=245,
-                era=1.90,
-                metadata={
-                    "age": 23,
-                    "stats_actual": {"IP": 55},
-                    "stats_ros": {
-                        "IP": 95,
-                        "W": 6,
-                        "QS": 8,
-                        "SV": 0,
-                        "HLD": 0,
-                        "K": 90,
-                        "ER": 38,
-                        "BB": 35,
-                        "H_ALLOWED": 85,
-                        "ERA": 3.60,
-                        "WHIP": 1.28,
-                    },
-                },
-            ),
-            _hitter(metadata={"age": 25}),
-            _pitcher(
-                "stable",
-                "31",
-                "Stable Veteran",
-                metadata={
-                    "age": 29,
-                    "stats_ros": {
-                        "IP": 100,
-                        "W": 8,
-                        "QS": 12,
-                        "SV": 0,
-                        "HLD": 0,
-                        "K": 120,
-                        "ER": 30,
-                        "BB": 24,
-                        "H_ALLOWED": 78,
-                        "ERA": 2.70,
-                        "WHIP": 1.02,
-                    },
-                },
-            ),
-        ],
-        "2026-06-13",
-    )
-
-    row = next(item for item in payload["players"] if item["name"] == "Young Current Spike")
-    adjustments = row["components"]["role_adjustments"]
-
-    assert adjustments["young_sp_volatility_discount"] > 0
-
-
-def test_mlb_layer_discounts_young_hitter_current_line_volatility(monkeypatch):
-    monkeypatch.setattr(season_config, "TARGET_SEASON", season_config.CONTEXT_SEASON)
-    payload = build_mlb_dynasty_layer(
-        [
-            _hitter(
-                player_id="young_bat",
-                mlbam_id="40",
-                name="Young Current Spike Bat",
-                pa=690,
-                hr=48,
-                sb=28,
-                avg=.330,
-                metadata={
-                    "age": 24,
-                    "stats_actual": {"PA": 260},
-                    "stats_ros": {
-                        "PA": 350,
-                        "AB": 310,
-                        "H": 65,
-                        "HR": 6,
-                        "R": 32,
-                        "RBI": 30,
-                        "SB": 3,
-                        "BB": 30,
-                        "SO": 75,
-                        "1B": 49,
-                        "2B": 14,
-                        "3B": 1,
-                        "AVG": .210,
-                        "OBP": .285,
-                        "OPS": .620,
-                    },
-                },
-            ),
-            _hitter("steady", "41", "Steady Bat", metadata={"age": 28}),
-            _pitcher(metadata={"age": 28}),
-        ],
-        "2026-06-13",
-    )
-
-    row = next(item for item in payload["players"] if item["name"] == "Young Current Spike Bat")
-    adjustments = row["components"]["role_adjustments"]
-
-    assert adjustments["young_hitter_volatility_discount"] > 0
-    assert adjustments["actual_mlb_pa"] == 260
-
-
-def test_mlb_layer_discounts_limited_sample_starter_spike_after_young_age_band():
-    player = _pitcher(
-        player_id="starter_spike",
-        mlbam_id="50",
-        name="Limited Starter Spike",
-        metadata={"age": 25, "stats_actual": {"IP": 82}},
-    )
-    score, adjustments = _role_adjusted_score(
-        player,
-        80.0,
-        {
-            "current_season_category_value": 10.0,
-            "ros_category_value": 4.0,
-        },
-    )
-
-    assert score < 80.0
-    assert adjustments["young_sp_volatility_discount"] == 0
-    assert adjustments["starter_volatility_discount"] > 0
-    assert adjustments["actual_mlb_ip"] == 82
-
-
-def test_mlb_layer_applies_established_track_record_floor():
-    player = _hitter(metadata={"age": 31})
-    score, adjustments = _role_adjusted_score(
-        player,
-        42.0,
-        {},
-        {
-            "experience_band": "established",
-            "track_record_certainty": 78.0,
-            "track_record_floor_score": 58.0,
-            "volume": {"prior_mlb": 3200, "career": 3500},
-        },
-    )
-
-    assert score == 58.0
-    assert adjustments["track_record_floor_applied"] is True
-    assert adjustments["track_record_floor_score"] == 58.0
-    assert adjustments["track_record_certainty"] == 78.0
-
-
-def test_mlb_layer_blocks_track_record_floor_when_current_and_ros_are_weak():
-    player = _hitter(metadata={"age": 35})
-    score, adjustments = _role_adjusted_score(
-        player,
-        10.0,
-        {
-            "current_season_category_value": -1.4,
-            "ros_category_value": -1.7,
-            "stability_adjusted_category_value": -1.5,
-        },
-        {
-            "experience_band": "established",
-            "track_record_certainty": 63.0,
-            "track_record_floor_score": 50.0,
-            "volume": {"prior_mlb": 1600, "career": 1750},
-        },
-    )
-
-    assert score == 10.0
-    assert adjustments["track_record_floor_applied"] is False
-    assert adjustments["track_record_floor_score"] == 50.0
-    assert adjustments["track_record_floor_blocked_reason"] == "weak_current_and_ros_projection"
-
-
-def test_mlb_layer_allows_track_record_floor_when_ros_is_still_positive():
-    player = _hitter(metadata={"age": 33})
-    score, adjustments = _role_adjusted_score(
-        player,
-        40.0,
-        {
-            "current_season_category_value": -2.0,
-            "ros_category_value": 2.5,
-            "stability_adjusted_category_value": -0.2,
-        },
-        {
-            "experience_band": "established",
-            "track_record_certainty": 70.0,
-            "track_record_floor_score": 54.0,
-            "volume": {"prior_mlb": 2200, "career": 2500},
-        },
-    )
-
-    assert score == 54.0
-    assert adjustments["track_record_floor_applied"] is True
-    assert adjustments["track_record_floor_blocked_reason"] is None
-
-
-def test_mlb_layer_blocks_track_record_floor_for_aged_out_hitter():
-    player = _hitter(metadata={"age": 34})
-    score, adjustments = _role_adjusted_score(
-        player,
-        40.0,
-        {
-            "current_season_category_value": 1.2,
-            "ros_category_value": 2.5,
-            "stability_adjusted_category_value": 1.8,
-        },
-        {
-            "experience_band": "established",
-            "track_record_certainty": 70.0,
-            "track_record_floor_score": 54.0,
-            "volume": {"prior_mlb": 2200, "career": 2500},
-        },
-    )
-
-    assert score == 40.0
-    assert adjustments["track_record_floor_applied"] is False
-    assert adjustments["track_record_floor_blocked_reason"] == "aged_out_of_track_record_floor"
-
-
-def test_mlb_layer_blocks_track_record_floor_when_production_gap_is_large():
-    player = _hitter(metadata={"age": 27})
-    score, adjustments = _role_adjusted_score(
-        player,
-        20.0,
-        {
-            "current_season_category_value": 1.2,
-            "ros_category_value": 2.5,
-            "stability_adjusted_category_value": 1.8,
-        },
-        {
-            "experience_band": "established",
-            "track_record_certainty": 70.0,
-            "track_record_floor_score": 55.0,
-            "volume": {"prior_mlb": 2200, "career": 2500},
-        },
-    )
-
-    assert score == 20.0
-    assert adjustments["track_record_floor_applied"] is False
-    assert (
-        adjustments["track_record_floor_blocked_reason"]
-        == "production_far_below_track_record_floor"
-    )
-
-
-def test_mlb_layer_discounts_high_score_with_limited_track_record():
-    player = _hitter(metadata={"age": 23})
-    score, adjustments = _role_adjusted_score(
-        player,
-        92.0,
-        {},
-        {
-            "experience_band": "current_year_only_or_limited",
-            "track_record_certainty": 8.0,
-            "track_record_floor_score": 22.0,
-            "volume": {"prior_mlb": 0, "career": 300},
-        },
-    )
-
-    assert score < 92.0
-    assert adjustments["limited_mlb_track_record_discount"] > 0
-    assert adjustments["track_record_floor_applied"] is False
-
-
-def test_limited_track_record_discount_decreases_with_prior_volume():
-    for player, full_history in ((_hitter(), 600), (_pitcher(), 180)):
-        discounts = [_limited_track_record_discount(player, 95.0, {})]
-        discounts.extend(
-            _limited_track_record_discount(
-                player,
-                95.0,
-                {"track_record_certainty": 30.0, "volume": {"prior_mlb": volume}},
-            )
-            for volume in (0, 1, full_history / 2, full_history)
-        )
-
-        assert discounts[0] > 0
-        assert discounts == sorted(discounts, reverse=True)
-        assert discounts[-1] == 0
-
-
-def test_mlb_layer_discounts_missing_profile_only_with_nonempty_lookup():
     players = [
         _hitter(metadata={"age": 28}),
         _hitter("h2", "3", "Bench Bat", pa=180, hr=4, sb=2, avg=.230),
@@ -1108,28 +731,52 @@ def test_mlb_layer_discounts_missing_profile_only_with_nonempty_lookup():
         _pitcher("p2", "4", "Weak Arm", strikeouts=80, era=6.00),
     ]
     baseline = build_mlb_dynasty_layer(players, "2026-06-13")
-    empty = build_mlb_dynasty_layer(players, "2026-06-13", track_record={"profiles": []})
-    loaded = build_mlb_dynasty_layer(
-        players,
-        "2026-06-13",
-        track_record=_track_record_payload({"mlbam_id": 999, "role": "hitter"}),
-    )
-
-    for payload in (baseline, empty):
-        for row in payload["players"]:
-            assert row["components"]["role_adjustments"]["limited_mlb_track_record_discount"] == 0
-    for mlbam_id in (1, 2):
-        row = next(row for row in loaded["players"] if row["mlbam_id"] == mlbam_id)
-        assert row["components"]["role_adjustments"]["limited_mlb_track_record_discount"] > 0
-        assert row["components"]["track_record"]["present"] is False
-
-
-def test_limited_track_record_discount_preserves_no_artifact_score_and_reliever_guards():
-    for player in (_hitter(), _pitcher()):
-        assert _limited_track_record_discount(player, 95.0, None) == 0
-        for score in (54.0, 55.0):
-            assert _limited_track_record_discount(player, score, {}) == 0
-    assert _limited_track_record_discount(_reliever(), 95.0, {}) == 0
+    profiles = [
+        {
+            "mlbam_id": 1,
+            "role": "hitter",
+            "experience_band": "established",
+            "track_record_certainty": 99.0,
+            "track_record_floor_score": 99.0,
+            "volume": {"prior_mlb": 3200, "career": 3500},
+        },
+        {
+            "mlbam_id": 1,
+            "role": "hitter",
+            "experience_band": "current_year_only_or_limited",
+            "track_record_certainty": 8.0,
+            "track_record_floor_score": 22.0,
+            "volume": {"prior_mlb": 0, "career": 30},
+        },
+        {"mlbam_id": 999, "role": "hitter"},
+    ]
+    # V9: Track-record floors and limited-volume discounts are replaced by context only.
+    for artifact in (
+        {"profiles": []},
+        *(_track_record_payload(profile) for profile in profiles),
+    ):
+        payload = build_mlb_dynasty_layer(players, "2026-06-13", track_record=artifact)
+        assert [row["id"] for row in payload["players"]] == [
+            row["id"] for row in baseline["players"]
+        ]
+        for row, control in zip(payload["players"], baseline["players"]):
+            assert row["value"] == control["value"]
+            assert row["value_by_preset"] == control["value_by_preset"]
+            profile = next(
+                (
+                    item for item in artifact["profiles"]
+                    if item["mlbam_id"] == row["mlbam_id"] and item["role"] == row["role"]
+                ),
+                None,
+            )
+            context = row["components"]["track_record"]
+            assert context["present"] is (profile is not None)
+            assert control["components"]["track_record"]["present"] is False
+            if profile is not None:
+                assert context["experience_band"] == profile["experience_band"]
+                assert context["track_record_certainty"] == profile["track_record_certainty"]
+                assert context["track_record_floor_score"] == profile["track_record_floor_score"]
+                assert context["volume"] == profile["volume"]
 
 
 def test_mlb_layer_embeds_track_record_context_when_artifact_is_present():
@@ -1264,12 +911,10 @@ def test_mlb_layer_preseason_takes_age_from_birth_date_for_target_season(preseas
     row = payload["players"][0]
     # 24 on April 1, 2026 (the in-season twin), 25 on April 1, 2027.
     assert row["age"] == 25
-    assert row["components"]["age_adjustment_status"] == "applied"
-    assert row["components"]["age_adjustment"] == 1.42
     assert row["components"]["age_source"] == "valucast_identity_birth_date"
-    horizon_years = row["components"]["horizon_years"]
-    assert [year["season"] for year in horizon_years] == [2027, 2028, 2029]
-    assert [year["age"] for year in horizon_years] == [25, 26, 27]
+    # V9: Birth-date-only row age stays; age multipliers and per-row forecasts are removed.
+    assert row["components"]["chain"]["seasonal_age"] == 25
+    assert payload["value_contract"]["horizon_years"] == 10
     assert payload["validation"]["age_coverage_count"] == 1
     assert payload["validation"]["age_coverage_rate"] == 1.0
 
@@ -1282,10 +927,11 @@ def test_mlb_layer_preseason_ignores_projection_row_age_when_birth_date_present(
     )
 
     row = payload["players"][0]
-    # The in-season twin keeps the row's 30 (projection_metadata, 0.97).
+    # The in-season twin keeps the row's 30 (projection_metadata).
     assert row["age"] == 25
     assert row["components"]["age_source"] == "valucast_identity_birth_date"
-    assert row["components"]["age_adjustment"] == 1.42
+    # V9: Birth-date table age replaces the removed age multiplier.
+    assert row["components"]["chain"]["seasonal_age"] == 25
 
 
 @pytest.mark.parametrize(
@@ -1317,13 +963,13 @@ def test_mlb_layer_preseason_row_age_without_birth_date_gets_no_age_adjustment(
 
     assert row["age"] is None
     assert row["components"]["age_source"] == "missing_identity_birth_date"
-    assert row["components"]["age_adjustment_status"] == "missing_age"
-    assert row["components"]["age_adjustment"] is None
-    assert [year["age_factor"] for year in row["components"]["horizon_years"]] == [1.0, 1.0, 1.0]
+    # V9: No birth date means no table age or projection-metadata fallback in preseason.
+    assert row["components"]["chain"]["seasonal_age"] is None
     assert payload["validation"]["age_coverage_count"] == 0
-    # An age of 30 reaching the engine would move the value.
+    # V9: Without seasonal age the chain uses this season's positive dollars only.
     assert row["components"]["season_category_value"] == control["components"]["season_category_value"]
-    assert row["dynasty_horizon_value"] == control["dynasty_horizon_value"]
+    assert row["components"]["chain"]["table_value"] == control["components"]["chain"]["table_value"]
+    assert row["value"] == control["value"]
 
 
 def test_mlb_layer_preseason_values_rows_without_their_rest_of_season_stats(preseason_phase):
@@ -1391,60 +1037,3 @@ def test_mlb_layer_preseason_values_rows_without_their_rest_of_season_stats(pres
         assert row["projection_value"] == stability["current_season_category_value"]
 
 
-def test_mlb_layer_preseason_does_not_discount_young_starter_for_current_line_volatility(preseason_phase):
-    payload = build_mlb_dynasty_layer(
-        [
-            _pitcher(
-                player_id="young",
-                mlbam_id="30",
-                name="Young Current Spike",
-                ip=170,
-                strikeouts=245,
-                era=1.90,
-                metadata={"stats_actual": {"IP": 55}, "stats_ros": _YOUNG_SP_ROS},
-            ),
-            _hitter(),
-            _pitcher(
-                "stable",
-                "31",
-                "Stable Veteran",
-                metadata={"stats_ros": _VETERAN_SP_ROS},
-            ),
-        ],
-        "2026-11-16",
-        identities={"30": _born_aged(23), "1": _born_aged(25), "31": _born_aged(29)},
-    )
-
-    row = next(item for item in payload["players"] if item["name"] == "Young Current Spike")
-    adjustments = row["components"]["role_adjustments"]
-
-    assert row["age"] == 23  # in the young band, so a zero discount can only come from the absent rest-of-season data
-    assert adjustments["young_sp_volatility_discount"] == 0
-    assert adjustments["starter_volatility_discount"] == 0
-
-
-def test_mlb_layer_preseason_does_not_discount_young_hitter_for_current_line_volatility(preseason_phase):
-    payload = build_mlb_dynasty_layer(
-        [
-            _hitter(
-                player_id="young_bat",
-                mlbam_id="40",
-                name="Young Current Spike Bat",
-                pa=690,
-                hr=48,
-                sb=28,
-                avg=.330,
-                metadata={"stats_actual": {"PA": 260}, "stats_ros": _YOUNG_BAT_ROS},
-            ),
-            _hitter("steady", "41", "Steady Bat"),
-            _pitcher(),
-        ],
-        "2026-11-16",
-        identities={"40": _born_aged(24), "41": _born_aged(28), "2": _born_aged(28)},
-    )
-
-    row = next(item for item in payload["players"] if item["name"] == "Young Current Spike Bat")
-    adjustments = row["components"]["role_adjustments"]
-
-    assert row["age"] == 24  # in the young band, so a zero discount can only come from the absent rest-of-season data
-    assert adjustments["young_hitter_volatility_discount"] == 0

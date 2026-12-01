@@ -115,6 +115,10 @@ class PublicSnapshotRow:
         return self.value
 
     @property
+    def prospect_score(self) -> float:
+        return self.context.get("prospect_model_score", self.value)
+
+    @property
     def eta_display(self) -> str | None:
         if self.eta is not None:
             return str(self.eta)
@@ -138,15 +142,24 @@ class PublicSnapshotRow:
 
     @property
     def valued_age(self) -> int | None:
-        """Age the MLB value formula used (age on April 1 of the season valued).
+        """MLB chain age on June 30 of the valued season, with legacy model-age fallback.
 
-        Read from the model age the snapshot already carries in context, and only
-        when it came from the identity birth date; prospects are not valued by it.
+        The snapshot carries the chain in context components; prospects are unchanged.
         """
         if self.player_type != "mlb" or not isinstance(self.context, dict):
             return None
         components = self.context.get("components")
-        if not isinstance(components, dict) or components.get("age_source") != "valucast_identity_birth_date":
+        if not isinstance(components, dict):
+            # A merged two-way row keeps each role's context; both roles share one birth date.
+            roles = self.context.get("role_components")
+            first = roles[0].get("context") if isinstance(roles, list) and roles and isinstance(roles[0], dict) else None
+            components = first.get("components") if isinstance(first, dict) else None
+            if not isinstance(components, dict):
+                return None
+        chain = components.get("chain")
+        if isinstance(chain, dict) and type(chain.get("seasonal_age")) is int:
+            return chain["seasonal_age"]
+        if components.get("age_source") != "valucast_identity_birth_date":
             return None
         return self._coerce_int(self.context.get("model_age"))
 
@@ -489,11 +502,16 @@ class PublicSnapshotRow:
     def uncertainty_label(self) -> str | None:
         context = self.uncertainty_context
         band = str(context.get("band") or "").replace("_", " ").title()
+        return band or None
+
+    @property
+    def prospect_score_range_label(self) -> str | None:
+        context = self.uncertainty_context
         lower = _clean_float(context.get("lower"))
         upper = _clean_float(context.get("upper"))
         if lower is None or upper is None:
-            return band or None
-        return f"{band or 'Model'} band: {lower:.1f}-{upper:.1f}"
+            return None
+        return f"Scouting score range {lower:.1f}-{upper:.1f}"
 
     @property
     def uncertainty_driver_items(self) -> tuple[dict[str, str], ...]:

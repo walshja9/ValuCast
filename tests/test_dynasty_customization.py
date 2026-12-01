@@ -56,6 +56,9 @@ class _PresetValueStore:
     def get_all(self):
         return list(self._rows)
 
+    def get_by_id(self, player_id):
+        return next((row for row in self._rows if row.id == player_id), None)
+
     def filter(self, player_type=None, position=None, search=None, pool=None):
         rows = self._rows
         if player_type:
@@ -238,6 +241,71 @@ class TestDynastyPresetValueContext(unittest.TestCase):
         self.assertEqual(garbage["preset_rank_by_id"], {})
         self._assert_same_board(garbage, default)
 
+    def _detail(self, player_id, *pairs):
+        with patch.object(app_module.store, "get_all", return_value=[]), \
+             patch("app._artifact_context_for_row", return_value={}):
+            return app_module._build_dynasty_player_detail_context(
+                player_id, MultiDict(pairs),
+            )
+
+    def test_dynasty_detail_headline_uses_selected_preset_value_and_rank(self):
+        self._set_flag(True)
+        board = self._context(("preset", "sv_hld"))
+        detail = self._detail("reliever", ("preset", "sv_hld"))
+
+        self.assertEqual(detail["active_preset"], board["active_preset"])
+        self.assertEqual(detail["headline_value"], 140.0)
+        self.assertEqual(detail["headline_rank"], board["preset_rank_by_id"]["reliever"])
+        self.assertEqual(detail["headline_rank"], 1)
+        self.assertEqual(detail["preset_label"], "SV+HLD")
+
+    def test_invalid_or_disabled_detail_preset_falls_back(self):
+        for enabled, pairs in (
+            (True, ()),
+            (True, (("preset", "bogus"),)),
+            (False, (("preset", "sv_hld"),)),
+        ):
+            with self.subTest(enabled=enabled, pairs=pairs):
+                self._set_flag(enabled)
+                detail = self._detail("reliever", *pairs)
+                self.assertIsNone(detail["active_preset"])
+                self.assertEqual(detail["headline_value"], 70.0)
+                self.assertEqual(detail["headline_rank"], 4)
+                self.assertIsNone(detail["preset_label"])
+
+    def test_untuned_detail_value_keeps_base_rank_and_no_preset_label(self):
+        self._set_flag(True)
+        detail = self._detail("bat", ("preset", "7x7_ops"))
+
+        self.assertEqual(detail["active_preset"], "7x7_ops")
+        self.assertEqual(detail["headline_value"], 110.0)
+        self.assertEqual(detail["headline_rank"], 2)
+        self.assertIsNone(detail["preset_label"])
+
+    def test_legacy_detail_row_keeps_base_headline_with_a_selected_preset(self):
+        self._set_flag(True)
+        legacy = _row(1, 88.0)
+        with patch.object(app_module, "dd_store", _PresetValueStore([legacy])):
+            detail = self._detail(legacy.id, ("preset", "sv_hld"))
+
+        self.assertEqual(detail["headline_value"], 88.0)
+        self.assertEqual(detail["headline_rank"], 1)
+        self.assertIsNone(detail["preset_label"])
+
+    def test_preset_rank_cache_is_shared_and_refreshes_with_feed_generation(self):
+        self._set_flag(True)
+        with patch.object(app_module.dd_store, "generated_at", "rank-test-first"), \
+             patch.object(app_module.dd_store, "get_all", wraps=app_module.dd_store.get_all) as get_all:
+            ranks = app_module._preset_rank_by_id("sv_hld")
+            self.assertEqual(ranks["reliever"], 1)
+            self.assertIs(app_module._preset_rank_by_id("sv_hld"), ranks)
+            self.assertEqual(get_all.call_count, 1)
+            with patch.object(app_module.dd_store, "generated_at", "rank-test-next"):
+                refreshed = app_module._preset_rank_by_id("sv_hld")
+            self.assertEqual(refreshed, ranks)
+            self.assertIsNot(refreshed, ranks)
+            self.assertEqual(get_all.call_count, 2)
+
     def test_export_uses_the_selected_preset_rank_value_and_dollars(self):
         self._set_flag(True)
         context = self._context(("preset", "sv_hld"))
@@ -255,12 +323,119 @@ class TestDynastyPresetValueContext(unittest.TestCase):
             self.assertEqual(float(exported["Dynasty $"]), context["dynasty_dollars"][row.id])
 
 
+class TestProspectDynastyValueBoard(unittest.TestCase):
+    def setUp(self):
+        # AUDIT: scouting order bat/arm -> published P# arm/bat from 47.93 > 43.21.
+        self.rows = [
+            replace(_snapshot_row("arm", "Curve Arm", 1, 47.93,
+                                  player_type="prospect", positions=("SP",),
+                                  value_by_preset={"sv_hld": 45.0}),
+                    prospect_rank=1, context={"prospect_model_score": 70.0, "prospect_model_rank": 2}),
+            replace(_snapshot_row("bat", "Curve Bat", 2, 43.21,
+                                  player_type="prospect",
+                                  value_by_preset={"sv_hld": 40.0}),
+                    prospect_rank=2, context={"prospect_model_score": 80.0, "prospect_model_rank": 1}),
+        ]
+        patcher = patch.object(app_module, "dd_store", _PresetValueStore(self.rows))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_prospect_score_keeps_model_zero_and_falls_back_for_legacy_snapshots(self):
+        row = self.rows[0]
+        self.assertEqual(row.prospect_score, 70.0)
+        self.assertEqual(replace(row, context={"prospect_model_score": 0.0}).prospect_score, 0.0)
+        self.assertEqual(replace(row, context={}).prospect_score, row.value)
+
+    def test_prospect_order_and_rank_band_tiers_use_published_value_order(self):
+        # AUDIT: model order bat/arm -> published P# arm/bat (47.93 > 43.21).
+        self.assertEqual([row.id for row in app_module._prospect_rows()], ["arm", "bat"])
+        self.assertEqual(app_module._prospect_tiers(), {"bat": 1, "arm": 1})
+        before = [replace(row, value=row.prospect_score) for row in self.rows]
+        with patch.object(app_module, "dd_store", _PresetValueStore(before)):
+            self.assertEqual([row.id for row in app_module._prospect_rows()], ["arm", "bat"])
+            self.assertEqual(app_module._prospect_tiers(), {"bat": 1, "arm": 1})
+
+    def test_prospect_table_keeps_5x5_values_with_a_dynasty_preset_selected(self):
+        from flask import render_template
+
+        with flask_app.test_request_context("/rankings?mode=prospects&preset=sv_hld"):
+            body = render_template(
+                "partials/rankings_table_dynasty.html", mode="prospects",
+                dd_rows=app_module._prospect_rows(), tiers=app_module._prospect_tiers(),
+                dd_schema_version="1.1", active_preset="sv_hld", dyn_z_map={},
+                prospect_movers=[], dynasty_dollars={}, callups="",
+            )
+        # AUDIT: scouting scores 80/70 -> 5x5 dynasty values 47.93/43.21, rounded to one decimal.
+        self.assertLess(body.index('data-player-id="arm"'), body.index('data-player-id="bat"'))
+        self.assertIn('Dynasty value (5x5)', body)
+        self.assertIn('<td class="col-value val-pos">47.9</td>', body)
+        self.assertIn('<td class="col-value val-pos">43.2</td>', body)
+
+    def test_score_range_renders_only_with_the_prospect_model_score(self):
+        from flask import render_template
+
+        row = replace(self.rows[0], context={
+            "prospect_model_score": 75.88,
+            "components": {"uncertainty": {
+                "band": "moderate", "lower": 68.88, "upper": 82.88,
+            }},
+        })
+        bodies = {}
+        for mode in ("prospects", "dd_dynasty"):
+            with flask_app.test_request_context(f"/rankings?mode={mode}"):
+                bodies[mode] = render_template(
+                    "partials/rankings_table_dynasty.html", mode=mode,
+                    dd_rows=[row], tiers={}, dd_schema_version="1.1",
+                    active_preset=None, dyn_z_map={}, prospect_movers=[],
+                    dynasty_dollars={}, callups="",
+                )
+        # AUDIT: prospect-table model score 75.9 -> 5x5 dynasty value 47.9; intervals stay on cards.
+        self.assertIn('>47.9</td>', bodies["prospects"])
+        self.assertIn('>47.9</td>', bodies["dd_dynasty"])
+        self.assertNotIn("68.9-82.9", bodies["dd_dynasty"])
+        self.assertNotIn("Scouting score range", bodies["dd_dynasty"])
+
+    def test_prospect_csv_keeps_5x5_values_and_separate_scouting_fields(self):
+        context = {
+            "dd_rows": app_module._prospect_rows(), "dynasty_dollars": {},
+            "active_preset": "sv_hld", "preset_rank_by_id": {},
+        }
+        with flask_app.test_request_context("/export?mode=prospects&preset=sv_hld"), \
+             patch("app._build_dynasty_context", return_value=context), \
+             patch("app._apply_prospect_board_context"):
+            response = app_module.export_csv()
+        rows = list(csv.DictReader(io.StringIO(response.get_data(as_text=True))))
+        # AUDIT: model order/scores bat80/arm70 -> P# order arm47.93/bat43.21 with separate scouting fields.
+        self.assertEqual([row["Player"] for row in rows], ["Curve Arm", "Curve Bat"])
+        self.assertEqual([row["Dynasty Value"] for row in rows], ["47.93", "43.21"])
+        self.assertEqual([row["Scouting score"] for row in rows], ["70.0", "80.0"])
+        self.assertEqual([row["Scouting rank"] for row in rows], ["2", "1"])
+
+    def test_low_value_note_uses_model_score_instead_of_dynasty_curve(self):
+        from web import prospect_percentiles
+
+        row = replace(
+            self.rows[0], age=25, level="AA", prospect_rank=100,
+            peak_projection={"peak_role": "depth_arm", "risk_band": "medium"},
+            context={"prospect_model_score": 3.0},
+        )
+        self.assertIsNotNone(prospect_percentiles.value_suppressor_note(
+            row, {"k_bb_pct": 99, "bb_per_9": 95},
+        ))
+        self.assertIsNone(prospect_percentiles.value_suppressor_note(
+            replace(row, value=3.0, context={"prospect_model_score": 70.0}),
+            {"k_bb_pct": 99, "bb_per_9": 95},
+        ))
+
+
 class TestValuedAgeExport(unittest.TestCase):
-    CARRIED = {"model_age": 26, "components": {"age_source": "valucast_identity_birth_date"}}
+    CARRIED = {"model_age": 26, "components": {
+        "age_source": "valucast_identity_birth_date", "chain": {"seasonal_age": 27},
+    }}
 
     def setUp(self):
         rows = [
-            replace(_snapshot_row("a", "Carried Age", 1, 90.0), context=self.CARRIED),
+            replace(_snapshot_row("a", "Carried Age", 1, 90.0), age=26, context=self.CARRIED),
             _snapshot_row("b", "No Context", 2, 80.0),
             replace(_snapshot_row("c", "Prospect", 3, 70.0, player_type="prospect"),
                     context=self.CARRIED),
@@ -278,10 +453,40 @@ class TestValuedAgeExport(unittest.TestCase):
         self.assertEqual(header[-1], "Valued Age")
         self.assertEqual(header[header.index("Age")], "Age")
         rows = {row[header.index("Player")]: row for row in reader}
-        self.assertEqual(rows["Carried Age"][-1], "26")
-        self.assertEqual(rows["Carried Age"][header.index("Age")], "27")
+        # V9: Valued age is the June 30 chain age; displayed age remains the row age.
+        self.assertEqual(rows["Carried Age"][-1], "27")
+        self.assertEqual(rows["Carried Age"][header.index("Age")], "26")
         self.assertEqual(rows["No Context"][-1], "")
         self.assertEqual(rows["Prospect"][-1], "")
+
+    def test_seasonal_age_overrides_row_and_model_age_in_export(self):
+        row = app_module.dd_store.get_all()[0]
+        self.assertEqual(row.age, 26)
+        self.assertEqual(row.context["model_age"], 26)
+        self.assertEqual(row.valued_age, 27)
+        with flask_app.test_request_context("/export?mode=dd_dynasty"):
+            response = app_module.export_csv()
+        rows = list(csv.DictReader(io.StringIO(response.get_data(as_text=True))))
+        self.assertEqual(rows[0]["Age"], "26")
+        self.assertEqual(rows[0]["Valued Age"], "27")
+
+    def test_noninteger_seasonal_age_keeps_legacy_model_age(self):
+        row = app_module.dd_store.get_all()[0]
+        for seasonal_age in (None, "27", 27.0, True, False):
+            with self.subTest(seasonal_age=seasonal_age):
+                carried = {"model_age": 26, "components": {
+                    "age_source": "valucast_identity_birth_date",
+                    "chain": {"seasonal_age": seasonal_age},
+                }}
+                self.assertEqual(replace(row, context=carried).valued_age, 26)
+
+    def test_merged_two_way_row_reads_the_role_chain_age(self):
+        row = app_module.dd_store.get_all()[0]
+        merged = {"kind": "valucast_mlb_two_way_context",
+                  "role_components": [{"role": "hitter", "context": self.CARRIED},
+                                      {"role": "starter", "context": self.CARRIED}]}
+        self.assertEqual(replace(row, context=merged).valued_age, 27)
+        self.assertIsNone(replace(row, context={"role_components": []}).valued_age)
 
 
 class TestProspectExportParity(unittest.TestCase):
@@ -334,6 +539,7 @@ class TestProspectExportParity(unittest.TestCase):
         rows = list(csv.DictReader(io.StringIO(response.get_data(as_text=True))))
         self.assertEqual([row["Player"] for row in rows], ["Gamma", "Beta"])
         self.assertEqual([row["Prospect Rank"] for row in rows], ["3", "2"])
+        self.assertEqual([row["League Rank"] for row in rows], ["1", "2"])
 
 
 class TestDynastyRoutes(unittest.TestCase):

@@ -4,7 +4,7 @@
    "not yet projected" hint names the recognized league cats the model can't do
    yet (W — no wins in the label seasons) so users understand why they're absent.
    Selecting any chip submits
-   cats/pcats and flips rank_by to league; clearing all reverts to the model P#. #}
+   cats/pcats and flips rank_by to league; P# stays in 5x5 dynasty-value order. #}
 {% set cat_labels = {
     'PA':'PA','R':'R','HR':'HR','RBI':'RBI','SB':'SB','AVG':'AVG','OPS':'OPS','SO':'SO',
     'IP':'IP','K':'K','QS':'QS','SV':'SV','HLD':'HLD','SV_HLD':'SV + HLD','ERA':'ERA','WHIP':'WHIP',
@@ -13,8 +13,8 @@
 <section class="category-fit-panel prospect-category-fit" id="prospect-category-fit" aria-labelledby="prospect-fit-heading">
     <div class="category-fit-intro">
         <div>
-            <h3 id="prospect-fit-heading">Score for your league</h3>
-            <p>Re-rank the visible prospects for your league's categories, within hitters and pitchers separately, from ValuCast's factual prospect projections. This is not a dollar value and never changes a prospect's ValuCast score.</p>
+            <h3 id="prospect-fit-heading">Rank for your league</h3>
+            <p>Re-rank by league fit within hitters and pitchers separately, from ValuCast's factual prospect projections. Dynasty values stay in 5x5. Scouting scores stay the same.</p>
         </div>
         <button type="button" class="preset-btn reset-fit-btn" onclick="resetProspectFit()">Default order (P#)</button>
     </div>

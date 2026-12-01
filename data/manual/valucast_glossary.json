@@ -4,9 +4,29 @@
   "principle": "Missing data stays missing; estimates are labeled.",
   "changelog": [
     {
+      "date": "2026-11-30",
+      "title": "Prospect board ranked by dynasty value",
+      "detail": "The prospect board is ranked by 5x5 dynasty value; the scouting score and rank stay on each card. Beyond the top 100, values follow the steeper slope measured on organization lists from 2010-2017, checked to about rank 900. Deeper ranks continue that slope."
+    },
+    {
+      "date": "2026-11-30",
+      "title": "Prospects on the dynasty board use a rank curve in the MLB unit",
+      "detail": "A prospect's dynasty-board value comes from the realized MLB value of past prospects at the same scouting rank and role, scored on each format's MLB display curve, so prospects and MLB players share one unit; graduates' floor uses the same curve in every format. The prospect board is ranked by dynasty value; the scouting score and rank stay on each card."
+    },
+    {
+      "date": "2026-11-29",
+      "title": "MLB valued age follows the seasonal value chain",
+      "detail": "MLB dynasty values use completed years on June 30 of the season valued; a July 1 birthday counts from the next season. The MLB player card and dynasty CSV export now show that seasonal age when the chain carries it, while the board still shows age on the board date. Legacy rows retain their carried model-age fallback; prospect age behavior is unchanged."
+    },
+    {
+      "date": "2026-11-29",
+      "title": "Redraft auction dollars use replacement levels",
+      "detail": "Auction dollars now reserve $1 per rostered player and distribute the remaining budget by value above separate hitter and pitcher replacement levels across the full projection universe. Defaults are 12 teams, $200 per team, 14 hitters and 9 pitchers; unrostered players receive $0. This changes dollar amounts without changing the ranking order. Redraft CSV exports include every matching player."
+    },
+    {
       "date": "2026-11-17",
       "title": "Age basis stated; season wording follows the data",
-      "detail": "The board now states which age it shows (age on the board date) and which age MLB dynasty values use (age on April 1 of a named season); the dynasty CSV export and MLB player card also show the valued age where the data carries it. Board wording about which season a projection covers now follows the published projection data; the glossary and site description were reworded to hold in every phase. No value, rank, or projection input changed."
+      "detail": "The board now states which age it shows (age on the board date) and which age MLB dynasty values use (originally age on April 1 of a named season; now age on June 30 of a named season); the dynasty CSV export and MLB player card also show the valued age where the data carries it. Board wording about which season a projection covers now follows the published projection data; the glossary and site description were reworded to hold in every phase. No value, rank, or projection input changed."
     },
     {
       "date": "2026-07-30",
@@ -163,8 +183,8 @@
     {
       "id": "value-band",
       "term": "Value band",
-      "definition": "The uncertainty tolerance used by The Second Opinion. Margins inside roughly nine points per player are treated as a coin flip, not a win.",
-      "formula": "about ±9 × players on the larger side",
+      "definition": "The uncertainty tolerance used by The Second Opinion. Each side sums player tolerances capped at nine points or the player's nonnegative value, whichever is smaller. The larger side total sets the band, with a minimum of nine points. Margins inside the band are treated as a coin flip, not a win.",
+      "formula": "band = max(9, give-side tolerance, get-side tolerance); each player adds min(9, max(value, 0))",
       "origin": "original to ValuCast",
       "see_also": ["trade-margin", "dynasty-value"]
     },

@@ -25,7 +25,7 @@ def published_phase(phase, target):
 def valued_age_years():
     """(label, phase, target season, year the valued-age sentence must name).
 
-    The MLB dynasty value uses age on April 1 of ONE season: the target season before a
+    The MLB dynasty value uses age on June 30 of ONE season: the target season before a
     season starts, otherwise the context season. In season the expected year is computed
     the way the page computes it, never typed in; the preseason target is the literal the
     preseason tests patch in."""
@@ -226,11 +226,14 @@ class TestPlayerCardDecisionHierarchy(unittest.TestCase):
             )
 
     def test_mlb_card_states_the_age_the_value_used(self):
-        carried = {"model_age": 26, "components": {"age_source": "valucast_identity_birth_date"}}
+        # V9: The June 30 chain age overrides the legacy April 1 model age.
+        carried = {"model_age": 26, "components": {
+            "age_source": "valucast_identity_birth_date", "chain": {"seasonal_age": 27},
+        }}
         for label, phase, target, year in valued_age_years():
             with self.subTest(phase=label), published_phase(phase, target):
                 self.assertIn(
-                    f"Valued at age 26 (age on April 1, {year}).",
+                    f"Valued at age 27 (age on June 30, {year}).",
                     self.render_snapshot_card(**carried),
                 )
         # Omitted, never guessed, when the row does not carry the valued age.
@@ -632,13 +635,14 @@ class TestDynastyMode(unittest.TestCase):
         self.assertIn(b"Overall Dynasty Rank", response.data)
 
     def test_dynasty_age_header_states_which_age_is_shown_and_valued(self):
+        # V9: MLB dynasty values use the June 30 seasonal age.
         from app import dd_store
         if not dd_store.is_available:
             self.skipTest("DD feed not available")
         for label, phase, target, year in valued_age_years():
             header = (
                 '<button type="button" class="sort-btn" '
-                f'title="Age on the board date. MLB values use age on April 1, {year}." '
+                f'title="Age on the board date. MLB values use age on June 30, {year}." '
                 'onclick="sortTable(4)">Age</button>'
             )
             with published_phase(phase, target):
@@ -648,6 +652,7 @@ class TestDynastyMode(unittest.TestCase):
                         self.assertIn(header, html)
 
     def test_dynasty_compare_age_label_states_the_basis(self):
+        # V9: MLB dynasty values use the June 30 seasonal age.
         from app import dd_store
         if not dd_store.is_available:
             self.skipTest("DD feed not available")
@@ -657,7 +662,7 @@ class TestDynastyMode(unittest.TestCase):
                 response = self.client.get(f"/compare?mode=dd_dynasty&p1={ids[0]}&p2={ids[1]}")
                 self.assertEqual(response.status_code, 200)
                 self.assertIn(
-                    f'<td title="Age on the board date. MLB values use age on April 1, {year}.">Age</td>',
+                    f'<td title="Age on the board date. MLB values use age on June 30, {year}.">Age</td>',
                     response.data.decode("utf-8"),
                 )
 
@@ -810,6 +815,33 @@ class TestDynastyMode(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(calls[0]["as_of"], "2026-06-21T00:00:00+00:00")
 
+    def test_redraft_share_card_hero_uses_redraft_value_caption(self):
+        # AUDIT: The shared redraft hero must label its value for the selected board.
+        from types import SimpleNamespace
+
+        from PIL import ImageDraw
+
+        row = SimpleNamespace(
+            name="Caption Hero", team="TST", positions=["OF"],
+            age=25, level="MLB", value=80.0,
+        )
+        rendered = []
+        original_text = ImageDraw.ImageDraw.text
+
+        def capture_text(draw, xy, value, *args, **kwargs):
+            rendered.append((xy, str(value)))
+            return original_text(draw, xy, value, *args, **kwargs)
+
+        with patch.object(ImageDraw.ImageDraw, "text", new=capture_text):
+            png = app_module._prospect_graphic_png(
+                [row], limit=20, noun="Redraft", hero_kicker="TOP REDRAFT VALUE",
+                as_of="2026-11-30",
+            )
+
+        self.assertEqual(png[:8], b"\x89PNG\r\n\x1a\n")
+        self.assertIn(((70, 503), "REDRAFT VALUE"), rendered)
+        self.assertNotIn(((70, 503), "DYNASTY VALUE"), rendered)
+
     def test_prospects_position_graphic_png(self):
         from app import dd_store
         if not dd_store.is_available:
@@ -876,11 +908,12 @@ class TestDynastyMode(unittest.TestCase):
         self.assertIn("metaEl.textContent =", source)
 
     def test_value_map_caption_states_the_age_basis(self):
+        # V9: MLB dynasty values use the June 30 seasonal age.
         for label, phase, target, year in valued_age_years():
             with self.subTest(phase=label), published_phase(phase, target):
                 html = self.client.get("/map").data.decode("utf-8")
                 self.assertIn(
-                    f"<p>Age on the board date. MLB values use age on April 1, {year}.</p>",
+                    f"<p>Age on the board date. MLB values use age on June 30, {year}.</p>",
                     html,
                 )
                 # The axis label stays a plain 'Age' set through textContent.
@@ -1036,6 +1069,27 @@ class TestDynastyMode(unittest.TestCase):
         self.assertIsNone(
             _graphic_availability_badge(SimpleNamespace(availability_context={}))
         )
+
+    def test_graphic_availability_badge_normalises_both_status_fields(self):
+        from types import SimpleNamespace
+
+        for profile, expected in (
+            ({"status": "Injured "}, "INJURED"),
+            ({"status": "injured-list"}, "INJURED"),
+            ({"status": "IL-60"}, "INJURED"),
+            ({"status": "Rehab Assignment"}, "REHAB"),
+            ({"status": "available", "availability_status": "injured_list"}, "INJURED"),
+            ({"availability_status": "rehab_assignment"}, "REHAB"),
+            ({"status": " Stale-or-inactive "}, "INACTIVE"),
+            ({"status": "available", "availability_status": "active_mlb_roster"}, None),
+        ):
+            with self.subTest(profile=profile):
+                self.assertEqual(
+                    app_module._graphic_availability_badge(
+                        SimpleNamespace(availability_context=profile)
+                    ),
+                    expected,
+                )
 
     def test_graphic_read_calls_rehab_a_rehab(self):
         from app import _graphic_read_intro
@@ -1381,7 +1435,7 @@ class TestConfidenceIntegration(unittest.TestCase):
 
 class TestComputeTiers(unittest.TestCase):
     def test_single_player_tier_merges_down(self):
-        """If tier 1 has only 1 player, merge it into tier 2."""
+        """Keep every tier at three or more players."""
         from app import _compute_tiers
         from league_values.models import PlayerProjection, ValuationResult
 
@@ -1401,6 +1455,17 @@ class TestComputeTiers(unittest.TestCase):
             tier_counts[t] = tier_counts.get(t, 0) + 1
         for tier_num, count in tier_counts.items():
             self.assertGreaterEqual(count, 3, f"Tier {tier_num} has only {count} players")
+
+    def test_min_size_never_cascades_across_big_gaps(self):
+        from types import SimpleNamespace
+
+        values = [90, 89, 88, 70, 69, 68, 40, 39, 38]
+        results = [
+            SimpleNamespace(player=SimpleNamespace(id=str(i)), total_value=value)
+            for i, value in enumerate(values)
+        ]
+        tiers = app_module._compute_tiers(results)
+        self.assertEqual([tiers[str(i)] for i in range(9)], [1, 1, 1, 2, 2, 2, 3, 3, 3])
 
     def test_all_same_value_single_tier(self):
         """If all players have the same value, one tier."""
@@ -1631,15 +1696,19 @@ class TestPlayingTimeFilter(unittest.TestCase):
         # never drifts when someone comes off the IL (Jason Foley did on 7/13).
         from app import (
             store, _mlb_availability_by_id, _mlbam_id,
-            _has_current_actual_stats, _PROJECTION_ONLY_UNAVAILABLE_STATUSES,
+            _has_current_actual_stats, _is_unavailable_status,
         )
         byid = _mlb_availability_by_id()
         inactive = next(
             (p for p in store.get_all()
              if getattr(p, "name", None)
              and not _has_current_actual_stats(p)
-             and str((byid.get(_mlbam_id(p)) or {}).get("status") or "").lower()
-                 in _PROJECTION_ONLY_UNAVAILABLE_STATUSES),
+             # AUDIT: use both normalised fields and preserve the hold exemption.
+             and (byid.get(_mlbam_id(p)) or {}).get("offseason_hold") is not True
+             and any(
+                 _is_unavailable_status((byid.get(_mlbam_id(p)) or {}).get(key))
+                 for key in ("status", "availability_status")
+             )),
             None,
         )
         if inactive is None:
@@ -1647,6 +1716,78 @@ class TestPlayingTimeFilter(unittest.TestCase):
         response = self.client.get("/?search=" + inactive.name.replace(" ", "+"))
         self.assertNotIn(
             f"Add {inactive.name} to compare".encode(), response.data)
+
+    def test_unavailable_status_matcher_is_normalised(self):
+        for status in (
+            "injured", "Injured ", "injured_list", "injured-list", "IL-60",
+            "il60", "il", "il_60", "10_day_il", "Rehab Assignment",
+            "rehab_assignment",
+        ):
+            with self.subTest(status=status):
+                self.assertTrue(app_module._is_unavailable_status(status))
+        for status in (
+            "active", "active_mlb_roster", "minors", "thin_sample",
+            "stale_or_inactive", "available", "", None,
+        ):
+            with self.subTest(status=status):
+                self.assertFalse(app_module._is_unavailable_status(status))
+
+    def test_is_live_redraft_projection_uses_both_status_fields(self):
+        from types import SimpleNamespace
+
+        for profile in (
+            {"status": "active", "availability_status": "injured_list"},
+            {"status": " Injured ", "availability_status": "active_mlb_roster"},
+            {"availability_status": "Rehab Assignment"},
+        ):
+            with self.subTest(profile=profile), patch.object(
+                app_module, "_mlb_availability_by_id", return_value={"123": profile}
+            ):
+                player = SimpleNamespace(metadata={"mlbam_id": 123})
+                self.assertFalse(app_module._is_live_redraft_projection(player))
+                player.metadata["stats_actual"] = {"PA": 1}
+                self.assertTrue(app_module._is_live_redraft_projection(player))
+                player.metadata.pop("stats_actual")
+                profile["offseason_hold"] = True
+                self.assertTrue(app_module._is_live_redraft_projection(player))
+
+    def test_is_live_redraft_projection_keeps_stale_and_missing_context(self):
+        from types import SimpleNamespace
+
+        for profile in ({}, {"status": "available"}, {"status": " Stale-or-inactive "}):
+            with self.subTest(profile=profile), patch.object(
+                app_module, "_mlb_availability_by_id", return_value={"123": profile}
+            ):
+                self.assertTrue(app_module._is_live_redraft_projection(
+                    SimpleNamespace(metadata={"mlbam_id": 123})
+                ))
+                self.assertTrue(app_module._is_live_redraft_projection(
+                    SimpleNamespace(metadata={})
+                ))
+
+    def test_availability_artifact_has_no_unclassified_injury_values(self):
+        import json
+
+        path = app_module.MLB_AVAILABILITY_PATH
+        if not path.exists():
+            self.skipTest("availability artifact is absent")
+        profiles = json.loads(path.read_text(encoding="utf-8"))["profiles"]
+        observed = {
+            key: {profile[key] for profile in profiles if key in profile}
+            for key in ("status", "availability_status")
+        }
+        # AUDIT: pin the raw producer vocabulary tallied in the 2026-11-29 dispatch.
+        self.assertEqual(observed, {
+            "status": {"available", "injured", "rehab"},
+            "availability_status": set(),
+        })
+        for statuses in observed.values():
+            for status in statuses:
+                with self.subTest(status=status):
+                    self.assertEqual(
+                        app_module._is_unavailable_status(status),
+                        status in {"injured", "rehab"},
+                    )
 
     def test_qualifying_player_still_shown(self):
         # End-to-end sanity: a real everyday player still appears by default.
@@ -1720,6 +1861,49 @@ class TestInputHardening(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         r = self.client.get("/?mode=categories&w_HR=nan")
         self.assertEqual(r.status_code, 200)
+
+    def test_negative_weight_is_clamped_not_500(self):
+        from werkzeug.datastructures import MultiDict
+
+        for path in ("/", "/rankings", "/export"):
+            for weight in ("-1", "-1e308"):
+                with self.subTest(path=path, weight=weight):
+                    response = self.client.get(
+                        path, query_string={"mode": "categories", "w_HR": weight}
+                    )
+                    self.assertEqual(response.status_code, 200)
+        context = app_module._build_context(MultiDict({"w_HR": "-1"}))
+        self.assertEqual(context["weights"], {"HR": 0.0})
+
+    def test_huge_weight_is_clamped_and_board_stays_finite(self):
+        import math
+        from werkzeug.datastructures import MultiDict
+
+        context = app_module._build_context(MultiDict({"w_HR": "1e308", "w_R": "1e308"}))
+        self.assertEqual(context["weights"], {"HR": 5.0, "R": 5.0})
+        self.assertTrue(context["canonical_results"])
+        self.assertTrue(all(math.isfinite(r.total_value) for r in context["canonical_results"]))
+
+    def test_unknown_weight_suffix_does_not_mint_bundle_cache_keys(self):
+        from collections import OrderedDict
+        from werkzeug.datastructures import MultiDict
+
+        with patch.object(app_module, "_REDRAFT_BUNDLE_CACHE", OrderedDict()):
+            for args in ({}, {"w_ZZZ": "2"}, {"w_YYY": "3"}, {"w_HR": "1"}):
+                context = app_module._build_context(MultiDict(args))
+                self.assertEqual(context["weights"], {})
+                self.assertEqual(len(app_module._REDRAFT_BUNDLE_CACHE), 1)
+
+    def test_extreme_point_values_are_clamped(self):
+        import math
+        from werkzeug.datastructures import MultiDict
+
+        context = app_module._build_context(MultiDict({
+            "mode": "points", "pt_HR": "1e308", "pt_CS": "-1e308",
+        }))
+        self.assertEqual(context["pt_params"], {"HR": 100.0, "CS": -100.0})
+        self.assertTrue(context["canonical_results"])
+        self.assertTrue(all(math.isfinite(r.total_value) for r in context["canonical_results"]))
 
     def test_csv_formula_cells_are_escaped(self):
         from app import _csv_safe
@@ -2342,6 +2526,97 @@ class TestTradeAnalyzer(unittest.TestCase):
         self.assertEqual(v["favored_side"], "get")
         self.assertNotIn("call it even", v["headline"])
 
+    def test_verdict_zero_value_filler_cannot_flip_ahead_to_even(self):
+        verdict = app_module._trade_verdict(
+            [self._row(80)], [self._row(95), self._row(0)]
+        )
+        self.assertEqual(verdict["favored_side"], "get")
+        self.assertEqual(verdict["noise"], 9.0)
+
+    def test_verdict_adding_value_never_worsens(self):
+        order = {"give": 0, None: 1, "get": 2}
+        for margin in range(-30, 31):
+            give, get = [self._row(80)], [self._row(80 + margin)]
+            baseline = order[app_module._trade_verdict(give, get)["favored_side"]]
+            for value in (0, 1, 5, 9, 20):
+                with self.subTest(margin=margin, value=value):
+                    more_get = app_module._trade_verdict(give, get + [self._row(value)])
+                    more_give = app_module._trade_verdict(give + [self._row(value)], get)
+                    self.assertGreaterEqual(order[more_get["favored_side"]], baseline)
+                    self.assertLessEqual(order[more_give["favored_side"]], baseline)
+
+    def test_verdict_non_finite_value_is_withheld(self):
+        for value in (float("nan"), float("inf"), -float("inf")):
+            with self.subTest(value=value):
+                self.assertIsNone(app_module._trade_verdict([self._row(80)], [self._row(value)]))
+                self.assertIsNone(app_module._trade_verdict([self._row(value)], [self._row(80)]))
+                self.assertIsNone(app_module._trade_verdict(
+                    [self._row(80)], [self._row(95)], value_of=lambda row: value
+                ))
+
+    def test_verdict_noise_has_a_floor_and_caps_each_piece_at_its_value(self):
+        verdict = app_module._trade_verdict([self._row(1)], [self._row(2)])
+        self.assertEqual(verdict["noise"], 9.0)
+        verdict = app_module._trade_verdict(
+            [self._row(80)], [self._row(95), self._row(3), self._row(0)]
+        )
+        self.assertEqual(verdict["noise"], 12.0)
+        self.assertEqual(verdict["favored_side"], "get")
+
+    def test_verdict_non_finite_totals_or_margin_are_withheld(self):
+        self.assertIsNone(app_module._trade_verdict(
+            [self._row(1e308), self._row(1e308)], [self._row(80)]
+        ))
+        self.assertIsNone(app_module._trade_verdict(
+            [self._row(-1e308)], [self._row(1e308)]
+        ))
+
+    def test_trade_share_card_returns_none_when_unvaluable(self):
+        from types import SimpleNamespace
+
+        rows = {
+            "give": SimpleNamespace(id="give", dynasty_value=80, is_prospect=False),
+            "get": SimpleNamespace(id="get", dynasty_value=95, is_prospect=False),
+        }
+        with patch.object(app_module, "dd_store", SimpleNamespace(get_by_id=rows.get)), \
+             patch.object(app_module, "_trade_verdict", return_value=None):
+            self.assertIsNone(app_module._trade_share_card_png(["give"], ["get"]))
+
+    def test_trade_unusable_value_message_replaces_one_sided_prompt(self):
+        from flask import render_template
+
+        piece = {"id": "test", "name": "Test", "value": "-", "is_prospect": False}
+        with app.test_request_context("/"):
+            body = render_template(
+                "partials/_trade_result.html", verdict=None,
+                give_pieces=[piece], get_pieces=[piece],
+            )
+        self.assertIn("One of these players has no usable value right now.", body)
+        self.assertNotIn("Add at least one player to each side", body)
+
+    def test_trade_league_context_preserves_non_finite_values(self):
+        from types import SimpleNamespace
+
+        for value in (float("nan"), float("inf"), -float("inf")):
+            rows = [self._row(80), self._row(value)]
+            with self.subTest(value=value), patch.object(
+                app_module, "dd_store", SimpleNamespace(get_all=lambda: rows)
+            ):
+                _, value_of = app_module._trade_league_context({"league": "1"}, rows)
+                self.assertIsNone(app_module._trade_verdict(rows[:1], rows[1:], value_of=value_of))
+
+    def test_trade_piece_hides_non_finite_value(self):
+        from types import SimpleNamespace
+
+        row = SimpleNamespace(
+            id="unusable", name="Unusable", team="FA", positions=("OF",), role="hitter",
+            is_prospect=False, dynasty_rank=1, prospect_rank=None, confidence=None,
+        )
+        with patch.object(app_module, "_trade_momentum_label", return_value=None):
+            for value in (float("nan"), float("inf"), -float("inf")):
+                with self.subTest(value=value):
+                    self.assertEqual(app_module._trade_piece(row, value)["value"], "-")
+
     def test_verdict_band_boundary_is_inclusive(self):
         # margin == noise is INSIDE; margin == noise + 0.1 is OUTSIDE.
         from app import _trade_verdict, _TRADE_NOISE_PER_PLAYER
@@ -2461,17 +2736,23 @@ class TestTradeAnalyzer(unittest.TestCase):
             delta=0.101,
         )
 
-    def test_trade_mixed_preset_falls_back_for_every_piece(self):
+    def test_trade_mixed_preset_uses_preset_values_for_every_piece(self):
+        from dataclasses import replace
         from werkzeug.datastructures import MultiDict
         from app import _build_trade_page_context, dd_store
 
         rows = dd_store.get_all()
-        mlb = next(
-            row for row in rows
-            if not row.is_prospect
-            and row.value_for("7x7_ops") != row.dynasty_value
+        # AUDIT: mixed trades used base values; a curve prospect now has every preset.
+        mlb = replace(
+            next(row for row in rows if not row.is_prospect),
+            value_by_preset={"7x7_ops": 100.0},
         )
-        prospect = next(row for row in rows if row.is_prospect)
+        prospect = replace(
+            next(row for row in rows if row.is_prospect),
+            value_by_preset={"7x7_ops": 35.0},
+        )
+        by_id = {row.id: row for row in rows}
+        by_id.update({mlb.id: mlb, prospect.id: prospect})
         common = [
             ("league", "1"),
             ("teams", "12"),
@@ -2479,16 +2760,45 @@ class TestTradeAnalyzer(unittest.TestCase):
             ("give", mlb.id),
             ("get", prospect.id),
         ]
-        base = _build_trade_page_context(MultiDict(common))
-        requested = _build_trade_page_context(
-            MultiDict(common + [("preset", "7x7_ops")])
-        )
+        with patch.object(dd_store, "get_all", return_value=list(by_id.values())), \
+             patch.object(dd_store, "get_by_id", side_effect=by_id.get):
+            requested = _build_trade_page_context(
+                MultiDict(common + [("preset", "7x7_ops")])
+            )
 
-        self.assertFalse(requested["league_context"]["preset_applied"])
-        self.assertTrue(requested["league_context"]["preset_fell_back"])
-        self.assertEqual(requested["give_pieces"], base["give_pieces"])
-        self.assertEqual(requested["get_pieces"], base["get_pieces"])
-        self.assertEqual(requested["verdict"], base["verdict"])
+        self.assertTrue(requested["league_context"]["preset_applied"])
+        self.assertFalse(requested["league_context"]["preset_fell_back"])
+        self.assertTrue(requested["verdict"]["crosses_universes"])
+        replacement = requested["league_context"]["replacement_value"]
+        for pieces, row in ((requested["give_pieces"], mlb),
+                            (requested["get_pieces"], prospect)):
+            self.assertAlmostEqual(
+                pieces[0]["value"], max(0.0, row.value_for("7x7_ops") - replacement),
+                delta=0.101,
+            )
+
+    def test_trade_preset_falls_back_when_either_player_type_lacks_it(self):
+        from types import SimpleNamespace
+
+        for is_prospect in (False, True):
+            tuned = SimpleNamespace(
+                dynasty_value=80.0, is_prospect=not is_prospect,
+                value_by_preset={"7x7_ops": 100.0},
+            )
+            missing = SimpleNamespace(
+                dynasty_value=20.0, is_prospect=is_prospect, value_by_preset={},
+            )
+            rows = [tuned, missing]
+            with self.subTest(is_prospect=is_prospect), patch.object(
+                app_module.dd_store, "get_all", return_value=rows,
+            ):
+                context, value_of = app_module._trade_league_context(
+                    {"league": "1", "preset": "7x7_ops"}, rows,
+                )
+            self.assertFalse(context["preset_applied"])
+            self.assertTrue(context["preset_fell_back"])
+            self.assertEqual(value_of(tuned), 60.0)
+            self.assertIn("Scoring preset not applied:", context["disclosures"][0])
 
     def test_trade_window_and_prospect_slots_do_not_change_values(self):
         from werkzeug.datastructures import MultiDict
@@ -2610,23 +2920,32 @@ class TestTradeAnalyzer(unittest.TestCase):
         self.assertNotRegex(body, r'<option value="invented"[^>]*selected')
         self.assertNotIn("League-aware version coming", body)
 
-    def test_trade_v2_result_shows_summary_and_fallback_disclosures(self):
+    def test_trade_v2_result_shows_summary_and_applied_preset_disclosures(self):
+        from dataclasses import replace
         from app import dd_store
 
         rows = dd_store.get_all()
-        mlb = next(row for row in rows if not row.is_prospect)
-        prospect = next(row for row in rows if row.is_prospect)
-        body = self.client.get(
-            f"/trade?league=1&teams=12&roster=26&pslots=5"
-            f"&preset=7x7_ops&window=contend&give={mlb.id}&get={prospect.id}"
-        ).data.decode()
+        # AUDIT: curve prospects apply the requested preset instead of disclosing fallback.
+        mlb = replace(next(row for row in rows if not row.is_prospect),
+                      value_by_preset={"7x7_ops": 100.0})
+        prospect = replace(next(row for row in rows if row.is_prospect),
+                           value_by_preset={"7x7_ops": 35.0})
+        by_id = {row.id: row for row in rows}
+        by_id.update({mlb.id: mlb, prospect.id: prospect})
+        with patch.object(dd_store, "get_all", return_value=list(by_id.values())), \
+             patch.object(dd_store, "get_by_id", side_effect=by_id.get):
+            body = self.client.get(
+                f"/trade?league=1&teams=12&roster=26&pslots=5"
+                f"&preset=7x7_ops&window=contend&give={mlb.id}&get={prospect.id}"
+            ).data.decode()
 
         self.assertIn(
             "12 teams · 26 roster spots · 5 prospect slots · "
             "7x7 OPS · Contending",
             body,
         )
-        self.assertIn("Scoring preset not applied:", body)
+        self.assertIn("Scoring preset applied to every player.", body)
+        self.assertNotIn("Scoring preset not applied:", body)
         self.assertIn(
             "Prospect slots are roster-depth context only and do not change "
             "the totals.",
@@ -2820,13 +3139,19 @@ class TestTradeAnalyzer(unittest.TestCase):
         self.assertTrue(png.startswith(b"\x89PNG\r\n\x1a\n"))
 
     def test_trade_v2_png_receives_summary_and_disclosures(self):
+        from dataclasses import replace
         import app as app_module
         from unittest.mock import patch
         from werkzeug.datastructures import MultiDict
 
         rows = app_module.dd_store.get_all()
-        mlb = next(row for row in rows if not row.is_prospect)
-        prospect = next(row for row in rows if row.is_prospect)
+        # AUDIT: mixed-trade PNGs disclose the applied preset when both pieces have it.
+        mlb = replace(next(row for row in rows if not row.is_prospect),
+                      value_by_preset={"7x7_ops": 100.0})
+        prospect = replace(next(row for row in rows if row.is_prospect),
+                           value_by_preset={"7x7_ops": 35.0})
+        by_id = {row.id: row for row in rows}
+        by_id.update({mlb.id: mlb, prospect.id: prospect})
         args = MultiDict([
             ("league", "1"),
             ("teams", "12"),
@@ -2835,11 +3160,9 @@ class TestTradeAnalyzer(unittest.TestCase):
             ("preset", "7x7_ops"),
             ("window", "contend"),
         ])
-        with patch.object(
-            app_module,
-            "_graphic_wrap_text",
-            wraps=app_module._graphic_wrap_text,
-        ) as wrap:
+        with patch.object(app_module.dd_store, "get_all", return_value=list(by_id.values())), \
+             patch.object(app_module.dd_store, "get_by_id", side_effect=by_id.get), \
+             patch.object(app_module, "_graphic_wrap_text", wraps=app_module._graphic_wrap_text) as wrap:
             png = app_module._trade_share_card_png(
                 [mlb.id],
                 [prospect.id],
@@ -2850,8 +3173,9 @@ class TestTradeAnalyzer(unittest.TestCase):
         self.assertTrue(png.startswith(b"\x89PNG\r\n\x1a\n"))
         self.assertTrue(any("12 teams" in text for text in wrapped))
         self.assertTrue(
-            any("Scoring preset not applied:" in text for text in wrapped)
+            any("Scoring preset applied to every player." in text for text in wrapped)
         )
+        self.assertFalse(any("Scoring preset not applied:" in text for text in wrapped))
         self.assertTrue(
             any("Prospect slots are roster-depth context" in text for text in wrapped)
         )
@@ -3268,6 +3592,7 @@ class TestLlmsTxt(unittest.TestCase):
         app.config["TESTING"] = True
 
     def test_llms_txt_serves_plain_text_with_citation_rules(self):
+        # V9: MLB dynasty values use the June 30 seasonal age.
         r = self.client.get("/llms.txt")
         self.assertEqual(r.status_code, 200)
         self.assertIn("text/plain", r.headers["Content-Type"])
@@ -3287,7 +3612,7 @@ class TestLlmsTxt(unittest.TestCase):
         self.assertIn(
             "On the dynasty and prospect boards and the value map, the age shown is the "
             "player's age on the board date; MLB dynasty values use the player's age on "
-            "April 1 of the season those values are based on, and each of those pages "
+            "June 30 of the season those values are based on, and each of those pages "
             "names the year.",
             body,
         )

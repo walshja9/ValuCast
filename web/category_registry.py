@@ -9,10 +9,10 @@ from league_values.models import CategorySpec, Direction, PlayerPool, PointRule
 # --- Hitting Categories (pool=HITTER) ---
 
 HITTING_CATEGORIES: tuple[CategorySpec, ...] = (
-    CategorySpec(id="R", label="Runs", pool=PlayerPool.HITTER, stat="R"),
-    CategorySpec(id="HR", label="Home Runs", pool=PlayerPool.HITTER, stat="HR"),
-    CategorySpec(id="RBI", label="RBI", pool=PlayerPool.HITTER, stat="RBI"),
-    CategorySpec(id="SB", label="Stolen Bases", pool=PlayerPool.HITTER, stat="SB"),
+    CategorySpec(id="R", label="Runs", pool=PlayerPool.HITTER, stat="R", missing_value=None),
+    CategorySpec(id="HR", label="Home Runs", pool=PlayerPool.HITTER, stat="HR", missing_value=None),
+    CategorySpec(id="RBI", label="RBI", pool=PlayerPool.HITTER, stat="RBI", missing_value=None),
+    CategorySpec(id="SB", label="Stolen Bases", pool=PlayerPool.HITTER, stat="SB", missing_value=None),
     CategorySpec(
         id="AVG", label="Batting Average", pool=PlayerPool.HITTER,
         numerator_stats=("H",), denominator_stats=("AB",), min_denominator=30.0,
@@ -20,33 +20,33 @@ HITTING_CATEGORIES: tuple[CategorySpec, ...] = (
     CategorySpec(
         id="OBP", label="On-Base Pct", pool=PlayerPool.HITTER,
         numerator_stats=("H", "BB", "HBP"), denominator_stats=("AB", "BB", "HBP", "SF"),
-        min_denominator=30.0,
+        min_denominator=30.0, optional_stats=("HBP", "SF"),
     ),
-    CategorySpec(id="OPS", label="OPS", pool=PlayerPool.HITTER, stat="OPS"),
+    CategorySpec(id="OPS", label="OPS", pool=PlayerPool.HITTER, stat="OPS", missing_value=None),
     CategorySpec(
         id="SLG", label="Slugging", pool=PlayerPool.HITTER,
         numerator_stats=("TB",), denominator_stats=("AB",), min_denominator=30.0,
     ),
-    CategorySpec(id="H", label="Hits", pool=PlayerPool.HITTER, stat="H"),
-    CategorySpec(id="BB", label="Walks", pool=PlayerPool.HITTER, stat="BB"),
+    CategorySpec(id="H", label="Hits", pool=PlayerPool.HITTER, stat="H", missing_value=None),
+    CategorySpec(id="BB", label="Walks", pool=PlayerPool.HITTER, stat="BB", missing_value=None),
     CategorySpec(
         id="SO", label="Strikeouts (batter)", pool=PlayerPool.HITTER, stat="SO",
-        direction=Direction.LOWER_IS_BETTER,
+        direction=Direction.LOWER_IS_BETTER, missing_value=None,
     ),
-    CategorySpec(id="TB", label="Total Bases", pool=PlayerPool.HITTER, stat="TB"),
-    CategorySpec(id="NSB", label="Net Steals", pool=PlayerPool.HITTER, stat="NSB"),
+    CategorySpec(id="TB", label="Total Bases", pool=PlayerPool.HITTER, stat="TB", missing_value=None),
+    CategorySpec(id="NSB", label="Net Steals", pool=PlayerPool.HITTER, stat="NSB", missing_value=None),
 )
 
 
 # --- Pitching Categories (pool=PITCHER, applies to both SP and RP) ---
 
 PITCHING_CATEGORIES: tuple[CategorySpec, ...] = (
-    CategorySpec(id="W", label="Wins", pool=PlayerPool.PITCHER, stat="W"),
+    CategorySpec(id="W", label="Wins", pool=PlayerPool.PITCHER, stat="W", missing_value=None),
     CategorySpec(
         id="L", label="Losses", pool=PlayerPool.PITCHER, stat="L",
-        direction=Direction.LOWER_IS_BETTER,
+        direction=Direction.LOWER_IS_BETTER, missing_value=None,
     ),
-    CategorySpec(id="K", label="Strikeouts (pitcher)", pool=PlayerPool.PITCHER, stat="K"),
+    CategorySpec(id="K", label="Strikeouts (pitcher)", pool=PlayerPool.PITCHER, stat="K", missing_value=None),
     CategorySpec(id="QS", label="Quality Starts", pool=PlayerPool.PITCHER, stat="QS"),
     CategorySpec(id="SV", label="Saves", pool=PlayerPool.PITCHER, stat="SV"),
     CategorySpec(id="HLD", label="Holds", pool=PlayerPool.PITCHER, stat="HLD"),
@@ -63,7 +63,7 @@ PITCHING_CATEGORIES: tuple[CategorySpec, ...] = (
     ),
     CategorySpec(id="K_BB", label="K/BB", pool=PlayerPool.PITCHER,
                  numerator_stats=("K",), denominator_stats=("BB",)),
-    CategorySpec(id="IP", label="Innings Pitched", pool=PlayerPool.PITCHER, stat="IP"),
+    CategorySpec(id="IP", label="Innings Pitched", pool=PlayerPool.PITCHER, stat="IP", missing_value=None),
     CategorySpec(
         id="K_9", label="K/9", pool=PlayerPool.PITCHER,
         numerator_stats=("K",), denominator_stats=("IP",),
@@ -235,11 +235,12 @@ def get_split_pitching_categories(ids: list[str]) -> list[CategorySpec]:
 # the board (stat * inf = inf), and the rule count is capped so a giant rules
 # string can't multiply engine work by players * rules.
 _MAX_POINT_RULES = 64
+POINT_ABS_MAX = 100.0
 
 
 def get_point_rules(rules_str: str) -> list[PointRule]:
     """Parse 'HR:4,K:1,ER:-2' into PointRule objects. Hostile-input tolerant:
-    non-numeric / non-finite / over-cap rules are dropped, never raised."""
+    non-numeric / non-finite / over-cap rules are dropped; finite points are bounded."""
     if not rules_str.strip():
         return []
     rules = []
@@ -254,5 +255,6 @@ def get_point_rules(rules_str: str) -> list[PointRule]:
             continue
         if not math.isfinite(value):
             continue
+        value = max(-POINT_ABS_MAX, min(POINT_ABS_MAX, value))
         rules.append(PointRule(stat=stat.strip(), points=value))
     return rules

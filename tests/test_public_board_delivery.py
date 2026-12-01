@@ -37,7 +37,8 @@ def test_all_prospects_are_accessible_in_web_board_and_limit_survives_htmx():
 
 
 def test_old_snapshot_shows_date_and_age_instead_of_today_claim():
-    old = (datetime.now(timezone.utc) - timedelta(days=21)).isoformat()
+    # AUDIT: UTC timestamp -> local calendar date, matching the displayed snapshot age.
+    old = (site.date.today() - timedelta(days=21)).isoformat()
     with patch.object(type(site.dd_store), 'generated_at', new_callable=property, fget=lambda _: old):
         response = site.app.test_client().get('/?mode=prospects')
         html = response.get_data(as_text=True)
@@ -89,4 +90,6 @@ def test_league_order_is_applied_before_display_limit():
         response = site.app.test_client().get('/export?mode=prospects&rank_by=league&cats=HR')
     exported = list(csv.DictReader(io.StringIO(response.get_data(as_text=True))))
     assert ctx['dd_rows'][0].id == target.id
+    assert ctx['dd_rows'][0].prospect_rank == target.prospect_rank
+    assert ctx['league_adapter_ranks'][target.id] == 1
     assert [str(row.mlbam_id) for row in ctx['dd_rows']] == [row['MLBAM ID'] for row in exported[:200]]

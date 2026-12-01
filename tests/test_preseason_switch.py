@@ -232,10 +232,14 @@ def test_dynasty_horizon_starts_at_projection_season(target):
         )
     assert payload["players"]
     for row in payload["players"]:
-        assert row["components"]["horizon_years"][0]["season"] == target
+        # V9: rows no longer list horizon seasons; season 0 of the ten-year table is the projection season,
+        # so the table age must be the June 30 age in the target season.
+        born = 2001 if row["role"] == "hitter" else 1998
+        assert row["components"]["chain"]["seasonal_age"] == target - born
         stability = row["components"]["projection_stability"]
         assert stability["ros_category_value"] is None
         assert stability["ros_stability_weight"] == 0
+    assert payload["value_contract"]["horizon_years"] == 10
     assert ros.call_count > 0 if target == 2026 else ros.call_count == 0
 
 

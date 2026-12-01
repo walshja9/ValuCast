@@ -7,6 +7,9 @@ import pytest
 
 from prospects.rank_v1 import _model_lookup, _model_score
 from quality.valucast_governor import (
+    _prospect_pedigree_cap_plateau,
+    _prospect_model_order_role_shape,
+    _prospect_top_board_role_shape,
     _prospect_transition_continuity,
     load_previous_prospect_rank,
 )
@@ -1025,6 +1028,124 @@ def test_quality_governor_blocks_pitcher_heavy_top_prospect_board():
     ]
 
 
+def _pitcher_share_payload(public_rows, model_rows):
+    return evaluate_quality_governor(
+        [
+            _mlb_row(1, "MLB Star", "hitter", 1, 90.0),
+            _mlb_row(2, "MLB Anchor", "hitter", 2, 80.0),
+            *public_rows,
+        ],
+        prospect_rank=_prospect_rank(model_rows),
+        prospect_coverage_audit=_coverage_audit(),
+        buy_signals=_buy_signals(ready=True),
+        buy_review={"review_status": "candidate_ready"},
+    )
+
+
+@pytest.fixture
+def prospect_pitcher_orders():
+    crowded = [
+        _prospect_row(index, role="pitcher" if index <= 8 else "hitter")
+        for index in range(1, 51)
+    ]
+    balanced_order = crowded[:2] + crowded[8:31] + crowded[2:8] + crowded[31:]
+    balanced = [
+        {**row, "rank": rank, "prospect_rank": rank}
+        for rank, row in enumerate(balanced_order, 1)
+    ]
+    return crowded, balanced
+
+
+def test_model_order_pitcher_warning_preserves_readiness(prospect_pitcher_orders):
+    crowded, balanced = prospect_pitcher_orders
+    baseline = _pitcher_share_payload(balanced, balanced)
+    payload = _pitcher_share_payload(balanced, list(reversed(crowded)))
+    gate = _check_by_id(payload, "prospect_top_board_role_shape")
+    (warning,) = payload["advisory_checks"]
+
+    assert gate["status"] == "passed"
+    assert gate["metrics"]["top25_pitcher_count"] == 2
+    assert gate["metrics"]["order"] == "published_prospect_rank"
+    assert warning["id"] == "prospect_model_order_role_shape"
+    assert warning["status"] == "warning"
+    assert warning["severity"] == "warning"
+    assert warning["surface"] == "prospects"
+    assert warning["metrics"]["top25_pitcher_count"] == 8
+    assert warning["metrics"]["order"] == "model_rank_artifact"
+    assert payload["warnings"] == [warning["message"]]
+    assert baseline["warnings"] == []
+    assert baseline["ready_for_public_snapshot"] is True
+    assert payload["criteria"]["max_top25_model_order_prospect_pitcher_count"] == 7
+    assert payload["criteria"]["max_top50_model_order_prospect_pitcher_rate"] == 0.30
+    for key in (
+        "status", "ready_for_public_snapshot", "ready_for_buys_promotion",
+        "ready_for_movers", "surface_readiness", "blockers", "buy_blockers",
+        "mover_blockers", "surface_blockers", "next_allowed_step",
+    ):
+        assert payload[key] == baseline[key], key
+
+
+def test_pitcher_gate_blocks_crowded_published_order(prospect_pitcher_orders):
+    crowded, balanced = prospect_pitcher_orders
+    payload = _pitcher_share_payload(crowded, balanced)
+    gate = _check_by_id(payload, "prospect_top_board_role_shape")
+
+    assert gate["status"] == "blocked"
+    assert gate["metrics"]["top25_pitcher_count"] == 8
+    assert gate["metrics"]["order"] == "published_prospect_rank"
+    assert payload["surface_readiness"]["prospects"] is False
+    assert payload["warnings"] == []
+
+
+def test_pitcher_gate_falls_back_to_model_order(prospect_pitcher_orders):
+    crowded, _ = prospect_pitcher_orders
+    players = [_mlb_row(1, "MLB Star", "hitter", 1, 90.0)]
+    gate = _prospect_top_board_role_shape(_prospect_rank(list(reversed(crowded))), players)
+
+    assert gate["status"] == "blocked"
+    assert gate["metrics"]["top25_pitcher_count"] == 8
+    assert gate["metrics"]["order"] == "model_rank_artifact"
+
+
+def test_pitcher_gate_uses_prospect_rank_over_global_rank(prospect_pitcher_orders):
+    crowded, balanced = prospect_pitcher_orders
+    global_ranks = {row["id"]: row["rank"] for row in crowded}
+    public_rows = [{**row, "rank": global_ranks[row["id"]]} for row in reversed(balanced)]
+    gate = _prospect_top_board_role_shape(_prospect_rank(crowded), public_rows)
+
+    assert gate["status"] == "passed"
+    assert gate["metrics"]["order"] == "published_prospect_rank"
+    assert gate["metrics"]["top25_pitcher_count"] == 2
+    assert gate["metrics"]["pitcher_samples"][2]["rank"] == 26
+
+
+@pytest.mark.parametrize(
+    "board_size,top25_pitchers,top25_ready,top50_ready,status",
+    [
+        (20, 10, False, False, "passed"),
+        (35, 7, True, False, "passed"),
+        (50, 7, True, True, "warning"),
+    ],
+)
+def test_model_order_pitcher_warning_requires_full_window(
+    board_size, top25_pitchers, top25_ready, top50_ready, status,
+):
+    rows = [
+        _prospect_row(
+            index,
+            role="pitcher" if index <= top25_pitchers or 26 <= index <= 34 else "hitter",
+        )
+        for index in range(1, board_size + 1)
+    ]
+    check = _prospect_model_order_role_shape(_prospect_rank(rows))
+
+    assert check["status"] == status
+    assert check["metrics"]["top25_sample_ready"] is top25_ready
+    assert check["metrics"]["top50_sample_ready"] is top50_ready
+    assert check["metrics"]["top25_pitcher_count"] == top25_pitchers
+    assert check["metrics"]["top50_pitcher_rate"] > 0.30
+
+
 def test_buy_gate_ignores_only_prospect_pitcher_shape_failure():
     prospects = [
         _prospect_row(index, role="pitcher" if index <= 8 else "hitter")
@@ -1166,7 +1287,9 @@ def test_quality_governor_blocks_exact_pedigree_cap_plateau():
             row["score_source"] = "prospect_pedigree_v0_7"
             row["value_source"] = "prospect_pedigree_v0_7"
             row["score"] = 49.0
-            row["value"] = 49.0
+            # AUDIT: old value=49 cap tie -> model score=49 cap tie despite curve value=40.
+            row["value"] = 40.0
+            row["context"] = {"prospect_model_score": 49.0}
             row["components"]["pedigree_score_cap"] = 49.0
         prospects.append(row)
     players = [
@@ -1186,6 +1309,22 @@ def test_quality_governor_blocks_exact_pedigree_cap_plateau():
 
     assert payload["ready_for_public_snapshot"] is False
     assert "Top prospect board has too many exact pedigree-cap ties." in payload["blockers"]
+
+
+@pytest.mark.parametrize("model_score, expected_count", [(None, 4), (0.0, 0)])
+def test_pedigree_cap_plateau_model_score_preserves_zero_and_legacy_value_fallback(
+    model_score, expected_count,
+):
+    prospects = [_prospect_row(index) for index in range(1, 26)]
+    for row in prospects[:4]:
+        row["value"] = 49.0
+        row["components"]["pedigree_score_cap"] = 49.0
+        if model_score is not None:
+            row["context"] = {"prospect_model_score": model_score}
+
+    check = _prospect_pedigree_cap_plateau(prospects)
+
+    assert check["metrics"]["exact_pedigree_cap_count"] == expected_count
 
 
 def test_quality_governor_blocks_missing_prospect_availability_pricing():

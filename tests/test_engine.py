@@ -1,6 +1,8 @@
 import json
 import tempfile
 import unittest
+from dataclasses import replace
+from math import isfinite
 from pathlib import Path
 
 from league_values import (
@@ -283,7 +285,7 @@ class TestEdgeCases(unittest.TestCase):
             self.assertEqual(r.z_scores["HR"], 0.0)
 
     def test_missing_stat_gets_zero(self):
-        """Player missing a stat key should get 0.0 for that category, not error."""
+        """Missing stats count as 0 when missing_value is 0.0; None means unobserved."""
         league = LeagueConfig(
             name="Missing",
             scoring_mode=ScoringMode.CATEGORIES,
@@ -315,6 +317,173 @@ class TestEdgeCases(unittest.TestCase):
         pitcher = next(r for r in results if r.name == "Pitcher")
         self.assertIsNone(pitcher.raw_values["HR"])
         self.assertEqual(pitcher.z_scores["HR"], 0.0)
+
+
+class TestUnobservedStats(unittest.TestCase):
+    def _indexed(self, players, category, mode=ScoringMode.CATEGORIES):
+        league = LeagueConfig(name="Observed stats", scoring_mode=mode, categories=(category,))
+        return {result.player.id: result for result in value_players(players, league)}
+
+    def test_missing_numerator_is_unobserved_not_zero(self):
+        category = CategorySpec(
+            id="AVG", label="AVG", pool=PlayerPool.HITTER,
+            numerator_stats=("H",), denominator_stats=("AB",), min_denominator=30,
+        )
+        observed = [
+            {"id": "b", "name": "B", "pool": "hitter", "stats": {"H": 150, "AB": 500}},
+            {"id": "c", "name": "C", "pool": "hitter", "stats": {"H": 160, "AB": 520}},
+        ]
+        missing = {"id": "a", "name": "A", "pool": "hitter", "stats": {"AB": 500, "AVG": 0.300}}
+        for mode in (ScoringMode.CATEGORIES, ScoringMode.ROTO):
+            with self.subTest(mode=mode):
+                before = self._indexed(observed, category, mode)
+                after = self._indexed([missing, *observed], category, mode)
+                self.assertIsNone(after["a"].raw_values["AVG"])
+                self.assertEqual(after["a"].category_values["AVG"], 0.0)
+                if mode is ScoringMode.CATEGORIES:
+                    self.assertEqual(after["a"].z_scores["AVG"], 0.0)
+                for player_id in before:
+                    self.assertAlmostEqual(after[player_id].total_value, before[player_id].total_value)
+
+    def test_missing_denominator_is_unobserved(self):
+        category = CategorySpec(
+            id="AVG", label="AVG", pool=PlayerPool.HITTER,
+            numerator_stats=("H",), denominator_stats=("AB",), min_denominator=30,
+        )
+        player = PlayerProjection("a", "A", "hitter", {"H": 150})
+        result = self._indexed([player], category)["a"]
+        self.assertIsNone(result.raw_values["AVG"])
+        self.assertEqual(result.z_scores["AVG"], 0.0)
+
+    def test_missing_er_is_not_zero_era(self):
+        from web.category_registry import get_categories
+
+        category = get_categories(["ERA"])[0]
+        players = [
+            {"id": "missing", "name": "Missing ER", "pool": "starter", "stats": {"IP": 180}},
+            {"id": "good", "name": "Good", "pool": "starter", "stats": {"ER": 50, "IP": 180}},
+            {"id": "bad", "name": "Bad", "pool": "starter", "stats": {"ER": 90, "IP": 180}},
+        ]
+        results = self._indexed(players, category)
+        self.assertIsNone(results["missing"].raw_values["ERA"])
+        self.assertEqual(results["missing"].z_scores["ERA"], 0.0)
+        self.assertGreater(results["good"].total_value, results["missing"].total_value)
+        before = self._indexed(players[1:], category)
+        for player_id in before:
+            self.assertAlmostEqual(results[player_id].total_value, before[player_id].total_value)
+
+    def test_non_finite_stat_is_absent(self):
+        from web.category_registry import get_categories
+
+        invalid = PlayerProjection("a", "A", "hitter", {
+            "HR": float("nan"), "R": float("inf"), "RBI": -float("inf"),
+            "SB": None, "H": "unknown",
+        })
+        self.assertEqual(invalid.stats, {})
+        valid = PlayerProjection("b", "B", "hitter", {"HR": "30"})
+        self.assertEqual(valid.stats, {"HR": 30.0})
+        results = self._indexed([invalid, valid], get_categories(["HR"])[0])
+        self.assertIsNone(results["a"].raw_values["HR"])
+        self.assertTrue(all(isfinite(result.total_value) for result in results.values()))
+
+    def test_projection_records_dropped_stats(self):
+        player = PlayerProjection.from_dict({
+            "id": "a", "name": "A", "pool": "hitter",
+            "stats": {"R": float("inf"), "HR": float("nan"), "H": "unknown", "SB": "20"},
+        })
+        self.assertEqual(player.stats, {"SB": 20.0})
+        self.assertEqual(player.dropped_stats, ("H", "HR", "R"))
+        self.assertEqual(replace(player, metadata={"age": 27}).dropped_stats, player.dropped_stats)
+        clean = PlayerProjection("a", "A", "hitter", {"SB": 20.0})
+        self.assertEqual(clean.dropped_stats, ())
+        self.assertEqual(player, clean)
+
+    def test_optional_components_count_as_zero(self):
+        from web.category_registry import get_categories
+
+        category = get_categories(["OBP"])[0]
+        self.assertEqual(category.optional_stats, ("HBP", "SF"))
+        player = PlayerProjection("a", "A", "hitter", {"H": 150, "AB": 500, "BB": 50})
+        result = self._indexed([player], category)["a"]
+        self.assertAlmostEqual(result.raw_values["OBP"], 200 / 550)
+        for stats in ({"H": 150, "AB": 500}, {"H": 150, "AB": 500, "BB": 50, "HBP": -1}):
+            with self.subTest(stats=stats):
+                missing = PlayerProjection("a", "A", "hitter", stats)
+                self.assertIsNone(self._indexed([missing], category)["a"].raw_values["OBP"])
+
+    def test_sparse_count_stat_with_explicit_zero_default(self):
+        for stat, pool, missing_value in (("SV", "pitcher", 0.0), ("HR", "hitter", None)):
+            with self.subTest(stat=stat):
+                category = CategorySpec(stat, stat, pool, stat=stat, missing_value=missing_value)
+                observed = [
+                    PlayerProjection("a", "A", pool, {stat: 20}),
+                    PlayerProjection("b", "B", pool, {stat: 40}),
+                ]
+                missing = PlayerProjection("missing", "Missing", pool, {})
+                results = self._indexed([*observed, missing], category)
+                self.assertEqual(results["missing"].raw_values[stat], missing_value)
+                if missing_value is None:
+                    self.assertEqual(results["missing"].z_scores[stat], 0.0)
+                    before = self._indexed(observed, category)
+                    for player_id in before:
+                        self.assertAlmostEqual(results[player_id].z_scores[stat], before[player_id].z_scores[stat])
+                else:
+                    self.assertLess(results["missing"].z_scores[stat], 0.0)
+
+    def test_registry_only_sparse_counts_default_to_zero(self):
+        from web.category_registry import get_categories
+
+        core = ["R", "HR", "RBI", "SB", "OPS", "H", "BB", "SO", "TB", "NSB", "W", "L", "K", "IP"]
+        for category in get_categories(core):
+            with self.subTest(category=category.id):
+                self.assertIsNone(category.missing_value)
+        for category in get_categories(["SV", "HLD", "SV_HLD", "QS"]):
+            with self.subTest(category=category.id):
+                self.assertEqual(category.missing_value, 0.0)
+
+    def test_nullable_missing_value_and_optional_stats_load_from_dict(self):
+        category = CategorySpec.from_dict({
+            "id": "OBP", "pool": "hitter", "numerator_stats": ["H", "BB", "HBP"],
+            "denominator_stats": ["AB", "BB", "HBP", "SF"],
+            "missing_value": None, "optional_stats": ["HBP", "SF"],
+        })
+        self.assertIsNone(category.missing_value)
+        self.assertEqual(category.optional_stats, ("HBP", "SF"))
+        normalized = CategorySpec("HR", "HR", "hitter", stat="HR", optional_stats="HR")
+        self.assertEqual(normalized.optional_stats, ("HR",))
+
+    def test_legacy_stat_ratio_accepts_unobserved_values(self):
+        category = CategorySpec(
+            "AVG", "AVG", "hitter", stat="AVG", denominator_stats=("AB",), missing_value=None,
+        )
+        players = [
+            PlayerProjection("missing", "Missing", "hitter", {"AB": 500}),
+            PlayerProjection("a", "A", "hitter", {"AVG": 0.250, "AB": 500}),
+            PlayerProjection("b", "B", "hitter", {"AVG": 0.300, "AB": 500}),
+        ]
+        results = self._indexed(players, category)
+        self.assertIsNone(results["missing"].raw_values["AVG"])
+        self.assertEqual(results["missing"].z_scores["AVG"], 0.0)
+        before = self._indexed(players[1:], category)
+        for player_id in before:
+            self.assertAlmostEqual(results[player_id].total_value, before[player_id].total_value)
+
+    def test_store_does_not_derive_stats_from_missing_components(self):
+        from web.projection_store import ProjectionStore
+
+        complete = {"1B": 100, "2B": 20, "3B": 2, "HR": 30, "SB": 10, "CS": 3}
+        entries = []
+        for key in complete:
+            stats = {stat: value for stat, value in complete.items() if stat != key}
+            entries.append({"id": key, "name": key, "pool": "hitter", "stats": stats})
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "projections.json"
+            path.write_text(json.dumps(entries), encoding="utf-8")
+            store = ProjectionStore(path)
+        for key in complete:
+            with self.subTest(missing=key):
+                player = store.get_by_id(key)
+                self.assertNotIn("TB" if key in ("1B", "2B", "3B", "HR") else "NSB", player.stats)
 
 
 class TestConfigLoading(unittest.TestCase):

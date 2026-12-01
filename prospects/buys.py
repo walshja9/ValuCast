@@ -38,7 +38,9 @@ SIGNAL_VERSION = "1.0.0"
 # 0-3-1-evaluation.md): ~320 thin-sample players return to 0.3.0 discounting
 # while the transition-continuity floor stays. Without the bump the re-score
 # would print as genuine mover/buy momentum.
-PROSPECT_BUYS_EPOCH = "2026-07-30-bucket-calibration-0-3-2"
+# 2026-12-01 epoch: prospect formula audit fixes (written 11-29) re-baseline ranked scores; dated to the ship
+# day so the 11-29 and 11-30 archive entries, still on the old formula, stay on the other side of the floor.
+PROSPECT_BUYS_EPOCH = "2026-12-01"
 # Buys momentum must not read history across a scoring epoch: movers already
 # floor every window at the epoch date (movers.py), but momentum_score's only
 # guard is the 6-pt step filter, so a fix-day re-baseline UNDER 6 pts printed
