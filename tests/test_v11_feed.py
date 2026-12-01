@@ -3,7 +3,7 @@ import unittest
 
 import app as app_module
 from web.dynasty_models import DynastyRankingRow
-from web.value_spark import build_spark
+from web.value_spark import build_spark, chart_value_history
 
 HX = {"HX-Request": "true"}
 
@@ -146,10 +146,11 @@ class _CardCase(unittest.TestCase):
 
 class TestSparkOnCards(_CardCase):
     def test_dynasty_card_renders_spark_when_history_present(self):
+        # The card draws the method-masked chart history, so pick a row by that, not the raw history.
         row = next((r for r in app_module.dd_store.get_all()
-                    if len(r.value_history) >= 2), None)
+                    if len(chart_value_history(r) or ()) >= 2), None)
         if row is None:
-            self.skipTest("committed feed predates value_history")
+            self.skipTest("no row has two chart points since the last method change")
         resp = self.client.get(f"/player/{row.id}?mode=dd_dynasty", headers=HX)
         self.assertEqual(resp.status_code, 200)
         self.assertIn(b"form-curve", resp.data)
