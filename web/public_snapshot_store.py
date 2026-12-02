@@ -5,6 +5,7 @@ import json
 import logging
 from pathlib import Path
 
+from .board_eligibility import eligible_board_records, read_ineligible_ids
 from .public_snapshot_models import PublicSnapshotRow
 from .position_matching import has_hitter_position, has_pitcher_position, matches_position
 from .search_fold import fold
@@ -213,7 +214,8 @@ class PublicSnapshotStore:
 
         rows = []
         try:
-            for record in raw.get("players") or []:
+            # A manual exclusion can take effect before the next snapshot is built.
+            for record in eligible_board_records(raw["players"], read_ineligible_ids()):
                 rows.append(PublicSnapshotRow.from_snapshot(record))
         except Exception as exc:  # noqa: BLE001
             logger.warning("ValuCast public snapshot row parsing failed: %s", exc)
