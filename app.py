@@ -11255,21 +11255,26 @@ def compare():
     p2_id = request.args.get("p2", "")
 
     if mode in ("dd_dynasty", "prospects"):
-        ctx = _build_dynasty_context(request.args)
+        # The tray keeps selections when a search or position filter changes.
+        ids = (p1_id, p2_id)
+        preset = _active_value_preset(request.args) if mode == "dd_dynasty" else None
         if mode == "prospects":
-            _apply_prospect_board_context(ctx, request.args)
-        rows = ctx["dd_rows"]
-        r1 = next((row for row in rows if row.id == p1_id), None)
-        r2 = next((row for row in rows if row.id == p2_id), None)
+            selected = [row for row in _prospect_rows(limit=None) if row.id in ids]
+            dynasty_dollars, tiers = {}, _prospect_tiers()
+        else:
+            selected = [dd_store.get_by_id(player_id) for player_id in ids]
+            dynasty_dollars, tiers = _dynasty_metadata(parse_league_settings(request.args), preset=preset)
+        excluded = _ineligible_mlbam_ids()
+        rows = {row.id: row for row in selected if row and str(row.mlbam_id) not in excluded}
         return render_template(
             "partials/compare_modal_dynasty.html",
-            r1=r1,
-            r2=r2,
+            r1=rows.get(p1_id),
+            r2=rows.get(p2_id),
             mode=mode,
-            dynasty_dollars=ctx.get("dynasty_dollars", {}),
-            now_dollars=ctx.get("now_dollars", {}),
-            tiers=ctx.get("tiers", {}),
-            dd_schema_version=ctx.get("dd_schema_version"),
+            active_preset=preset,
+            preset_rank_by_id=_preset_rank_by_id(preset),
+            dynasty_dollars=dynasty_dollars,
+            tiers=tiers,
         )
 
     ctx = _build_context(request.args)
