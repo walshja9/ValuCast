@@ -1,8 +1,9 @@
 <div class="compare-modal glass">
     <div class="compare-header">
-        <h2>Player Comparison</h2>
+        <h2>Player Comparison{% if additional_preset_label %} · {{ additional_preset_label }}{% endif %}</h2>
         <button onclick="closeCompare()" class="close-btn">&times;</button>
     </div>
+    {% if league_setup is defined and league_setup.custom %}<p class="profile-note">Dynasty ranks and values use standard 5×5. The board’s Now $ uses your league settings.</p>{% endif %}
 
     {% if r1 and r2 and (r1.is_prospect or r2.is_prospect) %}{% include "partials/_prospect_notice.html" %}{% endif %}
     {% if r1 and r2 %}

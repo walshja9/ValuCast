@@ -43,11 +43,13 @@ from web.category_registry import (
     PITCHING_CATEGORIES,
     CATEGORY_PRESETS,
     DYNASTY_VALUE_PRESETS,
+    ADDITIONAL_DYNASTY_PRESET_LABELS,
     POINTS_PRESETS,
     DEFAULT_CATS,
     DEFAULT_PCATS,
 )
 from web.config_builder import POINT_ABS_MAX, build_config, build_url_params, clamp_weight, parse_list
+from web import dynasty_league_setup as league_setup
 from web.public_snapshot_models import sort_dynasty_preset_rows
 from web.public_snapshot_store import PublicSnapshotStore
 from web.roster_event_display import qualified_appearance_display, qualified_roster_display, roster_event_badges
@@ -266,8 +268,19 @@ def _png_cache_key():
     params = [
         (k, v) for k, v in request.args.items(multi=True)
         if (k in _PNG_CACHE_PARAMS or k in _PNG_CACHE_PREFIXED_KEYS)
-        and k != "league"
+        and k not in {"league", "preset"}
     ]
+    if request.endpoint in {"dynasty_player_card_png", "dynasty_share_card_png"} and "league_scoring" in request.args:
+        custom, preset = _league_selection(request.args)
+        # Validate before looking up a warm graphic. Only the supported events and
+        # their canonical values can contribute to this scoring portion of the cache key.
+        params = [(k, v) for k, v in params if k not in ("cats", "pcats") and not k.startswith("pt_")]
+        params.append(("preset", preset))
+        if custom:
+            params.extend(custom.params().items())
+    # Legacy forms may send more than one preset. Those views use the first value.
+    elif "preset" in request.args:
+        params.append(("preset", request.args["preset"]))
     if request.args.get("league") == "1":
         params.append(("league", "1"))
     return (
@@ -279,6 +292,12 @@ def _png_cache_key():
 
 @app.before_request
 def _serve_cached_png():
+    if request.endpoint in {"dynasty_share_card_png", "dynasty_player_card_png", "trade_share_card_png"}:
+        preset = request.args.get("preset", "")
+        if request.endpoint == "trade_share_card_png":
+            preset = preset.strip()
+        if preset in ADDITIONAL_DYNASTY_PRESET_LABELS:
+            _active_value_preset({"preset": preset})
     if app.config.get("TESTING"):
         return None
     key = _png_cache_key()
@@ -1353,7 +1372,61 @@ _DYNASTY_PRESET_RANK_CACHE: OrderedDict[tuple, dict] = OrderedDict()
 def _active_value_preset(args):
     raw = args.get("preset")
     enabled = os.environ.get("VALUCAST_DYNASTY_PRESET_VALUE", "1") == "1"
+    if raw in ADDITIONAL_DYNASTY_PRESET_LABELS and (not enabled or not _dynasty_preset_available(raw)):
+        abort(409, description=f"{ADDITIONAL_DYNASTY_PRESET_LABELS[raw]} is unavailable on the current Dynasty board.")
     return raw if enabled and raw in DYNASTY_VALUE_PRESETS else None
+
+
+def _dynasty_preset_available(preset):
+    return preset not in ADDITIONAL_DYNASTY_PRESET_LABELS or preset in getattr(dd_store, "additional_dynasty_presets", ())
+
+
+def _available_league_presets():
+    enabled = os.environ.get("VALUCAST_DYNASTY_PRESET_VALUE", "1") == "1"
+    return [p for p in DYNASTY_VALUE_PRESETS if enabled and _dynasty_preset_available(p)]
+
+
+def _league_selection(args):
+    """Resolve even hand-edited board, export and share URLs using the same contract."""
+    if args.get("league_scoring") is None:
+        return None, _active_value_preset(args)
+    try:
+        scoring = league_setup.from_form(args)
+    except ValueError as exc:
+        abort(400, description=str(exc))
+    preset = league_setup.matching_preset(scoring, _available_league_presets())
+    return (None, preset) if preset else (scoring, "5x5")
+
+
+def _league_setup_params(settings, scoring, preset, legacy=None):
+    params = {"mode": "dd_dynasty", "preset": preset or "5x5",
+              **{name: getattr(settings, name) for name in _BOUNDS}}
+    if legacy:
+        params.update(cats=",".join(legacy.cats), pcats=",".join(legacy.pcats))
+        if not preset:
+            # Older links could set season categories while leaving the published
+            # dynasty order untouched. Adding a preset would opt them into reranking.
+            del params["preset"]
+    elif scoring:
+        params.update(scoring.params())
+    return params
+
+
+_CUSTOM_DYNASTY_LABEL = "Standard 5×5 dynasty"
+_LEAGUE_DIMENSIONS = {"teams": "team count", "budget": "budget", "roster": "roster size", "pslots": "prospect slots"}
+
+
+def _league_season_prices(scoring, settings):
+    args = (scoring.cats, scoring.pcats, settings.teams, settings.budget)
+    return _custom_dynasty_values(*args, scoring.points) if scoring.points else _custom_dynasty_values(*args)
+
+
+def _preset_display_row(row, rank, preset):
+    if preset == "5x5":
+        return dc_replace(row, rank=rank, value=row.value_for(preset))
+    # The snapshot carries one historical series, measured on the 5×5 board.
+    return dc_replace(row, rank=rank, value=row.value_for(preset), tier=None,
+                      value_history=(), context={**row.context, "chart_value_history": []})
 
 
 def _preset_rank_by_id(preset):
@@ -1581,6 +1654,17 @@ def _dynasty_category_state(args):
     return cats, pcats, active
 
 
+def _legacy_league_scoring(args):
+    if "league_scoring" in args or not (args.get("cats") or args.get("pcats")):
+        return None, False
+    cats, pcats, active = _dynasty_category_state(args)
+    try:
+        scoring = league_setup.from_payload({"mode": "categories", "cats": cats, "pcats": pcats})
+    except ValueError:
+        return None, False
+    return scoring, active
+
+
 def _dynasty_detail_category_state(args):
     """Use active Category Fit controls for detail cards when supplied."""
     from web.category_registry import canonicalize_cats
@@ -1615,10 +1699,13 @@ def _dynasty_category_summary(cats, pcats):
 
 
 @lru_cache(maxsize=16)
-def _custom_dynasty_values(cats, pcats, teams, budget):
-    """Feed-row id -> this-season auction dollars for a custom category tuple."""
-    config = build_config(mode="categories", cats=list(cats), pcats=list(pcats))
-    results = _redraft_value_players(_valuation_players(active_store=store), config)
+def _custom_dynasty_values(cats, pcats, teams, budget, points=()):
+    """Feed-row ID to this-season auction dollars under the selected scoring."""
+    config = league_setup.LeagueScoring(
+        "points" if points else "categories", cats, pcats, points
+    ).config()
+    players = _valuation_players(active_store=store)
+    results = _custom_league_points(players, config) if points else _redraft_value_players(players, config)
     dollars = _compute_replacement_dollars(results, RedraftSettings(teams=teams, budget=budget))
     result_by_projection_id = {}
     for result in results:
@@ -1990,7 +2077,8 @@ def _prospect_adapter_key(row):
         return None
 
 
-def _prospect_graphic_svg(rows, *, limit, position=None, search=None, noun="Prospects", footer_note=None):
+def _prospect_graphic_svg(rows, *, limit, position=None, search=None, noun="Prospects", footer_note=None,
+                          format_label=None):
     """Render an Ahead of the Curve-style SVG share graphic."""
     width = 1080
     header_height = 245
@@ -2006,10 +2094,14 @@ def _prospect_graphic_svg(rows, *, limit, position=None, search=None, noun="Pros
         height = header_height + max(len(rows), 1) * row_height + footer_height
     scope = f"{position} " if position else ""
     title = f"Top {limit} {scope}{noun}"
+    if format_label:
+        title += f" · {format_label}"
     if search:
         title += f" | {search}"
     updated = dd_store.generated_at[:10] if dd_store.generated_at else "current feed"
-    rank_kind = f"{position.upper()} RANK" if position else "LIST RANK"
+    rank_kind = "DYNASTY RANK" if format_label else (f"{position.upper()} RANK" if position else "LIST RANK")
+    source_board = "Dynasty" if format_label else "Prospects"
+    rank_note = "Ranks refer to the full Dynasty board." if format_label else "Rank numbers are local to this graphic."
 
     def svg_value_label(row):
         try:
@@ -2051,16 +2143,16 @@ def _prospect_graphic_svg(rows, *, limit, position=None, search=None, noun="Pros
         '<path d="M828 70 C912 30 996 28 1052 64" fill="none" stroke="#34e2c4" stroke-width="3" opacity=".55"/>',
         '<path d="M828 100 C916 60 996 58 1052 92" fill="none" stroke="#1c7a6c" stroke-width="2" opacity=".5"/>',
         '<text x="64" y="58" fill="#34e2c4" font-family="Space Grotesk,system-ui,Segoe UI,Helvetica,Arial,sans-serif" font-size="26" font-weight="700" letter-spacing="4">VALUCAST</text>',
-        '<text x="64" y="90" fill="#9197a6" font-family="Space Grotesk,system-ui,Segoe UI,Helvetica,Arial,sans-serif" font-size="18" font-weight="700" letter-spacing="0">Top Prospects</text>',
+        f'<text x="64" y="90" fill="#9197a6" font-family="Space Grotesk,system-ui,Segoe UI,Helvetica,Arial,sans-serif" font-size="18" font-weight="700" letter-spacing="0">Top {source_board}</text>',
         f'<text x="68" y="174" fill="#e8e9ee" font-family="Space Grotesk,system-ui,Segoe UI,Helvetica,Arial,sans-serif" font-size="32" font-weight="600">{escape(title)}</text>',
-        f'<text x="68" y="207" fill="#9197a6" font-family="system-ui,Segoe UI,Helvetica,Arial,sans-serif" font-size="17" font-weight="500">Filtered from the current prospect board | Updated {escape(updated)}</text>',
+        f'<text x="68" y="207" fill="#9197a6" font-family="system-ui,Segoe UI,Helvetica,Arial,sans-serif" font-size="17" font-weight="500">Filtered from the current {"dynasty" if format_label else "prospect"} board | Updated {escape(updated)}</text>',
     ]
 
     if not rows:
         parts.extend([
             '<rect x="72" y="255" width="952" height="108" rx="10" fill="#000000" opacity=".20"/>',
             '<rect x="64" y="245" width="952" height="108" rx="10" fill="url(#card)" stroke="#2a2c34" stroke-width="1"/>',
-            '<text x="112" y="310" fill="#9197a6" font-family="Space Grotesk,system-ui,Segoe UI,Helvetica,Arial,sans-serif" font-size="30" font-weight="600">No prospects found for this filter.</text>',
+            f'<text x="112" y="310" fill="#9197a6" font-family="Space Grotesk,system-ui,Segoe UI,Helvetica,Arial,sans-serif" font-size="30" font-weight="600">No {"players" if format_label else "prospects"} found for this filter.</text>',
         ])
     elif dense:
         cols = 2 if limit <= 50 else 5
@@ -2088,7 +2180,7 @@ def _prospect_graphic_svg(rows, *, limit, position=None, search=None, noun="Pros
                 parts.append(
                     f'<line x1="{x:.1f}" y1="{y}" x2="{x + cell_w:.1f}" y2="{y}" stroke="#2a2c34" stroke-width="1"/>'
                 )
-            rank = i + 1
+            rank = row.rank if format_label else i + 1
             value = svg_value_label(row)
             if cols == 2:
                 parts.extend([
@@ -2107,7 +2199,7 @@ def _prospect_graphic_svg(rows, *, limit, position=None, search=None, noun="Pros
         for i, row in enumerate(rows):
             y = header_height + i * row_height
             card_h = row_height - 10
-            rank = i + 1
+            rank = row.rank if format_label else i + 1
             positions = ", ".join(row.positions) if row.positions else "N/A"
             team = row.team or "FA"
             age = row.age if row.age is not None else "N/A"
@@ -2134,7 +2226,7 @@ def _prospect_graphic_svg(rows, *, limit, position=None, search=None, noun="Pros
             'font-weight="600">Preliminary</text>'
         )
     parts.extend([
-        f'<text x="64" y="{height - 44}" fill="#9197a6" font-family="system-ui,Segoe UI,Helvetica,Arial,sans-serif" font-size="16" font-weight="500">Generated from the Prospects tab filters. Rank numbers are local to this graphic.</text>',
+        f'<text x="64" y="{height - 44}" fill="#9197a6" font-family="system-ui,Segoe UI,Helvetica,Arial,sans-serif" font-size="16" font-weight="500">{escape(format_label) if format_label else "Generated from the Prospects tab filters."} {rank_note}</text>',
         f'<text x="64" y="{height - 20}" fill="#34e2c4" font-family="JetBrains Mono,Consolas,monospace" font-size="14" font-weight="600">valucast.app</text>',
         "</svg>",
     ])
@@ -2152,6 +2244,7 @@ def _prospect_graphic_png(
     footer_note=None,
     as_of=None,
     use_chart_history=False,
+    format_label=None,
 ):
     """Render an Ahead of the Curve-style PNG for easy posting/saving.
 
@@ -2203,10 +2296,12 @@ def _prospect_graphic_png(
             pieces.append(f"Age {row.age}")
         return " - ".join(pieces)
 
-    def rank_label(fallback):
-        return f"#{fallback}"
+    def rank_label(row, fallback):
+        return f"#{row.rank if format_label else fallback}"
 
-    def hero_rank_heading(fallback):
+    def hero_rank_heading(hero, fallback):
+        if format_label:
+            return f"dynasty rank #{hero.rank}"
         if position:
             return f"position rank #{fallback}"
         return f"list rank #{fallback}"
@@ -2272,6 +2367,8 @@ def _prospect_graphic_png(
     scope = f"{position.upper()} " if position else ""
     subtitle_date = _editorial_date(as_of if as_of is not None else dd_store.generated_at)
     subtitle = f"Top {limit} {scope}{noun} from the current board"
+    if format_label:
+        subtitle = f"{format_label} · {scope}Dynasty board"
     if search:
         subtitle = f"{subtitle} | {search}"
     if subtitle_date:
@@ -2319,7 +2416,7 @@ def _prospect_graphic_png(
 
             row = grid_rows[slot]
             row_rank = slot + 1
-            rank_text = rank_label(row_rank)
+            rank_text = rank_label(row, row_rank)
             score = value_label(row) or "--"
             # Wider right margin on the 2-col (tagged) layout so the value clears the
             # column divider instead of creeping into the next column.
@@ -2348,14 +2445,14 @@ def _prospect_graphic_png(
 
     if not rows:
         _graphic_glass_panel(img, draw, (48, 225, 1032, 360), radius=12)
-        draw.text((76, 276), "No prospects found for this filter.", fill=text, font=font(30, bold=True))
+        draw.text((76, 276), "No players found for this filter." if format_label else "No prospects found for this filter.", fill=text, font=font(30, bold=True))
     elif limit <= 10:
         # Compact variant for position top-10s: same voice, less empty space.
         hero = rows[0]
         leader = hero_kicker or ("POSITION LEADER" if position else "TOP PROSPECT")
         _graphic_glass_panel(img, draw, (48, 226, 1032, 532), radius=12)
         draw.text((70, 252), leader, fill=muted, font=font(20, bold=True))
-        draw.text((70, 282), hero_rank_heading(1).upper(), fill=muted, font=font(16, bold=True))
+        draw.text((70, 282), hero_rank_heading(hero, 1).upper(), fill=muted, font=font(16, bold=True))
         hero_name_font = font(43, bold=True)
         hero_name_lines = split_name_lines(draw, hero.name, hero_name_font, 540)
         for line_idx, line in enumerate(hero_name_lines):
@@ -2381,7 +2478,7 @@ def _prospect_graphic_png(
             col, r = idx % cols, idx // cols
             x, y = start_x + col * (cell_w + 24), start_y + r * (cell_h + 18)
             draw.rounded_rectangle((x, y, x + cell_w, y + cell_h), radius=8, fill=card_2, outline=border, width=1)
-            draw.text((x + 18, y + 16), rank_label(idx + 2), fill=blue, font=font(21, bold=True))
+            draw.text((x + 18, y + 16), rank_label(row, idx + 2), fill=blue, font=font(21, bold=True))
             # One line, stepping the size down to fit: two wrapped 24pt lines
             # (y+52 and y+79, ~28px tall) collided with the tag at y+98 on long
             # names like "Pete Crow-Armstrong".
@@ -2437,7 +2534,7 @@ def _prospect_graphic_png(
         leader = hero_kicker or ("POSITION LEADER" if position else "TOP PROSPECT")
         _graphic_glass_panel(img, draw, (48, 226, 418, 540), radius=12)
         draw.text((70, 252), leader, fill=muted, font=font(20, bold=True))
-        draw.text((70, 282), hero_rank_heading(1).upper(), fill=muted, font=font(15, bold=True))
+        draw.text((70, 282), hero_rank_heading(hero, 1).upper(), fill=muted, font=font(15, bold=True))
         hero_name_font = font(31, bold=True)
         hero_name_lines = split_name_lines(draw, hero.name, hero_name_font, 320)
         for line_idx, line in enumerate(hero_name_lines):
@@ -2452,7 +2549,7 @@ def _prospect_graphic_png(
             x = 435 + (idx % 2) * 307
             y = 226 + (idx // 2) * 164
             _graphic_glass_panel(img, draw, (x, y, x + 291, y + 149), radius=12)
-            draw.text((x + 18, y + 18), rank_label(idx + 2), fill=blue, font=font(19, bold=True))
+            draw.text((x + 18, y + 18), rank_label(row, idx + 2), fill=blue, font=font(19, bold=True))
             support_name_font = font(20, bold=True)
             support_name_lines = split_name_lines(draw, row.name, support_name_font, 250)
             for line_idx, line in enumerate(support_name_lines[:2]):
@@ -2480,7 +2577,7 @@ def _prospect_graphic_png(
                 draw.line((x, y, x, y + cell_h), fill=border, width=1)
             if r:
                 draw.line((x, y, x + cell_w, y), fill=border, width=1)
-            draw.text((x + 14, y + 14), rank_label(idx + 6), fill=blue, font=font(19, bold=True))
+            draw.text((x + 14, y + 14), rank_label(row, idx + 6), fill=blue, font=font(19, bold=True))
             draw.text((x + cell_w - 86, y + 16), note_label(row), fill=muted, font=font(14, bold=True))
             draw.text((x + 14, y + 50), fit_text(draw, row.name, font(22, bold=True), 290), fill=text, font=font(22, bold=True))
             draw.text((x + 14, y + 84), fit_text(draw, tag(row), font(18), 230), fill=muted, font=font(18))
@@ -4345,7 +4442,9 @@ def _snapshot_availability_status_sentence(row):
 def _card_value_fields(mode, row, context):
     """Mode-switched values for the shared player card renderer."""
     if mode == "dynasty":
-        subtitle = "dynasty value + MLB Statcast context"
+        subtitle = context.get("scoring_display_label") or context.get("additional_preset_label") or "dynasty value + MLB Statcast context"
+        if context.get("history_scoring_label"):
+            subtitle += " · 5×5 history"
         generated = _editorial_date(dd_store.generated_at)
         if generated:
             subtitle = f"{subtitle} - {generated}"
@@ -4360,7 +4459,7 @@ def _card_value_fields(mode, row, context):
         )
         value_notes = _dynasty_confidence_lines(row)
         preset_items = _dynasty_value_preset_items(row)
-        if preset_items:
+        if preset_items and not context.get("additional_preset_label"):
             value_notes.append(" / ".join(f"{label} {val}" for label, val in preset_items[:2]))
         momentum_label = _value_momentum_label(row, for_chart=True)
         return {
@@ -4573,23 +4672,36 @@ def _build_dynasty_context(args, *, full_export=False):
     search = args.get("search", "")
     settings = parse_league_settings(args)
     cats, pcats, custom_cats_active = _dynasty_category_state(args)
+    custom, active_preset = _league_selection(args)
+    editor = custom or league_setup.from_preset(active_preset or "5x5")
+    prospect_mode = args.get("mode") == "prospects"
+    legacy, legacy_active = (None, False) if prospect_mode else _legacy_league_scoring(args)
+    if legacy and active_preset not in ADDITIONAL_DYNASTY_PRESET_LABELS:
+        editor = legacy
+    if not prospect_mode and (custom or args.get("league_scoring") or not (args.get("cats") or args.get("pcats"))):
+        cats, pcats = list(editor.cats), list(editor.pcats)
+        custom_cats_active = bool(custom)
     rank_by = args.get("rank_by", "dynasty")
     if rank_by not in ("dynasty", "now") or not custom_cats_active:
         rank_by = "dynasty"
     preset_value_enabled = os.environ.get("VALUCAST_DYNASTY_PRESET_VALUE", "1") == "1"
-    active_preset = _active_value_preset(args)
+    additional_preset_label = ADDITIONAL_DYNASTY_PRESET_LABELS.get(active_preset)
+    if additional_preset_label and args.get("mode") == "prospects":
+        abort(400, description=f"{additional_preset_label} is a Dynasty board format.")
+    # Category-Fit inputs can still be present in a shared or bookmarked URL.
+    scoring_cats, scoring_pcats = cats, pcats
+    if additional_preset_label:
+        native = DYNASTY_VALUE_PRESETS[active_preset]
+        scoring_cats, scoring_pcats = native["cats"], native["pcats"]
+        rank_by = "dynasty"
     rows = dd_store.filter(pool=pool or None, position=position or None, search=search or None)
     preset_rank_by_id = _preset_rank_by_id(active_preset)
-    now_dollars = (
-        _custom_dynasty_values(tuple(cats), tuple(pcats), settings.teams, settings.budget)
-        if custom_cats_active else {}
-    )
-    if active_preset:
-        rows = sorted(
-            rows,
-            key=lambda row: preset_rank_by_id[row.id],
-        )
-    elif rank_by == "now":
+    now_dollars = {}
+    if custom_cats_active:
+        costs_args = (tuple(scoring_cats), tuple(scoring_pcats), settings.teams, settings.budget)
+        now_dollars = (_custom_dynasty_values(*costs_args, custom.points)
+                       if custom and custom.mode == "points" else _custom_dynasty_values(*costs_args))
+    if rank_by == "now" and (custom or not active_preset):
         rows = sorted(
             rows,
             key=lambda row: (
@@ -4598,11 +4710,26 @@ def _build_dynasty_context(args, *, full_export=False):
                 row.dynasty_rank,
             ),
         )
+    elif active_preset:
+        rows = sorted(rows, key=lambda row: preset_rank_by_id[row.id])
     total_rows = len(rows)
     row_limit = None if full_export or args.get("limit") == "all" else 200
     rows = rows[:row_limit]
     dynasty_dollars, tiers = _dynasty_metadata(settings, preset=active_preset)
     summary = f"{settings.summary()} · {_dynasty_category_summary(cats, pcats)}"
+    if not prospect_mode:
+        if custom:
+            summary = f"{settings.summary()} · {_CUSTOM_DYNASTY_LABEL} · Custom {custom.mode} for Now $"
+        elif active_preset or not custom_cats_active:
+            summary = f"{settings.summary()} · {_TRADE_PRESET_LABELS.get(active_preset or '5x5')}"
+        if legacy_active:
+            summary = f"{settings.summary()} · {_TRADE_PRESET_LABELS[active_preset] if active_preset else _CUSTOM_DYNASTY_LABEL} · Custom categories for Now $"
+    review = args.get("league_review")
+    review_notice = _LEAGUE_REVIEW_NOTICES.get(review)
+    if review_notice and args.get("league_kept"):
+        kept = [label for k, label in _LEAGUE_DIMENSIONS.items() if k in args.get("league_kept").split(",")]
+        if kept:
+            review_notice += " Your existing settings were kept for " + ", ".join(kept) + "."
     return {
         "mode": "dd_dynasty",
         "pool": pool,
@@ -4615,7 +4742,7 @@ def _build_dynasty_context(args, *, full_export=False):
         "dyn_stats_map": _dynasty_stats_map(),
         # Stat columns follow the active category selection (7/2: they were
         # pinned to the classic 10, so preset swaps never changed the board).
-        "dyn_stat_cats": tuple(cats) + tuple(pcats),
+        "dyn_stat_cats": tuple(scoring_cats) + tuple(scoring_pcats),
         "dyn_stat_labels": _CAT_DISPLAY_LABELS,
         "dynasty_dollars": dynasty_dollars,
         "now_dollars": now_dollars,
@@ -4629,7 +4756,10 @@ def _build_dynasty_context(args, *, full_export=False):
         "active_preset": active_preset,
         "preset_rank_by_id": preset_rank_by_id,
         "preset_value_enabled": preset_value_enabled,
-        "dynasty_value_presets": list(DYNASTY_VALUE_PRESETS),
+        "dynasty_value_presets": [p for p in DYNASTY_VALUE_PRESETS if _dynasty_preset_available(p)],
+        "dynasty_value_preset_labels": _TRADE_PRESET_LABELS,
+        "additional_preset_label": additional_preset_label,
+        "additional_preset_labels": ADDITIONAL_DYNASTY_PRESET_LABELS,
         "tiers": tiers,
         "dd_available": dd_store.is_available,
         "dd_generated_at": dd_store.generated_at,
@@ -4637,12 +4767,36 @@ def _build_dynasty_context(args, *, full_export=False):
         "as_of": dd_store.generated_at or store.as_of,
         "horizon": "dynasty",
         "league_settings": settings,
+        "league_setup": {
+            "mode": editor.mode, "cats": list(editor.cats), "pcats": list(editor.pcats),
+            "point_fields": league_setup.point_fields(editor), "point_abs_max": POINT_ABS_MAX,
+            "custom": bool(custom or (legacy_active and active_preset in (None, "5x5"))),
+            "legacy": bool(legacy), "custom_season": bool(custom or legacy_active),
+            "review": bool(review_notice), "notice": review_notice,
+            "params": _league_setup_params(settings, custom, active_preset, legacy),
+        },
         "config_summary": summary,
         "cutoff_rank": settings.roster_cutoff,
     }
 
 
-def _merge_two_way_players(results: list[ValuationResult]) -> list[ValuationResult]:
+def _custom_league_points(players, config):
+    """Score complete player lines using the league's signed events before dollar allocation."""
+    required = {pool: {r.stat for r in config.point_rules if r.applies_to(pool)} for pool in PlayerPool}
+    incomplete = set()
+    eligible = []
+    for player in players:
+        stats = required[player.pool]
+        if stats:
+            if all(stat in player.stats for stat in stats):
+                eligible.append(player)
+            else:
+                incomplete.add(player.metadata.get("base_id", player.id))
+    eligible = [p for p in eligible if p.metadata.get("base_id", p.id) not in incomplete]
+    return _merge_two_way_players(ValuationEngine().value_players(eligible, config), raw_points=True)
+
+
+def _merge_two_way_players(results: list[ValuationResult], *, raw_points=False) -> list[ValuationResult]:
     """Merge results for two-way players (e.g. Ohtani as hitter + pitcher).
 
     Combines total_value, category_values, raw_values, and z_scores into one entry.
@@ -4666,7 +4820,7 @@ def _merge_two_way_players(results: list[ValuationResult]) -> list[ValuationResu
         others = [r for r in group if r is not base]
 
         # Extra contributions omit the pool-floor offset already included in the base.
-        total_value = base.total_value + sum(
+        total_value = sum(r.points for r in group) if raw_points else base.total_value + sum(
             max(0.0, VolumeMultiplier()._multiplier(r) * sum(r.category_values.values()))
             * (REDRAFT_PITCHER_ANCHOR if r.player.pool in _PITCHER_POOLS else 1.0)
             for r in others
@@ -4683,7 +4837,9 @@ def _merge_two_way_players(results: list[ValuationResult]) -> list[ValuationResu
                 if z_scores.get(k, 0) == 0 and v != 0:
                     z_scores[k] = v
             for k, v in other.category_values.items():
-                if category_values.get(k, 0) == 0 and v != 0:
+                if raw_points:
+                    category_values[k] = category_values.get(k, 0) + v
+                elif category_values.get(k, 0) == 0 and v != 0:
                     category_values[k] = v
 
         # Combine positions
@@ -4704,7 +4860,7 @@ def _merge_two_way_players(results: list[ValuationResult]) -> list[ValuationResu
             raw_values=raw_values,
             z_scores=z_scores,
             category_values=category_values,
-            points=base.points,
+            points=total_value if raw_points else base.points,
         )
         merged.append(merged_result)
 
@@ -5485,6 +5641,69 @@ def _import_rate_limited(ip: str) -> bool:
     return limited
 
 
+def _league_import_limited():
+    forwarded = request.headers.get("X-Forwarded-For", "")
+    ip = forwarded.split(",")[-1].strip() if forwarded else (request.remote_addr or "?")
+    return not app.config.get("TESTING") and _import_rate_limited(ip)
+
+
+_LEAGUE_REVIEW_NOTICES = {
+    "1": "Review your scoring. The provider did not supply a complete, supported scoring definition.",
+    "fetch": "We couldn't read that public league. Check the link or enter your settings.",
+    "busy": "Too many import attempts. Try again in a minute.",
+    "adjusted-k-bb": "Fantrax lists an adjustment to K/BB. Confirm your league rule before using ValuCast’s standard K/BB.",
+}
+
+
+@app.route("/dynasty/league-setup", methods=["GET", "POST"])
+def dynasty_league_setup():
+    args = request.form if request.method == "POST" else request.args
+    settings = parse_league_settings(args)
+    custom, preset = _league_selection(args)
+    if args.get("league_scoring") is None and args.get("preset") and not preset:
+        abort(400, description="Choose an available scoring format.")
+    if request.method == "GET" and not (args.get("preset") or args.get("league_scoring")):
+        abort(400, description="Choose your league's scoring.")
+    review = None
+    kept = []
+    if request.method == "POST":
+        if _league_import_limited():
+            review = "busy"
+        else:
+            try:
+                partial, _ = import_league((args.get("league_url") or "").strip())
+            except ImportError_:
+                review = "fetch"
+            else:
+                kept = [name for name in _LEAGUE_DIMENSIONS if name not in partial]
+                settings = parse_league_settings({name: partial.get(name, getattr(settings, name))
+                                                 for name in _BOUNDS})
+                try:
+                    imported = league_setup.from_payload(partial.get("scoring"))
+                except ValueError:
+                    review = "adjusted-k-bb" if partial.get("scoring_review") == "adjusted-k-bb" else "1"
+                else:
+                    preset = league_setup.matching_preset(imported, _available_league_presets())
+                    custom = None if preset else imported
+    legacy, _ = _legacy_league_scoring(args) if review else (None, False)
+    params = _league_setup_params(settings, custom, preset, legacy)
+    for k in ("pool", "position", "search"):
+        if args.get(k):
+            params[k] = args[k][:128]
+    if args.get("limit") == "all":
+        params["limit"] = "all"
+    if custom and args.get("rank_by") == "now":
+        params["rank_by"] = "now"
+    if review:
+        params["league_review"] = review
+        if kept:
+            params["league_kept"] = ",".join(kept)
+    fragment = "" if review else "#league-applied"
+    if not review and kept:
+        fragment += "&kept=" + ",".join(kept)
+    return redirect("/?" + urlencode(params) + fragment, code=303)
+
+
 @app.route("/league-import")
 def league_import():
     """Fill the dynasty setup knobs from a league URL. Self-contained seam —
@@ -5505,10 +5724,7 @@ def league_import():
     }
     # Rightmost XFF hop is the one Render's proxy appended; the leftmost is
     # client-supplied and made the rate limit trivially spoofable.
-    forwarded = request.headers.get("X-Forwarded-For", "")
-    ip = (forwarded.split(",")[-1].strip() if forwarded
-          else (request.remote_addr or "?"))
-    if not app.config.get("TESTING") and _import_rate_limited(ip):
+    if _league_import_limited():
         return render_template(
             "partials/setup_dynasty.html",
             league_settings=current, import_refresh=False,
@@ -8184,29 +8400,30 @@ def positional_share_card_png(position):
 _VALUE_MAP_CACHE = (None, None)  # (generation_key, players) — swapped atomically
 
 
-def _value_map_payload():
+def _value_map_payload(preset=None):
     """Memoized value-map payload, keyed on the DD feed generation. The map's
     three consumers (/map, /api/value-map-players, the share card) all read this
     ~2,700-row list built from the full dd_store; it changes only on a daily
     refresh (new `generated_at`). Consumers treat the list as read-only."""
     global _VALUE_MAP_CACHE
-    key = dd_store.generated_at
+    key = (dd_store.generated_at, preset)
     cached_key, cached_players = _VALUE_MAP_CACHE  # one read of the tuple ref
     if cached_key == key and cached_players is not None:
         return cached_players
-    players = _value_map_players(dd_store.get_all()) if dd_store.is_available else []
+    players = _value_map_players(dd_store.get_all(), preset) if dd_store.is_available else []
     # Build the (key, players) pair fully, then swap the tuple in one assignment
     # (no key-before-payload window under --threads 4; worst case = duplicate build).
     _VALUE_MAP_CACHE = (key, players)
     return players
 
 
-def _value_map_players(rows):
+def _value_map_players(rows, preset=None):
     """Slim, committed-feed-only payload for the value map."""
+    ranks = _preset_rank_by_id(preset)
     payload = []
     pitcher_positions = {"SP", "RP", "P"}
     for row in rows:
-        if row.age is None or row.dynasty_value is None:
+        if not preset and (row.age is None or row.dynasty_value is None):
             continue
         positions = list(row.positions or ())
         primary = positions[0] if positions else "DH"
@@ -8218,12 +8435,14 @@ def _value_map_players(rows):
             group = "rp"
         else:
             group = "hitter"
+        value = row.value_for(preset) if preset else row.dynasty_value
         payload.append({
             "id": row.id,
             "name": row.name,
             "age": row.age,
-            "value": row.dynasty_value,
-            "display_value": _trade_display_value(row.dynasty_value),
+            "value": value,
+            "display_value": _trade_display_value(value),
+            **({"format_rank": ranks[row.id]} if preset else {}),
             "position": primary,
             "group": group,
             "player_type": row.player_type,
@@ -8249,7 +8468,8 @@ def value_map():
 
 @app.route("/api/value-map-players")
 def value_map_players_api():
-    players = _value_map_payload()
+    preset = request.args.get("preset")
+    players = _value_map_payload(_active_value_preset(request.args) if preset in ADDITIONAL_DYNASTY_PRESET_LABELS else None)
     return jsonify({
         "players": players,
         "count": len(players),
@@ -8289,6 +8509,7 @@ _TRADE_PRESET_LABELS = {
     "7x7": "7x7",
     "7x7_ops": "7x7 OPS",
     "points": "Points",
+    **ADDITIONAL_DYNASTY_PRESET_LABELS,
 }
 _TRADE_MAX_PER_SIDE = 6         # guard: cap each side (matches the URL param cap)
 
@@ -8386,7 +8607,7 @@ def _trade_display_value(value):
     return round(float(value), 1)
 
 
-def _trade_piece(row, value=None):
+def _trade_piece(row, value=None, preset=None):
     """Read an existing PublicSnapshotRow into a template-friendly dict.
     No computation -- just display fields the verdict page needs."""
     is_prospect = row.is_prospect
@@ -8394,6 +8615,8 @@ def _trade_piece(row, value=None):
         f"P#{row.prospect_rank}" if is_prospect and row.prospect_rank
         else (f"#{row.dynasty_rank}" if row.dynasty_rank else None)
     )
+    if preset in ADDITIONAL_DYNASTY_PRESET_LABELS:
+        rank_label = f"#{_preset_rank_by_id(preset)[row.id]}"
     pos = "/".join(row.positions or ()) or (row.role or "")
     # confidence is coerced to {"level": "<word>"} in the served data (verified);
     # read ["level"]. Handle a bare string / None defensively.
@@ -8447,6 +8670,10 @@ def _trade_league_context(args, trade_rows):
     enabled = args.get("league") == "1"
     settings = parse_league_settings(args)
     raw_preset = (args.get("preset") or "").strip()
+    if raw_preset in ADDITIONAL_DYNASTY_PRESET_LABELS:
+        _active_value_preset({"preset": raw_preset})
+        if not enabled:
+            abort(400, description=f"Select league mode to use {ADDITIONAL_DYNASTY_PRESET_LABELS[raw_preset]} for trades.")
     preset = raw_preset if enabled and raw_preset in DYNASTY_VALUE_PRESETS else None
     raw_window = (args.get("window") or "").strip()
     window = raw_window if enabled and raw_window in _TRADE_WINDOW_LABELS else "balanced"
@@ -8455,6 +8682,9 @@ def _trade_league_context(args, trade_rows):
         and all(preset in getattr(row, "value_by_preset", {}) for row in trade_rows)
     )
     preset_fell_back = bool(enabled and preset and trade_rows and not preset_applied)
+
+    if preset_fell_back and preset in ADDITIONAL_DYNASTY_PRESET_LABELS:
+        abort(409, description=f"{ADDITIONAL_DYNASTY_PRESET_LABELS[preset]} is missing a selected player’s value.")
 
     def selected_value(row):
         value = row.value_for(preset) if preset_applied else row.dynasty_value
@@ -8549,10 +8779,11 @@ def _build_trade_page_context(args):
         legacy_pairs.append(("give", ",".join(give_resolved)))
     if get_resolved:
         legacy_pairs.append(("get", ",".join(get_resolved)))
+    search_preset = league_context["preset"] if league_context["preset"] in ADDITIONAL_DYNASTY_PRESET_LABELS else None
     return {
         "mode": "dd_dynasty",                 # so footer/context branches match the board
-        "give_pieces": [_trade_piece(r, value_of(r)) for r in give_rows],
-        "get_pieces": [_trade_piece(r, value_of(r)) for r in get_rows],
+        "give_pieces": [_trade_piece(r, value_of(r), league_context["preset"]) for r in give_rows],
+        "get_pieces": [_trade_piece(r, value_of(r), league_context["preset"]) for r in get_rows],
         "give_ids": give_resolved,
         "get_ids": get_resolved,
         "give_param": ",".join(give_resolved),
@@ -8565,9 +8796,13 @@ def _build_trade_page_context(args):
         "legacy_trade_url": (
             f"/trade?{urlencode(legacy_pairs)}" if legacy_pairs else "/trade"
         ),
-        "trade_preset_options": list(_TRADE_PRESET_LABELS.items()),
+        "trade_preset_options": [(p, label) for p, label in _TRADE_PRESET_LABELS.items()
+                                 if _dynasty_preset_available(p) and (p not in ADDITIONAL_DYNASTY_PRESET_LABELS
+                                     or os.environ.get("VALUCAST_DYNASTY_PRESET_VALUE", "1") == "1")],
         "trade_window_options": list(_TRADE_WINDOW_LABELS.items()),
-        "map_data_url": "/api/value-map-players",   # the search payload the JS loads
+        "map_data_url": (f"/api/value-map-players?{urlencode({'preset': search_preset})}"
+                         if search_preset else "/api/value-map-players"),
+        "trade_search_preset": search_preset,
         "as_of": dd_store.generated_at or store.as_of,
         "dd_generated_at": dd_store.generated_at,
         "dd_available": dd_store.is_available,
@@ -8712,7 +8947,7 @@ def _trade_share_card_png(
             draw.rectangle((x + 1, top, x + w - 1, top + row_h), fill=fill)
             if idx:
                 draw.line((x + 16, top, x + w - 16, top), fill=border, width=1)
-            piece = _trade_piece(row, value_of(row))
+            piece = _trade_piece(row, value_of(row), league_context["preset"])
             name = _graphic_fit_text(draw, piece["name"], f_name, 560)
             draw.text((x + 20, top + 7), name, fill=text, font=f_name)
             meta_parts = [piece["rank_label"], piece["team"], piece["pos"]]
@@ -11011,9 +11246,17 @@ def health_ready():
 
 def _build_dynasty_player_detail_context(player_id, args, *, prospect_score_mode=False):
     """Shared DD player-detail context for dynasty/prospect detail surfaces."""
+    custom, active_preset = _league_selection(args)
+    legacy, legacy_active = (None, False) if prospect_score_mode else _legacy_league_scoring(args)
     dd_row = dd_store.get_by_id(player_id)
     if dd_row is None:
         return None
+    selected_label = (_CUSTOM_DYNASTY_LABEL if custom or (legacy_active and not active_preset)
+                      else _TRADE_PRESET_LABELS.get(active_preset))
+    additional_preset_label = ADDITIONAL_DYNASTY_PRESET_LABELS.get(active_preset) if not prospect_score_mode else None
+    if additional_preset_label:
+        dd_row = _preset_display_row(dd_row, _preset_rank_by_id(active_preset)[dd_row.id], active_preset)
+    legacy_season = (league_setup.from_preset(active_preset) if legacy and additional_preset_label else legacy)
 
     mlb_stats = None
     mlb_stats_actual = None
@@ -11127,14 +11370,20 @@ def _build_dynasty_player_detail_context(player_id, args, *, prospect_score_mode
     dyn_category_summary = None
     if matches:
         dyn_cats, dyn_pcats, fit_active = _dynasty_detail_category_state(args)
+        scoring = custom or legacy_season or (league_setup.from_preset(active_preset) if active_preset else None)
+        if scoring and not fit_active:
+            dyn_cats, dyn_pcats = list(scoring.cats), list(scoring.pcats)
         # build_config treats an empty side as "use default"; use one
         # harmless category instead, then filter it from the detail table.
-        config = build_config(
+        config = scoring.config() if scoring and scoring.mode == "points" and not fit_active else build_config(
             mode="categories", cats=dyn_cats or ["R"],
             pcats=dyn_pcats or ["K"], rules_str="",
             pt_params=None, split_rp=False, weights=None,
         )
-        detail_results = _redraft_value_players(_valuation_players(active_store=store), config)
+        detail_players = _valuation_players(active_store=store)
+        detail_results = (_custom_league_points(detail_players, config)
+                          if custom and custom.mode == "points" and not fit_active else
+                          _redraft_value_players(detail_players, config))
         ids = {m.id for m in matches}
         ids |= {m.metadata.get("base_id") or m.id for m in matches}
         dyn_result = next(
@@ -11146,15 +11395,19 @@ def _build_dynasty_player_detail_context(player_id, args, *, prospect_score_mode
                 category for category in dyn_categories
                 if category.id in requested
             ]
-        dyn_category_summary = _dynasty_category_summary(dyn_cats, dyn_pcats)
+        dyn_category_summary = ("Custom points" if custom and custom.mode == "points" and not fit_active else
+                                selected_label if scoring and not (custom or legacy) and not fit_active else
+                                _dynasty_category_summary(dyn_cats, dyn_pcats))
 
     prospect_score_mode = prospect_score_mode and dd_row.is_prospect
-    active_preset = _active_value_preset(args)
     has_preset_values = hasattr(dd_row, "value_for")
     tuned = bool(
         not prospect_score_mode and has_preset_values and active_preset
         and dd_row.value_is_league_tuned(active_preset)
     )
+    settings = parse_league_settings(args)
+    season_scoring = custom or (legacy_season if legacy_active else None)
+    custom_now = _league_season_prices(season_scoring, settings).get(dd_row.id) if season_scoring else None
     context = {
         "row": dd_row,
         "prospect_score_mode": prospect_score_mode,
@@ -11165,9 +11418,18 @@ def _build_dynasty_player_detail_context(player_id, args, *, prospect_score_mode
         ),
         "headline_rank": (
             profile_stat_context.get("prospect_model_rank", dd_row.prospect_rank) if prospect_score_mode
-            else _preset_rank_by_id(active_preset).get(dd_row.id) if tuned else dd_row.dynasty_rank
+            else _preset_rank_by_id(active_preset).get(dd_row.id, dd_row.dynasty_rank) if tuned else dd_row.dynasty_rank
         ),
-        "preset_label": _TRADE_PRESET_LABELS.get(active_preset) if tuned else None,
+        "preset_label": selected_label if tuned or custom or (legacy_active and not active_preset) else None,
+        "additional_preset_label": additional_preset_label,
+        "scoring_display_label": selected_label if not prospect_score_mode else None,
+        "history_scoring_label": ("5×5 history" if not prospect_score_mode and active_preset not in (None, "5x5")
+                                  and not additional_preset_label and chart_value_history(dd_row) else None),
+        "league_setup": {"custom": bool(custom or (legacy_active and active_preset in (None, "5x5"))),
+                         "legacy": bool(legacy), "custom_season": bool(season_scoring),
+                         "mode": season_scoring.mode if season_scoring else None,
+                         "params": _league_setup_params(settings, custom, active_preset, legacy)},
+        "custom_now_dollars": custom_now,
         "dyn_result": dyn_result,
         "dyn_categories": dyn_categories,
         "dyn_category_summary": dyn_category_summary,
@@ -11207,7 +11469,10 @@ def player_detail(player_id):
             projection = active.get_by_id(player_id)
             player_name = projection.name if projection else None
         if player_name:
-            return redirect("/?" + urlencode({"mode": mode, "search": player_name}))
+            params = {"mode": mode, "search": player_name}
+            if mode == "dd_dynasty" and request.args.get("preset") in ADDITIONAL_DYNASTY_PRESET_LABELS:
+                params["preset"] = _active_value_preset(request.args)
+            return redirect("/?" + urlencode(params))
 
     if mode in ("dd_dynasty", "prospects") and dd_store.is_available:
         context = _build_dynasty_player_detail_context(
@@ -11256,11 +11521,22 @@ def compare():
         ctx = _build_dynasty_context(request.args)
         if mode == "prospects":
             _apply_prospect_board_context(ctx, request.args)
-        rows = ctx["dd_rows"]
-        r1 = next((row for row in rows if row.id == p1_id), None)
-        r2 = next((row for row in rows if row.id == p2_id), None)
+            rows = ctx["dd_rows"]
+            r1 = next((row for row in rows if row.id == p1_id), None)
+            r2 = next((row for row in rows if row.id == p2_id), None)
+        else:
+            # A player may still be selected after the manager changes a filter.
+            r1, r2 = dd_store.get_by_id(p1_id), dd_store.get_by_id(p2_id)
+        display_label = None
+        if mode == "dd_dynasty" and ctx.get("active_preset"):
+            preset = ctx["active_preset"]
+            display_label = (_CUSTOM_DYNASTY_LABEL if ctx.get("league_setup", {}).get("custom")
+                             else _TRADE_PRESET_LABELS[preset])
+            ranks = ctx["preset_rank_by_id"]
+            r1, r2 = (_preset_display_row(row, ranks[row.id], preset) if row else None for row in (r1, r2))
         return render_template(
             "partials/compare_modal_dynasty.html",
+            additional_preset_label=display_label, league_setup=ctx.get("league_setup"),
             r1=r1,
             r2=r2,
             mode=mode,
@@ -11316,6 +11592,14 @@ def export_csv():
                   "Publication Note", "League Rank", "Valued Age"]
         if mode == "prospects":
             header += ["Scouting score", "Scouting rank"]
+        custom = mode == "dd_dynasty" and ctx.get("league_setup", {}).get("custom")
+        export_label = (_CUSTOM_DYNASTY_LABEL if custom else
+                        _TRADE_PRESET_LABELS.get(active_preset) if mode == "dd_dynasty" else None)
+        if export_label:
+            header.append("Scoring format")
+        season_price = mode == "dd_dynasty" and ctx.get("league_setup", {}).get("custom_season")
+        if season_price:
+            header.append("Custom season Now $")
         writer.writerow(header)
         for board_rank, row in enumerate(rows, 1):
             confidence = row.confidence or {}
@@ -11344,6 +11628,10 @@ def export_csv():
                     getattr(row, "prospect_score", row.dynasty_value) if row.is_prospect else "",
                     model_context.get("prospect_model_rank", row.prospect_rank) if row.is_prospect else "",
                 ]
+            if export_label:
+                csv_row.append(export_label)
+            if season_price:
+                csv_row.append(ctx["now_dollars"].get(row.id, ""))
             writer.writerow(csv_row)
 
         response = make_response(output.getvalue())
@@ -11698,7 +11986,7 @@ def dynasty_player_card_preview(player_id):
     page_url = f"/dynasty/player-card/{player_id}{suffix}"
     html = build_share_preview_html(
         title=f"{row.name} | Dynasty Value Card",
-        subtitle=f"{row.name} - dynasty value + MLB Statcast context",
+        subtitle=f"{row.name} - {context.get('scoring_display_label') or context.get('additional_preset_label') or 'dynasty value + MLB Statcast context'}",
         png_url=png_url,
         filename=filename,
         public_png_url=_public_url(png_url),
@@ -11757,6 +12045,23 @@ def _dynasty_share_rows(pool=None, position=None, search=None):
     )
 
 
+def _dynasty_share_selection(pool, position, search, limit):
+    custom, preset = _league_selection(request.args)
+    legacy, legacy_active = _legacy_league_scoring(request.args)
+    if not preset and not legacy:
+        return _dynasty_share_rows(pool, position, search)[:limit], None
+    ranks = _preset_rank_by_id(preset)
+    rows = sorted(dd_store.filter(pool, position, search), key=lambda row: ranks.get(row.id, row.dynasty_rank))
+    label = _CUSTOM_DYNASTY_LABEL if custom or not preset else _TRADE_PRESET_LABELS[preset]
+    season_order = custom or (legacy if legacy_active and not preset else None)
+    if season_order and request.args.get("rank_by") == "now":
+        dollars = _league_season_prices(season_order, parse_league_settings(request.args))
+        rows.sort(key=lambda row: (row.id not in dollars, -dollars.get(row.id, 0), row.dynasty_rank))
+        label += " · Ordered by custom Now $"
+    selected = [_preset_display_row(row, ranks[row.id], preset) if preset else row for row in rows[:limit]]
+    return selected, label
+
+
 def _dynasty_share_scope(pool, position):
     parts = []
     if pool and pool.lower() not in ("all", ""):
@@ -11775,6 +12080,15 @@ def dynasty_share_card():
     position = request.args.get("position") or None
     search = request.args.get("search") or None
     params = {"limit": limit}
+    rows, preset_label = _dynasty_share_selection(pool, position, search, limit)
+    if preset_label:
+        custom, preset = _league_selection(request.args)
+        settings = parse_league_settings(request.args)
+        legacy, _ = _legacy_league_scoring(request.args)
+        params.update({k: v for k, v in _league_setup_params(settings, custom, preset, legacy).items()
+                       if k != "mode" and (k not in _BOUNDS or k in request.args)})
+        if (custom or legacy) and request.args.get("rank_by") == "now":
+            params["rank_by"] = "now"
     if pool:
         params["pool"] = pool
     if position:
@@ -11787,6 +12101,9 @@ def dynasty_share_card():
     if search:
         title = f"{title} | {search}"
     preview_title = f"ValuCast Dynasty Top {limit}"
+    if preset_label:
+        title += f" · {preset_label}"
+        preview_title += f" · {preset_label}"
     if scope:
         preview_title = f"{preview_title} - {scope}"
     if search:
@@ -11800,10 +12117,10 @@ def dynasty_share_card():
         public_page_url=_public_url("/dynasty/share-card?" + urlencode(params)),
         description="ValuCast's current dynasty board, from the live Dynasty tab.",
         image_alt=preview_title,
-        back_url="/?mode=dd_dynasty",
+        back_url="/?" + urlencode({"mode": "dd_dynasty", **{k: v for k, v in params.items() if k != "limit"}}),
         back_label="Back to dynasty",
         preliminary=(_prospect_publication_status() == "preliminary" and any(
-            row.is_prospect for row in _dynasty_share_rows(pool, position, search)[:limit]
+            row.is_prospect for row in rows
         )),
     )
     response = make_response(html)
@@ -11819,15 +12136,16 @@ def dynasty_share_card_png():
     pool = request.args.get("pool") or None
     position = request.args.get("position") or None
     search = request.args.get("search") or None
-    rows = _dynasty_share_rows(pool, position, search)[:limit]
+    rows, preset_label = _dynasty_share_selection(pool, position, search, limit)
     png = _prospect_graphic_png(
         rows,
         limit=limit,
         position=position,
         search=search,
         noun="Dynasty",
-        hero_kicker="TOP DYNASTY ASSET",
-        footer_note=DYNASTY_SHARE_FOOTER,
+        hero_kicker="DYNASTY PLAYER" if preset_label and (pool or position or search) else "TOP DYNASTY ASSET",
+        footer_note=preset_label or DYNASTY_SHARE_FOOTER,
+        format_label=preset_label,
         use_chart_history=True,
     )
     response = make_response(png)
@@ -11846,10 +12164,10 @@ def dynasty_share_card_svg():
     pool = request.args.get("pool") or None
     position = request.args.get("position") or None
     search = request.args.get("search") or None
-    rows = _dynasty_share_rows(pool, position, search)[:limit]
+    rows, preset_label = _dynasty_share_selection(pool, position, search, limit)
     svg = _prospect_graphic_svg(
         rows, limit=limit, position=position, search=search, noun="Dynasty",
-        footer_note=DYNASTY_SHARE_FOOTER,
+        footer_note=DYNASTY_SHARE_FOOTER, format_label=preset_label,
     )
     response = make_response(svg)
     response.headers["Content-Type"] = "image/svg+xml; charset=utf-8"

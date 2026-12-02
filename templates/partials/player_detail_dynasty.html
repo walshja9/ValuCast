@@ -75,12 +75,16 @@
             {% if headline_context.parts %}
             <span class="headline-context">{{ headline_context.parts | join("  ·  ") }}</span>
             {% endif %}
+            {% if league_setup is defined and league_setup.custom_season %}
+            <p class="profile-note">Now $ in your settings · {% if custom_now_dollars is defined and custom_now_dollars is not none %}${{ "%.0f"|format(custom_now_dollars) }}{% else %}unavailable{% endif %}</p>
+            {% endif %}
             {% if row.is_prospect %}<p class="profile-note">{% if scouting_rank is not none %}Scouting rank #{{ scouting_rank }}{% endif %}{% if not prospect_score_mode %}{% if scouting_rank is not none %} &middot; {% endif %}Scouting score {{ "%.1f" | format(row.prospect_score if row.prospect_score is defined else row.dynasty_value) }}{% endif %}</p>{% endif %}
             <div class="profile-card-badges">
-            {% if row.is_prospect %}
+            {% if additional_preset_label %}<p class="profile-note">Projected stats use the source workload. Dynasty pricing may use an established player’s recent playing time.</p>{% endif %}
+            {% if row.is_prospect and (prospect_score_mode or (not additional_preset_label and not (league_setup is defined and (league_setup.custom or league_setup.legacy)) and (not active_preset or active_preset == '5x5'))) %}
                 <a class="player-share-link" data-metric="share_card" href="/prospects/player-card/{{ row.id }}" target="_blank" rel="noopener">Share graphic</a>
             {% else %}
-                <a class="player-share-link" data-metric="share_card" href="/dynasty/player-card/{{ row.id }}{% if active_preset %}?preset={{ active_preset }}{% endif %}" target="_blank" rel="noopener">Share graphic</a>
+                <a class="player-share-link" data-metric="share_card" href="/dynasty/player-card/{{ row.id }}{% if league_setup is defined and (league_setup.custom or league_setup.legacy) %}?{{ league_setup.params|urlencode }}{% elif active_preset %}?preset={{ active_preset }}{% endif %}" target="_blank" rel="noopener">Share graphic</a>
             {% endif %}
             </div>
         </div>

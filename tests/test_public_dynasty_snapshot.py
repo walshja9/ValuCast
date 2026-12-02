@@ -1281,6 +1281,72 @@ def test_snapshot_merges_two_way_mlb_rows_into_one_public_row():
     assert not any("two-way" in blocker for blocker in payload["validation"]["blockers"])
 
 
+@pytest.mark.parametrize("key,reference", [
+    ("7x7_losses_svhld", "7x7_ops"), ("5x5_obp_qs", "obp"),
+    ("6x6_ops_qs", "6x6"), ("7x7_hits_ops", "7x7"),
+])
+def test_losses_preset_prospect_overlay_two_way_and_legacy_menu(key, reference):
+    layer = _ready_mlb_payload()
+    layer["value_by_preset_menu"] = list(PRESET_IDS)
+    def build():
+        return build_snapshot(_rank_payload(), mlb_layer=layer, buy_signals=_buy_payload(),
+                              mlb_value_history_archive_dir=None, prospect_value_history_archive_dir=None)
+    legacy = build()
+    assert legacy["validation"]["dynasty_value_presets"] == list(PRESET_IDS)
+    assert all(key not in r["value_by_preset"] for r in legacy["players"])
+    layer["value_by_preset_menu"].append(key)
+    for row in layer["players"]:
+        row["value_by_preset"] = {**row.get("value_by_preset", {}), key: 45.0}
+    updated = build()
+    assert updated["validation"]["dynasty_value_presets"] == [*PRESET_IDS, key]
+    for row in updated["players"]:
+        if row["player_type"] == "prospect":
+            assert row["value_by_preset"][key] == row["value_by_preset"][reference]
+        else:
+            assert row["value_by_preset"][key] == 45.0
+
+    prospect = next(row for row in updated["players"] if row["player_type"] == "prospect")
+    linked = {"id": "projection", "value_by_preset": {key: 99.0, reference: 90.0}}
+    table = snapshot_builder.cached_value_table()
+    snapshot_builder._apply_prospect_rank_curve([prospect], table, {str(prospect["mlbam_id"]):linked},
+                                               presets=(*PRESET_IDS, key))
+    assert prospect["value_by_preset"][key] == 99.0
+    del linked["value_by_preset"][key]
+    snapshot_builder._apply_prospect_rank_curve([prospect], table, {str(prospect["mlbam_id"]):linked},
+                                               presets=(*PRESET_IDS, key))
+    assert key not in prospect["value_by_preset"]
+
+    rows = _two_way_preset_rows()
+    for row, value in zip(rows, [40.0, 60.0]):
+        row["value_by_preset"][key] = value
+    assert snapshot_builder._merge_two_way_mlb_rows(rows)[0]["value_by_preset"][key] == 86.0
+    del rows[1]["value_by_preset"][key]
+    assert key not in snapshot_builder._merge_two_way_mlb_rows(rows)[0]["value_by_preset"]
+
+
+def test_losses_preset_holds_only_new_format_for_unpriced_callup_bridge():
+    extras = ["7x7_losses_svhld", "5x5_obp_qs", "6x6_ops_qs", "7x7_hits_ops"]
+    layer = _mlb_payload(mlbam_id=99)
+    layer["value_by_preset_menu"] = [*PRESET_IDS, *extras]
+    for row in layer["players"]:
+        row["value_by_preset"] = {p: 45 for p in layer["value_by_preset_menu"]}
+        row["order_by_preset"] = {p: 50 for p in layer["value_by_preset_menu"]}
+    ranks = _rank_payload()
+    graduate = next(r for r in ranks["board"] if r["mlbam_id"] == 1)
+    graduate.setdefault("context_only", {})["graduation_context"] = {"graduated": True, "status": "graduated"}
+    result = build_snapshot(ranks, mlb_layer=layer, mlb_roster_status={
+        "profiles":[{"mlbam_id":1,"active_mlb_roster":True}]}, buy_signals=_buy_payload(),
+        mlb_value_history_archive_dir=None, prospect_value_history_archive_dir=None)
+    assert result["validation"]["active_mlb_callup_bridge_count"] == 1
+    assert result["validation"]["dynasty_value_presets"] == list(PRESET_IDS)
+    assert result["validation"]["losses_preset_hold_reason"] == "callup_bridge_without_mlb_projection"
+    assert result["validation"]["presets_held_for_callup_bridge"] == extras
+    for row in result["players"]:
+        assert set(extras).isdisjoint(row.get("value_by_preset", {}))
+        assert set(extras).isdisjoint(row["context"].get("order_by_preset", {}))
+    assert all(set(extras) <= r["value_by_preset"].keys() & r["order_by_preset"].keys() for r in layer["players"])
+
+
 def test_quality_governor_blocks_public_snapshot_promotion():
     mlb_layer = _ready_mlb_payload()
     mlb_layer["players"] = [

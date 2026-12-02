@@ -1,0 +1,73 @@
+{% macro board_filters() %}{% for key in ['pool', 'position', 'search', 'rank_by', 'limit'] %}
+    {% if request.args.get(key) %}<input type="hidden" name="{{ key }}" value="{{ request.args.get(key) }}">{% endif %}
+{% endfor %}{% endmacro %}
+
+<form id="dynasty-format-shortcut" action="/dynasty/league-setup" method="get" data-league-submit>
+    {{ board_filters() }}
+    {% for key in league_bounds %}<input type="hidden" name="{{ key }}" value="{{ league_settings[key] }}">{% endfor %}
+</form>
+
+<dialog id="dynasty-league-editor" aria-labelledby="dynasty-league-title"{% if league_setup.review %} data-review{% endif %}>
+    <div class="league-editor-heading">
+        <h2 id="dynasty-league-title">Set my league</h2>
+        <button type="button" class="preset-btn" id="close-dynasty-league">Close</button>
+    </div>
+    {% if league_setup.notice %}<p class="notice" role="status">{{ league_setup.notice }}</p>{% endif %}
+    <details class="league-editor-section" id="dynasty-import-settings">
+        <summary>Import league</summary>
+        <form id="dynasty-league-import" class="league-import" action="/dynasty/league-setup" method="post" data-league-submit>
+            {{ board_filters() }}
+            {% for key, value in league_setup.params.items() %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+            <label for="league-url-input">Public Fantrax or ESPN league URL</label>
+            <input type="url" name="league_url" id="league-url-input" class="league-url-input" placeholder="https://" autocomplete="off" required>
+            <button type="submit" class="import-btn">Import settings</button>
+        </form>
+    </details>
+    <details class="league-editor-section" id="dynasty-enter-settings" open>
+        <summary>Enter settings</summary>
+        <form id="dynasty-league-manual" action="/dynasty/league-setup" method="get" data-league-submit>
+            {{ board_filters() }}
+            <div class="league-knobs">
+                {% for key, label in [('teams', 'Teams'), ('budget', 'Budget ($)'), ('roster', 'Roster slots'), ('pslots', 'Prospect slots')] %}
+                <label class="knob"><span>{{ label }}</span>
+                    <input type="number" name="{{ key }}" value="{{ league_settings[key] }}" min="{{ league_bounds[key][0] }}" max="{{ league_bounds[key][1] }}" step="1" required>
+                </label>{% endfor %}
+            </div>
+            <p class="profile-note">Roster slots set the dynasty board’s roster cutoff. Season auction values (Now $) use the standard hitting and pitching slots.</p>
+            <fieldset class="league-scoring-mode"><legend>Scoring</legend>
+                <label><input type="radio" name="league_scoring" value="categories" {% if league_setup.mode != 'points' %}checked{% endif %}> Categories</label>
+                <label><input type="radio" name="league_scoring" value="points" {% if league_setup.mode == 'points' %}checked{% endif %}> Points</label>
+            </fieldset>
+            <fieldset class="league-rule-fields" data-scoring="categories"{% if league_setup.mode == 'points' %} hidden disabled{% endif %}>
+                <legend>Scoring categories</legend>
+                <div class="cat-grid">
+                {% for role, key, options, chosen in [('Hitting', 'cats', hitting_categories, league_setup.cats), ('Pitching', 'pcats', pitching_categories, league_setup.pcats)] %}
+                    <div class="cat-column"><h3>{{ role }}</h3>
+                    {% for cat in options %}<label class="cat-option">
+                        <input type="checkbox" name="{{ key }}" value="{{ cat.id }}"{% if cat.id in chosen %} checked{% endif %}> <span>{{ cat.label }}</span>
+                    </label>{% endfor %}</div>
+                {% endfor %}
+                </div>
+            </fieldset>
+            <fieldset class="league-rule-fields" data-scoring="points"{% if league_setup.mode != 'points' %} hidden disabled{% endif %}>
+                <legend>Points per event</legend>
+                <p class="profile-note">Use positive numbers for points earned and negative numbers for deductions. Blank or zero gives no points for that event.</p>
+                <div class="cat-grid">
+                {% for role, label in [('HITTER', 'Hitting'), ('PITCHER', 'Pitching')] %}
+                    <div class="cat-column"><h3>{{ label }}</h3>
+                    {% for field in league_setup.point_fields if field.role == role %}
+                        {% set event = {'H_ALLOWED': 'Hits allowed', 'SV_HLD': 'SV + HLD'}.get(field.stat, field.stat) %}
+                        <label class="league-weight"><span>{{ event }}</span>
+                            <input class="weight-input" type="number" step="any" min="-{{ league_setup.point_abs_max }}" max="{{ league_setup.point_abs_max }}" name="pt_{{ field.key }}" aria-label="{{ label }} {{ event }} points" value="{{ field.value }}" placeholder="0">
+                        </label>
+                    {% endfor %}</div>
+                {% endfor %}
+                </div>
+            </fieldset>
+            <p id="league-rule-error" class="notice" role="alert" hidden></p>
+            <button type="submit" id="dynasty-league-apply" class="customize-toggle primary-action">Apply settings</button>
+        </form>
+    </details>
+    <button type="button" id="forget-dynasty-league" class="preset-btn" hidden>Forget saved league</button>
+</dialog>
+<script src="{{ url_for('static', filename='dynasty-league.js') }}" defer></script>

@@ -35,7 +35,7 @@ from quality.finite import NonFiniteValueError, dumps_strict, require_all_finite
 from scraper import season as season_config
 from scraper.season import context_season
 from web.config_builder import build_config
-from web.category_registry import DYNASTY_VALUE_PRESETS, expected_category_count
+from web.category_registry import ADDITIONAL_DYNASTY_PRESET_LABELS, DYNASTY_VALUE_PRESETS, LOSSES_SVHLD_PRESET, expected_category_count
 from web.projection_store import ProjectionStore
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -746,6 +746,29 @@ def _dynasty_preset_league(preset_id: str) -> LeagueConfig:
     return league
 
 
+def _loss_projection_coverage(losses: list[float | None]) -> dict:
+    valid = [v for v in losses if v is not None and math.isfinite(v) and v >= 0]
+    positive = sum(v > 0 for v in valid)
+    distinct = len(set(valid))
+    return {
+        "pitchers": len(losses), "valid": len(valid), "positive": positive, "distinct": distinct,
+        "complete": len(valid) == len(losses) and positive > 0 and (len(losses) == 1 or distinct > 1),
+    }
+
+
+def _missing_preset_categories(league, input_rows):
+    missing = []
+    for category in league.categories:
+        fields = (category.stat,) if not category.is_ratio else set(category.numerator_stats + category.denominator_stats)
+        rows = input_rows[category.pool]
+        if not rows or any(
+            row.get(field, 0 if field in category.optional_stats else -1) < 0
+            for row in rows for field in fields
+        ):
+            missing.append(category.id)
+    return missing
+
+
 def _dollar_step(hitter_results, pitcher_results, *, points: bool, league: dict) -> dict:
     """Price deduped raw values without changing result order or inputs."""
     for group in (hitter_results, pitcher_results):
@@ -1050,10 +1073,34 @@ def build_mlb_dynasty_layer(
     engine = ValuationEngine()
     table = cached_value_table()
     preset_ids = list(DYNASTY_VALUE_PRESETS)
+    # Check the feed counts before A3 rescales workloads. Scaling could disguise a
+    # constant placeholder as a meaningful distribution of pitcher losses.
+    pitcher_ids = {p.id for p in eligible if p.pool in PITCHER_POOLS}
+    losses = [p.stats.get("L") for p in players if p.id in pitcher_ids]
+    loss_coverage = {"season": _loss_projection_coverage(losses)}
+    # Only participating ROS projections need to supply the same category inputs.
+    ros_players = [] if preseason else _ros_players(eligible)
+    ros_pitcher_losses = [_ros_projection_stats(p).get("L") for p in ros_players if p.pool in PITCHER_POOLS]
+    if ros_pitcher_losses:
+        loss_coverage["ros"] = _loss_projection_coverage(ros_pitcher_losses)
+    if not all(group["complete"] for group in loss_coverage.values()):
+        preset_ids.remove(LOSSES_SVHLD_PRESET)
     preset_leagues = {
         preset_id: _dynasty_preset_league(preset_id)
         for preset_id in preset_ids
     }
+    input_rows = {PlayerPool.HITTER: [], PlayerPool.PITCHER: []}
+    for player in [*eligible, *ros_players]:
+        pool = PlayerPool.HITTER if player.pool is PlayerPool.HITTER else PlayerPool.PITCHER
+        input_rows[pool].append(player.stats)
+    unavailable_inputs = {}
+    for preset_id in ADDITIONAL_DYNASTY_PRESET_LABELS:
+        if preset_id == LOSSES_SVHLD_PRESET:
+            continue  # The existing losses format has its own source-coverage contract.
+        missing = _missing_preset_categories(preset_leagues[preset_id], input_rows)
+        if missing:
+            unavailable_inputs[preset_id] = missing
+            preset_ids.remove(preset_id)
     preset_scores: dict[str, dict[tuple[str, str], float]] = {}
     preset_orders: dict[str, dict[tuple[str, str], float]] = {}
     default_details: dict[str, Any] = {}
@@ -1141,6 +1188,8 @@ def build_mlb_dynasty_layer(
         "method_id": value_method_id(phase, projection_source_kind),
         "generated_at": generated_at,
         "value_by_preset_menu": preset_ids,
+        "loss_projection_coverage": loss_coverage,
+        "unavailable_preset_categories": unavailable_inputs,
         "source_policy": {
             "kind": "valucast_mlb_projection_value",
             "projection_source": projection_source,
@@ -1249,7 +1298,7 @@ def build_mlb_dynasty_layer(
                 "order_weight": table["order_weight"],
                 "history": (
                     "The table is counted from 5x5 history in this one fixed league shape "
-                    "and applied to all seven presets."
+                    "and applied to all available presets."
                 ),
                 "fixed_settings": (
                     "The order weight and per-preset display curves are fixed settings."

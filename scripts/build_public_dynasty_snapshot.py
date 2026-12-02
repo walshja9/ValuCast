@@ -11,7 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from mlb.value_table import PRESETS, cached_value_table, score as table_score  # noqa: E402
+from mlb.value_table import LOSSES_SVHLD_PRESET, PRESET_CURVE_ALIASES, PRESETS, cached_value_table, score as table_score  # noqa: E402
 from prospects.buys import PROSPECT_BUYS_EPOCH  # noqa: E402
 from prospects.milb_stat_freshness import build_milb_stat_freshness_audit  # noqa: E402
 from quality.finite import dumps_strict, require_finite, require_finite_inputs  # noqa: E402
@@ -137,18 +137,19 @@ def _prospect_curve_t(rank, role) -> float:
     )
 
 
-def _prospect_curve_scores(rank, role, table) -> dict:
+def _prospect_curve_scores(rank, role, table, presets=PRESETS) -> dict:
     t = _prospect_curve_t(rank, role)
     return {
         preset: require_finite(
             table_score(table, preset, t), f"prospect rank {rank}/{role}.value_by_preset.{preset}"
         )
-        for preset in PRESETS
+        for preset in presets
     }
 
 
 def _apply_prospect_rank_curve(
     prospect_rows: list[dict], table: dict, mlb_rows_by_id: dict[str, dict] | None = None,
+    *, presets=PRESETS,
 ) -> None:
     for row in prospect_rows:
         context = dict(row.get("context") or {})
@@ -158,7 +159,7 @@ def _apply_prospect_rank_curve(
         role = row["role"]
         context.setdefault("prospect_model_score", row["value"])
         context.setdefault("prospect_model_score_source", row.get("value_source"))
-        curve_values = _prospect_curve_scores(rank, role, table)
+        curve_values = _prospect_curve_scores(rank, role, table, presets)
         mlb_row = (mlb_rows_by_id or {}).get(_mlbam_id(row)) or {}
         mlb_values = dict(mlb_row.get("value_by_preset") or {})
         row["value_by_preset"] = {
@@ -167,6 +168,7 @@ def _apply_prospect_rank_curve(
                 require_finite(mlb_values[preset], f"{mlb_row.get('id')}.value_by_preset.{preset}"),
             ) if preset in mlb_values else curve_value
             for preset, curve_value in curve_values.items()
+            if preset not in PRESET_CURVE_ALIASES or not mlb_row or preset in mlb_values
         }
         row["value"] = row["value_by_preset"]["5x5"]
         row["value_source"] = "valucast_prospect_rank_curve_v10_1"
@@ -728,6 +730,10 @@ def _merge_two_way_mlb_rows(rows: list[dict]) -> list[dict]:
             primary_vbp = {}
         combined_vbp = {}
         for preset_id in primary_vbp:
+            if preset_id in PRESET_CURVE_ALIASES and any(
+                (row.get("value_by_preset") or {}).get(preset_id) is None for row in ordered
+            ):
+                continue
             combined_vbp[preset_id] = _combined_mlb_history_value([
                 (_clean_float((row.get("value_by_preset") or {}).get(preset_id)) or 0.0)
                 if isinstance(row.get("value_by_preset") or {}, dict)
@@ -1577,6 +1583,21 @@ def build_snapshot(
         and mlbam_id not in graduated_ids
     ]
     callup_bridge_rows = active_callup_bridge_rows + graduated_callup_bridge_rows
+    layer_menu = (mlb_layer or {}).get("value_by_preset_menu")
+    snapshot_menu = list(layer_menu) if isinstance(layer_menu, list) else []
+    # A bridged graduate has no native MLB projection for the additional formats.
+    held_for_bridge = [key for key in snapshot_menu if key in PRESET_CURVE_ALIASES and callup_bridge_rows]
+    if held_for_bridge:
+        snapshot_menu = [key for key in snapshot_menu if key not in held_for_bridge]
+        for row in mlb_rows + retained_callup_mlb_rows:
+            row["value_by_preset"] = {
+                k: v for k, v in row["value_by_preset"].items() if k not in held_for_bridge
+            }
+            context = row.get("context") or {}
+            if "order_by_preset" in context:
+                context["order_by_preset"] = {
+                    k: v for k, v in context["order_by_preset"].items() if k not in held_for_bridge
+                }
     active_prospect_ids = {
         mlbam_id
         for row in prospect_rows
@@ -1605,6 +1626,7 @@ def build_snapshot(
     _apply_prospect_rank_curve(
         prospect_rows,
         table,
+        presets=(*PRESETS, *(key for key in snapshot_menu if key in PRESET_CURVE_ALIASES)),
         mlb_rows_by_id={
             _mlbam_id(row): row
             for row in retained_callup_mlb_rows + suppressed_mlb_rows
@@ -1787,6 +1809,12 @@ def build_snapshot(
         active_callup_bridge_sample,
         graduated_prospect_ids=sorted(str(value) for value in graduated_ids),
     )
+    if isinstance(layer_menu, list):
+        payload["validation"]["dynasty_value_presets"] = snapshot_menu
+    if held_for_bridge:
+        payload["validation"]["presets_held_for_callup_bridge"] = held_for_bridge
+    if LOSSES_SVHLD_PRESET in held_for_bridge:
+        payload["validation"]["losses_preset_hold_reason"] = "callup_bridge_without_mlb_projection"
     return payload
 
 

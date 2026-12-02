@@ -5,9 +5,9 @@
 {% include "partials/rankings_table_dynasty.html" %}
 {% if mode == 'dd_dynasty' %}
 <span class="config-summary" hx-swap-oob="innerHTML:.config-summary">{{ config_summary }}{% if dd_generated_at %} · Updated {{ editorial_date(dd_generated_at) }}{% endif %}</span>
-<section id="setup-panel" class="setup-panel glass" hx-swap-oob="innerHTML:#setup-panel">
+{% if not preset_value_enabled or league_setup is not defined %}<section id="setup-panel" class="setup-panel glass" hx-swap-oob="innerHTML:#setup-panel">
     {% include "partials/setup_dynasty.html" %}
-</section>
+</section>{% endif %}
 {% endif %}
 {% else %}
 {% include "partials/rankings_table.html" %}

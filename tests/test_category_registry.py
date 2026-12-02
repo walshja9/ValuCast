@@ -4,6 +4,7 @@ from web.category_registry import (
     HITTING_CATEGORIES,
     PITCHING_CATEGORIES,
     CATEGORY_PRESETS,
+    DYNASTY_VALUE_PRESETS,
     POINTS_PRESETS,
     get_categories,
     get_point_rules,
@@ -75,6 +76,27 @@ class TestPresets(unittest.TestCase):
 
 
 class TestLookup(unittest.TestCase):
+    def test_additional_leagues_use_the_reviewed_category_swaps(self):
+        for key, reference, batting, pitching in [
+            ("5x5_obp_qs", "obp", {}, {"W": "QS"}),
+            ("6x6_ops_qs", "6x6", {"OBP": "OPS"}, {}),
+            ("7x7_hits_ops", "7x7", {"OBP": "OPS", "SO": "H"}, {}),
+        ]:
+            with self.subTest(preset=key):
+                old = DYNASTY_VALUE_PRESETS[reference]
+                new = DYNASTY_VALUE_PRESETS[key]
+                self.assertEqual(new["cats"], [batting.get(cat, cat) for cat in old["cats"]])
+                self.assertEqual(new["pcats"], [pitching.get(cat, cat) for cat in old["pcats"]])
+
+    def test_losses_and_combined_holds_differ_from_7x7_ops_only_in_wins(self):
+        old = DYNASTY_VALUE_PRESETS["7x7_ops"]
+        new = DYNASTY_VALUE_PRESETS["7x7_losses_svhld"]
+        self.assertEqual(new["cats"], old["cats"])
+        self.assertEqual(new["pcats"], ["L", "QS", "SV_HLD", "K", "ERA", "WHIP", "K_BB"])
+        self.assertEqual(old["pcats"], ["W", *new["pcats"][1:]])
+        loss, = get_categories(["L"])
+        self.assertEqual(loss.direction, Direction.LOWER_IS_BETTER)
+
     def test_get_categories_by_ids(self):
         cats = get_categories(["R", "HR", "ERA"])
         self.assertEqual(len(cats), 3)

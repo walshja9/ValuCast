@@ -586,12 +586,18 @@ class TestDynastyRoutes(unittest.TestCase):
         r = self.client.get("/?mode=dd_dynasty")  # 312 > 200 shown
         self.assertNotIn(b'class="cutoff-row"', r.data)
 
-    def test_dynasty_has_customize_button_and_panel(self):
+    def test_dynasty_has_separate_league_editor_and_board_forms(self):
         r = self.client.get("/?mode=dd_dynasty")
-        self.assertIn(b"customize-toggle", r.data)
-        self.assertIn(b"setup-panel collapsed", r.data)
+        self.assertIn(b'id="open-dynasty-league"', r.data)
+        self.assertIn(b'>Set my league</button>', r.data)
+        self.assertIn(b'<dialog id="dynasty-league-editor"', r.data)
+        board = r.data.split(b'<form id="league-setup"', 1)[1].split(b'</form>', 1)[0]
+        self.assertNotIn(b'<form ', board)
+        self.assertNotIn(b'name="league_url"', board)
+        self.assertIn(b'id="dynasty-format-shortcut" action="/dynasty/league-setup" method="get"', r.data)
+        self.assertIn(b'class="league-import" action="/dynasty/league-setup" method="post"', r.data)
         for name in (b'name="teams"', b'name="budget"', b'name="roster"', b'name="pslots"'):
-            self.assertIn(name, r.data)
+            self.assertIn(name, board)
 
     def test_dynasty_panel_inputs_carry_current_values(self):
         r = self.client.get("/?mode=dd_dynasty&teams=14&budget=500")
@@ -599,26 +605,30 @@ class TestDynastyRoutes(unittest.TestCase):
         self.assertIn('name="teams" value="14"', body)
         self.assertIn('name="budget" value="500"', body)
 
-    def test_league_url_survives_board_rerender(self):
+    def test_provider_url_is_never_echoed_in_new_board_or_filter_response(self):
         r = self.client.get("/rankings?mode=dd_dynasty&teams=10&league_url=https://www.fantrax.com/fantasy/league/abc/home")
-        self.assertIn(b"fantrax.com/fantasy/league/abc", r.data)
+        self.assertNotIn(b"fantrax.com/fantasy/league/abc", r.data)
+        self.assertNotIn("fantrax.com", r.headers["HX-Replace-Url"])
+        full = self.client.get("/?mode=dd_dynasty&league_url=https://www.fantrax.com/fantasy/league/abc/home")
+        self.assertNotIn(b"fantrax.com/fantasy/league/abc", full.data)
 
     def test_dynasty_hidden_mode_input_still_present(self):
         # Guard against the 6/10 P0: form requests MUST carry mode on non-redraft
         r = self.client.get("/?mode=dd_dynasty")
         self.assertIn(b'<input type="hidden" name="mode" value="dd_dynasty">', r.data)
 
-    def test_rankings_oob_swaps_dynasty_panel(self):
+    def test_filter_refreshes_summary_and_keeps_unsubmitted_editor_draft(self):
         r = self.client.get("/rankings?mode=dd_dynasty&teams=10")
-        self.assertIn(b'hx-swap-oob="innerHTML:#setup-panel"', r.data)
+        self.assertNotIn(b'hx-swap-oob="innerHTML:#setup-panel"', r.data)
+        self.assertNotIn(b'id="dynasty-league-manual"', r.data)
         self.assertIn(b'hx-swap-oob="innerHTML:.config-summary"', r.data)
 
     def test_persistence_script_renders_on_dynasty_only(self):
         dyn = self.client.get("/?mode=dd_dynasty")
         red = self.client.get("/")
-        self.assertIn(b"vc-league-settings", dyn.data)
-        # Script ships on all pages but self-disables off-dynasty via isDynasty flag
-        self.assertIn(b"var isDynasty = false", red.data)
+        self.assertIn(b"/static/dynasty-league.js", dyn.data)
+        self.assertNotIn(b"/static/dynasty-league.js", red.data)
+        self.assertNotIn(b"/static/dynasty-league.js", self.client.get("/?mode=prospects").data)
 
     def test_prospects_has_no_customize_panel(self):
         r = self.client.get("/?mode=prospects")
@@ -677,10 +687,8 @@ class TestDynastyPresetValueTemplates(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn('id="preset-value-panel"', body)
         self.assertIn("League scoring", body)
-        self.assertIn(
-            "Pick your league's scoring. Values and ranks below are scored for your league's categories.",
-            body,
-        )
+        self.assertIn('<details class="dynasty-formats" id="preset-value-panel">', body)
+        self.assertIn('>Browse formats</summary>', body)
         self.assertIn('data-value-preset="sv_hld"', body)
         self.assertIn("active", self._button_fragment(body, "sv_hld"))
         self.assertNotIn('id="category-fit-panel"', body)

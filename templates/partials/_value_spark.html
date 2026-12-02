@@ -8,7 +8,7 @@
 <div class="detail-section form-curve-section">
     <div class="form-curve-head">
         <div class="form-curve-title">
-            <h4>ValuCast Value Trend</h4>
+            <h4>ValuCast Value Trend{% if history_scoring_label %} · {{ history_scoring_label }}{% endif %}</h4>
             <span class="form-curve-sub">rolling daily ValuCast value — not on-field form</span>
         </div>
         <div class="form-curve-delta {{ spark.direction }}">

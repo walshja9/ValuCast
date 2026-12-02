@@ -12,6 +12,7 @@ import json
 import math
 from numbers import Real
 from pathlib import Path
+from types import MappingProxyType
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -25,6 +26,13 @@ KNOTS = (
 )
 HORIZON_YEARS = 10
 PRESETS = ("5x5", "obp", "6x6", "sv_hld", "7x7", "7x7_ops", "points")
+LOSSES_SVHLD_PRESET = "7x7_losses_svhld"
+PRESET_CURVE_ALIASES = MappingProxyType({
+    LOSSES_SVHLD_PRESET: "7x7_ops",
+    "5x5_obp_qs": "obp",
+    "6x6_ops_qs": "6x6",
+    "7x7_hits_ops": "7x7",
+})
 EXPECTED_LEAGUE = {
     "teams": 15,
     "budget": 260,
@@ -203,6 +211,8 @@ def curve(knots, x) -> float:
 
 
 def score(artifact, preset_id, order) -> float:
+    # Each additional format prices its own seasons and uses its reviewed reference curve.
+    preset_id = PRESET_CURVE_ALIASES.get(preset_id, preset_id)
     if preset_id not in PRESETS:
         raise ValueError(f"Unknown value table preset: {preset_id}")
     return round(curve(artifact["display_knots"][preset_id], order), 2)

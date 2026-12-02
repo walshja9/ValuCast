@@ -236,6 +236,16 @@ def test_score_rounds_to_two_decimals(artifact):
     assert score(artifact, "5x5", 0.1234) == 5.07
 
 
+@pytest.mark.parametrize("key,reference", [
+    ("7x7_losses_svhld", "7x7_ops"), ("5x5_obp_qs", "obp"),
+    ("6x6_ops_qs", "6x6"), ("7x7_hits_ops", "7x7"),
+])
+def test_additional_presets_reuse_their_reference_curves(key, reference):
+    table = {"display_knots": {reference: [[0, 3], [10, 20], [25, 70]]}}
+    for order in (-50, 0, 5, 10, 17.3, 25, 100):
+        assert score(table, key, order) == score(table, reference, order)
+
+
 def test_score_rejects_unknown_preset(artifact):
     with pytest.raises(ValueError):
         score(artifact, "unknown", 10)

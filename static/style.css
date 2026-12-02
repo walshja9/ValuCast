@@ -2237,6 +2237,48 @@ table th, table td, .stat-value { font-variant-numeric: tabular-nums; }
 }
 
 /* Dynasty Customize panel */
+.dynasty-formats {
+    margin-block: .5rem;
+    color: var(--c-text);
+}
+.dynasty-formats summary, .league-editor-section summary {
+    cursor: pointer;
+    padding-block: .55rem;
+    font-weight: 600;
+}
+.dynasty-formats summary { width: fit-content; color: var(--c-blue-strong); }
+.dynasty-formats .fit-presets { margin-bottom: .75rem; }
+#dynasty-league-editor {
+    box-sizing: border-box;
+    width: min(38rem, calc(100vw - 1.25rem));
+    max-height: calc(100dvh - 2rem);
+    margin: auto;
+    overflow: auto;
+    padding: 1rem 1.25rem;
+    background: var(--surface);
+    color: var(--c-text);
+    border: 1px solid var(--c-border-strong);
+    border-radius: 12px;
+}
+#dynasty-league-editor::backdrop { background: rgb(9 13 20 / 74%); }
+.league-editor-heading, .league-weight {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+}
+.league-editor-heading h2 { margin: 0; font-size: 1.35rem; }
+.league-editor-section { padding-block: .35rem; border-bottom: 1px solid var(--c-border); }
+.league-editor-section summary { color: var(--c-blue-strong); }
+.league-editor-section form { padding-block: .65rem; }
+.league-editor-section .league-import label { flex-basis: 100%; }
+.league-scoring-mode, .league-rule-fields { min-width: 0; padding: .55rem 0; border: 0; }
+.league-scoring-mode legend, .league-rule-fields legend { font-weight: 600; }
+.league-scoring-mode label { margin-right: 1rem; }
+.league-rule-fields .cat-option, .league-weight { min-height: 2.1rem; }
+.league-weight .weight-input { width: 4.5rem; }
+#forget-dynasty-league { margin-top: .8rem; }
+.league-rule-fields[hidden], #forget-dynasty-league[hidden] { display: none; }
 .league-knobs {
     display: flex;
     flex-wrap: wrap;

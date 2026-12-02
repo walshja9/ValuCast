@@ -2,6 +2,7 @@
 {% set v11 = dd_schema_version == '1.1' %}
 {% set _ap = active_preset|default(None) %}
 {% set _league_custom_preset_active = _ap and _ap != '5x5' %}
+{% if additional_preset_label %}<p class="profile-note">Stat columns show the source projection. Dynasty pricing can use a different workload for established players. A dash means the projection is unavailable.</p>{% endif %}
 {% if mode == 'prospects' and coverage_notice %}
 <div class="notice coverage-notice" role="status">{{ coverage_notice }}</div>
 {% endif %}
@@ -25,7 +26,8 @@
     <span>{{ dd_rows | length }} of {{ total_rows | default(dd_rows | length) }} {% if mode == 'prospects' %}prospects{% else %}players{% endif %}{% if total_rows | default(0) > dd_rows | length %} (showing top {{ dd_rows | length }}){% endif %}</span>
     {# Preset swaps re-rank silently — say so, or "tuned to your league" reads
        as an unproven claim (7/3 landscape review, Batch 1). #}
-    {% if mode == 'dd_dynasty' and _ap %}<span class="rerank-note">re-ranked for {{ _ap }}</span>{% endif %}
+    {% if mode == 'dd_dynasty' and league_setup is defined and league_setup.custom %}<span class="rerank-note">Standard 5×5 dynasty rank and value · {{ target_season }} Now $ uses your league settings</span>
+    {% elif mode == 'dd_dynasty' and _ap %}<span class="rerank-note">re-ranked for {{ additional_preset_label or _ap }}</span>{% endif %}
     {% if mode == 'dd_dynasty' and v11 %}<span id="fit-status" class="fit-status">Dynasty order</span>{% endif %}
 </div>
 

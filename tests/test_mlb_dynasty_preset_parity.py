@@ -12,6 +12,79 @@ from test_mlb_dynasty_layer import _hitter, _pitcher, _reliever
 PRESET_IDS = ["5x5", "obp", "6x6", "sv_hld", "7x7", "7x7_ops", "points"]
 
 
+def test_new_presets_require_their_own_projection_inputs(monkeypatch):
+    monkeypatch.setattr(dynasty, "ESTABLISHED_PLAYERS", False)
+    monkeypatch.setattr(dynasty.season_config, "is_preseason", lambda: True)
+    bats = [_hitter(), _hitter(player_id="h2", mlbam_id="7", avg=.260)]
+    arms = [_pitcher(), _reliever()]
+    all_new = {"5x5_obp_qs", "6x6_ops_qs", "7x7_hits_ops"}
+
+    def offered(players):
+        layer = build_mlb_dynasty_layer(players, "2026-12-02")
+        declared = set(layer["value_by_preset_menu"])
+        assert all(set(r["value_by_preset"]) == set(r["order_by_preset"]) == declared for r in layer["players"])
+        return declared - set(PRESET_IDS)
+
+    assert offered(bats + arms) == all_new  # the reliever's 0 QS is observed
+    for dropped, expected in (("OPS", {"5x5_obp_qs"}), ("BB", {"6x6_ops_qs", "7x7_hits_ops"}), ("H", set())):
+        altered = replace(bats[0], stats={k:v for k,v in bats[0].stats.items() if k != dropped})
+        assert offered([altered, bats[1], *arms]) == expected
+    for dropped, expected in (("W", {"5x5_obp_qs"}), ("QS", set()), ("HLD", {"5x5_obp_qs", "6x6_ops_qs"})):
+        altered = replace(arms[1], stats={k:v for k,v in arms[1].stats.items() if k != dropped})
+        assert offered([*bats, arms[0], altered]) == expected
+    monkeypatch.setattr(dynasty.season_config, "is_preseason", lambda: False)
+    rest = {k:v for k,v in bats[0].stats.items() if k != "OPS"}
+    ros_bat = replace(bats[0], metadata={**bats[0].metadata, "stats_ros": rest})
+    assert offered([ros_bat, bats[1], *arms]) == {"5x5_obp_qs"}
+
+
+def test_losses_preset_reprices_pitchers_and_holds_incomplete_feeds(monkeypatch):
+    monkeypatch.setattr(dynasty, "ESTABLISHED_PLAYERS", False)
+    key = "7x7_losses_svhld"
+    left = _pitcher(player_id="p1", mlbam_id="21", name="Few losses")
+    right = _pitcher(player_id="p2", mlbam_id="22", name="Many losses")
+
+    def build(losses):
+        players = [replace(player, stats={**player.stats, **({"L": count} if count is not None else {})})
+                   for player, count in zip([left, right], losses)]
+        return build_mlb_dynasty_layer(players, "2026-12-02")
+
+    eligible = build([0, 12])
+    assert eligible["value_by_preset_menu"] == [*PRESET_IDS, key]
+    assert eligible["loss_projection_coverage"]["season"] == {
+        "pitchers": 2, "valid": 2, "positive": 1, "distinct": 2, "complete": True,
+    }
+    first, second = sorted(eligible["players"], key=lambda row: row["mlbam_id"])
+    assert first["value_by_preset"]["7x7_ops"] == second["value_by_preset"]["7x7_ops"]
+    assert first["order_by_preset"][key] > second["order_by_preset"][key]
+    for counts in ([0, 0], [1, 1], [None, 12], [None, None], [-1, 12]):
+        held = build(counts)
+        assert held["value_by_preset_menu"] == PRESET_IDS
+        for row, control in zip(held["players"], eligible["players"]):
+            for field in ("value_by_preset", "order_by_preset"):
+                assert row[field] == {p: control[field][p] for p in PRESET_IDS}
+        assert held["loss_projection_coverage"]["season"]["complete"] is False
+
+
+def test_losses_preset_requires_usable_losses_for_participating_in_season_ros_pitchers(monkeypatch):
+    monkeypatch.setattr(dynasty, "ESTABLISHED_PLAYERS", False)
+    monkeypatch.setattr(dynasty.season_config, "is_preseason", lambda: False)
+    arms = [_pitcher(player_id="p1", mlbam_id="21"), _pitcher(player_id="p2", mlbam_id="22")]
+    arms = [replace(p, stats={**p.stats, "L": i + 1}) for i, p in enumerate(arms)]
+    for rest_losses, complete in (([None, 2], False), ([1, 1], False), ([1, 2], True)):
+        players = []
+        for i, arm in enumerate(arms):
+            rest = dict(arm.stats)
+            if rest_losses[i] is None:
+                del rest["L"]
+            else:
+                rest["L"] = rest_losses[i]
+            players.append(replace(arm, metadata={**arm.metadata, "stats_ros": rest}))
+        result = build_mlb_dynasty_layer(players, "2026-07-01")
+        assert result["loss_projection_coverage"]["ros"]["complete"] is complete
+        assert ("7x7_losses_svhld" in result["value_by_preset_menu"]) is complete
+
+
 def _hold_reliever():
     player = _reliever(
         player_id="rp_hold",
@@ -84,9 +157,11 @@ def test_mlb_dynasty_rows_carry_all_preset_values_with_5x5_parity():
         "2026-06-13",
     )
 
-    assert payload["value_by_preset_menu"] == PRESET_IDS
+    # This fixture has complete inputs for the three new formats and no pitcher losses.
+    expected = [*PRESET_IDS, "5x5_obp_qs", "6x6_ops_qs", "7x7_hits_ops"]
+    assert payload["value_by_preset_menu"] == expected
     for row in payload["players"]:
-        assert set(row["value_by_preset"]) == set(PRESET_IDS)
+        assert set(row["value_by_preset"]) == set(expected)
         assert row["value_by_preset"]["5x5"] == row["value"]
 
 

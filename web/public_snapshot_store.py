@@ -4,8 +4,10 @@ from __future__ import annotations
 import json
 import logging
 from pathlib import Path
+from sys import float_info
 
 from .board_eligibility import eligible_board_records, read_ineligible_ids
+from .category_registry import ADDITIONAL_DYNASTY_PRESET_LABELS
 from .public_snapshot_models import PublicSnapshotRow
 from .position_matching import has_hitter_position, has_pitcher_position, matches_position
 from .search_fold import fold
@@ -106,6 +108,43 @@ def required_field_problems(players: list) -> list[str]:
     return problems
 
 
+def _additional_preset_problems(validation: dict, players: list) -> list[str]:
+    menu = validation.get("dynasty_value_presets", [])
+    if "dynasty_value_presets" in validation and (
+        not isinstance(menu, list) or not menu
+        or not all(isinstance(key, str) and key.strip() for key in menu)
+        or len(set(menu)) != len(menu)
+    ):
+        return ["validation.dynasty_value_presets must be a non-empty list of unique preset IDs"]
+
+    advertised = ADDITIONAL_DYNASTY_PRESET_LABELS.keys() & set(menu)
+    for index, record in enumerate(players):
+        if not isinstance(record, dict):
+            continue  # The structural validator reports malformed records.
+        values = record.get("value_by_preset")
+        values = values if isinstance(values, dict) else {}
+        context = record.get("context")
+        orders = context.get("order_by_preset") if isinstance(context, dict) else None
+        orders = orders if isinstance(orders, dict) else {}
+        for key in ADDITIONAL_DYNASTY_PRESET_LABELS:
+            if key not in advertised:
+                if key in values or key in orders:
+                    return [f"players[{index}] contains {key} absent from validation.dynasty_value_presets"]
+                continue
+            if record.get("active_mlb_callup_bridge") is True:
+                return [f"players[{index}] is a call-up bridge without an MLB projection for {key}"]
+            score = values.get(key)
+            if type(score) not in (int, float) or not 0 <= score <= 100:
+                return [f"players[{index}].value_by_preset.{key} must be a number from 0 to 100"]
+            # A pure prospect or a merged two-way row need not have a raw MLB order.
+            single_role_mlb = record.get("player_type") == "mlb" and record.get("role") in ("hitter", "pitcher")
+            if single_role_mlb or key in orders:
+                order = orders.get(key)
+                if type(order) not in (int, float) or not -float_info.max <= order <= float_info.max:
+                    return [f"players[{index}].context.order_by_preset.{key} must be finite"]
+    return []
+
+
 def validate_public_snapshot_payload(payload: dict) -> list[str]:
     problems: list[str] = []
     if payload.get("schema_version") not in SUPPORTED_SCHEMA_VERSIONS:
@@ -162,6 +201,9 @@ def validate_public_snapshot_payload(payload: dict) -> list[str]:
         )
 
     validation = payload.get("validation") or {}
+    if not isinstance(validation, dict):
+        return problems + ["validation must be an object"]
+    problems.extend(_additional_preset_problems(validation, players))
     quality_governor = payload.get("quality_governor") or validation.get(
         "quality_governor"
     )
@@ -195,6 +237,7 @@ class PublicSnapshotStore:
         self._generated_at: str | None = None
         self._schema_version: str | None = None
         self._validation: dict = {}
+        self.additional_dynasty_presets = frozenset()
         self._load(Path(path))
 
     def _load(self, path: Path) -> None:
@@ -227,6 +270,11 @@ class PublicSnapshotStore:
         self._generated_at = raw.get("generated_at")
         self._schema_version = raw.get("schema_version")
         self._validation = raw.get("validation") or {}
+        # The validator checks every native value before an advertised preset can be served.
+        if rows:
+            self.additional_dynasty_presets = frozenset(ADDITIONAL_DYNASTY_PRESET_LABELS).intersection(
+                self._validation.get("dynasty_value_presets", ())
+            )
         self._ready_for_live_consumers = bool(
             self._validation.get("ready_for_live_consumers")
         )

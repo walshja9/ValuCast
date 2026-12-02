@@ -4,6 +4,15 @@ import math
 from collections import OrderedDict
 
 from league_values.models import CategorySpec, Direction, PlayerPool, PointRule
+from mlb.value_table import LOSSES_SVHLD_PRESET
+
+LOSSES_SVHLD_LABEL = "7×7 Losses & SV+HLD"
+ADDITIONAL_DYNASTY_PRESET_LABELS = {
+    LOSSES_SVHLD_PRESET: LOSSES_SVHLD_LABEL,
+    "5x5_obp_qs": "5×5 OBP & QS",
+    "6x6_ops_qs": "6×6 OPS & QS",
+    "7x7_hits_ops": "7×7 Hits & OPS",
+}
 
 
 # --- Hitting Categories (pool=HITTER) ---
@@ -170,6 +179,38 @@ DYNASTY_VALUE_PRESETS = OrderedDict(
             },
         ),
         ("points", {"mode": "points"}),
+        (
+            LOSSES_SVHLD_PRESET,
+            {
+                "mode": "categories",
+                "cats": ["R", "HR", "RBI", "SB", "AVG", "OPS", "SO"],
+                "pcats": ["L", "QS", "SV_HLD", "K", "ERA", "WHIP", "K_BB"],
+            },
+        ),
+        (
+            "5x5_obp_qs",
+            {
+                "mode": "categories",
+                "cats": ["R", "HR", "RBI", "SB", "OBP"],
+                "pcats": ["QS", "SV", "K", "ERA", "WHIP"],
+            },
+        ),
+        (
+            "6x6_ops_qs",
+            {
+                "mode": "categories",
+                "cats": ["R", "HR", "RBI", "SB", "AVG", "OPS"],
+                "pcats": ["W", "QS", "SV", "K", "ERA", "WHIP"],
+            },
+        ),
+        (
+            "7x7_hits_ops",
+            {
+                "mode": "categories",
+                "cats": ["R", "HR", "RBI", "SB", "AVG", "OPS", "H"],
+                "pcats": ["W", "QS", "SV", "HLD", "K", "ERA", "WHIP"],
+            },
+        ),
     )
 )
 

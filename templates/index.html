@@ -3,6 +3,7 @@
 {% block content %}
 {% from "partials/_editorial_date.html" import editorial_date %}
 {% from "partials/_board_nav.html" import board_nav with context %}
+{% set dynasty_editor = horizon == 'dynasty' and preset_value_enabled and league_setup is defined %}
 <form id="league-setup"
       hx-history="false"
       hx-get="/rankings"
@@ -120,11 +121,20 @@
     </section>
 
     {% elif horizon == 'dynasty' %}
+    {% if dynasty_editor %}
+    {% for name, value in league_setup.params.items() if name != 'mode' %}
+    <input type="hidden" name="{{ name }}" value="{{ value }}"{% if name == 'preset' %} id="dynasty-preset-input"{% endif %} data-applied-league>
+    {% endfor %}
+    {% if request.args.get('limit') == 'all' %}<input type="hidden" name="limit" value="all">{% endif %}
+    {% endif %}
     <div class="rank-toolbar rank-toolbar-dynasty glass" id="rank-toolbar">
         <span class="config-summary-line">
             <span class="config-summary">{{ config_summary }}{% if dd_generated_at %} · Updated {{ editorial_date(dd_generated_at) }}{% endif %}</span>
             <span class="board-source">Board source: ValuCast public snapshot</span>
         </span>
+        {% if dynasty_editor %}
+        <button type="button" class="customize-toggle primary-action" id="open-dynasty-league" aria-haspopup="dialog" aria-controls="dynasty-league-editor">{% if 'preset' in request.args or 'league_scoring' in request.args or 'teams' in request.args %}Edit league{% else %}Set my league{% endif %}</button>
+        {% endif %}
         <input type="text" name="search" id="search-input" class="search-input" placeholder="Search players..." value="{{ search }}">
         <button type="button" class="toolbar-filters-btn" aria-expanded="false" aria-controls="toolbar-secondary" onclick="toggleToolbarFilters(this)">Filters &amp; view</button>
         <div id="toolbar-secondary" class="toolbar-secondary">
@@ -156,19 +166,20 @@
                     <a href="/dynasty/share-card?limit=100" target="_blank" onclick="openDynastyGraphic(event, 100); this.closest('details').removeAttribute('open')">Top 100</a>
                 </div>
             </details>
-            <button type="button" class="customize-toggle primary-action" onclick="toggleSetup()">Customize</button>
+            {% if not dynasty_editor %}<button type="button" class="customize-toggle primary-action" onclick="toggleSetup()">Customize</button>{% endif %}
         </div>
     </div>
+    {% if dynasty_editor %}<p class="profile-note" id="league-import-result" role="status"{% if not league_setup.review %} hidden{% endif %}>{{ league_setup.notice or '' }}</p>{% endif %}
     {# Category Fit needs per-player z-scores, which only a v1.1 feed carries —
        with a v1.0 feed the panel would be a dead control surface. #}
     {% if dd_schema_version == '1.1' %}
     {% include "partials/dynasty_category_fit.html" %}
     {% endif %}
 
-    <section id="setup-panel" class="setup-panel collapsed glass">
+    {% if not dynasty_editor %}<section id="setup-panel" class="setup-panel collapsed glass">
         {% include "partials/setup_dynasty.html" %}
     </section>
-    <div id="import-notice-slot"></div>
+    <div id="import-notice-slot"></div>{% endif %}
 
     {% else %}{# prospects #}
     <div class="rank-toolbar rank-toolbar-locked glass" id="rank-toolbar">
@@ -242,6 +253,7 @@
     {% endif %}
 </div>
 </form>
+{% if dynasty_editor %}{% include "partials/dynasty_league_editor.html" %}{% endif %}
 
 <div id="compare-bar" class="compare-bar glass" style="display:none;">
     <span id="compare-count">0 selected</span>
@@ -286,7 +298,8 @@ function applyDynastyCategoryPreset(btn) {
     btn.closest('form').dispatchEvent(new Event('change', { bubbles: true }));
 }
 
-// Dynasty league settings persistence: save on change, reapply on bare landings.
+{% if not dynasty_editor %}
+// Legacy boards remember roster dimensions.
 // URL params always win — only a landing with NO settings params reads storage.
 (function () {
     var KEYS = ['teams', 'budget', 'roster', 'pslots'];
@@ -337,6 +350,7 @@ function applyDynastyCategoryPreset(btn) {
         try { storage.setItem('vc-league-settings', JSON.stringify(out)); } catch (e) {}
     });
 })();
+{% endif %}
 
 const selected = new Set();
 
@@ -444,13 +458,9 @@ function openProspectGraphic(e, limit, callups) {
 
 function openDynastyGraphic(e, limit) {
     e.preventDefault();
-    // Carry the current pool/position/search filters from the dynasty board URL.
-    const cur = new URLSearchParams(window.location.search);
-    const params = new URLSearchParams();
+    const params = new URLSearchParams(new FormData(document.getElementById('league-setup')));
+    params.delete('league_url');
     params.set('limit', String(limit));
-    ['pool', 'position', 'search'].forEach(function (k) {
-        if (cur.get(k)) params.set(k, cur.get(k));
-    });
     window.open('/dynasty/share-card?' + params.toString(), '_blank', 'noopener');
 }
 
@@ -552,15 +562,6 @@ function refreshLoadedFitDetails() {
         );
         if (playerRow) toggleDetail(playerId, playerRow);
     });
-}
-
-function setDynastyValuePreset(presetName, button) {
-    const input = document.getElementById('dynasty-preset-input');
-    if (input) input.value = presetName;
-    document.querySelectorAll('[data-value-preset]').forEach(presetButton => {
-        presetButton.classList.toggle('active', presetButton.dataset.valuePreset === presetName);
-    });
-    if (button) button.classList.add('active');
 }
 
 function applyFitPreset(presetName) {
