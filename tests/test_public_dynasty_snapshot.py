@@ -2519,3 +2519,39 @@ def test_prospect_birth_dates_fill_gaps_without_replacing_identity(tmp_path):
     assert merged["2"] == {"birth_date": "2006-04-02", "name": "B"}
     assert merged["3"] == {"birth_date": "2007-05-03"}
     assert _with_prospect_birth_dates(None, tmp_path / "missing.json") == {}
+
+@pytest.mark.parametrize("already_published", [False, True])
+def test_public_board_excludes_ineligible_id_across_roles_and_legacy_snapshot(tmp_path, monkeypatch, already_published):
+    from web import board_eligibility
+
+    policy = tmp_path / "ineligible.json"
+    policy.write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(board_eligibility, "INELIGIBLE_PLAYERS_PATH", policy)
+    knots = {preset: [[0, 0], [100, 100]] for preset in PRESET_IDS}
+    monkeypatch.setattr(snapshot_builder, "cached_value_table", lambda: {"display_knots": knots})
+
+    rank = _rank_payload()
+    rank["board"][0]["name"] = rank["board"][1]["name"] = "Same Name"
+    graduate = dict(rank["board"][0], mlbam_id="3", rank=None)
+    rank["active_mlb_roster_board"] = [graduate]
+    roster = {"profiles": [{"mlbam_id": 3, "active_mlb_roster": True}]}
+    blocked = json.dumps({"1": {}, "3": {}, "99": {}})
+    if not already_published:
+        policy.write_text(blocked, encoding="utf-8")
+
+    snapshot = build_snapshot(
+        rank, mlb_layer=_mlb_payload(role="pitcher"), mlb_roster_status=roster,
+        mlb_value_history_archive_dir=None, prospect_value_history_archive_dir=None,
+    )
+    if not already_published:
+        assert [(str(row["mlbam_id"]), row["rank"]) for row in snapshot["players"]] == [("2", 1)]
+    else:
+        assert {str(row["mlbam_id"]) for row in snapshot["players"]} == {"1", "2", "3", "99"}
+        policy.write_text(blocked, encoding="utf-8")
+
+    store = PublicSnapshotStore(_write_snapshot(tmp_path, snapshot))
+    assert store.is_available
+    assert [str(row.mlbam_id) for row in store.get_all()] == ["2"]
+    assert store.get_all()[0].name == "Same Name"
+    for row in snapshot["players"]:
+        assert (store.get_by_id(row["id"]) is not None) == (str(row["mlbam_id"]) == "2")

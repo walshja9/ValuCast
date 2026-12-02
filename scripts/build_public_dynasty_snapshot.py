@@ -16,6 +16,7 @@ from prospects.buys import PROSPECT_BUYS_EPOCH  # noqa: E402
 from prospects.milb_stat_freshness import build_milb_stat_freshness_audit  # noqa: E402
 from quality.finite import dumps_strict, require_finite, require_finite_inputs  # noqa: E402
 from quality.valucast_governor import load_previous_prospect_rank  # noqa: E402
+from web.board_eligibility import eligible_board_records, read_ineligible_ids  # noqa: E402
 from web.public_snapshot_models import sort_dynasty_value_ties  # noqa: E402
 from web.public_snapshot_store import required_field_problems  # noqa: E402
 
@@ -1453,9 +1454,10 @@ def build_snapshot(
         else:
             generated_at = inherited or build_time.isoformat()
     table = cached_value_table()
+    excluded = read_ineligible_ids()
     mlb_rows = _mlb_rows(mlb_layer, generated_at, identities)
     _require_finite_row_values(mlb_rows)
-    mlb_rows = _merge_two_way_mlb_rows(mlb_rows)
+    mlb_rows = _merge_two_way_mlb_rows(eligible_board_records(mlb_rows, excluded))
     mlb_identity_ids = {
         mlbam_id
         for row in mlb_rows
@@ -1474,6 +1476,7 @@ def build_snapshot(
         identities=identities,
     )
     _require_finite_row_values(all_prospect_rows)
+    all_prospect_rows = eligible_board_records(all_prospect_rows, excluded)
     # Rookie-rule retention (7/2): an active-roster call-up who has NOT crossed the
     # rookie line stays a ranked prospect (the Hughes case — called up at 0 MLB IP,
     # the old roster-membership test graduated him overnight and gutted his card).
@@ -1553,6 +1556,7 @@ def build_snapshot(
         identities=identities,
     )
     _require_finite_row_values(active_roster_prospect_rows)
+    active_roster_prospect_rows = eligible_board_records(active_roster_prospect_rows, excluded)
     graduated_callup_bridge_rows = [
         _active_callup_bridge_row(row)
         for row in active_roster_prospect_rows
@@ -1593,7 +1597,7 @@ def build_snapshot(
         debut_by_id=_debut_dates_by_id(mlb_track_record),
         as_of_date=generated_at,
         table=table,
-        main_board_rows=prospect_rank.get("board") or [],
+        main_board_rows=eligible_board_records(prospect_rank.get("board") or [], excluded),
     )
     prospect_rows = _assign_visible_prospect_ranks(prospect_rows)
     for row in prospect_rows:

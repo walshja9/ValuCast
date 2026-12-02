@@ -145,7 +145,7 @@ class _CardCase(unittest.TestCase):
 
 
 class TestSparkOnCards(_CardCase):
-    def test_dynasty_card_renders_spark_when_history_present(self):
+    def test_dynasty_card_renders_expected_trend_when_history_present(self):
         # The card draws the method-masked chart history, so pick a row by that, not the raw history.
         row = next((r for r in app_module.dd_store.get_all()
                     if len(chart_value_history(r) or ()) >= 2), None)
@@ -153,7 +153,10 @@ class TestSparkOnCards(_CardCase):
             self.skipTest("no row has two chart points since the last method change")
         resp = self.client.get(f"/player/{row.id}?mode=dd_dynasty", headers=HX)
         self.assertEqual(resp.status_code, 200)
-        self.assertIn(b"form-curve", resp.data)
+        rank_trend = app_module.rank_history_store.trend_for(row.mlbam_id) if row.is_prospect else None
+        shows_rank = bool(rank_trend and rank_trend.get("points"))
+        self.assertEqual(b'<svg class="vc-rank-trend-spark"' in resp.data, shows_rank)
+        self.assertEqual(b'<svg class="form-curve"' in resp.data, not shows_rank)
 
 
 class TestCallUpMlbLine(_CardCase):
