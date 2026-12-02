@@ -3362,6 +3362,7 @@
       "team": "BAL"
     },
     {
+      "age_days": 60,
       "claim_consensus_rank": 108,
       "claim_date": "2026-10-03",
       "claim_divergence": 30,
@@ -3369,12 +3370,14 @@
       "identity_key": "694876_hitter",
       "mlbam_id": "694876",
       "name": "Cooper Ingle",
-      "outcome": "open",
+      "outcome": "expired_unresolved",
+      "resolved_date": "2026-12-02",
       "role": "hitter",
       "side": "higher",
       "team": "CLE"
     },
     {
+      "age_days": 60,
       "claim_consensus_rank": 191,
       "claim_date": "2026-10-03",
       "claim_divergence": 133,
@@ -3382,7 +3385,8 @@
       "identity_key": "696135_hitter",
       "mlbam_id": "696135",
       "name": "Kahlil Watson",
-      "outcome": "open",
+      "outcome": "expired_unresolved",
+      "resolved_date": "2026-12-02",
       "role": "hitter",
       "side": "higher",
       "team": "CLE"
@@ -3403,6 +3407,7 @@
       "team": "MIL"
     },
     {
+      "age_days": 60,
       "claim_consensus_rank": 86,
       "claim_date": "2026-10-03",
       "claim_divergence": 26,
@@ -3410,12 +3415,14 @@
       "identity_key": "814409_hitter",
       "mlbam_id": "814409",
       "name": "Seaver King",
-      "outcome": "open",
+      "outcome": "expired_unresolved",
+      "resolved_date": "2026-12-02",
       "role": "hitter",
       "side": "higher",
       "team": "WSN"
     },
     {
+      "age_days": 60,
       "claim_consensus_rank": 49,
       "claim_date": "2026-10-03",
       "claim_divergence": 25,
@@ -3423,7 +3430,8 @@
       "identity_key": "815824_hitter",
       "mlbam_id": "815824",
       "name": "Josiah Hartshorn",
-      "outcome": "open",
+      "outcome": "expired_unresolved",
+      "resolved_date": "2026-12-02",
       "role": "hitter",
       "side": "higher",
       "team": "CHC"
@@ -7598,6 +7606,7 @@
       "team": "BAL"
     },
     {
+      "age_days": 60,
       "claim_consensus_rank": 46,
       "claim_date": "2026-10-03",
       "claim_divergence": -83,
@@ -7605,7 +7614,8 @@
       "identity_key": "811315_pitcher",
       "mlbam_id": "811315",
       "name": "Brody Hopkins",
-      "outcome": "open",
+      "outcome": "expired_unresolved",
+      "resolved_date": "2026-12-02",
       "role": "pitcher",
       "side": "lower",
       "team": "TBR"
@@ -7859,7 +7869,7 @@
     "launch_date": "2026-06-16",
     "model_move_floor_spots": 10
   },
-  "generated_at": "2026-12-01T12:27:24.655895+00:00",
+  "generated_at": "2026-12-02T12:33:55.776212+00:00",
   "generated_by": "valucast",
   "signal_name": "ValuCast Gaps Claim Ledger",
   "signal_version": "0.1.0",
@@ -7879,16 +7889,16 @@
   "summary": {
     "expiry_days": 60,
     "higher": {
-      "expired_unresolved": 46,
-      "open": 12,
+      "expired_unresolved": 50,
+      "open": 8,
       "resolved_by_callup": 10,
       "resolved_by_consensus_move": 48,
       "retracted_by_model_move": 129,
       "total": 245
     },
     "lower": {
-      "expired_unresolved": 69,
-      "open": 15,
+      "expired_unresolved": 70,
+      "open": 14,
       "resolved_by_callup": 3,
       "resolved_by_consensus_move": 41,
       "retracted_by_model_move": 154,

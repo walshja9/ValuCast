@@ -102,19 +102,19 @@
       "id": "mlb_top_value_gap",
       "message": "Top MLB dynasty value is within the maximum spike threshold.",
       "metrics": {
-        "gap": 1.4,
+        "gap": 0.39,
         "max_allowed_gap": 18.0,
         "second": {
           "mlbam_id": 694192,
           "name": "Jackson Chourio",
           "rank": 2,
-          "value": 92.41
+          "value": 94.29
         },
         "top": {
           "mlbam_id": 691406,
           "name": "Junior Caminero",
           "rank": 1,
-          "value": 93.81
+          "value": 94.68
         }
       },
       "status": "passed",
@@ -151,16 +151,16 @@
               "DH",
               "SP"
             ],
-            "rank": 10,
-            "value": 79.13
+            "rank": 9,
+            "value": 79.99
           },
           {
             "name": "Tarik Skubal",
             "positions": [
               "SP"
             ],
-            "rank": 22,
-            "value": 65.54
+            "rank": 23,
+            "value": 65.96
           }
         ],
         "reliever_count": 0,
@@ -183,33 +183,33 @@
             "name": "Kade Anderson",
             "rank": 4,
             "role": "pitcher",
-            "score": 50.83
+            "score": 50.94
           },
           {
             "mlbam_id": 815549,
             "name": "Ryan Sloan",
             "rank": 14,
             "role": "pitcher",
-            "score": 40.89
+            "score": 41.04
           },
           {
             "mlbam_id": 803285,
             "name": "Tyler Bremner",
-            "rank": 30,
+            "rank": 28,
             "role": "pitcher",
             "score": 28.5
           },
           {
             "mlbam_id": 696146,
             "name": "Hagen Smith",
-            "rank": 36,
+            "rank": 34,
             "role": "pitcher",
             "score": 27.27
           },
           {
             "mlbam_id": 824604,
             "name": "Liam Doyle",
-            "rank": 42,
+            "rank": 41,
             "role": "pitcher",
             "score": 25.51
           }
@@ -231,9 +231,9 @@
       "id": "prospect_transition_continuity",
       "message": "Prospect transition calibration is continuous across the latest vintages.",
       "metrics": {
-        "baseline_date": "2026-11-30",
+        "baseline_date": "2026-12-01",
         "bucket_step_threshold": 6.0,
-        "current_date": "2026-12-01",
+        "current_date": "2026-12-02",
         "evaluated_matched_row_count": 3207,
         "hitter_count": 0,
         "incident_count": 0,
@@ -421,7 +421,7 @@
             "level": "AA",
             "mlbam_id": 702258,
             "name": "Druw Jones",
-            "rank": 38,
+            "rank": 37,
             "role": "hitter",
             "sample": 510.0,
             "sample_unit": "PA",
@@ -485,7 +485,7 @@
       "id": "recent_signal_report",
       "message": "Recent movement signal is available for cards and scouting reports.",
       "metrics": {
-        "archive_day_span": 144,
+        "archive_day_span": 145,
         "blockers": [],
         "report_present": true,
         "report_status": "candidate_ready",
@@ -582,9 +582,9 @@
         "buy_artifact_present": true,
         "buy_review_present": true,
         "buy_validation_ready": true,
-        "history_launch_approved": true,
-        "history_limited_count": 174,
-        "history_limited_rate": 1.0,
+        "history_launch_approved": false,
+        "history_limited_count": 0,
+        "history_limited_rate": 0.0,
         "history_ready": true,
         "low_confidence_rate": 0.0,
         "max_history_limited_rate": 0.5,
@@ -603,7 +603,7 @@
       "message": "ValuCast Prospect Movers artifact is ready for public display.",
       "metrics": {
         "cooling_count": 0,
-        "generated_at": "2026-12-01T00:00:00+00:00",
+        "generated_at": "2026-12-02T00:00:00+00:00",
         "movers_artifact_present": true,
         "policy_ok": true,
         "rising_count": 0
@@ -652,25 +652,25 @@
     "mlb_stability_top_n": 25,
     "two_way_policy_rank_limit": 200
   },
-  "generated_at": "2026-12-01T12:18:00.577557+00:00",
+  "generated_at": "2026-12-02T12:25:41.010786+00:00",
   "governor_name": "ValuCast Quality Governor",
   "governor_version": "0.2.5",
   "metrics": {
     "generated_dates": {
-      "buy_review": "2026-12-01",
-      "buy_signals": "2026-12-01",
-      "milb_stat_freshness_audit": "2026-12-01",
-      "mlb_layer": "2026-12-01",
-      "movers": "2026-12-01",
-      "prospect_card_data_audit": "2026-12-01",
-      "prospect_coverage_audit": "2026-12-01",
-      "prospect_rank": "2026-12-01",
-      "public_snapshot": "2026-12-01",
-      "recent_signal_report": "2026-12-01"
+      "buy_review": "2026-12-02",
+      "buy_signals": "2026-12-02",
+      "milb_stat_freshness_audit": "2026-12-02",
+      "mlb_layer": "2026-12-02",
+      "movers": "2026-12-02",
+      "prospect_card_data_audit": "2026-12-02",
+      "prospect_coverage_audit": "2026-12-02",
+      "prospect_rank": "2026-12-02",
+      "public_snapshot": "2026-12-02",
+      "recent_signal_report": "2026-12-02"
     },
-    "mlb_count": 1036,
+    "mlb_count": 1278,
     "prospect_count": 3207,
-    "public_row_count": 4243
+    "public_row_count": 4485
   },
   "mover_blockers": [],
   "next_allowed_step": "wire_public_consumers",

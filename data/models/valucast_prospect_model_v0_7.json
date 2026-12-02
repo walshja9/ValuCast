@@ -1,6 +1,6 @@
 {
   "artifact": "valucast_prospect_model_v0_7_preview",
-  "as_of": "2026-12-01",
+  "as_of": "2026-12-02",
   "bucket_comparison": {
     "bucket_count": 7,
     "bucket_definition": "role|level_band|score_source|availability_status",
@@ -34634,7 +34634,7 @@
       "candidate_features": {
         "age_level_context": null,
         "availability_risk_discount": 0.03,
-        "availability_status": "available",
+        "availability_status": "thin_current_sample",
         "bb_per_9": 3.6,
         "bucket_calibration": null,
         "current_sample": 42.7,
@@ -125108,9 +125108,9 @@
       "bucket_calibration"
     ]
   },
-  "generated_at": "2026-12-01T00:00:00+00:00",
+  "generated_at": "2026-12-02T00:00:00+00:00",
   "input_artifacts": {
-    "outcome_backtest_grade": "A-",
+    "outcome_backtest_grade": "B+",
     "outcome_backtest_version": "0.2.0",
     "prospect_rank_v1_status": "candidate_ready",
     "prospect_rank_v1_version": "0.2.10",
@@ -125127,43 +125127,108 @@
   "model_name": "ValuCast Prospect Model v0.7 Preview",
   "model_version": "0.7.0-preview.1",
   "outcome_evidence": {
-    "forward_evidence_ready": true,
+    "forward_evidence_ready": false,
     "front_office_track": {
-      "cap_reasons": [],
-      "forward_next_target_grade": null,
-      "forward_supported_grade": "A+",
+      "cap_reasons": [
+        "Forward observations are not review-ready yet."
+      ],
+      "forward_next_target_grade": "A-",
+      "forward_supported_grade": null,
       "forward_thresholds": {
         "A": {
           "minimum_buy_comparisons": 14,
           "minimum_buy_retention_rate": 0.55,
           "minimum_rank_comparisons": 14,
           "minimum_span_days": 30,
-          "missing": [],
-          "passed": true
+          "missing": [
+            {
+              "current": 0,
+              "metric": "rank_comparison_count",
+              "required": 14
+            },
+            {
+              "current": 0,
+              "metric": "buy_comparison_count",
+              "required": 14
+            },
+            {
+              "current": 0,
+              "metric": "observation_span_days",
+              "required": 30
+            },
+            {
+              "current": null,
+              "metric": "latest_top40_buy_retention_rate",
+              "required": 0.55
+            }
+          ],
+          "passed": false
         },
         "A+": {
           "minimum_buy_comparisons": 30,
           "minimum_buy_retention_rate": 0.6,
           "minimum_rank_comparisons": 30,
           "minimum_span_days": 60,
-          "missing": [],
-          "passed": true
+          "missing": [
+            {
+              "current": 0,
+              "metric": "rank_comparison_count",
+              "required": 30
+            },
+            {
+              "current": 0,
+              "metric": "buy_comparison_count",
+              "required": 30
+            },
+            {
+              "current": 0,
+              "metric": "observation_span_days",
+              "required": 60
+            },
+            {
+              "current": null,
+              "metric": "latest_top40_buy_retention_rate",
+              "required": 0.6
+            }
+          ],
+          "passed": false
         },
         "A-": {
           "minimum_buy_comparisons": 7,
           "minimum_buy_retention_rate": 0.45,
           "minimum_rank_comparisons": 7,
           "minimum_span_days": 14,
-          "missing": [],
-          "passed": true
+          "missing": [
+            {
+              "current": 0,
+              "metric": "rank_comparison_count",
+              "required": 7
+            },
+            {
+              "current": 0,
+              "metric": "buy_comparison_count",
+              "required": 7
+            },
+            {
+              "current": 0,
+              "metric": "observation_span_days",
+              "required": 14
+            },
+            {
+              "current": null,
+              "metric": "latest_top40_buy_retention_rate",
+              "required": 0.45
+            }
+          ],
+          "passed": false
         }
       },
-      "grade": "A-",
+      "grade": "B+",
       "interpretation": "Strong public-model evidence with real historical outcome support; not a club-grade system because proprietary scouting, medical, player-development, and tracking data are not present.",
-      "score": 90,
-      "score_cap": null,
+      "score": 87,
+      "score_cap": 87,
       "target_grade": "A-",
-      "uncapped_score": 90
+      "uncapped_score": 87
     },
     "present": true,
     "realized_evidence_ready": true
