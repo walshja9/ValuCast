@@ -77,6 +77,38 @@ def test_passing_floor_player_is_unchanged_even_if_history_qualifies(role, volum
     assert "established_workload" not in admitted[0].metadata
 
 
+def test_ordinary_starter_workload_note_reaches_snapshot_without_changing_price(monkeypatch):
+    from scripts.build_public_dynasty_snapshot import _mlb_rows
+    from web.public_snapshot_models import PublicSnapshotRow
+
+    monkeypatch.setattr(dynasty, "ESTABLISHED_PLAYERS", True)
+    players = [_player("SP", volume=60), _player("H", volume=500, mlbam="2")]
+    identities = {key: {"birth_date": "1997-07-14"} for key in ("1", "2")}
+    run = dict(generated_at="2026-12-02", identities=identities)
+    history = _history("SP", latest=35, previous=160, older=140)
+    baseline = dynasty.build_mlb_dynasty_layer(players, established_history=dict(history, players={}), **run)
+    candidate = dynasty.build_mlb_dynasty_layer(players, established_history=history, **run)
+    records = _mlb_rows(candidate, run["generated_at"], identities)
+    row = PublicSnapshotRow.from_snapshot(next(r for r in records if r["mlbam_id"] == 1))
+    assert row.starter_workload == {"projected": 60, "seasons": [(2026, "35"), (2025, "160"), (2024, "140")]}
+    assert "established_workload" not in row.context["components"]
+    for record in candidate["players"]:
+        record["components"].pop("starter_workload", None)
+    assert candidate == baseline
+
+
+@pytest.mark.parametrize("projected,latest,previous,older,relief", [
+    (100, 75, 150, 150, 0),  # exactly half the reference last season
+    (120, 35, 160, 160, 0),  # exactly 75% of reference projected
+    (60, 0, 150, 150, 80),   # last season spent in relief still counts
+    (60, 30, 119, 100, 0),   # neither season reached a starter's reference workload
+])
+def test_ordinary_starter_requires_evidence_of_a_sharp_drop(projected, latest, previous, older, relief):
+    history = _history("SP", latest=latest, previous=previous, older=older)
+    history["players"]["1"]["RP"] = {"2026": relief}
+    assert dynasty._starter_workload_drop(_player("SP", volume=projected), history) is None
+
+
 def test_missing_id_and_other_historical_role_do_not_admit():
     assert _admit(_player(mlbam=""), _history()) == []
     assert _admit(_player("SP"), _history("RP", 100)) == []
