@@ -782,11 +782,9 @@ def _ineligible_mlbam_ids():
     active roster, no IL stint -- so nothing upstream excludes them and their
     stale projections keep generating value. Manual by design: rare,
     judgment-call events. Fail-soft: unreadable file = empty set, never a 500."""
-    try:
-        payload = json.loads(_INELIGIBLE_PLAYERS_PATH.read_text(encoding="utf-8"))
-        return frozenset(str(k) for k in payload)
-    except Exception:  # noqa: BLE001
-        return frozenset()
+    from web.board_eligibility import read_ineligible_ids
+
+    return read_ineligible_ids(_INELIGIBLE_PLAYERS_PATH)
 
 
 @lru_cache(maxsize=1)
