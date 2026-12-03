@@ -220,7 +220,8 @@ def test_current_source_is_offered_and_honoured(client, current):
     body = asked.get_data(as_text=True)
     assert PAUSED_LINE not in body
     assert "new-chip" in body
-    assert "fully ValuCast-built" in body
+    assert "full-season projections built by ValuCast" in body
+    assert "H+P stays opt-in" in body
     assert "source=valucast" in asked.headers.get("HX-Replace-Url", "")
     assert app_module._redraft_share_labels({"mode": "categories"}, {"source": "valucast"}) == (
         "Categories", "Valucast")
@@ -229,6 +230,7 @@ def test_current_source_is_offered_and_honoured(client, current):
     assert "is paused until" not in methodology
     assert "returns when the new run is ready" not in methodology
     assert "projection. Flipping the toggle is useful" in methodology
-    assert "The projection source for player values is selectable on the main board." in methodology
+    assert "projection source so users can compare it directly." in methodology
+    assert "The default MLB board uses these projections as inputs." in methodology
     for path in ("/intelligence", "/scouting"):
         assert client.get(path, follow_redirects=False).status_code == 404
