@@ -4,6 +4,7 @@ import importlib.util
 import json
 import re
 from pathlib import Path
+from types import SimpleNamespace
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -103,19 +104,39 @@ def test_retired_glossary_bookmarks_return_404():
         assert "Location" not in response.headers
 
 
-def test_methodology_and_player_help_links_resolve():
+def test_methodology_and_player_help_links_resolve(monkeypatch):
     import app as app_module
+    from web.dynasty_models import DynastyRankingRow
 
     client = app_module.app.test_client()
+    load_artifact = app_module._load_artifact
+    changelog = {"changelog": [{"date": "2026-07-10", "title": "Example methodology revision",
+                                "detail": "Editorial note for this fixture."}]}
+    monkeypatch.setattr(
+        app_module, "_load_artifact",
+        lambda path: changelog if path == app_module.GLOSSARY_PATH else load_artifact(path),
+    )
     methodology = client.get("/methodology").data.decode()
     assert "methodology-principle" in methodology
-    assert "2026-07-10" in methodology
+    assert "2026-07-10" in methodology and "Example methodology revision" in methodology
     assert "max_tokens" not in methodology
     assert 'href="/glossary' not in methodology
     assert 'href="/methodology/glossary' not in methodology
 
+    prospect = DynastyRankingRow(
+        id="glossary-example", name="Example Prospect", player_type="prospect",
+        positions=("SS",), team="TST", age=20, dynasty_rank=12, dynasty_value=51.0,
+        status="minors", mlbam_id="900010", prospect_rank=5, level="AA",
+    )
+    monkeypatch.setattr(app_module, "dd_store", SimpleNamespace(is_available=True))
+    monkeypatch.setattr(
+        app_module, "_build_dynasty_player_detail_context",
+        lambda player_id, args, *, prospect_score_mode: (
+            {"row": prospect} if player_id == prospect.id and prospect_score_mode else None
+        ),
+    )
     response = client.get(
-        "/player/vc_prospect_806956_hitter?mode=prospects",
+        f"/player/{prospect.id}?mode=prospects",
         headers={"HX-Request": "true"},
     )
     assert response.status_code == 200
