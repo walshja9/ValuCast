@@ -95,7 +95,16 @@ main { max-width: 1510px; padding: 1rem clamp(1rem, 4vw, 4rem) 3rem; }
     .rank-toolbar-dynasty .toolbar-secondary.open { grid-column: 1 / -1; }
     #rankings-container { overflow-x: auto; }
     .dynasty-rankings > tbody > .player-row > td { padding-block: .68rem; }
-    .dynasty-rankings .col-name { min-width: 14.5rem; }
+    #rankings-container .dynasty-rankings > thead > tr > th { white-space: nowrap; }
+    .dynasty-rankings > thead th:is(.col-rank, .col-fit, .col-confidence) { text-align: center; }
+    .dynasty-rankings .col-name { min-width: 11.5rem; }
+    .dynasty-rankings > thead .col-name, .dynasty-rankings > tbody > .player-row > .col-name {
+        position: relative; padding-inline-start: 1.65rem;
+    }
+    .dynasty-rankings .col-name > .detail-toggle {
+        position: absolute; inset-inline-start: .4rem; inset-block-start: 50%; translate: 0 -50%; padding: 0; width: 1.1rem;
+    }
+    .dynasty-rankings > thead .col-cat, .dynasty-rankings > tbody > .player-row > .col-cat { padding-inline: .28rem; }
 }
 @media (max-width: 640px) {
     main { padding: .55rem .85rem 2rem; }
