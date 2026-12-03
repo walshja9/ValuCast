@@ -3880,6 +3880,49 @@ class TestPlateDisciplineCard(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data[:8], b"\x89PNG\r\n\x1a\n")
 
+    def test_share_png_keeps_each_opportunity_caption_inside_its_column_and_row(self):
+        from PIL import Image, ImageDraw
+        from types import SimpleNamespace
+
+        groups = [TestPlateDisciplineCardRows()._group(level) for level in ("A+", "A")]
+        counts = (("135/658", "293/358"), ("1521/5000", "1778/2020"))
+        units = ("out-of-zone pitches", "in-zone swings")
+        for group, pair in zip(groups, counts):
+            by_key = {m["key"]: m for m in group["metrics"]}
+            for key, count, unit in zip(("chase_pct", "z_contact_pct"), pair, units):
+                by_key[key]["sample"] = f"{count} {unit}"
+
+        ink = []
+        draw_text = ImageDraw.ImageDraw.text
+
+        def trace_text(draw, xy, text, *args, **kwargs):
+            box = draw.textbbox(xy, text, font=kwargs.get("font"))
+            ink.append((text, xy, box))
+            return draw_text(draw, xy, text, *args, **kwargs)
+
+        with patch.object(ImageDraw.ImageDraw, "text", trace_text):
+            response = self._share_png(SimpleNamespace(groups_for=lambda player: groups))
+        self.assertEqual(response.status_code, 200)
+        width, height = Image.open(io.BytesIO(response.data)).size
+        self.assertEqual(width, 1080)
+        headers = [xy for text, xy, _ in ink if text == "Chase%"]
+        contact_x = next(x for text, (x, _), _ in ink if text == "Z-Contact%")
+        disclosure_y = next(y for text, (_, y), _ in ink if text.startswith("zone metrics estimated"))
+        self.assertEqual(len(headers), 2)
+        self.assertLess(disclosure_y, height)
+        for (left, start), stop, pair in zip(headers, (headers[1][1], disclosure_y), counts):
+            for x, next_x, count, unit in zip((left, contact_x), (contact_x, width - 48), pair, units):
+                sample = [(text, box) for text, (tx, y), box in ink
+                          if tx == x and start < y < stop and (text.startswith(count) or text == unit)]
+                self.assertEqual(" ".join(text for text, _ in sample), f"{count} {unit}")
+                previous_bottom = start
+                for _, (x0, y0, x1, y1) in sample:
+                    self.assertGreater(y0, previous_bottom)
+                    previous_bottom = y1
+                    self.assertGreaterEqual(x0, x - 1)
+                    self.assertLessEqual(x1, next_x - 6)
+                    self.assertLess(y1, stop)
+
     def test_share_png_with_discipline_data_is_taller(self):
         # Same prospect with vs without discipline data: the with-data render
         # carries the strip, so the canvas is taller (never crowds sections).
