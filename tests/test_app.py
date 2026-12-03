@@ -63,7 +63,8 @@ class TestIndexRoute(unittest.TestCase):
 
     def test_redraft_contains_mode_selector(self):
         response = self.client.get("/redraft")
-        self.assertIn(b'type="radio" name="mode" value="categories"', response.data)
+        self.assertIn(b'<select name="mode" aria-label="Scoring format">', response.data)
+        self.assertIn(b'<option value="categories" selected>H2H Categories</option>', response.data)
 
     def test_redraft_contains_category_checkboxes(self):
         response = self.client.get("/redraft")

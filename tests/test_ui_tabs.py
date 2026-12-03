@@ -2,6 +2,7 @@ import re
 import sys
 import unittest
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 from app import app, _horizon_of
@@ -33,25 +34,38 @@ class TestTabMarkup(unittest.TestCase):
                 self.assertEqual(nav.count('aria-current="page"'), 1)
                 self.assertNotIn('<nav class="horizon-tabs"', html)
 
-    def test_scoring_row_is_mode_radios_on_redraft(self):
-        html = self.client.get("/redraft").data.decode("utf-8")
-        self.assertIn('class="scoring-seg"', html)
-        self.assertIn('name="mode"', html)
-        self.assertIn('value="roto"', html)
+    def test_redraft_scoring_picker_preserves_every_mode_on_refresh(self):
+        for mode in ("categories", "roto", "points"):
+            with self.subTest(mode=mode):
+                html = self.client.get("/redraft", query_string={"mode": mode}).get_data(as_text=True)
+                form = re.search(r'<form id="league-setup"(.*?)</form>', html, re.S).group(1)
+                self.assertIn('hx-get="/rankings"', form)
+                picker = re.search(r'<select name="mode"[^>]*>(.*?)</select>', form, re.S).group(1)
+                self.assertEqual(re.findall(r'<option value="([^"]+)"', picker), ["categories", "roto", "points"])
+                self.assertEqual(re.findall(r'<option value="([^"]+)" selected>', picker), [mode])
+                response = self.client.get("/rankings", query_string={"mode": mode, "position": "SP"})
+                self.assertEqual(response.status_code, 200)
+                url = urlsplit(response.headers["HX-Replace-Url"])
+                self.assertEqual(url.path, "/redraft")
+                query = parse_qs(url.query)
+                self.assertEqual(query.get("mode", ["categories"]), [mode])
+                self.assertEqual(query["position"], ["SP"])
 
-    def test_no_scoring_row_on_dynasty(self):
-        html = self.client.get("/?mode=dd_dynasty").data.decode("utf-8")
-        self.assertNotIn('class="scoring-seg"', html)
+    def test_no_redraft_scoring_picker_on_dynasty(self):
+        html = self.client.get("/?mode=dd_dynasty").get_data(as_text=True)
+        self.assertNotIn('<select name="mode"', html)
+        self.assertIn('type="hidden" name="mode" value="dd_dynasty"', html)
 
     def test_redraft_tab_targets_categories(self):
         html = self.client.get("/?mode=dd_dynasty").data.decode("utf-8")
         self.assertRegex(html, r'href="/redraft"[^>]*>\s*Redraft')
         redraft = self.client.get("/redraft").get_data(as_text=True)
-        self.assertRegex(redraft, r'<input[^>]*name="mode" value="categories"\s+checked')
+        picker = re.search(r'<select name="mode"[^>]*>(.*?)</select>', redraft, re.S).group(1)
+        self.assertEqual(re.findall(r'<option value="([^"]+)" selected>', picker), ["categories"])
 
 
 class TestModeCarriedByForm(unittest.TestCase):
-    """Non-redraft horizons have no mode radios, so the form must carry mode in a
+    """Non-redraft horizons have no Redraft scoring picker, so the form must carry mode in a
     hidden input — otherwise htmx detail/rankings/export requests drop it and the
     server silently serves the redraft board (live bug found 2026-06-10)."""
 
