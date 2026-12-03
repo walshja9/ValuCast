@@ -1,6 +1,7 @@
 /* Shared palette and appearance preference for public pages. */
 :root {
     color-scheme: dark;
+    --map-starter: #b39aff; --map-prospect: #e4b565;
     --bg: #15191c; --surface: #191e21; --surface-2: #20272a;
     --c-text: #f2f2ea; --c-muted: #aab3b3; --c-signal: #55d9bf;
     --c-border: #353e40; --c-border-strong: #58656a;
@@ -11,6 +12,7 @@
 }
 :root[data-vc-theme="day"] {
     color-scheme: light;
+    --map-starter: #704ca1; --map-prospect: #865b10;
     --bg: #f7f5ef; --surface: #fffdf8; --surface-2: #ebe9df;
     --c-text: #1c282d; --c-muted: #4f6063; --c-signal: #006a5c;
     --c-border: #c9cec5; --c-border-strong: #808f8d;

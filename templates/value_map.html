@@ -81,7 +81,6 @@
     const tooltip = document.getElementById('map-tooltip');
     const shell = document.querySelector('.value-map-shell');
     const ns = 'http://www.w3.org/2000/svg';
-    const colors = { hitter: '#4f86f7', sp: '#a78bfa', rp: '#2dd4c5', prospect: '#34d399' };
     const pad = { left: 62, right: 24, top: 30, bottom: 52 };
     let W = 1000, H = 640;
     let pool = 'all';
@@ -167,7 +166,7 @@
         rows.forEach(player => {
             const circle = el('circle', {
                 cx: sx(player.age), cy: sy(player.value), r: 3.5,
-                fill: colors[player.group], class: 'map-point', tabindex: 0
+                class: 'map-point map-group-' + player.group, tabindex: 0
             });
             const show = event => {
                 const rect = shell.getBoundingClientRect();

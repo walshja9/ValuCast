@@ -2482,22 +2482,22 @@ table th, table td, .stat-value { font-variant-numeric: tabular-nums; }
 .map-controls { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 .value-map-shell { position: relative; width: 100%; min-height: 520px; height: 70vh; max-height: 760px; border-radius: var(--radius-lg); overflow: hidden; }
 #value-map { width: 100%; height: 100%; display: block; }
-.map-grid { stroke: rgba(255,255,255,.08); stroke-width: 1; }
+.map-grid { stroke: var(--c-border); stroke-width: 1; }
 .map-tick, .map-axis { fill: var(--c-muted); font-size: 12px; }
 .map-axis { font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
 .map-point { cursor: pointer; stroke: rgba(18,19,31,.8); stroke-width: 1; }
-.map-point:hover, .map-point:focus { r: 6; stroke: #fff; outline: none; }
-.map-label { fill: var(--c-text); font-size: 10px; font-weight: 700; paint-order: stroke; stroke: #15161b; stroke-width: 3px; stroke-linejoin: round; }
+.map-point:hover, .map-point:focus { r: 6; stroke: var(--c-text); outline: none; }
+.map-label { fill: var(--c-text); font-size: 10px; font-weight: 700; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; }
 .map-tooltip { position: absolute; z-index: 4; width: 180px; padding: .55rem .65rem; border-radius: var(--radius-sm); pointer-events: auto; }
 .map-tooltip strong, .map-tooltip span, .map-tooltip a { display: block; }
 .map-tooltip span { color: var(--c-muted); font-size: .76rem; margin: .15rem 0 .25rem; }
 .map-tooltip a { min-height: 40px; display: flex; align-items: center; font-size: .76rem; font-weight: 600; }
 .map-legend { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-2); color: var(--c-muted); font-size: .76rem; }
 .map-legend span::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: .35rem; }
-.map-legend-hitter::before { background: var(--c-blue); }
-.map-legend-sp::before { background: var(--c-dynasty); }
-.map-legend-rp::before { background: #2dd4c5; }
-.map-legend-prospect::before { background: var(--c-prospect); }
+.map-legend-hitter::before, .map-group-hitter { background: var(--c-blue); fill: var(--c-blue); }
+.map-legend-sp::before, .map-group-sp { background: var(--map-starter); fill: var(--map-starter); }
+.map-legend-rp::before, .map-group-rp { background: var(--c-signal); fill: var(--c-signal); }
+.map-legend-prospect::before, .map-group-prospect { background: var(--map-prospect); fill: var(--map-prospect); }
 
 @media (max-width: 640px) {
     .pct-label { flex-basis: 145px; }
