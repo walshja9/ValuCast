@@ -2548,6 +2548,36 @@ class TestTradeAnalyzer(unittest.TestCase):
         from types import SimpleNamespace
         return SimpleNamespace(dynasty_value=value, is_prospect=is_prospect)
 
+    @staticmethod
+    @contextmanager
+    def _mlb_trade_board(players, *, dollars):
+        """Serve a fixed 4-team, 10-slot board with or without the snapshot's dollar inputs."""
+        from web.public_snapshot_models import PublicSnapshotRow
+
+        # (id, 5x5 display score, 7x7 OPS display score). The last player at the
+        # roster cutoff scores 10 / 16.06. The curves use 2.5 / 4 score points per dollar.
+        cutoff_rows = [(f"reserve-{i}", 10, 16.06) for i in range(40 - len(players))]
+        rows = {}
+        for i, (pid, score, ops_score) in enumerate([*players, *cutoff_rows], start=1):
+            values = {"5x5": score / 2.5, "7x7_ops": ops_score / 4}
+            rows[pid] = PublicSnapshotRow.from_snapshot({
+                "id": pid, "name": pid, "mlbam_id": i, "rank": i, "age": 24,
+                "player_type": "mlb", "role": "hitter", "positions": ["OF"],
+                "value": score, "value_by_preset": {"5x5": score, "7x7_ops": ops_score},
+                "value_scale": "0-100", "value_source": "mlb_dynasty", "updated_at": "2026-12-03",
+                "context": {"ten_year_value_by_preset": values, "order_by_preset": values} if dollars else {},
+            })
+        curves = {"display_knots": {"5x5": [(0, 0), (40, 100)], "7x7_ops": [(0, 0), (25, 100)]}}
+        with (
+            patch.object(app_module.dd_store, "get_all", return_value=list(rows.values())),
+            patch.object(app_module.dd_store, "get_by_id", side_effect=rows.get),
+            patch.object(app_module.dd_store, "_is_available", True),
+            patch.object(app_module, "cached_value_table", return_value=curves),
+            patch.object(app_module, "_trade_momentum_label", return_value=None),
+            patch.object(app_module, "_VALUE_MAP_CACHE", (None, None)),
+        ):
+            yield rows
+
     # --- Step 1: the pure verdict function -------------------------------
     def test_verdict_inside_noise_calls_it_even(self):
         from app import _trade_verdict
@@ -2735,43 +2765,27 @@ class TestTradeAnalyzer(unittest.TestCase):
         )
 
     def test_trade_mlb_preset_uses_preset_values(self):
-        from werkzeug.datastructures import MultiDict
-        from app import _build_trade_page_context, dd_store
-
-        candidates = [
-            row for row in dd_store.get_all()
-            if not row.is_prospect
-            and row.value_for("7x7_ops") != row.dynasty_value
-        ]
-        give, get = candidates[:2]
-        ctx = _build_trade_page_context(MultiDict([
-            ("league", "1"),
-            ("teams", "12"),
-            ("roster", "26"),
-            ("preset", "7x7_ops"),
-            ("give", give.id),
-            ("get", get.id),
-        ]))
-        replacement = ctx["league_context"]["replacement_value"]
-
-        self.assertTrue(ctx["league_context"]["preset_applied"])
-        # The app subtracts the UNROUNDED replacement (app.py `value_of`) but
-        # exposes replacement_value rounded to 1dp, and rounds each piece
-        # value to 1dp as well — so recomputing from the exposed replacement
-        # can differ by up to 0.05 (replacement rounding) + 0.05 (piece
-        # rounding) = 0.10 on rounding-boundary days (first tripped by the
-        # 2026-07-30 refresh data). Assert within that combined
-        # display-rounding bound instead of exact equality.
-        self.assertAlmostEqual(
-            ctx["give_pieces"][0]["value"],
-            max(0.0, give.value_for("7x7_ops") - replacement),
-            delta=0.101,
-        )
-        self.assertAlmostEqual(
-            ctx["get_pieces"][0]["value"],
-            max(0.0, get.value_for("7x7_ops") - replacement),
-            delta=0.101,
-        )
+        players = [("give", 74, 80.04), ("get", 90, 48.04)]
+        args = {"league": "1", "teams": "4", "roster": "10", "preset": "7x7_ops",
+                "give": "give", "get": "get"}
+        for dollars in (False, True):
+            with self.subTest(dollars=dollars), self._mlb_trade_board(players, dollars=dollars):
+                ctx = app_module._build_trade_page_context(args)
+                verdict = ctx["verdict"]
+                self.assertTrue(ctx["league_context"]["preset_applied"])
+                self.assertEqual(verdict["in_dollars"], dollars)
+                pieces = (ctx["give_pieces"][0]["value"], ctx["get_pieces"][0]["value"])
+                if dollars:
+                    self.assertEqual(ctx["league_context"]["replacement_value"], 4)
+                    self.assertEqual(pieces, (80, 48))  # The selected-format card scores.
+                    self.assertEqual(verdict["player_dollars"], {"give": "$16.0", "get": "$8.0"})
+                    self.assertEqual((verdict["give_total"], verdict["get_total"]), (16, 8))
+                else:
+                    # The displayed cutoff rounds to 16.1. Subtracting it early would
+                    # display 63.9 instead of round(80.04 - 16.06, 1) == 64.0.
+                    self.assertEqual(ctx["league_context"]["replacement_value"], 16.1)
+                    self.assertEqual(pieces, (64, 32))
+                    self.assertEqual((verdict["give_total"], verdict["get_total"]), pieces)
 
     def test_trade_mixed_preset_uses_preset_values_for_every_piece(self):
         from dataclasses import replace
@@ -2886,38 +2900,33 @@ class TestTradeAnalyzer(unittest.TestCase):
 
     # --- Step 2/5: the route -------------------------------------------
     def test_trade_search_display_matches_pieces_without_rounding_raw_totals(self):
-        from dataclasses import replace
-        from werkzeug.datastructures import MultiDict
-
-        base = app_module.dd_store.get_all()[0]
-        give = replace(base, id="rounding-give", age=24, value=35.65)
-        other = replace(give, id="rounding-other")
-        get = replace(give, id="rounding-get", value=46.65)
-        replacement = replace(give, id="rounding-replacement", value=10.0)
-        rows = [give, other, get, replacement]
-        by_id = {row.id: row for row in rows}
-        with (
-            patch.object(app_module.dd_store, "get_all", return_value=rows),
-            patch.object(app_module.dd_store, "get_by_id", side_effect=by_id.get),
-            patch.object(app_module, "_VALUE_MAP_CACHE", (None, None)),
-        ):
-            payload = self.client.get("/api/value-map-players").get_json()
-            player = next(p for p in payload["players"] if p["id"] == give.id)
-            self.assertEqual(player["value"], 35.65)
-            self.assertEqual(player["display_value"], 35.6)
-            for league, piece_value, total in (("0", 35.6, 71.3), ("1", 25.6, 51.3)):
-                with self.subTest(league=league):
-                    ctx = app_module._build_trade_page_context(MultiDict([
-                        ("give", give.id + "," + other.id), ("get", get.id),
-                        ("league", league), ("teams", "4"), ("roster", "10"),
-                    ]))
-                    self.assertEqual(ctx["give_pieces"][0]["value"], piece_value)
-                    self.assertEqual(ctx["verdict"]["give_total"], total)
-                    self.assertEqual(give.dynasty_value, 35.65)
-            body = self.client.get("/trade?league=1").data.decode()
-            self.assertIn("searchValuePrefix + p.display_value.toFixed(1)", body)
-            self.assertIn('var searchValuePrefix = "Base value ";', body)
-            self.assertNotIn("Math.round(p.value * 10)", body)
+        players = [("give", 35.65, 60), ("other", 35.65, 60), ("get", 46.65, 80)]
+        for dollars in (False, True):
+            with self.subTest(dollars=dollars), self._mlb_trade_board(players, dollars=dollars) as rows:
+                payload = self.client.get("/api/value-map-players").get_json()
+                player = next(p for p in payload["players"] if p["id"] == "give")
+                self.assertEqual((player["value"], player["display_value"]), (35.65, 35.6))
+                for league in ("0", "1"):
+                    with self.subTest(league=league):
+                        ctx = app_module._build_trade_page_context({
+                            "give": "give,other", "get": "get", "league": league,
+                            "teams": "4", "roster": "10",
+                        })
+                        verdict = ctx["verdict"]
+                        self.assertEqual(verdict["in_dollars"], dollars)
+                        if dollars:
+                            self.assertEqual(ctx["give_pieces"][0]["value"], 35.6)
+                            self.assertEqual(verdict["player_dollars"]["give"], "$14.3" if league == "0" else "$10.3")
+                            # $14.26 + $14.26 = $28.52. Two displayed $14.3 rows would give $28.6.
+                            self.assertEqual(verdict["give_total"], 28.5 if league == "0" else 20.5)
+                        else:
+                            self.assertEqual(ctx["give_pieces"][0]["value"], 35.6 if league == "0" else 25.6)
+                            self.assertEqual(verdict["give_total"], 71.3 if league == "0" else 51.3)
+                        self.assertEqual(rows["give"].dynasty_value, 35.65)
+                body = self.client.get("/trade?league=1").data.decode()
+                self.assertIn("searchValuePrefix + p.display_value.toFixed(1)", body)
+                self.assertIn('var searchValuePrefix = "Base value ";', body)
+                self.assertNotIn("Math.round(p.value * 10)", body)
 
     def test_trade_empty_state_renders_search(self):
         r = self.client.get("/trade")
@@ -3130,15 +3139,17 @@ class TestTradeAnalyzer(unittest.TestCase):
     def test_trade_cross_side_cancel_scores_the_real_remainder(self):
         # 7/12 audit F8: give A,C / get A,B is really C-for-B. The duplicate
         # must not survive to widen the band (2v2 = +/-18) around a 1v1 trade.
-        from werkzeug.datastructures import MultiDict
-        from app import _build_trade_page_context, dd_store
-        a, b, c = dd_store.get_all()[:3]
-        ctx = _build_trade_page_context(
-            MultiDict([("give", f"{a.id},{c.id}"), ("get", f"{a.id},{b.id}")]))
-        self.assertEqual(ctx["give_ids"], [c.id])
-        self.assertEqual(ctx["get_ids"], [b.id])
-        self.assertIsNotNone(ctx["verdict"])
-        self.assertEqual(ctx["verdict"]["noise"], 9.0)   # 1v1 band, not 2v2
+        players = [("a", 90, 72), ("b", 40, 48), ("c", 60, 80)]
+        for dollars in (False, True):
+            with self.subTest(dollars=dollars), self._mlb_trade_board(players, dollars=dollars):
+                ctx = app_module._build_trade_page_context({"give": "a,c", "get": "a,b"})
+                clean = app_module._build_trade_page_context({"give": "c", "get": "b"})
+                self.assertEqual((ctx["give_ids"], ctx["get_ids"]), (["c"], ["b"]))
+                self.assertEqual(ctx["verdict"], clean["verdict"])
+                self.assertEqual(ctx["verdict"]["in_dollars"], dollars)
+                # A 5x5 band of 9 display points converts to $3.60 at 2.5 points per dollar.
+                self.assertEqual(ctx["verdict"]["noise"], 3.6 if dollars else 9.0)
+                self.assertEqual(ctx["verdict"]["favored_side"], "give")
 
     def test_trade_no_per_source_ranks_leak(self):
         # ToS: the page shows ValuCast value/rank ONLY -- no outside-board source.
