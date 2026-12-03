@@ -654,18 +654,6 @@ class TestDynastyMode(unittest.TestCase):
             html = self.client.get(url).data.decode("utf-8")
             self.assertLessEqual(html.count('class="cutoff-row"'), 1, url)
 
-    def test_prospect_league_rank_shows_role_prefixed_ordinals(self):
-        # 7/3 review: adapter ranks are within-role (hitters 1..H, pitchers
-        # 1..P) — a bare interleaved column read 1,1,2,2 like a broken rank.
-        from app import dd_store
-        if not dd_store.is_available:
-            self.skipTest("DD feed not available")
-        html = self.client.get("/?mode=prospects&preset=ops_7x7&rank_by=league").data.decode("utf-8")
-        if "col-league-rank" not in html:
-            self.skipTest("league re-rank not active for current data")
-        self.assertIn("H#1", html)
-        self.assertIn("P#1", html)
-
     def test_dynasty_rankings_returns_200(self):
         response = self.client.get("/rankings?mode=dd_dynasty")
         self.assertEqual(response.status_code, 200)
@@ -900,40 +888,6 @@ class TestDynastyMode(unittest.TestCase):
             response.headers.get("Content-Disposition", ""),
         )
 
-    def test_value_map_share_card_png(self):
-        from app import dd_store
-        if not dd_store.is_available:
-            self.skipTest("DD feed not available")
-        response = self.client.get("/map/share-card.png")
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data[:8], b"\x89PNG\r\n\x1a\n")
-        self.assertIn("image/png", response.content_type)
-        self.assertIn(
-            'filename="valucast-value-map.png"',
-            response.headers.get("Content-Disposition", ""),
-        )
-
-    def test_value_map_share_card_png_filtered(self):
-        from app import dd_store
-        if not dd_store.is_available:
-            self.skipTest("DD feed not available")
-        response = self.client.get("/map/share-card.png?pool=prospect&position=SS")
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data[:8], b"\x89PNG\r\n\x1a\n")
-
-    def test_value_map_share_card_preview(self):
-        response = self.client.get("/map/share-card")
-        self.assertEqual(response.status_code, 200)
-        self.assertIn("text/html", response.content_type)
-        self.assertIn(b"Ahead of the Curve", response.data)
-        self.assertIn(b'property="og:image"', response.data)
-        self.assertIn(b"Download PNG", response.data)
-        self.assertIn(b"/map/share-card.png", response.data)
-        map_html = self.client.get("/dynasty/map").data
-        self.assertIn(b"/map/share-card", map_html)
-        self.assertIn(b"/map/share-card.png", map_html)
-        self.assertIn(b"/api/value-map-players", map_html)
-
     def test_value_map_players_api(self):
         response = self.client.get("/api/value-map-players")
         self.assertEqual(response.status_code, 200)
@@ -943,26 +897,6 @@ class TestDynastyMode(unittest.TestCase):
         if payload["players"]:
             self.assertIn("name", payload["players"][0])
             self.assertIn("value", payload["players"][0])
-
-    def test_value_map_tooltip_uses_text_nodes(self):
-        source = Path("templates/value_map.html").read_text(encoding="utf-8")
-
-        self.assertNotIn("tooltip.innerHTML", source)
-        self.assertIn("tooltip.replaceChildren", source)
-        self.assertIn("nameEl.textContent = player.name", source)
-        self.assertIn("metaEl.textContent =", source)
-
-    def test_value_map_caption_states_the_age_basis(self):
-        # V9: MLB dynasty values use the June 30 seasonal age.
-        for label, phase, target, year in valued_age_years():
-            with self.subTest(phase=label), published_phase(phase, target):
-                html = self.client.get("/dynasty/map").data.decode("utf-8")
-                self.assertIn(
-                    f"<p>Age on the board date. MLB values use age on June 30, {year}.</p>",
-                    html,
-                )
-                # The axis label stays a plain 'Age' set through textContent.
-                self.assertIn("'text-anchor': 'middle' }, 'Age')", html)
 
     def test_buys_share_card_png_and_preview(self):
         # Held-path coverage: the "returns later this week" share card + placeholder
@@ -3522,7 +3456,7 @@ class TestTrustGrammarAndCards(unittest.TestCase):
             self.assertIn("0 movers", html)
 
     def test_provenance_line_on_every_board(self):
-        for path in ("/", "/prospects/movers", "/methodology/historical-calls", "/cards"):
+        for path in ("/", "/prospects/movers", "/methodology/historical-calls"):
             html = self.client.get(path).data.decode("utf-8")
             self.assertIn('href="/methodology"', html, path)
             self.assertNotIn("publicly scored</a>", html, path)
@@ -3536,19 +3470,6 @@ class TestTrustGrammarAndCards(unittest.TestCase):
         with patch.object(app_module, "_inhouse_source_current", return_value=True):
             html = self.client.get("/?source=valucast").data.decode("utf-8")
         self.assertIn("new-chip", html)
-
-    def test_cards_gallery_indexes_share_cards(self):
-        import app as app_module
-        html = self.client.get("/cards").data.decode("utf-8")
-        self.assertIn("THE CARD SHOP", html)
-        self.assertIn("The Ledger", html)
-        self.assertIn("Prospect Movers", html)
-        self.assertIn("/ledger/share-card.png", html)
-        # Held boards stay out of the gallery while held.
-        if app_module.RECEIPTS_HOLD:
-            self.assertNotIn("/receipts/share-card", html)
-        if not app_module.AHEAD_OF_THE_CURVE_HOLD:
-            self.assertIn("/buys/share-card.png", html)
 
     def test_ledger_share_card_renders_png_counts_only(self):
         r = self.client.get("/ledger/share-card.png")
@@ -3583,7 +3504,7 @@ class TestLlmsTxt(unittest.TestCase):
         self.assertNotIn("season being projected", body)
         self.assertNotIn("auction values for the current season", body)
         self.assertIn(
-            "On the dynasty and prospect boards and the value map, the age shown is the "
+            "On the dynasty and prospect boards, the age shown is the "
             "player's age on the board date; MLB dynasty values use the player's age on "
             "June 30 of the season those values are based on, and each of those pages "
             "names the year.",
@@ -4152,12 +4073,6 @@ class TestPlateDisciplineLeaders(unittest.TestCase):
             preview.data,
         )
 
-    def test_cards_gallery_lists_discipline_leaders(self):
-        response = self.client.get("/cards")
-        self.assertEqual(response.status_code, 200)
-        self.assertIn(b"Plate-Discipline Leaders", response.data)
-        self.assertIn(b"/discipline-leaders", response.data)
-
 
 class TestAttributionPanel(unittest.TestCase):
     """Lane B stage 2: the 'How ValuCast graded him' attribution panel on the
@@ -4285,104 +4200,41 @@ class TestOutcomeMixHelper(unittest.TestCase):
         self.assertTrue(by_label["Sample sufficiency"]["context_only"])
 
 
-class TestModelsRegistryPage(unittest.TestCase):
-    """Plan 024 /models page: renders, mobile-stacked structure, fail-soft, and the
-    per-row EVIDENCE UNAVAILABLE broken-link state (never a benign empty state)."""
-
+class TestMethodologyModelVerdicts(unittest.TestCase):
     def setUp(self):
         self.client = app.test_client()
         app.config["TESTING"] = True
 
-    def test_models_page_renders_with_verdicts(self):
-        resp = self.client.get("/models")
-        self.assertEqual(resp.status_code, 200)
-        body = resp.data.decode()
-        self.assertIn("Model Verdicts", body)
-        self.assertIn("VALIDATED", body)
-        self.assertIn("REJECTED", body)
-        self.assertIn("/ledger", body)
-        self.assertIn("/receipts", body)
+    def test_model_verdicts_section_explains_why_the_table_is_offline(self):
+        response = self.client.get("/methodology")
+        self.assertEqual(response.status_code, 200)
+        html = response.get_data(as_text=True)
+        self.assertIn('<section id="model-verdicts">', html)
+        section = html.split('<section id="model-verdicts">', 1)[1].split("</section>", 1)[0]
+        self.assertIn(
+            "That registry was last updated in August 2026, so its public table is offline "
+            "until each verdict has been checked against the current models.",
+            " ".join(section.split()),
+        )
+        self.assertNotIn("models-table", html)
 
-    def test_peak_projection_does_not_claim_to_feed_value(self):
-        body = self.client.get("/models").data.decode()
-        peak_row = body[body.index("Peak Projection v1"):]
-        peak_row = peak_row[:peak_row.index("</tr>")]
-        self.assertNotIn("feeds value", peak_row)
-
-    def test_models_table_is_mobile_stacked_not_scroll(self):
-        body = self.client.get("/models").data.decode()
-        for label in ("Model", "Verdict", "Why", "Evidence", "As of"):
-            self.assertIn('data-label="' + label + '"', body)
-
-    def test_models_page_fail_soft_on_missing_registry(self):
-        import app as app_mod
-        orig = app_mod._MODEL_REGISTRY_PATH
-        app_mod._MODEL_REGISTRY_PATH = Path("data/models/__does_not_exist__.json")
-        app_mod._ARTIFACT_CACHE.clear()
-        try:
-            resp = self.client.get("/models")
-            self.assertEqual(resp.status_code, 200)
-            self.assertIn(b"not available right now", resp.data)
-        finally:
-            app_mod._MODEL_REGISTRY_PATH = orig
-            app_mod._ARTIFACT_CACHE.clear()
-
-    def test_models_evidence_unavailable_is_distinct_broken_state(self):
-        import app as app_mod
-        import json
-        import tempfile
-        tmp = Path(tempfile.mkdtemp()) / "reg.json"
-        tmp.write_text(json.dumps({
-            "generated_at": "2026-07-16",
-            "entries": [{
-                "id": "x", "name": "Broken Model", "verdict": "PROVISIONAL",
-                "verdict_reason": "reason", "evidence": "data/models/__missing__.json",
-                "evidence_label": "ev", "source_module": "prospects/rank_v1.py",
-            }],
-        }), encoding="utf-8")
-        orig = app_mod._MODEL_REGISTRY_PATH
-        app_mod._MODEL_REGISTRY_PATH = tmp
-        app_mod._ARTIFACT_CACHE.clear()
-        try:
-            body = self.client.get("/models").data.decode()
-            self.assertIn("models-evidence-broken", body)
-            self.assertIn("Evidence unavailable", body)
-            self.assertNotIn(">ev</a>", body)
-        finally:
-            app_mod._MODEL_REGISTRY_PATH = orig
-            app_mod._ARTIFACT_CACHE.clear()
-
-    def test_footer_links_models_on_board_page(self):
-        self.assertIn(b"/models", self.client.get("/methodology/historical-calls").data)
-
-    def test_methodology_cross_links_models(self):
-        body = self.client.get("/methodology").data.decode()
-        self.assertIn('id="model-verdicts"', body)
-        self.assertIn("/models", body)
-
-    def test_receipts_link_hidden_on_models_and_methodology_when_held(self):
+    def test_receipts_link_hidden_on_methodology_when_held(self):
         # Contextual proof links hide with the surface, while the stable primary
         # anchor remains visible and honestly marked held.
         import app as app_mod
-        self.assertIn('href="/receipts"', self.client.get("/models").data.decode())
         self.assertIn('href="/receipts"', self.client.get("/methodology").data.decode())
 
         original = app_mod.RECEIPTS_HOLD
         app_mod.RECEIPTS_HOLD = True
         try:
-            models_body = self.client.get("/models").data.decode()
             methodology_body = self.client.get("/methodology").data.decode()
         finally:
             app_mod.RECEIPTS_HOLD = original
-        models_main = models_body[models_body.index("<main>"):models_body.index("</main>")]
         methodology_main = methodology_body[
             methodology_body.index("<main>"):methodology_body.index("</main>")
         ]
-        self.assertNotIn('href="/receipts"', models_main)
         self.assertNotIn('href="/receipts"', methodology_main)
-        self.assertNotIn('href="/receipts"', models_body)
         # The Ledger link is a separate, unheld surface and must stay.
-        self.assertIn("/ledger", models_main)
         self.assertIn("/methodology/historical-calls", methodology_main)
 
 

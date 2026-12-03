@@ -384,12 +384,7 @@ class TestGlassAndMap(_RealAppCase):
         self.assertIn("blur(28px) saturate(185%)", css)
         self.assertIn("ambient-drift", css)
 
-    def test_map_route_embeds_feed_players(self):
-        r = self.client.get("/dynasty/map")
-        self.assertEqual(r.status_code, 200)
-        html = r.data.decode("utf-8")
-        self.assertIn('id="value-map"', html)
-        self.assertIn("/api/value-map-players", html)
+    def test_value_map_api_serves_feed_players(self):
         api = self.client.get("/api/value-map-players")
         self.assertEqual(api.status_code, 200)
         players = api.get_json()["players"]
@@ -417,10 +412,12 @@ class TestGlassAndMap(_RealAppCase):
         self.assertEqual(payload[0]["group"], "sp")
 
     def test_toolbar_map_chips_removed_nav_owns_routing(self):
-        for mode, destination in (("dd_dynasty", "/dynasty/map"), ("prospects", "/prospects/backfields#call-up-desk")):
+        for mode in ("dd_dynasty", "prospects"):
             html = self.client.get(f"/?mode={mode}").data.decode("utf-8")
             self.assertNotIn('class="map-link"', html)
-            self.assertIn(f'href="{destination}"', html)
+            self.assertNotIn('href="/dynasty/map"', html)
+            if mode == "prospects":
+                self.assertIn('href="/prospects/backfields#call-up-desk"', html)
 
 
 

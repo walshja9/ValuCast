@@ -32,15 +32,14 @@ def test_role_watch_labels_the_in_house_season():
     assert NOTE in body
 
 
-@pytest.mark.parametrize("route", ["/scouting", "/intelligence"])
-def test_tracker_summary_labels_the_in_house_season(monkeypatch, route):
+def test_tracker_summary_labels_the_in_house_season(monkeypatch):
     repository = {"summary": {"report_count": 0}, "reports": []}
     monkeypatch.setattr(
         app_module,
         "_load_artifact",
         lambda path: repository if path.name == "valucast_scouting_reports.json" else None,
     )
-    response = app_module.app.test_client().get(route)
+    response = app_module.app.test_client().get("/scouting")
     assert response.status_code == 200
     assert NOTE in response.get_data(as_text=True)
 

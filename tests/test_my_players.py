@@ -188,27 +188,19 @@ def test_dynasty_now_panel_uses_displayed_dynasty_rank_not_sort_position():
     assert panel["rank_label"] == f"#{row.dynasty_rank}"
 
 
-def test_custom_prospect_panel_uses_displayed_prospect_rank_not_sort_position():
-    args = MultiDict([
-        ("mode", "prospects"),
-        ("preset", "ops_7x7"),
-        ("rank_by", "league"),
-    ])
-    board = app_module._build_dynasty_context(args)
-    app_module._apply_prospect_board_context(board, args)
-    assert board["custom_cats_active"] is True
-    index, row = next(
-        (index, row)
-        for index, row in enumerate(board["dd_rows"], 1)
-        if row.prospect_rank != index and app_module._row_identity_key(row)
-    )
-
-    panel = app_module._my_players_context(
-        args, [app_module._row_identity_key(row)]
-    )["watch_rows"][0]
-
-    assert index != row.prospect_rank
-    assert panel["rank_label"] == f"#{row.prospect_rank}"
+def test_saved_prospect_panel_uses_default_order_and_displayed_ranks(monkeypatch):
+    # A board with gaps distinguishes displayed ranks from row positions.
+    rows = [
+        row for row in app_module._prospect_rows()
+        if row.prospect_rank and row.prospect_rank > 2 and app_module._row_identity_key(row)
+    ][:2]
+    assert len(rows) == 2
+    monkeypatch.setattr(app_module, "_prospect_rows", lambda **kwargs: rows)
+    args = MultiDict([("mode", "prospects"), ("preset", "ops_7x7"), ("rank_by", "league")])
+    keys = [app_module._row_identity_key(row) for row in rows]
+    panel = app_module._my_players_context(args, keys[::-1])["watch_rows"]
+    assert [item["key"] for item in panel] == keys
+    assert [item["rank_label"] for item in panel] == [f"#{row.prospect_rank}" for row in rows]
 
 
 def test_watch_controls_reject_malformed_feed_identities():

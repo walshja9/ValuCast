@@ -77,20 +77,15 @@ def test_future_timestamp_is_not_fresh():
     assert site._artifact_is_fresh(future) is False
 
 
-def test_league_order_is_applied_before_display_limit():
+def test_default_order_is_applied_before_display_limit():
     all_rows = site._prospect_rows(limit=None)
-    target = all_rows[200]
-    ranks = {site._prospect_adapter_key(row): {'adapter_rank': index + 2}
-             for index, row in enumerate(all_rows)}
-    ranks[site._prospect_adapter_key(target)] = {'adapter_rank': 1}
-    scored = {'ranks': ranks, 'role_status': {role: {'status': 'ok'} for role in ('hitter', 'pitcher')}}
+    assert len(all_rows) > 200
     args = MultiDict([('mode', 'prospects'), ('rank_by', 'league'), ('cats', 'HR')])
-    with patch.object(site, '_custom_prospect_ranks', return_value=scored):
-        ctx = site._build_dynasty_context(args)
-        site._apply_prospect_board_context(ctx, args)
-        response = site.app.test_client().get('/export?mode=prospects&rank_by=league&cats=HR')
+    ctx = site._build_dynasty_context(args)
+    site._apply_prospect_board_context(ctx, args)
+    response = site.app.test_client().get('/export?mode=prospects&rank_by=league&cats=HR')
     exported = list(csv.DictReader(io.StringIO(response.get_data(as_text=True))))
-    assert ctx['dd_rows'][0].id == target.id
-    assert ctx['dd_rows'][0].prospect_rank == target.prospect_rank
-    assert ctx['league_adapter_ranks'][target.id] == 1
+    assert ctx['dd_rows'] == all_rows[:200]
+    expected_ranks = [str(row.prospect_rank or '') for row in all_rows[:200]]
+    assert [row['Prospect Rank'] for row in exported[:200]] == expected_ranks
     assert [str(row.mlbam_id) for row in ctx['dd_rows']] == [row['MLBAM ID'] for row in exported[:200]]

@@ -1,7 +1,6 @@
 """Tests for the ValuCast front-office readiness report."""
 import json
 
-import app as app_module
 from prospects.front_office_report import _next_build_order
 from prospects.front_office_report import build_front_office_report
 from prospects.front_office_report import run_front_office_report
@@ -269,14 +268,14 @@ def test_front_office_report_promotes_supported_pillars_to_a_plus():
     assert pillars["MLB front-office track"]["grade"] == "B+"
 
 
-def _unevaluated_governor(second_status="passed"):
+def _unevaluated_governor():
     return {
         "ready_for_public_snapshot": True,
         "checks": [
             {"id": "snapshot", "status": "passed"},
             {
                 "id": "mlb_projection_stability_outliers",
-                "status": second_status,
+                "status": "passed",
                 "evaluated": False,
             },
         ],
@@ -295,11 +294,6 @@ def _build_report(governor):
         _milb_freshness(),
         _pipeline_observability(),
     )
-
-
-def _render_front_office(report):
-    with app_module.app.test_request_context("/front-office"):
-        return app_module.render_template("front_office.html", report=report)
 
 
 def test_front_office_counts_unevaluated_governor_checks_without_changing_the_pass():
@@ -322,28 +316,6 @@ def test_front_office_counts_unevaluated_governor_checks_without_changing_the_pa
         baseline["grade"],
         baseline["status"],
     )
-
-
-def test_front_office_evidence_label_names_unevaluated_checks():
-    html = _render_front_office(_build_report(_unevaluated_governor()))
-
-    assert "Quality governor: all evaluated checks passed (at least 1 not evaluated)" in html
-    assert "Quality governor: all checks passed" not in html
-
-
-def test_front_office_evidence_label_is_unchanged_when_every_check_evaluated():
-    html = _render_front_office(_build_report(_governor()))
-
-    assert "Quality governor: all checks passed" in html
-    assert "all evaluated checks passed" not in html
-
-
-def test_front_office_evidence_label_is_unchanged_when_a_check_is_blocked():
-    # "all evaluated checks passed" would be false here, so the old label stays.
-    html = _render_front_office(_build_report(_unevaluated_governor("blocked")))
-
-    assert "Quality governor: all checks passed" in html
-    assert "all evaluated checks passed" not in html
 
 
 def test_run_and_validate_front_office_report(tmp_path):
@@ -380,46 +352,3 @@ def test_run_and_validate_front_office_report(tmp_path):
     assert result["status"] == "front_office_track_active"
     assert payload["artifact"] == "valucast_front_office_report"
     assert problems == []
-
-
-def test_front_office_page_renders():
-    client = app_module.app.test_client()
-    response = client.get("/front-office")
-
-    assert response.status_code == 200
-    html = response.data.decode("utf-8")
-    assert "Front Office Track" in html
-    assert "True blockers" in html
-    assert "Evidence gates" in html
-    assert "Watch items" in html
-    assert "Risk flags" not in html
-    assert "Next evidence milestone:" in html
-    # The B+ cap line renders only while the live MLB front-office track is
-    # actually capped. That cap lifts as forward archives collect (the track
-    # graduated past B+ to A+ on the 2026-07-06 daily refresh), so assert the
-    # cap copy tracks the real artifact state rather than pinning one transient
-    # capped state. This still fails if the template drops the cap line while a
-    # cap exists, or shows it when there is none.
-    from pathlib import Path as _Path
-
-    report_path = (
-        _Path(app_module.__file__).parent
-        / "data"
-        / "models"
-        / "valucast_front_office_report.json"
-    )
-    report = json.loads(report_path.read_text(encoding="utf-8"))
-    front_track = next(
-        (p for p in report.get("pillars", []) if p.get("name") == "MLB front-office track"),
-        {},
-    )
-    has_score_cap = bool((front_track.get("evidence") or {}).get("score_cap"))
-    cap_line = "MLB front-office score is capped at B+"
-    assert (cap_line in html) == has_score_cap
-    # Merged into one paragraph — no duplicated cap/milestone copy.
-    assert "Next MLB evidence milestone:" not in html
-    assert "Current score is capped" not in html
-    # Evidence labels are humanized, not raw JSON keys.
-    assert "Top-200 factual context coverage" in html
-    assert "V07 Top200" not in html
-    assert "A Plus" not in html

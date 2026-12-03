@@ -248,54 +248,16 @@ def test_footer_links_to_scouting_reports_from_main_page():
 
     assert response.status_code == 200
     assert 'href="/scouting">Scouting Reports</a>' in html
-    assert 'href="/intelligence">Intelligence Hub</a>' in html
-
-
-def test_intelligence_hub_renders_all_roadmap_lanes():
-    client = app.test_client()
-
-    response = client.get("/intelligence")
-    html = response.data.decode("utf-8")
-
-    assert response.status_code == 200
-    assert "ValuCast Intelligence Hub" in html
-    assert "Launch Stability" in html
-    assert "Scouting Reports" in html
-    assert "Prospect Peak Projection V2" in html
-    assert "Player Card V2 Visuals" in html
-    assert "Playing-Time / Role Tracker" in html
-    assert "MLB Projection Track" in html
-    assert "League Tools" in html
-    assert "publish checks" in html
-    assert "custom league settings" in html
+    assert 'href="/intelligence"' not in html
 
 
 def test_peak_public_status_is_display_only():
     client = app.test_client()
 
-    intelligence = client.get("/intelligence").data.decode("utf-8")
-    intelligence_peak = intelligence[intelligence.index("Prospect Peak Projection V2"):]
-    intelligence_peak = intelligence_peak[:intelligence_peak.index("</article>")]
-    assert "Display only" in intelligence_peak
-
     scouting = client.get("/scouting").data.decode("utf-8")
     scouting_peak = scouting[scouting.index("Peak Projection Buckets"):]
     scouting_peak = scouting_peak[:scouting_peak.index("</article>")]
     assert "Display only" in scouting_peak
-
-
-def test_intelligence_hub_leads_with_user_facing_surfaces():
-    client = app.test_client()
-
-    response = client.get("/intelligence")
-    html = response.data.decode("utf-8")
-
-    assert response.status_code == 200
-    assert html.index("Scouting Reports") < html.index("Launch Stability")
-    assert html.index("Player Card V2 Visuals") < html.index("Launch Stability")
-    assert html.index("Recent Signals") < html.index("Launch Stability")
-    assert "MLB Projection Track" in html
-    assert "H+P model track" not in html
 
 
 def test_primary_nav_leads_with_boards_and_trade_and_groups_research_routes():

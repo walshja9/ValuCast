@@ -16,18 +16,15 @@ PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 PNG_ROUTES = (
     "/buys/share-card.png",
     "/farms/share-card.png",
-    "/map/share-card.png",
     "/prospects/share-card.png?limit=20",
 )
 
 HTML_ROUTES = (
     "/prospects/buys",
-    "/dynasty/map",
+    "/dynasty",
     "/prospects/backfields",
     "/farms",
-    "/?mode=prospects&preset=dd_7x7&rank_by=league",
-    "/?mode=prospects&preset=roto_5x5&rank_by=league",
-    "/?mode=prospects&preset=zzz&rank_by=league",
+    "/prospects",
 )
 
 
@@ -84,7 +81,7 @@ class TestPublicSurfacesSmoke(unittest.TestCase):
                 self.assertIn("image/png", response.content_type)
 
     def test_health_ready_ignores_buys_block(self):
-        """A governor block on Buys must NOT fail readiness: Board/Map/Scouting
+        """A governor block on Buys must NOT fail readiness: Board/Scouting
         still serve, so Render keeps the deploy healthy. Guards the decoupling."""
         import app as app_module
 

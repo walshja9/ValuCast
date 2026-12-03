@@ -549,16 +549,13 @@
 
     <section id="model-verdicts">
         <h3>Model verdicts: two layers of accountability</h3>
-        <p>We keep two accountability layers, not one. The <strong>call-level</strong>
-        layer is <a href="/ledger">The Ledger</a>{% if not receipts_hold %} and <a href="/receipts">Call-Up
-        Receipts</a>{% endif %} &mdash; every individual call we make, tracked to an outcome. The
-        <strong>model-level</strong> layer is the <a href="/models">Model Verdicts</a>
-        page: every ValuCast model and subsystem carries an honest four-way verdict
-        &mdash; VALIDATED, PROVISIONAL, DEPRECATED, or REJECTED &mdash; and every verdict
-        links the committed evidence behind it. The published failures (a forward
-        rate evaluator held for repair, a Wins target the labels can't train)
-        are first-class rows there, not hidden. We publish what we haven't proven rather
-        than wait for it to look better.</p>
+        <p>We keep two accountability layers, not one. The <strong>call-level</strong> layer is
+        <a href="/ledger">The Ledger</a>{% if not receipts_hold %}
+        and <a href="/receipts">Call-Up Receipts</a>{% endif %} &mdash; every individual call we make,
+        tracked to an outcome. The <strong>model-level</strong> layer is a registry in which every ValuCast
+        model and subsystem carries one of four verdicts &mdash; VALIDATED, PROVISIONAL, DEPRECATED, or
+        REJECTED &mdash; tied to committed evidence. That registry was last updated in August 2026,
+        so its public table is offline until each verdict has been checked against the current models.</p>
     </section>
 
     <section id="methodology-changelog">

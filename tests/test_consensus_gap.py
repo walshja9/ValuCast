@@ -1,7 +1,6 @@
 """Tests for the two-sided consensus-gap board."""
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 from prospects.consensus_gap import build_consensus_gap_board
@@ -127,33 +126,6 @@ def test_live_roster_belt_excludes_same_day_callups():
     assert with_belt["higher"] == []
 
 
-def test_gaps_page_drift_locks_to_the_committed_artifact():
-    artifact = json.loads(
-        (ROOT / "data" / "models" / "valucast_consensus_gap.json").read_text(encoding="utf-8")
-    )
-    import app as app_module
-    client = app_module.app.test_client()
-    html = client.get("/methodology/historical-calls/disagreements").data.decode("utf-8")
-
-    outside_date = artifact.get("board_min_date")
-    current = outside_date and app_module._within_stale_window(outside_date)
-    assert ("WHERE WE DISAGREE" if current else "Historical disagreements") in html
-    for row in artifact["higher"][:3] + artifact["lower"][:3]:
-        assert row["name"] in html
-        assert f"~#{row['consensus_rank']}" in html
-    # the honesty spine: fades are published, not ledger-scored
-    assert "not ledger-scored yet" in html
-    assert "sample-size statement" in html
-    # consensus provenance: same math as the AOTC surfaces (provenance stated in
-    # plain language now — no visitor-facing build-script path)
-    assert "Rebuilt nightly by the public data pipeline" in html
-    assert "build_consensus_gap_board.py" not in html
-    # 7/9 audit (gap a): when the committed artifact carries a board_min_date, the
-    # page discloses the field's real vintage rather than stamping today only.
-    if artifact.get("board_min_date"):
-        assert "last refreshed" in html
-
-
 def test_higher_all_lower_all_expose_the_full_qualified_sets():
     # Plan 017: the claim ledger must enroll EVERY qualified row, not just the 15
     # displayed per side, or survivorship bias sneaks back in at the display cutoff.
@@ -178,7 +150,7 @@ def test_higher_all_lower_all_expose_the_full_qualified_sets():
         assert all("boards" not in row for row in payload[f"{side}_all"])
 
 
-def test_gaps_wired_into_nav_llms_and_daily_build():
+def test_gaps_daily_build_stays_wired_after_page_retirement():
     from scripts import run_daily_public_build
 
     steps = [" ".join(step) for step in run_daily_public_build.BUILD_STEPS]
@@ -195,6 +167,6 @@ def test_gaps_wired_into_nav_llms_and_daily_build():
     workflow = (ROOT / ".github" / "workflows" / "daily-public-data.yml").read_text(encoding="utf-8")
     assert "data/models/valucast_consensus_gap.json" in workflow
     ledger = (ROOT / "templates" / "track_record.html").read_text(encoding="utf-8")
-    assert '/methodology/historical-calls/disagreements' in ledger
+    assert '/methodology/historical-calls/disagreements' not in ledger
     llms = (ROOT / "static" / "llms.txt").read_text(encoding="utf-8")
-    assert "valucast.app/gaps" in llms
+    assert "](https://valucast.app/gaps)" not in llms

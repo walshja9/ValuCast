@@ -79,7 +79,6 @@ from web.board_time_machine_store import (
 )
 from web.player_links import build_player_links
 from web.search_fold import fold as fold_search
-from web.prospect_league_ranks import format_ranks_for
 from web.value_spark import build_spark, chart_value_history, movement_value_history
 from web import buy_score
 from web import prospect_percentiles
@@ -554,6 +553,12 @@ def _redirect_home(args) -> object:
     return redirect("/" + (f"?{query}" if query else ""))
 
 
+def _redirect_retired(path, fragment=""):
+    # Use 302 because a cached permanent redirect would outlive the page's return.
+    query = request.query_string.decode("latin-1")
+    return redirect(path + (f"?{query}" if query else "") + fragment, code=302)
+
+
 _BOARD_PATHS = {"dd_dynasty": "/dynasty", "prospects": "/prospects"}
 _REDRAFT_LINK_FIELDS = {"cats", "pcats", "rules", "source", "display", "split_rp", "hit_slots",
                        "pit_slots", "teams", "budget", "pool", "position", "search"}
@@ -961,47 +966,6 @@ def _native_prospect_movers_strip(limit: int = 8, path: Path = VALUCAST_MOVERS_P
 public_snapshot_store = PublicSnapshotStore(PUBLIC_SNAPSHOT_PATH)
 valucast_buy_store = ValuCastBuyStore(VALUCAST_BUYS_PATH)
 
-# Universal prospect profiles for the live settings-aware re-ranking adapter —
-# parsed lazily on FIRST USE, not at import: the artifact is ~11MB and workers
-# recycle every ~300 requests, so an import-time parse taxed every boot even
-# when no prospect re-rank ever ran. Keyed (int(mlbam_id), role) -> profile,
-# mirroring prospects.forward_shadow._profile_index. If the artifact is
-# missing/empty the feature degrades to unavailable and the board still serves
-# its default order (every path returns 200).
-UNIVERSAL_PROSPECT_MODEL_PATH = Path(os.environ.get(
-    "VALUCAST_UNIVERSAL_PROSPECT_MODEL_PATH",
-    str(Path(__file__).parent / "data" / "models" / "valucast_universal_prospect_model.json"),
-))
-
-
-def _load_universal_prospect_profiles(path):
-    """Return ((mlbam_id:int, role) -> profile, available:bool)."""
-    try:
-        snapshot = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}, False
-    index = {}
-    for profile in snapshot.get("profiles") or []:
-        mlbam_id = profile.get("mlbam_id")
-        role = profile.get("role")
-        if not isinstance(mlbam_id, int) or role not in {"hitter", "pitcher"}:
-            continue
-        index.setdefault((mlbam_id, role), profile)
-    return index, bool(index)
-
-
-@lru_cache(maxsize=1)
-def _universal_prospect_profiles_cached():
-    """One-time lazy parse of the universal model (thread-safe: worst case
-    under --threads 4 is a duplicate parse, never a torn read)."""
-    return _load_universal_prospect_profiles(UNIVERSAL_PROSPECT_MODEL_PATH)
-
-
-# Availability gate = a cheap existence stat, so routes can branch without
-# triggering the 11MB parse. (A present-but-corrupt artifact now parses to an
-# empty index on first use instead of flipping this flag at import — the
-# adapter path degrades the same way: no re-rank, still 200.)
-_UNIVERSAL_PROSPECT_AVAILABLE = UNIVERSAL_PROSPECT_MODEL_PATH.exists()
 # Null-object served when no ValuCast snapshot is usable: is_available is False, so
 # routes fall through to their existing "unavailable" handling. DD is NEVER served as
 # a valuation source — only a ready or stale-but-valid ValuCast snapshot, else this.
@@ -1691,185 +1655,6 @@ def _custom_dynasty_values(cats, pcats, teams, budget):
     return mapped
 
 
-# Board vocabulary uses SV_HLD / K_BB; the adapter vocabulary uses SV+HLD / K/BB.
-# FIT_QUERY_ALIASES already maps adapter -> board (SV+HLD -> SV_HLD); invert it for
-# board -> adapter so the memoized re-scorer can hand the adapter its own keys.
-_BOARD_TO_ADAPTER_CATEGORY = {board: adapter for adapter, board in FIT_QUERY_ALIASES.items()}
-
-# Prospect-board presets, sourced from the shipped adapter PRESETS so the board and
-# the adapter never drift. Categories are stored in board vocabulary (the URL/state
-# contract); _custom_prospect_ranks canonicalizes them back to adapter vocabulary.
-
-
-def _to_board_category(name):
-    return FIT_QUERY_ALIASES.get(name, name)
-
-
-def _to_adapter_category(name):
-    return _BOARD_TO_ADAPTER_CATEGORY.get(name, name)
-
-
-def _prospect_preset_cats(preset_key):
-    """Return ((cat, weight), ...) pairs in board vocabulary for a preset.
-
-    Weights (including the negative signs on SO/ERA/WHIP/L) come straight from the
-    shipped adapter PRESETS, so the board never re-derives or drifts from them.
-    """
-    from prospects.adapters import PRESETS as _ADAPTER_PRESETS
-    preset = _ADAPTER_PRESETS[preset_key]
-    cats = tuple((_to_board_category(cat), weight) for cat, weight in preset["hitter"].items())
-    pcats = tuple((_to_board_category(cat), weight) for cat, weight in preset["pitcher"].items())
-    return cats, pcats
-
-
-PROSPECT_CATEGORY_PRESETS = {
-    "ops_7x7": "7x7 OPS",
-    "roto_5x5": "Standard 5x5",
-}
-
-
-def _prospect_canonical_signs():
-    """Per-category sign (+1/-1) in board vocabulary for arbitrary user picks.
-
-    Signs are DERIVED from the shipped adapter PRESETS — every category's
-    direction is consistent across presets. Supported categories absent from every
-    preset inherit the existing dynasty fit direction, so retiring a preset cannot
-    silently flip a custom category such as lower-is-better L. Keyed by board
-    vocabulary (SV_HLD / K_BB) to match the URL/state contract.
-    """
-    from prospects.adapters import (
-        PRESETS as _ADAPTER_PRESETS,
-        SUPPORTED_CATEGORIES as _SUPPORTED_CATEGORIES,
-    )
-    signs = {}
-    for preset in _ADAPTER_PRESETS.values():
-        for role in ("hitter", "pitcher"):
-            for cat, weight in preset[role].items():
-                signs[_to_board_category(cat)] = 1 if weight >= 0 else -1
-    for categories in _SUPPORTED_CATEGORIES.values():
-        for cat in categories:
-            board_cat = _to_board_category(cat)
-            signs.setdefault(
-                board_cat,
-                -1 if board_cat in _FIT_STAT_SPACE_FLIP else 1,
-            )
-    return signs
-
-
-_PROSPECT_CANONICAL_SIGNS = _prospect_canonical_signs()
-
-
-def _prospect_supported_cats():
-    """SUPPORTED prospect categories in board vocabulary, split by role.
-
-    The adapter's projectable universe (prospects.adapters.SUPPORTED_CATEGORIES)
-    mapped to board vocabulary — the allowlist for arbitrary user picks and the UI
-    chips. Anything outside this set cannot be projected, so it is dropped from
-    custom selections (and the coverage guard catches any that slip through).
-    """
-    from prospects.adapters import SUPPORTED_CATEGORIES as _SUPPORTED
-    return {
-        role: {_to_board_category(cat) for cat in cats}
-        for role, cats in _SUPPORTED.items()
-    }
-
-
-_PROSPECT_SUPPORTED_CATS = _prospect_supported_cats()
-
-
-@lru_cache(maxsize=16)
-def _custom_prospect_ranks(cats_tuple, pcats_tuple):
-    """Settings-aware adapter re-rank over the universal prospect pool.
-
-    cats_tuple/pcats_tuple are (category, weight) pairs in BOARD vocabulary. They
-    are canonicalized to the adapter vocabulary (SV_HLD -> SV+HLD, K_BB -> K/BB),
-    fed to the within-role adapter, and returned as
-    {(mlbam_id:int, role): {"adapter_rank","adapter_score"}} plus per-role
-    status / missing_categories. Inputs are hashable tuples so the cache is keyed
-    by the actual category set. The adapter output is a downstream VIEW only and is
-    never fed back into the universal index or rank_v1.
-    """
-    from prospects.adapters import adapt_categories
-    hitter_cats = {_to_adapter_category(cat): weight for cat, weight in cats_tuple}
-    pitcher_cats = {_to_adapter_category(cat): weight for cat, weight in pcats_tuple}
-    profiles = list(_universal_prospect_profiles_cached()[0].values())
-    result = adapt_categories(
-        profiles,
-        name="prospect_board",
-        categories={"hitter": hitter_cats, "pitcher": pitcher_cats},
-    )
-    ranks = {}
-    role_status = {}
-    for role in ("hitter", "pitcher"):
-        role_result = result["roles"][role]
-        role_status[role] = {
-            "status": role_result["status"],
-            "missing_categories": role_result.get("missing_categories") or [],
-        }
-        for player in role_result["players"]:
-            mlbam_id = player.get("mlbam_id")
-            adapter_rank = player.get("adapter_rank")
-            if not isinstance(mlbam_id, int) or adapter_rank is None:
-                continue
-            ranks[(mlbam_id, role)] = {
-                "adapter_rank": adapter_rank,
-                "adapter_score": player.get("adapter_score"),
-            }
-    return {"ranks": ranks, "role_status": role_status}
-
-
-def _prospect_custom_cats(args):
-    """Arbitrary user-picked prospect cats/pcats as ((cat, weight), ...) pairs.
-
-    Reads cats/pcats from the URL in board vocabulary (comma-separated, like the
-    dynasty path) and attaches the canonical sign (magnitude 1.0) so
-    lower-is-better cats re-rank correctly. Pure garbage (anything outside the
-    recognized league vocabulary FIT_CATS/FIT_PCATS) is dropped here; a recognized
-    league category the model cannot project (e.g. a hand-edited W / SV) is kept so
-    the adapter's coverage guard in _apply_prospect_board_context explains why the
-    board can't re-rank and keeps the default order. The UI chips only ever offer
-    the SUPPORTED set, so normal selections never reach that guard.
-    """
-    picked_cats = parse_list(args.getlist("cats"))
-    picked_pcats = parse_list(args.getlist("pcats"))
-    cats = tuple(
-        (cat, float(_PROSPECT_CANONICAL_SIGNS.get(cat, 1)))
-        for cat in picked_cats
-        if cat in FIT_CATS
-    )
-    pcats = tuple(
-        (cat, float(_PROSPECT_CANONICAL_SIGNS.get(cat, 1)))
-        for cat in picked_pcats
-        if cat in FIT_PCATS
-    )
-    return cats, pcats
-
-
-def _prospect_category_state(args):
-    """Canonical prospect re-ranking params (presets or arbitrary custom cats).
-
-    Returns (cats, pcats, custom_active, preset_label). With rank_by=league a
-    named preset wins; otherwise arbitrary cats/pcats (board vocabulary) flow
-    through with canonical signs and a "Custom" label. A garbage preset or an
-    empty/unsupported custom set falls back to the default board (custom_active
-    False) so every path serves 200.
-    """
-    rank_by = args.get("rank_by", "default")
-    if rank_by != "league":
-        return (), (), False, ""
-    preset_key = (args.get("preset") or "").strip()
-    if preset_key in PROSPECT_CATEGORY_PRESETS:
-        cats, pcats = _prospect_preset_cats(preset_key)
-        return cats, pcats, True, PROSPECT_CATEGORY_PRESETS[preset_key]
-    if preset_key:
-        # A named-but-unknown preset is garbage, not an invitation to read cats.
-        return (), (), False, ""
-    cats, pcats = _prospect_custom_cats(args)
-    if not cats and not pcats:
-        return (), (), False, ""
-    return cats, pcats, True, "Custom"
-
-
 def _apply_prospect_board_context(ctx, args):
     """Apply dedicated prospect-board rows and metadata to a DD context."""
     # Filter on recorded MLB appearances before slicing, so each view can fill
@@ -1939,47 +1724,8 @@ def _apply_prospect_board_context(ctx, args):
         if str(getattr(row, "mlbam_id", "")) in debuted_ids
     }
 
-    # Opt-in league re-ranking changes row order only; it never touches
-    # dynasty_value, P#, or the prospect score.
-    cats, pcats, custom_active, preset_label = _prospect_category_state(args)
+    # Dynasty cats/pcats can enable the shared table's Dynasty-only Now $ column.
     ctx["custom_cats_active"] = False
-    ctx["prospect_preset"] = (args.get("preset") or "").strip()
-    ctx["prospect_rank_by"] = "league" if custom_active else "default"
-    ctx["prospect_preset_label"] = preset_label
-    # Board-vocabulary allowlist + selection echo for the custom category chips.
-    ctx["prospect_supported_cats"] = sorted(_PROSPECT_SUPPORTED_CATS["hitter"])
-    ctx["prospect_supported_pcats"] = sorted(_PROSPECT_SUPPORTED_CATS["pitcher"])
-    ctx["prospect_selected_cats"] = {cat for cat, _ in cats}
-    ctx["prospect_selected_pcats"] = {cat for cat, _ in pcats}
-    if custom_active and _UNIVERSAL_PROSPECT_AVAILABLE:
-        scored = _custom_prospect_ranks(cats, pcats)
-        role_status = scored["role_status"]
-        missing = sorted({
-            cat
-            for role in ("hitter", "pitcher")
-            if role_status[role]["status"] == "insufficient_category_coverage"
-            for cat in role_status[role]["missing_categories"]
-        })
-        if missing:
-            # Refuse partial coverage: keep the DEFAULT order and tell the user
-            # which categories the universal model cannot rank (roto_5x5 hits this
-            # because the model has no W / SV projections).
-            ctx["coverage_notice"] = (
-                f"{preset_label} re-ranking needs categories ValuCast's prospect "
-                f"model doesn't project yet ({', '.join(missing)}). Showing the "
-                "default prospect order."
-            )
-        else:
-            adapter_ranks = {}
-            for row in rows:
-                key = _prospect_adapter_key(row)
-                hit = scored["ranks"].get(key) if key else None
-                if hit:
-                    adapter_ranks[row.id] = hit["adapter_rank"]
-            # Ranked rows lead; unmatched rows keep their relative default order.
-            rows = sorted(rows, key=lambda r: (r.id not in adapter_ranks, adapter_ranks.get(r.id, 0)))
-            ctx["league_adapter_ranks"] = adapter_ranks
-            ctx["custom_cats_active"] = True
     # Bind the prospects publication gate: the build computes a per-surface
     # readiness verdict (surface_readiness.prospects) but serving only ever
     # honored the dynasty verdict. When the governor marks the prospect board
@@ -2017,25 +1763,12 @@ def _prospect_publication_context():
     return {
         "prospect_preliminary": _prospect_publication_status() == "preliminary",
         "prospect_surface": request.endpoint in {
-            "index", "board_time_machine", "front_office_report", "intelligence_hub",
+            "index", "board_time_machine",
             "scouting_reports", "backfields", "backfields_team", "farms",
-            "backfields_team_share_card", "value_map", "trade", "movers", "gaps",
-            "discipline_leaders", "ledger", "receipts", "forward_scoreboard",
-            "cards_gallery", "buys",
+            "backfields_team_share_card", "trade", "movers",
+            "discipline_leaders", "ledger", "receipts", "forward_scoreboard", "buys",
         },
     }
-
-
-def _prospect_adapter_key(row):
-    """(int(mlbam_id), role) join key for a prospect row, or None when unusable."""
-    mlbam_id = getattr(row, "mlbam_id", None)
-    role = getattr(row, "role", None)
-    if mlbam_id in (None, "") or role not in {"hitter", "pitcher"}:
-        return None
-    try:
-        return (int(mlbam_id), role)
-    except (TypeError, ValueError):
-        return None
 
 
 def _prospect_graphic_svg(rows, *, limit, position=None, search=None, noun="Prospects", footer_note=None):
@@ -3748,21 +3481,6 @@ def _prospect_player_card_png(row):
         )
         draw.text((88, 382), avail_badge, fill=amber, font=badge_font)
 
-    # Ranks by format — settings-aware prospect ranks (the open-lane differentiator).
-    fr = format_ranks_for(getattr(row, "mlbam_id", None))
-    if fr:
-        fx, fy = 74, 414
-        lf = _graphic_font(13, bold=True, mono=True)
-        vf = _graphic_font(15, bold=True, mono=True)
-        draw.text((fx, fy + 1), "RANKS BY FORMAT", fill=muted, font=lf)
-        fx += draw.textbbox((0, 0), "RANKS BY FORMAT", font=lf)[2] + 18
-        for item in fr:
-            draw.text((fx, fy), item["label"], fill=text, font=vf)
-            fx += draw.textbbox((0, 0), item["label"], font=vf)[2] + 6
-            num = f"#{item['rank']}"
-            draw.text((fx, fy), num, fill=green, font=vf)
-            fx += draw.textbbox((0, 0), num, font=vf)[2] + 18
-
     # Skill bars
     _graphic_glass_panel(img, draw, (48, 438, 1032, 812), radius=12)
     draw.text((74, 468), "CURRENT SKILL PERCENTILES", fill=muted, font=_graphic_font(20, bold=True))
@@ -5165,10 +4883,7 @@ def _my_players_context(args, watch_keys) -> dict:
             key = _row_identity_key(row)
             if not key or key not in wanted:
                 continue
-            # Sort position and displayed board rank are intentionally distinct.
-            # "Now" and custom Prospect views re-order rows, but the primary
-            # rank cell still shows Dynasty # / P# (with a separate league-rank
-            # column on Prospects). Mirror that public contract here.
+            # Dynasty "Now" can reorder the board while its rank cell still shows Dynasty #.
             rank = row.prospect_rank if mode == "prospects" else (
                 ctx.get("preset_rank_by_id", {}).get(row.id) or row.dynasty_rank
             )
@@ -5501,64 +5216,17 @@ def glossary():
         terms=registry.get("terms") or [],
         principle=registry.get("principle"),
         as_of=registry.get("generated_at"),
-        models_page_available=any(
-            str(rule) == "/models" for rule in app.url_map.iter_rules()
-        ),
     )
 
 
 @app.route("/front-office")
 def front_office_report():
-    path = Path(__file__).parent / "data" / "models" / "valucast_front_office_report.json"
-    try:
-        report = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        report = None
-    return render_template("front_office.html", report=report)
-
-
-_MODEL_REGISTRY_PATH = (
-    Path(__file__).parent / "data" / "models" / "valucast_model_registry.json"
-)
+    return _redirect_retired("/methodology")
 
 
 @app.route("/models")
 def models_registry():
-    """Public Model Verdicts registry (plan 024): every ValuCast model/subsystem
-    with an honest four-way verdict, each row citing a committed evidence
-    artifact. The model-level accountability layer next to the call-level ledgers
-    (/ledger, /receipts). Fail-soft: a missing/corrupt registry renders an
-    unavailable state, never a 500.
-
-    Per-row EVIDENCE UNAVAILABLE distinction (plan 024 STOP condition): a row
-    whose declared evidence artifact fails to load at request time is flagged
-    ``evidence_unavailable`` so the page can render a broken-link error state
-    (clay token + distinct glyph), never a benign "no data yet" message.
-    """
-    reg = _load_artifact(_MODEL_REGISTRY_PATH) or {}
-    entries = []
-    for entry in reg.get("entries") or ():
-        evidence = entry.get("evidence")
-        art = _load_artifact(Path(__file__).parent / evidence) if evidence else None
-        entries.append({
-            **entry,
-            "as_of": (art or {}).get("generated_at"),
-            # Declared an evidence path but it did not load -> broken link, not
-            # "pending". A row with no evidence path at all is malformed and also
-            # flagged (the validator forbids it, but the page must never lie).
-            "evidence_unavailable": bool(evidence) and art is None,
-        })
-    counts: dict[str, int] = {}
-    for entry in entries:
-        counts[entry.get("verdict")] = counts.get(entry.get("verdict"), 0) + 1
-    return render_template(
-        "models.html",
-        models_page=True,
-        entries=entries,
-        verdict_counts=counts,
-        verdict_definitions=reg.get("verdict_definitions") or {},
-        as_of=reg.get("generated_at"),
-    )
+    return _redirect_retired("/methodology", "#model-verdicts")
 
 
 _BOARD_TM_DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -5734,193 +5402,9 @@ def _pitcher_strike_pct(card_row) -> str | None:
     return f"{100.0 * strikes_total / pitches_total:.1f}"
 
 
-def _artifact_ready(payload: dict | None, *keys: str) -> bool:
-    if not payload:
-        return False
-    if not keys:
-        return True
-    cursor = payload
-    for key in keys:
-        if not isinstance(cursor, dict):
-            return False
-        cursor = cursor.get(key)
-    return bool(cursor)
-
-
-def _artifact_date(payload: dict | None) -> str | None:
-    raw = (payload or {}).get("generated_at") or (payload or {}).get("as_of")
-    return str(raw)[:10] if raw else None
-
-
 @app.route("/intelligence")
 def intelligence_hub():
-    root = Path(__file__).parent
-    models = root / "data" / "models"
-    quality = _load_artifact(models / "valucast_quality_governor.json")
-    repository = _load_artifact(models / "valucast_scouting_reports.json")
-    recent_signal = _load_artifact(models / "valucast_recent_signal_report.json")
-    card_audit = _load_artifact(models / "valucast_prospect_card_data_audit.json")
-    role_tracker = _load_artifact(models / "valucast_playing_time_role_tracker.json")
-    hp_sanity = _load_artifact(models / "valucast_hp_promotion_sanity_report.json")
-    hp_paused = not _inhouse_source_current()
-    peak_calibration = _load_artifact(
-        models / "valucast_prospect_peak_projection_calibration.json"
-    )
-    front_office = _load_artifact(models / "valucast_front_office_report.json")
-    pipeline = (
-        (front_office or {}).get("operations_watchlist", {}).get("pipeline_observability")
-        if isinstance((front_office or {}).get("operations_watchlist"), dict)
-        else {}
-    )
-
-    lanes = [
-        {
-            "name": "Scouting Reports",
-            "status": "Ready" if _artifact_ready(repository, "validation", "ready_for_repository") else "Next build",
-            "kicker": "player intelligence",
-            "copy": (
-                "Searchable stat-grounded prospect reads, peak notes, confidence labels, "
-                "and player-card links in one scouting surface."
-            ),
-            "metric": f"{((repository or {}).get('summary') or {}).get('report_count', 0)} reports",
-            "href": "/scouting",
-            "cta": "Open reports",
-        },
-        {
-            "name": "Player Card V2 Visuals",
-            "status": "Live" if _artifact_ready(repository) else "Next build",
-            "kicker": "cards and share graphics",
-            "copy": (
-                "Cards now center the ValuCast read, current percentiles, peak outlook, "
-                "confidence context, and shareable visual summaries."
-            ),
-            "metric": "card v2",
-            "href": "/?mode=prospects",
-            "cta": "Open cards",
-        },
-        {
-            "name": "Recent Signals",
-            "status": "Ready" if _artifact_ready(recent_signal, "validation", "ready_for_recent_signal") else "Collecting",
-            "kicker": "why now",
-            "copy": (
-                "ValuCast archives now publish score and rank movement context, "
-                "so buy graphics and reports can show who is actually moving."
-            ),
-            "metric": (
-                f"{((recent_signal or {}).get('summary') or {}).get('top_mover_count', 0)} movers"
-            ),
-            "href": "/scouting",
-            "cta": "See signals",
-        },
-        {
-            "name": "Prospect Peak Projection V2",
-            "status": "Display only" if _artifact_ready(peak_calibration, "validation", "ready_for_review") else "Collecting",
-            "kicker": "role and ceiling context",
-            "copy": (
-                "Current skill shape is paired with peak role, floor, risk, confidence, "
-                "and bucket watch items. This context does not move live rank or value."
-            ),
-            "metric": (
-                f"{((peak_calibration or {}).get('summary') or {}).get('bucket_count', 0)} buckets"
-            ),
-            "href": "/?mode=prospects",
-            "cta": "View prospects",
-        },
-        {
-            "name": "League Tools",
-            "status": "Live",
-            "kicker": "custom values",
-            "copy": (
-                "Dynasty customization, league import, Category Fit, Value Map, Buys, "
-                "and CSV export are the bridge from model output to league decisions."
-            ),
-            "metric": "custom league settings",
-            "href": "/?mode=dd_dynasty",
-            "cta": "Customize values",
-        },
-        {
-            "name": "Launch Stability",
-            "status": "Ready" if _artifact_ready(quality, "ready_for_public_snapshot") else "Next build",
-            "kicker": "publish checks",
-            "copy": (
-                "Daily publish checks watch freshness, identity coverage, board shape, "
-                "Buys readiness, and stale stat context before the public surfaces move."
-            ),
-            "metric": (quality or {}).get("status", "unavailable").replace("_", " ").title(),
-            "href": "/front-office",
-            "cta": "View front-office track",
-        },
-        {
-            "name": "Player Card Health",
-            "status": "Ready" if _artifact_ready(card_audit, "validation", "ready_for_cards") else "Needs review",
-            "kicker": "card coverage",
-            "copy": (
-                "Prospect cards get a daily identity, level, stat-context, "
-                "graduation, and peak-projection audit before they publish."
-            ),
-            "metric": (
-                f"{((card_audit or {}).get('metrics') or {}).get('top200_count', 0)} top-200 checked"
-            ),
-            "href": "/scouting",
-            "cta": "Review card health",
-        },
-        {
-            "name": "Playing-Time / Role Tracker",
-            "status": "Ready" if _artifact_ready(role_tracker, "validation", "ready_for_role_context") else "Next build",
-            "kicker": "MLB role context",
-            "copy": (
-                "Official MLB ID role profiles separate active roster status, injury risk, "
-                "projected volume, and role basis from the value score. "
-                + in_house_season_context()["season_note"]
-            ),
-            "metric": (
-                f"{((role_tracker or {}).get('summary') or {}).get('profile_count', 0)} profiles"
-            ),
-            "href": "/scouting",
-            "cta": "See role mix",
-        },
-        {
-            "name": "MLB Projection Track",
-            "status": "Paused" if hp_paused else (
-                "Opt-in" if _artifact_ready(hp_sanity, "validation", "ready_for_opt_in_source") else "Building"
-            ),
-            "kicker": "projection evidence",
-            "copy": (
-                "The ValuCast Hitter + Pitcher source is paused until ValuCast's "
-                f"{in_house_season_context()['target_season']} projections are built, and "
-                "returns as an option when the new run is ready. The pause does not depend on "
-                "the held-out scorecard, which the methodology page publishes along with what "
-                "has not been proven yet."
-                if hp_paused else
-                "The ValuCast Hitter + Pitcher source stays opt-in while the methodology page "
-                "publishes the held-out scorecard and what has not been proven yet."
-            ),
-            "metric": "ValuCast Hitter + Pitcher v1",
-            "href": "/methodology",
-            "cta": "Read methodology",
-        },
-    ]
-    readiness = {
-        "quality_date": _artifact_date(quality),
-        "repository_date": _artifact_date(repository),
-        "recent_signal_date": _artifact_date(recent_signal),
-        "card_audit_date": _artifact_date(card_audit),
-        "role_tracker_date": _artifact_date(role_tracker),
-        "pipeline_ready": bool(pipeline.get("ready_for_daily_publication")),
-        "pipeline_expected_date": pipeline.get("expected_date"),
-        "front_office_grade": ((front_office or {}).get("overall") or {}).get("grade"),
-        "front_office_score": ((front_office or {}).get("overall") or {}).get("score"),
-        "default_projection_source": ((hp_sanity or {}).get("promotion") or {}).get(
-            "default_source", "steamer"
-        ),
-    }
-    return render_template(
-        "intelligence.html",
-        intelligence_page=True,
-        lanes=lanes,
-        readiness=readiness,
-        as_of=readiness["quality_date"] or readiness["repository_date"],
-    )
+    return _redirect_retired("/methodology")
 
 
 def _row_identity_key(row) -> str | None:
@@ -6978,8 +6462,6 @@ def _build_backfields_page_context():
     root = Path(__file__).parent
     models = root / "data" / "models"
     recent_signal = _load_artifact(models / "valucast_recent_signal_report.json")
-    ahead_of_consensus_artifact = _load_artifact(models / "valucast_ahead_of_consensus.json")
-    aotc_scorecard = _load_artifact(models / "valucast_ahead_of_consensus_scorecard.json") or {}
     scouting_repository = _load_artifact(models / "valucast_scouting_reports.json")
     stat_payload = _load_artifact(root / "data" / "prospects" / "raw" / "milb_season_stats.json")
     tiers = _prospect_tiers() if dd_store.is_available else {}
@@ -7379,51 +6861,6 @@ def _build_backfields_page_context():
             "line": short_text(_scouting_display_report_text(row)),
         })
 
-    # The artifact carries only mlbam+role; the player-detail route resolves the
-    # row's real id (e.g. vc_prospect_<mlbam>_<role>), so map it from the store
-    # rather than passing the raw mlbam (which 404s -> "could not load card").
-    prospect_id_by_key = {}
-    try:
-        for store_row in dd_store.get_all():
-            mid = getattr(store_row, "mlbam_id", None)
-            rl = getattr(store_row, "role", None)
-            rid = getattr(store_row, "id", None)
-            if mid and rl and rid:
-                prospect_id_by_key[(str(mid), str(rl))] = rid
-    except Exception:  # noqa: BLE001
-        prospect_id_by_key = {}
-
-    def _shape_aotc(raw_rows):
-        shaped = []
-        for row in raw_rows or []:
-            if not isinstance(row, dict):
-                continue
-            valucast_rank = as_float(row.get("valucast_rank"))
-            if valucast_rank is None or as_float(row.get("consensus_rank")) is None or as_float(row.get("divergence")) is None:
-                continue
-            public = public_field_comparison(row)
-            board_count = row.get("board_count")
-            name = row.get("name") or "Unknown"
-            resolved_id = prospect_id_by_key.get(
-                (str(row.get("mlbam_id")), str(row.get("role")))
-            )
-            shaped.append({
-                "name": name,
-                **player_link_fields(name, resolved_id or row.get("mlbam_id")),
-                "valucast_rank": int(valucast_rank),
-                "consensus_rank": public["consensus_rank"],
-                "divergence": public["divergence"],
-                "board_count": board_count if type(board_count) is int and board_count >= 0 else None,
-                "ahead_since": row.get("ahead_since"),
-                "ahead_since_is_archive_start": bool(row.get("ahead_since_is_archive_start")),
-                "days_ahead": int(row.get("days_ahead") or 0),
-            })
-        return shaped
-
-    _aotc_artifact = ahead_of_consensus_artifact or {}
-    ahead_of_consensus = _shape_aotc(_aotc_artifact.get("ahead_of_consensus"))
-    ahead_of_consensus_thin = _shape_aotc(_aotc_artifact.get("ahead_of_consensus_thin"))
-
     return {
         "backfields_page": True,
         "mode": "prospects",
@@ -7441,9 +6878,6 @@ def _build_backfields_page_context():
         },
         "team_boards": _build_team_board_context(),
         "scouting_reports": scouting_reports,
-        "ahead_of_consensus": ahead_of_consensus,
-        "ahead_of_consensus_thin": ahead_of_consensus_thin,
-        "aotc_scorecard": aotc_scorecard,
         "move_window_days": _team_board_move_window_days(),
         "move_window_label": _team_board_move_window_label(),
     }
@@ -8095,17 +7529,7 @@ def _value_map_players(rows):
 @app.route("/map", alias=True)
 @app.route("/dynasty/map")
 def value_map():
-    players = _value_map_payload()
-    return render_template(
-        "value_map.html",
-        player_count=len(players),
-        map_data_url="/api/value-map-players",
-        dd_generated_at=dd_store.generated_at,
-        dd_available=dd_store.is_available,
-        map_page=True,
-        mode="dd_dynasty",
-        as_of=dd_store.generated_at or store.as_of,
-    )
+    return _redirect_retired("/dynasty")
 
 
 @app.route("/api/value-map-players")
@@ -8758,233 +8182,9 @@ def trade_share_card():
     return html
 
 
-def _value_map_share_card_png(players, *, pool="all", position=None):
-    """1080x1350 ValuCast 'Ahead of the Curve' value-vs-age scatter, rendered
-    server-side to share the prospect/player share-card brand system (same
-    wordmark, date, arc, footer, sizing) with deterministic output."""
-    import io as _io
-    import math as _math
-    from PIL import Image, ImageDraw
-
-    width, height = 1080, 1350
-    bg = _GRAPHIC_PALETTE["bg"]
-    text = _GRAPHIC_PALETTE["text"]
-    muted = _GRAPHIC_PALETTE["muted"]
-    grid = (30, 32, 40)
-    # Restrained cool family — teal is the one signal (prospects/future); the rest
-    # are muted slate tones so the scatter reads as structure, not a rainbow.
-    group_colors = {
-        "hitter": (110, 124, 152),
-        "sp": (150, 130, 116),
-        "rp": (96, 142, 150),
-        "prospect": (52, 226, 196),
-    }
-    legend_order = [("hitter", "Hitters"), ("sp", "SP"), ("rp", "RP"), ("prospect", "Prospects")]
-
-    # Filter to match the live map exactly (value_map.html JS: pool vs player_type,
-    # position vs primary). pool 'all' keeps everything.
-    pts = []
-    for p in players:
-        if p.get("age") is None or p.get("value") is None:
-            continue
-        if pool and pool != "all" and p.get("player_type") != pool:
-            continue
-        if position and p.get("position") != position:
-            continue
-        pts.append(p)
-
-    f_axis = _graphic_font(18)
-    f_axisb = _graphic_font(18, bold=True)
-    f_leg = _graphic_font(19)
-    f_lbl = _graphic_font(16, bold=True)
-    f_empty = _graphic_font(28, bold=True)
-
-    img = Image.new("RGB", (width, height), bg)
-    _graphic_fill_background(img)
-    draw = ImageDraw.Draw(img)
-
-    generated = _editorial_date(dd_store.generated_at)
-    sub = "Dynasty value vs age - {} players".format(len(pts))
-    if generated:
-        sub = "{} - {}".format(sub, generated)
-    _graphic_header(img, draw, headline="AHEAD OF THE CURVE", subtitle=sub)
-
-    plot_left, plot_right = 132, 1032
-    plot_top, plot_bottom = 322, 1150
-
-    # Legend row above the plot.
-    lx = plot_left
-    ly = plot_top - 44
-    for key, label in legend_order:
-        draw.ellipse((lx, ly, lx + 16, ly + 16), fill=group_colors[key])
-        draw.text((lx + 24, ly - 2), label, fill=muted, font=f_leg)
-        lx += 24 + _graphic_text_width(draw, label, f_leg) + 34
-
-    if not pts:
-        draw.text((plot_left, (plot_top + plot_bottom) // 2), "No players match this view.",
-                  fill=muted, font=f_empty)
-    else:
-        ages = [p["age"] for p in pts]
-        values = [p["value"] for p in pts]
-        age_min = _math.floor(min(ages)) - 1
-        age_max = _math.ceil(max(ages)) + 1
-        if age_max <= age_min:
-            age_max = age_min + 1
-        value_max = max(10, _math.ceil(max(values) / 10.0) * 10)
-        aspan = float(age_max - age_min)
-
-        def x_of(age):
-            return plot_left + (age - age_min) / aspan * (plot_right - plot_left)
-
-        def y_of(val):
-            return plot_bottom - (val / value_max) * (plot_bottom - plot_top)
-
-        # Value gridlines + labels (every 25).
-        v = 0
-        while v <= value_max:
-            yy = y_of(v)
-            draw.line([(plot_left, yy), (plot_right, yy)], fill=grid, width=1)
-            lbl = str(int(v))
-            draw.text((plot_left - 14 - _graphic_text_width(draw, lbl, f_axis), yy - 10),
-                      lbl, fill=muted, font=f_axis)
-            v += 25
-        # Age gridlines + labels (every 5).
-        a = _math.ceil(age_min / 5.0) * 5
-        while a <= age_max:
-            xx = x_of(a)
-            draw.line([(xx, plot_top), (xx, plot_bottom)], fill=grid, width=1)
-            lbl = str(int(a))
-            draw.text((xx - _graphic_text_width(draw, lbl, f_axis) / 2, plot_bottom + 12),
-                      lbl, fill=muted, font=f_axis)
-            a += 5
-        draw.text((plot_left, plot_bottom + 44), "AGE", fill=muted, font=f_axisb)
-
-        # Points: draw all (lowest value first so leaders sit on top), then label
-        # only a small collision-checked leader set so the card shows the shape
-        # without becoming confetti.
-        point_layer = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-        point_draw = ImageDraw.Draw(point_layer)
-        for p in sorted(pts, key=lambda r: r["value"]):
-            cx, cy = x_of(p["age"]), y_of(p["value"])
-            col = group_colors.get(p.get("group"), muted)
-            point_draw.ellipse((cx - 3.2, cy - 3.2, cx + 3.2, cy + 3.2),
-                               fill=(*col, 178))
-        img = Image.alpha_composite(img.convert("RGBA"), point_layer).convert("RGB")
-        draw = ImageDraw.Draw(img)
-
-        occupied = []
-
-        def overlaps(box):
-            return any(
-                box[0] < other[2] and box[2] > other[0]
-                and box[1] < other[3] and box[3] > other[1]
-                for other in occupied
-            )
-
-        placed = 0
-        for p in sorted(pts, key=lambda r: r["value"], reverse=True)[:16]:
-            if placed >= 10:
-                break
-            cx, cy = x_of(p["age"]), y_of(p["value"])
-            name = p.get("name") or ""
-            bbox = draw.textbbox((0, 0), name, font=f_lbl)
-            tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
-            placements = (
-                (12, -18, "right"),
-                (12, 8, "right"),
-                (-12, -18, "left"),
-                (-12, 8, "left"),
-                (0, -32, "center"),
-                (0, 20, "center"),
-            )
-            chosen = None
-            for dx, dy, align in placements:
-                if align == "left":
-                    tx = cx + dx - tw
-                elif align == "center":
-                    tx = cx - tw / 2
-                else:
-                    tx = cx + dx
-                ty = cy + dy
-                box = (tx - 5, ty - 4, tx + tw + 5, ty + th + 6)
-                if (
-                    box[0] >= plot_left and box[2] <= plot_right
-                    and box[1] >= plot_top - 6 and box[3] <= plot_bottom
-                    and not overlaps(box)
-                ):
-                    chosen = (tx, ty, box)
-                    break
-            if not chosen:
-                continue
-            tx, ty, box = chosen
-            col = group_colors.get(p.get("group"), muted)
-            draw.ellipse((cx - 4.5, cy - 4.5, cx + 4.5, cy + 4.5),
-                         fill=col, outline=bg, width=2)
-            draw.line((cx, cy, tx, ty + th / 2), fill=grid, width=1)
-            draw.text((tx + 2, ty + 2), name, fill=bg, font=f_lbl)
-            draw.text((tx, ty), name, fill=text, font=f_lbl)
-            occupied.append(box)
-            placed += 1
-
-    foot_r = "dynasty value vs age"
-    if generated:
-        foot_r = "dynasty value vs age - updated {}".format(generated)
-    _graphic_footer(draw, right_note=foot_r, prospects=any(p.get("group") == "prospect" for p in pts))
-
-    out = _io.BytesIO()
-    img.save(out, format="PNG", optimize=True)
-    return out.getvalue()
-
-
-def _value_map_share_query(pool, position):
-    parts = []
-    if pool and pool != "all":
-        parts.append("pool=" + pool)
-    if position:
-        parts.append("position=" + position)
-    return ("?" + "&".join(parts)) if parts else ""
-
-
-@app.route("/map/share-card.png")
-def value_map_share_card_png():
-    if not dd_store.is_available:
-        return "", 503
-    pool = request.args.get("pool") or "all"
-    position = request.args.get("position") or None
-    players = _value_map_payload()
-    png = _value_map_share_card_png(players, pool=pool, position=position)
-    response = make_response(png)
-    response.headers["Content-Type"] = "image/png"
-    response.headers["Content-Disposition"] = 'inline; filename="valucast-value-map.png"'
-    return response
-
-
 @app.route("/map/share-card")
 def value_map_share_card():
-    pool = request.args.get("pool") or "all"
-    position = request.args.get("position") or None
-    png_url = "/map/share-card.png" + _value_map_share_query(pool, position)
-    html = build_share_preview_html(
-        title="Ahead of the Curve - Value Map",
-        subtitle="Dynasty value vs age across the ValuCast player universe",
-        png_url=png_url,
-        filename="valucast-value-map.png",
-        public_png_url=_public_url(png_url),
-        public_page_url=_public_url("/map/share-card" + _value_map_share_query(pool, position)),
-        description="Dynasty value vs age across the ValuCast player universe.",
-        image_alt="ValuCast value map",
-        back_url="/map",
-        back_label="Back to the map",
-        preliminary=(_prospect_publication_status() == "preliminary" and any(
-            player.get("group") == "prospect"
-            and (pool == "all" or player.get("player_type") == pool)
-            and (not position or player.get("position") == position)
-            for player in _value_map_payload()
-        )),
-    )
-    response = make_response(html)
-    response.headers["Content-Type"] = "text/html; charset=utf-8"
-    return response
+    return _redirect_retired("/dynasty")
 
 
 def _load_movers_payload(path=VALUCAST_MOVERS_PATH):
@@ -9429,36 +8629,6 @@ def _load_gaps_ledger():
     return ledger if isinstance(ledger, dict) else {}
 
 
-def _gaps_ledger_resolved(ledger: dict, limit: int = 8) -> list[dict]:
-    """The most informative recent resolutions (both sides) for the /gaps strip.
-
-    Ordered so the marquee outcomes lead — a call-up (with its lead_time_days,
-    the field the mandate flags as currently unweighted) or a field-move
-    resolution reads first, then expiries, then the bulk model-retractions —
-    and within an outcome, newest resolution first. This keeps the previously
-    invisible outcomes (a fade that expired, a lead time) visible instead of
-    being buried under dozens of same-day "we backed off" rows."""
-    priority = {
-        "resolved_by_callup": 0,
-        "resolved_by_consensus_move": 1,
-        "expired_unresolved": 2,
-        "retracted_by_model_move": 3,
-    }
-    resolved = [
-        c
-        for c in (ledger.get("claims") or [])
-        if isinstance(c, dict) and c.get("outcome") in priority
-    ]
-    resolved.sort(
-        key=lambda c: (
-            priority[c["outcome"]],
-            _neg_date(c.get("resolved_date")),
-            str(c.get("name") or ""),
-        )
-    )
-    return resolved[:limit]
-
-
 def _neg_date(value) -> str:
     """Sort key that puts the NEWEST date first under an ascending sort (invert each
     character so a later ISO date compares 'smaller')."""
@@ -9551,39 +8721,7 @@ def _forward_ledger_badge(mlbam_id):
 @app.route("/gaps", alias=True)
 @app.route("/methodology/historical-calls/disagreements")
 def gaps():
-    """Two-sided consensus-gap board — where the ValuCast board diverges most
-    from the public consensus, published as testable claims. The higher side is
-    the AOTC ledger's input; the fade side is published-but-not-scored and the
-    page says so."""
-    payload = _load_artifact(CONSENSUS_GAP_PATH) or {}
-    higher = public_comparison_rows(payload.get("higher"))
-    lower = public_comparison_rows(payload.get("lower"))
-    # 7/9 audit (gap b): /gaps rode the DD `snapshot_stale` flag, so it could never
-    # warn that its OWN field consensus had gone stale. Gate the page on the oldest
-    # board vintage against the site's single 7-day bar (_within_stale_window).
-    board_min_date = payload.get("board_min_date")
-    gap_boards_stale = bool(board_min_date) and not _within_stale_window(board_min_date)
-    # Claim lifecycle ledger (plan 017): every gap row is a dated claim that must
-    # resolve or expire. Fail-soft — an absent artifact keeps today's fineprint.
-    ledger = _load_gaps_ledger()
-    ledger_summary = ledger.get("summary") or {}
-    return render_template(
-        "gaps.html",
-        gaps_available=bool(higher or lower),
-        gaps_generated_at=payload.get("generated_at"),
-        gaps_method=payload.get("method") or {},
-        gaps_summary=payload.get("summary") or {},
-        gaps_higher=higher,
-        gaps_lower=lower,
-        gap_count=len(higher) + len(lower),
-        gaps_board_min_date=board_min_date,
-        gaps_board_source_dates=payload.get("board_source_dates") or {},
-        gap_boards_stale=gap_boards_stale,
-        gaps_ledger_available=bool(ledger_summary),
-        gaps_ledger_summary=ledger_summary,
-        gaps_ledger_resolved=_gaps_ledger_resolved(ledger),
-        as_of=payload.get("generated_at") or store.as_of,
-    )
+    return _redirect_retired("/methodology/historical-calls")
 
 
 def _discipline_leaders_share_card_png(level: str, metric: str) -> bytes | None:
@@ -10415,110 +9553,7 @@ def llms_txt():
 
 @app.route("/cards")
 def cards_gallery():
-    """Every share graphic in one place — the destination gallery for social
-    posts (7/3 landscape review: rankings-as-images is the growth loop; the
-    missing piece was a place to send people)."""
-    dd_gen = dd_store.generated_at if dd_store.is_available else None
-    movers_gen = _load_movers_payload().get("generated_at")
-    sc = _load_scorecard_payload()
-    entries = [
-        {
-            "title": "Top Prospects",
-            "caption": "The top of the prospect board — the whole 300 is free behind it.",
-            "page_url": "/prospects/share-card",
-            "png_url": "/prospects/share-card.png",
-            "board_url": "/?mode=prospects",
-            "generated_at": dd_gen,
-        },
-        {
-            "title": "Dynasty Rankings",
-            "caption": "The default dynasty board - value, age, position, and role.",
-            "page_url": "/dynasty/share-card",
-            "png_url": "/dynasty/share-card.png",
-            "board_url": "/?mode=dd_dynasty",
-            "generated_at": dd_gen,
-        },
-        {
-            "title": "Redraft Rankings",
-            "caption": "The default redraft board in the current scoring format.",
-            "page_url": "/redraft/share-card",
-            "png_url": "/redraft/share-card.png",
-            "board_url": "/",
-            "generated_at": getattr(store, "as_of", None),
-        },
-        {
-            "title": "Farm-System Rankings",
-            "caption": "Every MLB system ranked by its top-20 ValuCast prospect value.",
-            "page_url": "/farms/share-card",
-            "png_url": "/farms/share-card.png",
-            "board_url": "/farms",
-            "generated_at": dd_gen,
-        },
-        {
-            "title": "Prospect Movers",
-            "caption": "Real risers and fallers — nightly re-baselines filtered out.",
-            "page_url": "/movers/share-card",
-            "png_url": "/movers/share-card.png",
-            "board_url": "/movers",
-            "generated_at": movers_gen,
-        },
-        {
-            "title": "Plate-Discipline Leaders",
-            "caption": "Same-level leaders from MLB play-by-play - minimum 300 pitches.",
-            "page_url": "/discipline-leaders/share-card?level=aa&metric=chase",
-            "png_url": "/discipline-leaders/share-card.png?level=aa&metric=chase",
-            "board_url": "/discipline-leaders",
-            "generated_at": pitch_discipline_store.as_of,
-        },
-        {
-            "title": "The Ledger",
-            "caption": "Every ahead-of-consensus call tracked to an outcome — misses included.",
-            "page_url": "/ledger/share-card",
-            "png_url": "/ledger/share-card.png",
-            "board_url": "/ledger",
-            "generated_at": (sc or {}).get("generated_at"),
-        },
-        {
-            "title": "Value Map",
-            "caption": "Dynasty value vs age — the whole market on one chart.",
-            "page_url": "/map/share-card",
-            "png_url": "/map/share-card.png",
-            "board_url": "/map",
-            "generated_at": dd_gen,
-        },
-    ]
-    if not SCOREBOARD_HOLD:
-        forward_scoreboard = _load_forward_scoreboard_payload() or {}
-        entries.append({
-            "title": "Forward Ledger",
-            "caption": "Registered prospect calls scored forward - wins, losses, and uncertainty shown.",
-            "page_url": "/scoreboard/share-card",
-            "png_url": "/scoreboard/share-card.png",
-            "board_url": "/scoreboard",
-            "generated_at": forward_scoreboard.get("generated_at") or forward_scoreboard.get("as_of"),
-        })
-    if not AHEAD_OF_THE_CURVE_HOLD:
-        entries.insert(2, {
-            "title": "Ahead of the Curve",
-            "caption": "The 40 best prospect buys by signal, not reputation.",
-            "page_url": "/buys/share-card",
-            "png_url": "/buys/share-card.png",
-            "board_url": "/buys",
-            "generated_at": valucast_buy_store.generated_at,
-        })
-    if not RECEIPTS_HOLD:
-        entries.append({
-            "title": "Call-Up Receipts",
-            "caption": "Every call-up vs the public consensus — both directions.",
-            "page_url": "/receipts/share-card",
-            "png_url": f"/receipts/share-card.png?v={_RECEIPTS_CARD_VERSION}",
-            "board_url": "/receipts",
-            "generated_at": _load_receipts_payload().get("generated_at"),
-        })
-    for entry in entries:
-        entry["fresh"] = _artifact_is_fresh(entry["generated_at"])
-        entry["date_label"] = _editorial_date(entry["generated_at"])
-    return render_template("cards.html", entries=entries)
+    return _redirect_retired("/dynasty")
 
 
 # Form-curve window presets. None = the full (epoch-masked) tracked history;
@@ -11138,10 +10173,6 @@ def _build_dynasty_player_detail_context(player_id, args, *, prospect_score_mode
         "mlb_stats_ros_split": mlb_stats_ros_split,
         "card_consensus_rank": consensus_rank,
         "card_consensus_count": board_count,
-        "format_ranks": (
-            format_ranks_for(getattr(dd_row, "mlbam_id", None))
-            if dd_row.is_prospect else []
-        ),
     }
     context.update(prospect_context)
     context.update(artifact_context)
@@ -11278,7 +10309,7 @@ def export_csv():
                   "Age", "Dynasty Value", "Dynasty $", "Confidence Level",
                   "Prospect Rank", "Level", "ETA",
                   "Board Rank", "MLBAM ID", "Role", "As Of", "Publication Status",
-                  "Publication Note", "League Rank", "Valued Age"]
+                  "Publication Note", "Valued Age"]
         if mode == "prospects":
             header += ["Scouting score", "Scouting rank"]
         writer.writerow(header)
@@ -11300,7 +10331,6 @@ def export_csv():
                 board_rank, row.mlbam_id or "", row.role or "", dd_store.generated_at or "",
                 publication_status if row.is_prospect else "",
                 _csv_safe(publication_note) if row.is_prospect else "",
-                ctx.get("league_adapter_ranks", {}).get(row.id, ""),
                 row.valued_age or "",
             ]
             if mode == "prospects":

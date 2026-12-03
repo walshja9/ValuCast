@@ -38,7 +38,6 @@ def prospect_card(monkeypatch):
     monkeypatch.setattr(app_module, "_load_artifact", lambda _: {})
     monkeypatch.setattr(app_module, "_artifact_context_for_row", lambda _: {})
     monkeypatch.setattr(app_module, "_prospect_player_card_read", lambda *args, **kwargs: "Synthetic prospect.")
-    monkeypatch.setattr(app_module, "format_ranks_for", lambda _: [])
     monkeypatch.setattr(app_module, "_pitcher_strike_pct", lambda _: None)
     monkeypatch.setattr(app_module, "_forward_ledger_badge", lambda _: None)
     monkeypatch.setattr(app_module, "_prospect_publication_status", lambda: "ready")
