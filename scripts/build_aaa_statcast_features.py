@@ -218,7 +218,7 @@ def _add(row: dict, key: str, value, *, scale: float = 1.0) -> None:
 
 
 def _pitcher_rates(oc: dict) -> dict:
-    rates: dict = {}
+    rates: dict = {"out_swings": oc["out_swings"], "out_pitches": oc["out_pitches"]}
     if oc["swings"]:
         rates["whiff_pct"] = round(100.0 * oc["whiffs"] / oc["swings"], 1)
     if oc["n"]:
@@ -324,6 +324,7 @@ def aggregate_hitters(cache: dict, hitter_ids: set[str]) -> dict:
         # Keep a player only if some metric beyond the counts survived the gate
         # (counts = n_pitches, n_bip, ev_n).
         if len(player) > 3:
+            player.update(out_swings=h["out_swings"], out_pitches=h["out_pitches"])
             out[bid] = player
     return out
 

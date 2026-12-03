@@ -97,6 +97,19 @@ class TestDisplayGroups(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             self.assertTrue(self._store(tmp).display_groups(100))
 
+    def test_spin_percentile_describes_rate_and_chase_counts_are_unavailable(self):
+        rows = StatcastStore._rows({
+            "fb_spin": {"pct": 98, "raw": 2431},
+            "chase_percent": {"pct": 98, "raw": 35.1},
+        }, PITCHER_METRICS)
+        chase, spin = rows
+        self.assertTrue(spin["positional"])
+        self.assertEqual(spin["color"], percentile_color(50))
+        self.assertEqual(spin["pct"], 98)
+        self.assertTrue(chase["sample_unavailable"])
+        self.assertFalse(chase["positional"])
+        self.assertEqual(chase["color"], percentile_color(98))
+
     def test_metric_rows_carry_valid_colors(self):
         with tempfile.TemporaryDirectory() as tmp:
             for group in self._store(tmp).display_groups("100"):

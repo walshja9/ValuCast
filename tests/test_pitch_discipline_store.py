@@ -54,6 +54,22 @@ def _bucket(
     }
 
 
+def test_rate_samples_use_their_own_opportunities_on_cards_and_leaders(tmp_path):
+    bucket = _bucket(500, qualifies=True, rates={"chase_pct": 25.0, "z_contact_pct": 90.0})
+    bucket["counts"] = {"o_swings": 10, "out_zone": 40, "z_contact": 18, "z_swings": 20}
+    legacy = _bucket(501, qualifies=True)
+    invalid = dict(legacy, counts={"o_swings": 11, "out_zone": 10, "z_swings": 0, "z_contact": 0})
+    store = PitchDisciplineStore(_write_artifact(tmp_path, {
+        "1": {"AA": bucket}, "2": {"AA": legacy}, "3": {"AA": invalid},
+    }))
+    metrics = store.groups_for("1")[0]["metrics"]
+    for key, expected in (("chase_pct", "10/40 out-of-zone pitches"), ("z_contact_pct", "18/20 in-zone swings")):
+        assert next(m["sample"] for m in metrics if m["key"] == key) == expected
+        assert {r["mlbam_id"]: r["sample"] for r in store.leaders("AA", key)["rows"]} == {
+            "1": expected, "2": None, "3": None,
+        }
+
+
 def test_fail_soft_missing_artifact(tmp_path):
     store = PitchDisciplineStore(path=tmp_path / "does_not_exist.json")
     assert store.groups_for("701527") == []

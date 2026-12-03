@@ -76,6 +76,14 @@ def _ordinal(value: int | float) -> str:
     return f"{number}{suffix}"
 
 
+def is_scouting_performance_metric(metric: dict) -> bool:
+    # Stored groups predate the positional flag and carry labels rather than source keys.
+    label = str(metric.get("label") or "").strip().casefold()
+    return not metric.get("positional") and label not in {
+        "fb spin", "fastball spin", "curve spin", "curveball spin",
+    }
+
+
 def _flatten_metrics(statcast_groups: list[dict] | tuple[dict, ...] | None) -> list[dict]:
     metrics = []
     for group in statcast_groups or ():
@@ -83,7 +91,7 @@ def _flatten_metrics(statcast_groups: list[dict] | tuple[dict, ...] | None) -> l
             continue
         group_label = str(group.get("label") or "").strip()
         for metric in group.get("metrics") or ():
-            if not isinstance(metric, dict):
+            if not isinstance(metric, dict) or not is_scouting_performance_metric(metric):
                 continue
             pct = metric.get("pct")
             if not isinstance(pct, (int, float)):

@@ -37,7 +37,7 @@ from mlb.playing_time_role import role_watch_rows
 from projections.export.valucast_hp_run import in_house_season_context
 from scraper.season import context_season
 from scripts.validate_playing_time_role_tracker import validate_playing_time_role_tracker
-from scouting.voice import uncalibrated_projection_claims
+from scouting.voice import supported_scouting_sentences, uncalibrated_projection_claims
 
 from web.projection_catalog import ProjectionCatalog
 from web.category_registry import (
@@ -3465,6 +3465,7 @@ def _prospect_discipline_card_rows(groups):
                 "pct": int(pct) if isinstance(pct, (int, float)) else None,
                 "positional": bool(metric.get("positional")),
                 "est": bool(metric.get("estimated")),
+                "sample": metric.get("sample"),
             })
         if not metrics:
             continue
@@ -3848,6 +3849,8 @@ def _prospect_player_card_png(row):
                 if metric["est"]:
                     est_x = tx + _graphic_text_width(draw, metric["value"], pd_value_font) + 5
                     draw.text((est_x, pd_row_y + 23), "est.", fill=amber, font=pd_est_font)
+                if metric.get("sample"):
+                    draw.text((tx, pd_row_y + 38), metric["sample"], fill=muted, font=pd_sample_font)
                 tx += 172
             pd_row_y += 52
         if discipline_est:
@@ -4026,6 +4029,7 @@ def _dynasty_statcast_card_items(context):
                 "label": label,
                 "percentile": int(max(0, min(100, pct))),
                 "value": metric.get("display") or "",
+                "positional": bool(metric.get("positional")),
             })
     return items
 
@@ -4088,6 +4092,7 @@ def _capitalize_first(text):
 
 def _statcast_profile_phrase(statcast_items):
     """One-sentence read of an MLB Statcast percentile profile (deterministic)."""
+    statcast_items = [item for item in statcast_items if not item.get("positional")]
     if not statcast_items:
         return None
 
@@ -4190,6 +4195,7 @@ def _availability_status_sentence(role_profile):
 
 def _dynasty_card_read(row, context):
     dna = str(getattr(row, "dna", "") or "").strip()
+    dna = supported_scouting_sentences(dna, getattr(row, "player_type", None))
     if dna:
         return dna
     scouting = _scouting_display_report_text(context.get("scouting_report"))
@@ -4494,13 +4500,14 @@ def _player_value_card_png(row, context, mode):
         if asof:
             heading = f"{heading} - {asof}"
         draw.text((74, 468), _graphic_fit_text(draw, heading, _graphic_font(20, bold=True), 900), fill=muted, font=_graphic_font(20, bold=True))
-        draw.text((74, 500), "100 = best against MLB league percentile baselines.", fill=muted, font=_graphic_font(17, bold=True))
+        legend = "MLB percentiles. Spin shows rotation speed." if any(item.get("positional") for item in statcast_items) else "100 = best against MLB league percentile baselines."
+        draw.text((74, 500), legend, fill=muted, font=_graphic_font(17, bold=True))
         def _draw_statcast_bar(item, lx, lw, x0, x1, vx, vw, ry, lf, vf):
             pct = int(item["percentile"])
             draw.text((lx, ry + 6), _graphic_fit_text(draw, item["label"], lf, lw), fill=muted, font=lf)
             y0b, y1b = ry + 9, ry + 23
             draw.rounded_rectangle((x0, y0b, x1, y1b), radius=4, fill=(30, 32, 40))
-            fill = bar_elite if pct >= 75 else bar_mid if pct > 25 else bar_low
+            fill = _discipline_chip_color(pct, item.get("positional"), bar_elite, bar_mid, bar_low, muted)
             draw.rounded_rectangle((x0, y0b, x0 + int((x1 - x0) * pct / 100), y1b), radius=4, fill=fill)
             knob_x = max(x0 + 14, min(x1 - 14, x0 + int((x1 - x0) * pct / 100)))
             draw.rounded_rectangle((knob_x - 18, y0b - 3, knob_x + 18, y1b + 3), radius=4, fill=(10, 11, 15))
@@ -6118,7 +6125,7 @@ def _valid_scouting_llm_text(report: dict | None) -> str | None:
     if not isinstance(llm, dict) or llm.get("valid") is not True:
         return None
     text = str(llm.get("text") or "").strip()
-    return text or None
+    return supported_scouting_sentences(text, report.get("player_type")) or None
 
 
 def _public_scouting_text_allowed(report: dict, text: str) -> bool:
@@ -6146,6 +6153,7 @@ def _public_deterministic_scouting_text(report: dict) -> str:
         "The current damage limits the offensive ceiling.",
         "The current damage limits the profile's impact.",
     )
+    text = supported_scouting_sentences(text, report.get("player_type"))
     return text if _public_scouting_text_allowed(report, text) else ""
 
 
@@ -6153,7 +6161,9 @@ def _scouting_display_report_text(report: dict | None) -> str:
     """Public scouting text, with valid LLM reports promoted and deterministic fallback."""
     if not isinstance(report, dict):
         return ""
-    published = str(report.get("published_report") or "").strip()
+    published = supported_scouting_sentences(
+        str(report.get("published_report") or "").strip(), report.get("player_type")
+    )
     deterministic_prospect = (
         report.get("player_type") == "prospect"
         and report.get("published_report_source") == "deterministic"
@@ -6175,8 +6185,13 @@ def _scouting_display_report(report: dict | None) -> dict | None:
         return None
     item = dict(report)
     item.pop("peak_summary", None)
+    if item.get("player_type") == "mlb" and item.get("report"):
+        # Older templates can fall back to the public copy's raw deterministic field.
+        item["report"] = supported_scouting_sentences(str(item["report"]), "mlb")
     item["display_report"] = _scouting_display_report_text(item)
-    published = str(item.get("published_report") or "").strip()
+    published = supported_scouting_sentences(
+        str(item.get("published_report") or "").strip(), item.get("player_type")
+    )
     published_source = str(item.get("published_report_source") or "").strip()
     llm_text = _valid_scouting_llm_text(item)
     if published and _public_scouting_text_allowed(item, published):
@@ -9709,7 +9724,10 @@ def _discipline_leaders_share_card_png(level: str, metric: str) -> bytes | None:
         draw.text((70, y + 12), f"#{index}", fill=palette["slate"], font=value_font)
         draw.text((142, y + 8), _graphic_fit_text(draw, name, name_font, 470),
                   fill=palette["text"], font=name_font)
-        draw.text((144, y + 39), f"{team} - {row['pitches']} pitches",
+        details = f"{team} - {row['pitches']} pitches"
+        if row.get("sample"):
+            details += f" - {row['sample']}"
+        draw.text((144, y + 39), details,
                   fill=palette["muted"], font=meta_font)
         percentile = f"{row['pct']} pctile" if row["pct"] is not None else "pctile N/A"
         draw.text((790, y + 39), percentile, fill=palette["muted"], font=meta_font)
@@ -10710,7 +10728,9 @@ def _first_read_sentence(report_row):
     """One-line 'why' for a buys row: the deterministic read's first sentence."""
     if not isinstance(report_row, dict):
         return ""
-    text = str(report_row.get("report") or "").strip()
+    text = supported_scouting_sentences(
+        str(report_row.get("report") or "").strip(), report_row.get("player_type")
+    )
     if not text:
         return ""
     first = _READ_SENTENCE_SPLIT.split(text, 1)[0].strip()

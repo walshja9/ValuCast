@@ -71,6 +71,16 @@ def _fmt(key: str, value) -> str | None:
     return str(value)
 
 
+def _chase_opportunities(record: dict) -> str:
+    swings, pitches = record.get("out_swings"), record.get("out_pitches")
+    if (type(swings) is int and type(pitches) is int and 0 <= swings <= pitches
+            and pitches > 0 and round(100 * swings / pitches, 1) == record["chase_pct"]):
+        swing_label = "swing" if swings == 1 else "swings"
+        pitch_label = "pitch" if pitches == 1 else "pitches"
+        return f"{swings} {swing_label} / {pitches} out-of-zone {pitch_label}"
+    return "Opportunity counts unavailable"
+
+
 class AaaStatcastStore:
     """Lazy, fail-soft reader of the committed AAA-Statcast feature artifact."""
 
@@ -205,5 +215,8 @@ class AaaStatcastStore:
         for key, label in order:
             display = _fmt(key, record.get(key))
             if display is not None:
-                rows.append({"key": key, "label": label, "value": display})
+                row = {"key": key, "label": label, "value": display}
+                if key == "chase_pct":
+                    row["opportunities"] = _chase_opportunities(record)
+                rows.append(row)
         return rows

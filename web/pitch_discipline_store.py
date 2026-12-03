@@ -43,6 +43,21 @@ def _format_pct(value) -> str | None:
     return f"{float(value):.1f}%" if isinstance(value, (int, float)) else None
 
 
+def _sample(metric, bucket):
+    counts = bucket.get("counts")
+    if not isinstance(counts, dict):
+        return None
+    if metric == "chase_pct":
+        made, chances, unit = counts.get("o_swings"), counts.get("out_zone"), "out-of-zone pitches"
+    elif metric == "z_contact_pct":
+        made, chances, unit = counts.get("z_contact"), counts.get("z_swings"), "in-zone swings"
+    else:
+        return None
+    if type(made) is int and type(chances) is int and 0 <= made <= chances and chances > 0:
+        return f"{made}/{chances} {unit}"
+    return None
+
+
 class PitchDisciplineStore:
     """Lazy, fail-soft reader of the committed plate-discipline artifact."""
 
@@ -131,6 +146,7 @@ class PitchDisciplineStore:
                 "mlbam_id": str(mlbam_id),
                 "raw": float(raw),
                 "display": _format_pct(raw),
+                "sample": _sample(metric, bucket),
                 "pct": pct,
                 "pitches": pitches,
                 "zone_estimated": zone_estimated,
@@ -209,6 +225,7 @@ class PitchDisciplineStore:
         for key in _ESTIMATED_ORDER:
             row = self._metric_row(key, rates, pcts, pos_pcts, estimated=zone_estimated)
             if row:
+                row["sample"] = _sample(key, bucket)
                 metrics.append(row)
         any_estimated = any(m["estimated"] for m in metrics)
         return {

@@ -137,6 +137,24 @@ def test_pitcher_zone_and_chase_from_real_coords():
 
 
 # --- hitter contact quality -------------------------------------------------
+def test_chase_opportunities_use_only_measured_out_of_zone_pitches():
+    inside = dict(plate_x=0, plate_z=2, sz_top=3, sz_bot=1)
+    outside = {**inside, "plate_x": 2}
+    pitches = ([_pitch(description="swinging_strike", **outside)] * 3
+               + [_pitch(description="ball", **outside)] * 9
+               + [_pitch(description="foul", **inside)] * 10
+               + [_pitch(description="swinging_strike")] * 180)
+    cache = _cache(pitches)
+    pitcher = b.aggregate_pitchers(cache, {"P1"})["P1"]["overall"]
+    hitter = b.aggregate_hitters(cache, {"H1"})["H1"]
+    for line in (pitcher, hitter):
+        assert (line["out_swings"], line["out_pitches"], line["chase_pct"]) == (3, 12, 25.0)
+
+    # Metadata alone cannot qualify a player with no measured outcomes.
+    missing = _cache([_pitch(description="ball")] * b.MIN_HITTER_PITCHES)
+    assert b.aggregate_hitters(missing, {"H1"}) == {}
+
+
 def test_hitter_ev_rollups():
     pitches = []
     # 30 balls in play with known EVs -> hardhit (>=95) on 15 of them.
