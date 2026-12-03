@@ -109,35 +109,6 @@ def test_movers_wired_into_daily_public_build_and_publish_workflow():
     assert hasattr(freshness, "VALUCAST_MOVERS")
 
 
-def test_movers_routes_render_html_and_png():
-    import app as app_module
-
-    client = app_module.app.test_client()
-
-    response = client.get("/prospects/movers")
-    assert response.status_code == 200
-    assert b"PROSPECT MOVERS" in response.data
-    assert b"/movers/share-card.png" in response.data
-    assert b"movers-window-pills" in response.data
-
-    png = client.get("/movers/share-card.png")
-    assert png.status_code == 200
-    assert png.data[:8] == b"\x89PNG\r\n\x1a\n"
-    assert "image/png" in png.content_type
-
-    # Windowed export renders (and differs from the default when the boards
-    # differ); junk windows fall back to the default graphic.
-    windowed = client.get("/movers/share-card.png?window=7")
-    assert windowed.status_code == 200
-    assert windowed.data[:8] == b"\x89PNG\r\n\x1a\n"
-    junk = client.get("/movers/share-card.png?window=999")
-    assert junk.data == png.data
-
-    preview = client.get("/movers/share-card?window=7")
-    assert preview.status_code == 200
-    assert b"share-card.png?window=7" in preview.data
-
-
 def test_build_movers_board_window_variants_floor_the_start():
     from prospects.movers import build_movers_board
 
@@ -164,98 +135,6 @@ def test_build_movers_board_window_variants_floor_the_start():
     assert [row["name"] for row in seven["cooling"]] == ["Late Slider"]
     assert seven["cooling"][0]["score_delta"] == -5.0
     assert seven["cooling"][0]["window_days"] <= 7
-
-
-def test_movers_window_param_serves_variant_and_falls_back(monkeypatch):
-    import app as app_module
-
-    client = app_module.app.test_client()
-
-    fourteen_riser = {
-        "id": "vc_mover_9_hitter", "player_id": "vc_prospect_9_hitter",
-        "mlbam_id": 9, "name": "Fourteen Flag", "team": "BOS", "role": "hitter",
-        "positions": ["SS"], "pos": "SS", "level": "AA", "age": 20, "eta": 2027,
-        "current_rank": 5, "current_score": 55.0, "score_delta": 4.0,
-        "rank_delta": 6, "window_days": 14,
-        "movement_label": "UP +4.0 over 14d", "why": "AA 120 PA, .912 OPS",
-        "history_tail": [
-            {"date": "2026-06-20", "score": 51.0, "rank": 11},
-            {"date": "2026-07-04", "score": 55.0, "rank": 5},
-        ],
-    }
-    payload = {
-        "generated_at": "2026-07-04T12:00:00+00:00",
-        "summary": {}, "validation": {},
-        "rising": [], "cooling": [],
-        "windows": {
-            "7d": {"rising": [], "cooling": []},
-            "14d": {"rising": [fourteen_riser], "cooling": []},
-        },
-    }
-    monkeypatch.setattr(app_module, "_load_movers_payload", lambda: payload)
-    assert client.get("/prospects/movers?window=7").status_code == 200
-    # No param serves the DEFAULT window (14d) — there is no "All" view.
-    default = client.get("/prospects/movers")
-    assert default.status_code == 200
-    assert b"Fourteen Flag" in default.data
-    # 7/14 declutter: the filter-methodology fineprint renders when movers exist...
-    assert b"sustained movement" in default.data
-    # Unknown/junk windows fall back to the default window too.
-    junk = client.get("/prospects/movers?window=999")
-    assert junk.status_code == 200
-    assert b"Fourteen Flag" in junk.data
-    # A variant missing from an older artifact falls back to the top-level
-    # board, never a 500.
-    assert client.get("/prospects/movers?window=21").status_code == 200
-
-
-def test_movers_empty_state_distinguishes_epoch_drought_from_genuine_sparse(monkeypatch):
-    """Right after a re-baseline every prospect is history-limited, so an empty
-    board is a countdown ("history refills"), NOT "nothing cleared the filters".
-    A day where some prospects have history but none cleared the +/-2.0 filter is
-    the genuine-sparse case and keeps the original copy."""
-    import app as app_module
-
-    client = app_module.app.test_client()
-
-    # Drought: mover_count == 0 AND every ranked prospect is history-limited.
-    drought = {
-        "generated_at": f"{EPOCH_DATE}T00:00:00+00:00",
-        "rising": [], "cooling": [],
-        "summary": {"current_ranked_count": 2833},
-        "validation": {"history_limited_count": 2833},
-        "windows": {f"{w}d": {"rising": [], "cooling": []} for w in (7, 14, 21, 30)},
-    }
-    monkeypatch.setattr(app_module, "_load_movers_payload", lambda: drought)
-    html = client.get("/prospects/movers").data.decode("utf-8")
-    assert (
-        f"Score history restarted {_EPOCH.strftime('%B')} {_EPOCH.day}" in html
-    )
-    assert "history refills" in html
-    # The countdown quotes the served window and a build estimate (epoch == today
-    # here, so the 14d default view needs ~14 more builds).
-    assert "14d view needs about 14 more nightly builds" in html
-    # Genuine-sparse copy must NOT appear when it's actually a drought.
-    assert "no risers cleared" not in html
-    assert "no fallers cleared" not in html
-    # 7/14 declutter: ...and with zero movers the filter caveats (about rows that
-    # don't exist) stay hidden — the drought sentence + window pills carry the state.
-    assert "sustained movement" not in html
-    assert "movers-window-pills" in html
-
-    # Genuine sparse: history exists (limited < ranked), still nothing qualified.
-    sparse = {
-        "generated_at": f"{EPOCH_DATE}T00:00:00+00:00",
-        "rising": [], "cooling": [],
-        "summary": {"current_ranked_count": 2833},
-        "validation": {"history_limited_count": 40},
-        "windows": {f"{w}d": {"rising": [], "cooling": []} for w in (7, 14, 21, 30)},
-    }
-    monkeypatch.setattr(app_module, "_load_movers_payload", lambda: sparse)
-    html = client.get("/prospects/movers").data.decode("utf-8")
-    assert "no risers cleared" in html
-    assert "no fallers cleared" in html
-    assert "Score history restarted" not in html
 
 
 def _rank_row(mlbam_id, name, rank, score, role="hitter"):

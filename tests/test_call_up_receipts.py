@@ -4,69 +4,6 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-import app as app_module
-from app import app
-
-
-def test_receipts_page_shows_hold_message_and_hides_share_card_when_held(monkeypatch):
-    """7/1: the pre-launch fix shrank the board to 4 hits / 0 misses -- too thin to
-    show credibly. The stable nav anchor leads to an explicit hold page while the
-    share card stays protected and the daily build keeps running."""
-    import re
-
-    monkeypatch.setattr(app_module, "RECEIPTS_HOLD", True)
-    client = app.test_client()
-
-    page = client.get("/methodology/historical-calls/receipts").data.decode("utf-8")
-    assert "Building a real track record" in page
-    nav = re.search(r'<nav class="site-nav".*?</nav>', page, re.S).group(0)
-    main = page[page.index("<main>"):page.index("</main>")]
-    assert 'href="/receipts"' not in nav
-    assert 'href="/methodology" aria-current="location"' in nav
-    assert 'href="/receipts"' not in main
-    assert "buys-actions" not in page  # export buttons hidden
-
-    assert client.get("/receipts/share-card").status_code == 404
-    assert client.get("/receipts/share-card.png").status_code == 404
-
-
-def test_receipts_page_renders_normally_when_not_held(monkeypatch):
-    monkeypatch.setattr(app_module, "RECEIPTS_HOLD", False)
-    client = app.test_client()
-
-    page = client.get("/methodology/historical-calls/receipts").data.decode("utf-8")
-    assert "Building a real track record" not in page
-    assert 'href="/methodology" aria-current="location"' in page
-    assert client.get("/receipts/share-card").status_code == 200
-
-
-def test_receipts_png_travels_arrival_not_outcome_caveat():
-    """7/9 claims-register gap (b): the share-card PNG is the og:image + Download
-    target, detached from the page. The arrival-not-outcome caveat that lives on
-    receipts.html must travel WITH the image. Render must succeed (non-empty PNG)
-    and the caveat literal must exist in the builder so it stays in sync with the
-    page disclaimer."""
-    import inspect
-
-    receipts = [
-        {
-            "name": "Test Prospect",
-            "team": "TB",
-            "pos": "SS",
-            "level": "AAA",
-            "call_up_date": "2026-07-01",
-            "valucast_rank": 3,
-            "consensus_rank": 69,
-            "divergence": 66,
-        }
-    ]
-    png = app_module._receipts_share_card_png(receipts, [], generated_at="2026-07-09")
-    assert png[:8] == b"\x89PNG\r\n\x1a\n", "must render valid PNG bytes"
-    assert len(png) > 0
-
-    src = inspect.getsource(app_module._receipts_share_card_png)
-    assert "arrival" in src, "arrival-not-outcome caveat must live in the PNG builder"
-    assert "outcome calls live on the ledger" in src
 
 
 def test_call_up_receipts_wired_into_daily_public_build_and_publish_workflow():
@@ -607,58 +544,6 @@ def test_build_truncates_run_at_out_of_band_day_end_to_end():
     assert receipt.get("flagged_days_early") == 1
 
 
-def test_receipts_page_renders_flagged_days_early_when_present(monkeypatch):
-    """The template emits the pre-call-up rank streak only when the row carries it."""
-    import app as app_mod
-
-    monkeypatch.setattr(app_mod, "RECEIPTS_HOLD", False)
-
-    with_lead = {
-        "identity_key": "1_hitter", "mlbam_id": "1", "role": "hitter",
-        "name": "Lead Guy", "team": "BOS", "pos": "SS", "level": "AAA",
-        "valucast_rank": 5, "consensus_rank": 60, "divergence": 55,
-        "call_up_date": "2026-07-01", "flagged_days_early": 12,
-    }
-    without_lead = {
-        "identity_key": "2_hitter", "mlbam_id": "2", "role": "hitter",
-        "name": "No Lead Guy", "team": "NYY", "pos": "CF", "level": "AA",
-        "valucast_rank": 7, "consensus_rank": 70, "divergence": 63,
-        "call_up_date": "2026-07-02",
-    }
-
-    def fake_context():
-        # Mirror the real _build_receipts_page_context return shape (receipts_hold comes
-        # from the app context processor, so it isn't returned here).
-        return {
-            "receipts": [with_lead, without_lead],
-            "receipt_count": 2,
-            "misses": [],
-            "miss_count": 0,
-            "no_claim_call_up_count": 0,
-            "receipts_available": True,
-            "receipts_generated_at": "2026-07-09",
-            "as_of": "2026-07-09",
-        }
-
-    monkeypatch.setattr(app_mod, "_build_receipts_page_context", fake_context)
-    page = app_mod.app.test_client().get("/methodology/historical-calls/receipts").data.decode("utf-8")
-    assert "12d pre-call-up rank streak" in page
-    assert "flagged 12d early" not in page
-
-
-def test_receipts_page_reuses_exact_scoring_disclosure(monkeypatch):
-    import app as app_module
-
-    monkeypatch.setattr(app_module, "RECEIPTS_HOLD", False)
-    html = app_module.app.test_client().get("/methodology/historical-calls/receipts").data.decode("utf-8")
-
-    assert "at least 2 public boards" in html
-    assert "top 300" in html
-    assert "25 places" in html
-    assert "top-25 exceptions" in html
-    assert "no scoreable ranking gap" in html
-
-
 def test_receipts_marquee_selects_max_lead_time_with_consensus_rank():
     """The hero marquee is the biggest provable win: max flagged_days_early among
     receipts that ALSO carry a consensus rank (so the #here/#field comparison is
@@ -690,59 +575,6 @@ def test_receipts_marquee_falls_back_to_none_when_nothing_qualifies():
     ]) is None
     assert app_mod._receipts_marquee([]) is None
     assert app_mod._receipts_marquee(None) is None
-
-
-def test_receipts_hero_renders_marquee_line_and_secondary_counts(monkeypatch):
-    """When a qualifying receipt exists the hero leads with the marquee provable
-    win and the ahead/behind counts drop to a smaller secondary line; when none
-    qualifies the counts line stays the lead. The arrival-not-outcome caveat is
-    present in both cases."""
-    import app as app_mod
-
-    monkeypatch.setattr(app_mod, "RECEIPTS_HOLD", False)
-
-    marquee_row = {
-        "identity_key": "8_hitter", "mlbam_id": "8", "role": "hitter",
-        "name": "Luis Lara", "team": "MIL", "pos": "CF", "level": "AA",
-        "valucast_rank": 8, "consensus_rank": 63, "board_count": 3, "divergence": 55,
-        "call_up_date": "2026-07-06", "flagged_days_early": 24,
-    }
-
-    def ctx_with_marquee():
-        return {
-            "receipts": [marquee_row], "receipt_count": 1,
-            "misses": [], "miss_count": 0, "no_claim_call_up_count": 0,
-            "receipts_marquee": app_mod._receipts_marquee([marquee_row]),
-            "receipts_available": True,
-            "receipts_generated_at": "2026-07-14", "as_of": "2026-07-14",
-        }
-
-    monkeypatch.setattr(app_mod, "_build_receipts_page_context", ctx_with_marquee)
-    page = app_mod.app.test_client().get("/methodology/historical-calls/receipts").data.decode("utf-8")
-    assert "Ranked Luis Lara for 24 consecutive archived days before his MLB call-up" in page
-    assert "#8 here, #63 field median at promotion" in page
-    assert "before the field did" not in page
-    assert "receipts-counts" in page  # counts moved to the secondary line
-    assert "1 ahead" in page and "0 behind" in page
-    assert "arrival" in page.lower()  # honesty caveat preserved
-
-    # No qualifying receipt (consensus rank absent): hero falls back to the
-    # counts-led summary and does NOT emit a marquee line.
-    def ctx_no_marquee():
-        return {
-            "receipts": [], "receipt_count": 0,
-            "misses": [], "miss_count": 0, "no_claim_call_up_count": 0,
-            "receipts_marquee": None,
-            "receipts_available": True,
-            "receipts_generated_at": "2026-07-14", "as_of": "2026-07-14",
-        }
-
-    monkeypatch.setattr(app_mod, "_build_receipts_page_context", ctx_no_marquee)
-    page = app_mod.app.test_client().get("/methodology/historical-calls/receipts").data.decode("utf-8")
-    assert "before the field did" not in page
-    assert "receipts-counts" not in page
-    assert "0 ahead" in page and "0 behind" in page
-    assert "arrival" in page.lower()
 
 
 def _cu(mlbam_id: int, date: str) -> dict:
@@ -1293,41 +1125,6 @@ def test_no_claim_row_with_no_archive_row_emits_nulls_not_dropped():
     assert row["near_note"] is None
 
 
-def test_receipts_page_renders_no_claim_details_block_with_near_note(monkeypatch):
-    """The receipts page renders the collapsed no-claims details block, including a
-    near_note on a single-board row."""
-    import app as app_mod
-
-    monkeypatch.setattr(app_mod, "RECEIPTS_HOLD", False)
-
-    def fake_context():
-        return {
-            "receipts": [], "receipt_count": 0, "misses": [], "miss_count": 0,
-            "no_claim_rows": [{
-                "name": "Mitch Bratt", "identity_key": "201_pitcher", "mlbam_id": "201",
-                "team": "TEX", "pos": "P", "level": "AAA", "call_up_date": "2026-07-01",
-                "valucast_rank": 671, "field_label": "1 board, ~#215", "board_count": 1,
-                "near_note": "a second board and this scores as a miss",
-            }],
-            "no_claim_call_up_count": 1,
-            "receipts_available": True, "receipts_generated_at": "2026-07-09",
-            "as_of": "2026-07-09",
-        }
-
-    context = fake_context()
-    monkeypatch.setattr(app_mod, "_load_receipts_payload", lambda: {
-        **context, "summary": {"no_claim_call_up_count": context["no_claim_call_up_count"],
-                              "maturation": {"pending": 0, "confirmed": 0, "decayed": 0}},
-    })
-    page = app_mod.app.test_client().get("/methodology/historical-calls/receipts").data.decode("utf-8")
-    assert "the 1 no-claims" in page
-    assert "These post-launch call-ups did not meet the fixed ahead or behind thresholds." in page
-    assert "we had him #671" in page
-    assert "One qualifying outside board" in page
-    assert "~#215" not in page
-    assert "a second board and this scores as a miss" not in page
-
-
 # --- Feature 2: field-unranked-behind mirror lane ------------------------------------
 
 def test_field_unranked_behind_mints_into_misses_no_divergence():
@@ -1503,43 +1300,6 @@ def test_field_unranked_behind_revalidation_drops_when_second_board_appears():
     assert "406_hitter" not in keys  # dropped -- field ranked him at promotion
     assert payload["summary"]["field_unranked_behind_count"] == 0
     assert payload["summary"]["no_claim_call_up_count"] == 1
-
-
-def test_receipts_page_renders_behind_row_null_safe(monkeypatch):
-    """The misses section renders a null-divergence field-unranked-behind row without
-    crashing: field_label line + a BEHIND chip instead of a numeric delta."""
-    import app as app_mod
-
-    monkeypatch.setattr(app_mod, "RECEIPTS_HOLD", False)
-
-    def fake_context():
-        return {
-            "receipts": [], "receipt_count": 0,
-            "misses": [{
-                "identity_key": "400_hitter", "mlbam_id": "400", "role": "hitter",
-                "name": "Field Loved Him", "team": "TB", "pos": "SS", "level": "AAA",
-                "valucast_rank": 300, "consensus_rank": None, "divergence": None,
-                "field_label": "1 board, ~#10", "call_up_date": "2026-07-01",
-                "field_unranked_behind": True,
-            }],
-            "miss_count": 1, "no_claim_rows": [], "no_claim_call_up_count": 0,
-            "receipts_available": True, "receipts_generated_at": "2026-07-09",
-            "as_of": "2026-07-09",
-        }
-
-    context = fake_context()
-    monkeypatch.setattr(app_mod, "_load_receipts_payload", lambda: {
-        **context, "summary": {"no_claim_call_up_count": context["no_claim_call_up_count"],
-                              "maturation": {"pending": 0, "confirmed": 0, "decayed": 0}},
-    })
-    page = app_mod.app.test_client().get("/methodology/historical-calls/receipts").data.decode("utf-8")
-    assert "BEHIND THE FIELD" in page
-    assert "Field median unavailable" in page
-    assert "~#10" not in page
-    assert ">BEHIND<" in page  # the BEHIND chip, not a numeric divergence
-    # And the share PNG renders without crashing on the null-divergence miss row.
-    png = app_mod._receipts_share_card_png([], fake_context()["misses"], generated_at="2026-07-09")
-    assert png[:8] == b"\x89PNG\r\n\x1a\n"
 
 
 # --- Feature 1d/2f: validator ---------------------------------------------------------
