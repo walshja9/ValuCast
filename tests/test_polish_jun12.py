@@ -234,7 +234,7 @@ class TestDynastyCategories(_RealAppCase):
             {"ERA", "WHIP", "K", "SV", "HLD", "K_BB", "QS"},
         )
         self.assertFalse(ctx["custom_cats_active"])
-        self.assertIn("7x7", ctx["config_summary"])
+        self.assertIn("Standard 5×5", ctx["config_summary"])
         self.assertNotIn("DD 7x7", ctx["config_summary"])
 
     def test_dd_7x7_remains_selectable_but_is_not_default(self):
