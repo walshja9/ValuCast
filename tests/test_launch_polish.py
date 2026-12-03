@@ -50,11 +50,17 @@ class TestLaunchPolish(unittest.TestCase):
         for old_label in (">Board</a>", ">The Archives</a>", ">Gaps</a>", ">Backfields</a>"):
             self.assertNotIn(old_label, nav)
 
-        self.assertIn(
+        self.assertNotIn(
             "Independent prospect evaluation, league-aware value, current evidence, "
             "and actionable signals.",
             html,
         )
+        self.assertIn(
+            "Ranked by dynasty value: what prospects at this scouting rank and role went on to earn in MLB, "
+            "in the same unit as MLB players. The scouting score and rank are on each card.",
+            html,
+        )
+        self.assertIn("Board source: ValuCast public snapshot", html)
         self.assertIn(
             "ValuCast independently evaluates prospects, translates that evidence "
             "into league-specific fantasy decisions, and publishes the methodology "
