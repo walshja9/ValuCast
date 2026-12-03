@@ -52,20 +52,19 @@ function prospectFitChanged() {
     var any = panel && panel.querySelector('input[type=checkbox]:checked');
     var rankBy = document.getElementById('prospect-rank-by');
     var preset = document.getElementById('prospect-preset');
-    if (preset) { preset.value = ''; }
+    if (preset) { preset.value = any ? 'custom' : ''; }
     if (rankBy) { rankBy.value = any ? 'league' : 'default'; }
 }
+// The disabled custom label reports chip selection without submitting a preset.
+function prospectPresetChanged(value) {
+    document.querySelectorAll('#prospect-category-fit input:checked').forEach(function (input) {
+        input.checked = false;
+    });
+    document.getElementById('prospect-rank-by').value = value ? 'league' : 'default';
+}
 function resetProspectFit() {
-    var panel = document.getElementById('prospect-category-fit');
-    if (panel) {
-        panel.querySelectorAll('input[type=checkbox]:checked').forEach(function (cb) {
-            cb.checked = false;
-        });
-    }
-    var preset = document.getElementById('prospect-preset');
-    if (preset) { preset.value = ''; }
-    var rankBy = document.getElementById('prospect-rank-by');
-    if (rankBy) { rankBy.value = 'default'; }
+    document.getElementById('prospect-preset').value = '';
+    prospectPresetChanged('');
     if (window.htmx) { htmx.trigger(document.getElementById('league-setup'), 'change'); }
 }
 </script>

@@ -167,7 +167,7 @@ _CSP_POLICY = (
     "connect-src 'self'; "
     "form-action 'self'"
 )
-_PROSPECT_CARD_VERSION = "current-skills-1"
+_PROSPECT_CARD_VERSION = "current-skills-2"
 _RECEIPTS_CARD_VERSION = "aggregate-1"
 _PNG_CACHE_MAX = 32  # ~32 x ~0.5MB PNGs: bound worst-case RAM on the 512MB Render box
 _PNG_CACHE: OrderedDict[tuple, tuple[bytes, dict[str, str]]] = OrderedDict()
@@ -3525,8 +3525,10 @@ def _prospect_player_card_png(row):
     )
     discipline_est = any(r["any_est"] for r in discipline_rows)
     if discipline_rows:
-        # header 44 + 52 per level row + est disclosure line + bottom padding.
-        discipline_h = 44 + 52 * len(discipline_rows) + (22 if discipline_est else 0) + 12
+        # The count and its opportunity label occupy separate lines under the rate.
+        has_samples = any(metric["sample"] for row in discipline_rows for metric in row["metrics"])
+        discipline_row_h = 66 if has_samples else 52
+        discipline_h = 44 + discipline_row_h * len(discipline_rows) + (22 if discipline_est else 0) + 12
         discipline_extra = discipline_h + 8   # strip + the 8px section gap
     else:
         discipline_h = 0
@@ -3830,9 +3832,11 @@ def _prospect_player_card_png(row):
                     est_x = tx + _graphic_text_width(draw, metric["value"], pd_value_font) + 5
                     draw.text((est_x, pd_row_y + 23), "est.", fill=amber, font=pd_est_font)
                 if metric.get("sample"):
-                    draw.text((tx, pd_row_y + 38), metric["sample"], fill=muted, font=pd_sample_font)
+                    count, _, unit = metric["sample"].partition(" ")
+                    draw.text((tx, pd_row_y + 38), count, fill=muted, font=pd_sample_font)
+                    draw.text((tx, pd_row_y + 51), unit, fill=muted, font=pd_sample_font)
                 tx += 172
-            pd_row_y += 52
+            pd_row_y += discipline_row_h
         if discipline_est:
             draw.text(
                 (74, pd_row_y + 2),
@@ -8508,7 +8512,7 @@ def _build_trade_page_context(args):
         "trade_preset_options": list(_TRADE_PRESET_LABELS.items()),
         "trade_window_options": list(_TRADE_WINDOW_LABELS.items()),
         "map_data_url": "/api/value-map-players",   # the search payload the JS loads
-        "as_of": dd_store.generated_at or store.as_of,
+        "as_of": dd_store.generated_at if dd_store.is_available else None,
         "dd_generated_at": dd_store.generated_at,
         "dd_available": dd_store.is_available,
         "trade_page": True,

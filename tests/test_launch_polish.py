@@ -34,8 +34,10 @@ class TestLaunchPolish(unittest.TestCase):
         self.assertIn(f'<meta property="og:description" content="{description}">', html)
         self.assertIn(f'<meta name="twitter:description" content="{description}">', html)
 
-        self.assertIn('class="positioning-strip"', html)
-        self.assertIn("<h1>Prospect rankings</h1>", html)
+        heading = re.search(r'<header class="secondary-board-heading vc-page-heading">(.*?)</header>', html, re.S).group(1)
+        self.assertIn('<h1><span class="board-wide">Prospect rankings</span>', heading)
+        self.assertIn('<span class="board-phone">Prospect board', heading)
+        self.assertIn('id="secondary-board-date"', heading)
         self.assertIn('aria-label="Prospect tools"', html)
 
         nav = re.search(r'<nav class="site-nav".*?</nav>', html, re.S).group(0)
@@ -46,7 +48,10 @@ class TestLaunchPolish(unittest.TestCase):
             'href="/methodology">Methodology</a>',
         ):
             self.assertIn(marker, nav)
-        self.assertIn("<summary>More</summary>", nav)
+        menu = re.search(r'<details class="site-nav-research[^"]*">.*?</details>', nav, re.S).group(0)
+        self.assertRegex(menu, r'<summary>\s*<span class="vc-menu-label">Menu</span>\s*<span class="vc-wide-label">More</span>\s*</summary>')
+        self.assertIn('href="/methodology"', menu)
+        self.assertIn('id="vc-theme-toggle"', menu)
         for old_label in (">Board</a>", ">The Archives</a>", ">Gaps</a>", ">Backfields</a>"):
             self.assertNotIn(old_label, nav)
 
@@ -68,9 +73,10 @@ class TestLaunchPolish(unittest.TestCase):
             html,
         )
 
-        css = self.html("/static/style.css")
-        self.assertIn(".positioning-strip {", css)
-        self.assertNotIn("min-height:", css[css.index(".positioning-strip {"):css.index(".welcome-strip {")])
+        css = self.html("/static/secondary-boards.css")
+        heading_rules = re.findall(r"\.secondary-board-heading\s*\{([^}]*)\}", css)
+        self.assertTrue(heading_rules)
+        self.assertTrue(all("min-height:" not in rules for rules in heading_rules))
 
     def test_share_graphic_positioning_preserves_named_products(self):
         import inspect
@@ -122,23 +128,19 @@ class TestLaunchPolish(unittest.TestCase):
         self.assertIn(
             '<button type="button" class="toolbar-filters-btn" aria-expanded="false" '
             'aria-controls="toolbar-secondary" onclick="toggleToolbarFilters(this)">'
-            "Filters &amp; view</button>",
+            "Filter</button>",
             html,
         )
         self.assertIn("function toggleToolbarFilters(btn)", html)
         self.assertIn("btn.setAttribute('aria-expanded', panel.classList.contains('open'))", html)
 
-        # Slice through the Customize button (the disclosure's last control) —
-        # first-</div> slicing broke once the share menu nested a div inside.
-        start = html.index('<div id="toolbar-secondary" class="toolbar-secondary">')
-        end = html.index("Customize</button>", start) + len("Customize</button>")
-        secondary = html[start:end]
-        for marker in ('name="source"', 'name="pool"', 'name="position"',
-                       'name="display"', "Export CSV", "Customize"):
-            self.assertIn(marker, secondary)
-
         form = html[html.index('<form id="league-setup"'):html.index("</form>")]
-        self.assertIn(secondary, form)
+        secondary = re.search(r'<div id="toolbar-secondary" class="toolbar-secondary">(.*?)</details>\s*</div>', form, re.S).group(1)
+        for marker in ('name="source"', 'name="pool"', 'name="position"', 'name="display"', "Export CSV", "Share graphic"):
+            self.assertIn(marker, secondary)
+        primary = form[:form.index('<div id="toolbar-secondary"')]
+        self.assertRegex(primary, r'<button[^>]+aria-controls="setup-panel"[^>]*>League settings</button>')
+        self.assertIn('id="setup-panel" class="setup-panel collapsed', form)
 
     def test_mobile_disclosure_renders_on_all_board_horizons(self):
         for path in ("/", "/?mode=dd_dynasty", "/?mode=prospects"):
@@ -147,13 +149,11 @@ class TestLaunchPolish(unittest.TestCase):
             self.assertIn('aria-controls="toolbar-secondary"', html)
             self.assertIn('id="toolbar-secondary"', html)
 
-    def test_disclosure_css_is_desktop_transparent_and_mobile_collapsed(self):
-        css = self.html("/static/style.css")
-        self.assertIn(".rank-toolbar .toolbar-filters-btn { display: none; }", css)
-        self.assertIn(".rank-toolbar .toolbar-secondary { display: contents; }", css)
-        self.assertIn(".rank-toolbar .toolbar-secondary { display: none; }", css)
-        self.assertIn(".rank-toolbar .toolbar-secondary.open {", css)
-        self.assertIn("order: 3;", css)
+    def test_secondary_board_filter_disclosure_at_phone_and_desktop_widths(self):
+        css = self.html("/static/secondary-boards.css")
+        self.assertRegex(css, r"\.secondary-board \.rank-toolbar \.toolbar-secondary:not\(\.open\) \{ display: none;")
+        self.assertRegex(css, r"\.secondary-board \.rank-toolbar \.toolbar-secondary\.open \{ display: flex;")
+        self.assertRegex(css, r"\.secondary-board \.board-control-row \.toolbar-filters-btn \{\s*display: inline-flex;")
         self.assertIn("@media (max-width: 640px)", css)
 
     def test_dynasty_rankings_replace_url_keeps_league_settings(self):

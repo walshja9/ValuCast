@@ -19,7 +19,7 @@
 {% if result %}
 <div class="player-detail">
     <div class="detail-header">
-        <h3>{{ player.name }}</h3>
+        <{{ player_heading|default('h3') }}>{{ player.name }}</{{ player_heading|default('h3') }}>
         <span class="detail-meta">
             {{ player.positions | join(', ') or 'DH' }}
             {% if player.metadata.get('team') %} | {{ player.metadata.team }}{% endif %}
@@ -160,6 +160,7 @@
 </div>
 {% else %}
 <div class="player-detail">
+    {% if player_heading %}<h1>{{ player.name }}</h1>{% endif %}
     <p>Could not load player details.</p>
 </div>
 {% endif %}

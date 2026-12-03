@@ -134,42 +134,8 @@ main { max-width: 1510px; padding: 1rem clamp(1rem, 4vw, 4rem) 3rem; }
 /* The four-column phone board keeps the same sortable cells and player actions. */
 [data-vc-mobile-board] .vc-mobile-only { display: none; }
 @media (max-width: 640px) {
-    [data-vc-mobile-board][data-vc-theme="night"] {
-        --bg: #171b19; --surface: #101512; --surface-2: #232925;
-        --c-text: #f2f1e8; --c-muted: #b9c3ba; --c-signal: #82e7c7;
-        --c-border: #38423d; --c-border-strong: #6c7b70;
-    }
     [data-vc-mobile-board] .vc-mobile-only { display: inline; }
-    [data-vc-mobile-board] .vc-wide-label { display: none; }
-    [data-vc-mobile-board] .site-header:has(.site-brand) {
-        display: grid; grid-template-columns: 1fr auto; grid-template-rows: 62px 47px;
-        gap: 0; padding: 0 20px; border: 0;
-        background: linear-gradient(to bottom, var(--surface) 61px, var(--c-border) 61px 62px, var(--bg) 62px);
-    }
-    [data-vc-mobile-board] .site-brand { grid-area: 1 / 1; justify-self: start; gap: 8px; font: 700 26px/1 var(--font-display); letter-spacing: -.065em; }
-    [data-vc-mobile-board] .brand-word > span { color: var(--c-signal); }
-    [data-vc-mobile-board] .site-header:has(.site-brand) .site-nav {
-        grid-row: 2; align-self: stretch; display: flex; justify-content: flex-start; align-items: stretch;
-        flex-wrap: nowrap; gap: 27px; border-bottom: 1px solid var(--c-border);
-    }
-    [data-vc-mobile-board] .site-header .site-nav > .site-nav-link {
-        padding: 0; min-height: 44px; font: 600 14px/1 var(--font-body); letter-spacing: 0;
-    }
-    [data-vc-mobile-board] .site-header .site-nav > .site-nav-link[aria-current] {
-        color: var(--c-text); border-bottom: 3px solid var(--c-signal); padding-top: 3px;
-    }
     [data-vc-mobile-board] .site-header .site-nav > .site-nav-link:nth-of-type(4) { display: none; }
-    [data-vc-mobile-board] .site-nav-research { position: absolute; right: 20px; top: 9px; }
-    [data-vc-mobile-board] .site-header .site-nav-research > summary { min-height: 44px; padding: 0; color: var(--c-text); }
-    [data-vc-mobile-board] .site-nav-research > summary::after { content: none; }
-    [data-vc-mobile-board] .vc-menu-label { display: inline-flex; align-items: center; gap: 7px; }
-    [data-vc-mobile-board] .vc-menu-label::before {
-        content: ''; width: 15px; height: 9px; border-block: 1px solid var(--c-muted);
-        background: linear-gradient(var(--c-muted),var(--c-muted)) center / 100% 1px no-repeat;
-    }
-    [data-vc-mobile-board] .site-nav-research-menu {
-        right: 0; left: auto; width: min(260px, calc(100vw - 40px)); max-height: 76vh; overflow-y: auto;
-    }
     [data-vc-mobile-board] .results-meta {
         display: flex; justify-content: flex-start; align-items: baseline; gap: .4rem; flex-wrap: wrap; margin: 0; padding: 0 0 14px;
         color: var(--c-muted); font: 400 12px/1.5 var(--font-body);

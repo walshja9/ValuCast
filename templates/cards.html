@@ -6,8 +6,6 @@
 {% block og_url %}https://valucast.app/cards{% endblock %}
 
 {% block content %}
-{% from "partials/_board_nav.html" import board_nav with context %}
-{{ board_nav(active='cards', aria='Cards gallery navigation') }}
 {% include "partials/_stale_notice.html" %}
 
 <section class="buys-heading glass">

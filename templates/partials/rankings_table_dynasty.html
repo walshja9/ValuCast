@@ -1,12 +1,16 @@
-{% if request.endpoint == 'rankings' %}{% include "partials/_prospect_notice.html" %}{% endif %}
+{% if mode != 'prospects' and request.endpoint == 'rankings' %}{% include "partials/_prospect_notice.html" %}{% endif %}
 {% set v11 = dd_schema_version == '1.1' %}
 {% set _ap = active_preset|default(None) %}
 {% set _league_custom_preset_active = _ap and _ap != '5x5' %}
 {% if mode == 'prospects' and coverage_notice %}
 <div class="notice coverage-notice" role="status">{{ coverage_notice }}</div>
 {% endif %}
-{% if mode == 'prospects' and prospect_gate_notice %}
-<div class="notice prospect-gate-notice" role="status">{{ prospect_gate_notice }}</div>
+{% if mode == 'prospects' and prospect_preliminary %}
+<details class="board-publication-status">
+    <summary>Prospect rankings preliminary</summary>
+    {% include "partials/_prospect_notice.html" %}
+    {% if prospect_gate_notice %}<div class="notice prospect-gate-notice" role="status">{{ prospect_gate_notice }}</div>{% endif %}
+</details>
 {% endif %}
 {% if mode == 'prospects' and custom_cats_active %}
 <p class="profile-note prospect-rerank-caption">League fit ({{ prospect_preset_label }}) from ValuCast's factual prospect projections, within hitters and pitchers separately. Not a dollar value. Sorted by league fit; P# is the dynasty-value order.</p>
@@ -57,7 +61,7 @@
             <th class="col-pos">Pos</th>
             <th class="col-team sortable" aria-sort="none"><button type="button" class="sort-btn" onclick="sortTable(3)">Team</button></th>
             <th class="col-age sortable" aria-sort="none"><button type="button" class="sort-btn" title="Age on the board date. MLB values use age on June 30, {{ target_season if preseason else served_season }}." onclick="sortTable(4)">Age</button></th>
-            <th class="col-value sortable" aria-sort="none"><button type="button" class="sort-btn" onclick="sortTable(5)">{% if mode == 'prospects' %}Dynasty value (5x5){% else %}<span class="vc-wide-label">Dynasty Value</span><span class="vc-mobile-only" hidden>Score</span>{% endif %}</button>{% if mode != 'prospects' %} <a href="/glossary#dynasty-value" title="The format-specific 0-100 fantasy decision score.">?</a>{% endif %}</th>
+            <th class="col-value sortable" aria-sort="none"><button type="button" class="sort-btn" onclick="sortTable(5)">{% if mode == 'prospects' %}<span class="board-wide">Dynasty value (5x5)</span><span class="board-phone">5×5 value</span>{% else %}<span class="vc-wide-label">Dynasty Value</span><span class="vc-mobile-only" hidden>Score</span>{% endif %}</button>{% if mode != 'prospects' %} <a href="/glossary#dynasty-value" title="The format-specific 0-100 fantasy decision score.">?</a>{% endif %}</th>
             {% if mode == 'prospects' %}<th class="col-eta sortable" aria-sort="none" title="Estimated arrival. A year is a per-player ETA when we have one; otherwise a level-based window (everyone at that level shares it), not a per-player forecast."><button type="button" class="sort-btn" onclick="sortTable(6)">ETA</button> <a href="/glossary#eta" title="How the displayed arrival estimate is chosen.">?</a></th>{% endif %}
             {% if mode == 'dd_dynasty' %}
             <th class="col-dollar sortable" aria-sort="none"><button type="button" class="sort-btn" onclick="sortTable(6)"><span class="vc-wide-label">$</span><span class="vc-mobile-only" hidden>Auction</span></button> <a href="/glossary#auction-value" title="Replacement-adjusted auction value.">?</a></th>
@@ -106,7 +110,7 @@
             </td>
             <td class="col-name">
                 {% set watch_key = watch_identity_for_row(row) %}
-                <button type="button" class="detail-toggle" aria-expanded="false" aria-label="Show {{ row.name }} details" onclick="event.stopPropagation(); toggleDetail('{{ row.id }}', this.closest('tr'))">{% if mode == 'dd_dynasty' %}<span class="vc-wide-label">▸</span><span class="vc-mobile-only" hidden>{{ row.positions | join(', ') if row.positions else '—' }} · {{ row.team or '—' }}</span>{% else %}▸{% endif %}</button>
+                <button type="button" class="detail-toggle" aria-expanded="false" aria-label="Show {{ row.name }} details" onclick="event.stopPropagation(); toggleDetail('{{ row.id }}', this.closest('tr'))">{% if mode == 'dd_dynasty' %}<span class="vc-wide-label">▸</span><span class="vc-mobile-only" hidden>{{ row.positions | join(', ') if row.positions else '—' }} · {{ row.team or '—' }}</span>{% else %}<span class="board-wide">▸</span><span class="board-phone">{{ row.positions | join(', ') if row.positions else '—' }} · {{ row.team or '—' }}</span>{% endif %}</button>
                 {% if mode == 'dd_dynasty' %}<a class="player-name-link" href="/player/{{ row.id|urlencode }}?{{ player_link_query|default('mode=dd_dynasty', true) }}" onclick="event.stopPropagation()"><strong>{{ row.name }}</strong></a>{% else %}<strong>{{ row.name }}</strong>{% endif %}{% if row.is_prospect %}{% include "partials/_prospect_tag.html" %}{% endif %}
                 {% if watch_key %}<button type="button" class="watch-toggle" data-watch-key="{{ watch_key }}" data-watch-name="{{ row.name }}" data-metric="watch_player" aria-pressed="false" aria-label="Follow {{ row.name }} in My Players" hidden>☆</button>{% endif %}
                 {% set hold_note = offseason_hold_note(row) %}

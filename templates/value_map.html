@@ -13,13 +13,11 @@
 
 {% block content %}
 {% from "partials/_editorial_date.html" import editorial_date %}
-{% from "partials/_board_nav.html" import board_nav with context %}
-{{ board_nav(active='map', aria='Value map navigation') }}
 {% include "partials/_stale_notice.html" %}
 
 <section class="map-heading glass">
     <div>
-        <h2>Value Map</h2>
+        <h1>Value Map</h1>
         <p>Standard 5×5 dynasty value <a href="/methodology#dynasty-value-scale" title="What does this 0-100 number mean?">(?)</a> vs age · {{ player_count }} players{% if dd_generated_at %} · updated {{ editorial_date(dd_generated_at) }}{% endif %}</p>
         <p>Age on the board date. MLB values use age on June 30, {{ target_season if preseason else served_season }}.</p>
     </div>
@@ -83,7 +81,6 @@
     const tooltip = document.getElementById('map-tooltip');
     const shell = document.querySelector('.value-map-shell');
     const ns = 'http://www.w3.org/2000/svg';
-    const colors = { hitter: '#4f86f7', sp: '#a78bfa', rp: '#2dd4c5', prospect: '#34d399' };
     const pad = { left: 62, right: 24, top: 30, bottom: 52 };
     let W = 1000, H = 640;
     let pool = 'all';
@@ -169,7 +166,7 @@
         rows.forEach(player => {
             const circle = el('circle', {
                 cx: sx(player.age), cy: sy(player.value), r: 3.5,
-                fill: colors[player.group], class: 'map-point', tabindex: 0
+                class: 'map-point map-group-' + player.group, tabindex: 0
             });
             const show = event => {
                 const rect = shell.getBoundingClientRect();

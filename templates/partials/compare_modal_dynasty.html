@@ -1,8 +1,5 @@
-<div class="compare-modal glass">
-    <div class="compare-header">
-        <h2>Player Comparison</h2>
-        <button onclick="closeCompare()" class="close-btn">&times;</button>
-    </div>
+{% if not request.headers.get('HX-Request') %}<h2>Player Comparison</h2>{% endif %}
+<div class="compare-result">
 
     {% if r1 and r2 and (r1.is_prospect or r2.is_prospect) %}{% include "partials/_prospect_notice.html" %}{% endif %}
     {% if r1 and r2 %}

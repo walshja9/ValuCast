@@ -81,5 +81,30 @@ class TestRowA11y(unittest.TestCase):
         self.assertRegex(html, r'<a[^>]*id="export-btn"[^>]*href="')
 
 
+class TestComparisonDialog(unittest.TestCase):
+    def test_each_board_owns_one_named_dialog_and_close_control(self):
+        client = app.test_client()
+        for path in ("/dynasty", "/prospects", "/redraft"):
+            with self.subTest(path=path):
+                html = client.get(path).get_data(as_text=True)
+                self.assertEqual(html.count('id="compare-overlay"'), 1)
+                dialog = re.search(r'<dialog id="compare-overlay"[^>]*aria-labelledby="compare-title"[^>]*>(.*?)</dialog>', html, re.S).group(1)
+                self.assertIn('<h2 id="compare-title">Player Comparison</h2>', dialog)
+                self.assertIn('<form method="dialog"', dialog)
+                self.assertIn('aria-label="Close player comparison" autofocus', dialog)
+                self.assertIn('id="compare-content" aria-live="polite"', dialog)
+
+    def test_both_fragment_types_leave_controls_owned_by_the_dialog(self):
+        client = app.test_client()
+        for mode in ("dd_dynasty", "prospects", "categories"):
+            with self.subTest(mode=mode):
+                url = f"/compare?mode={mode}&p1=missing-left&p2=missing-right"
+                fragment = client.get(url, headers={"HX-Request": "true"}).get_data(as_text=True)
+                self.assertIn("One or both players not found.", fragment)
+                self.assertNotIn("<h2", fragment)
+                self.assertNotIn('class="close-btn"', fragment)
+                self.assertIn("Player Comparison", client.get(url).get_data(as_text=True))
+
+
 if __name__ == "__main__":
     unittest.main()

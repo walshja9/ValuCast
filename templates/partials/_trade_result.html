@@ -1,23 +1,28 @@
 {# Trade Analyzer result: two sides + verdict + honesty notes. Included by
    trade.html; rendered entirely server-side so the verdict and its honesty
    copy are the single source of truth (a JS-off shared URL still renders). #}
+{% set card_preset = league_context.preset if league_context else none %}
 {% macro row_value(p) -%}
     <span class="trade-val">{% if verdict and verdict.in_dollars %}{{ verdict.player_dollars[p.id] }}<br><small>Score {{ p.value }}</small>{% else %}{{ p.value }}{% endif %}</span>
 {%- endmacro %}
-{% if verdict and verdict.in_dollars %}
-<p class="buys-fineprint">{{ "Ten-year dollars above replacement" if league_context.enabled else "Discounted ten-year dollars" }} per player.</p>
-{% endif %}
+{% macro search_player(side, description) -%}
+    <div class="trade-search-side">
+        <label class="trade-search-control" for="trade-search-{{ side }}">
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 5 5"/></svg>
+            <input type="search" class="trade-search-input" id="trade-search-{{ side }}" data-side="{{ side }}" aria-label="{{ description }}" placeholder="Search players" autocomplete="off" spellcheck="false">
+        </label>
+        <div class="trade-search-results" id="trade-results-{{ side }}" data-side="{{ side }}" hidden></div>
+    </div>
+{%- endmacro %}
 <div class="movers-grid trade-grid">
-    <section class="buys-list glass trade-side{% if verdict and verdict.favored_side == 'give' %} trade-side-fav{% endif %}"
+    <section class="buys-list trade-side{% if verdict and verdict.favored_side == 'give' %} trade-side-fav{% endif %}"
              aria-label="Players you give">
-        <h2 class="trade-side-title">YOU GIVE{% if verdict %} &middot; {{ verdict.give_total_label }}{% endif %}</h2>
-        {% if not give_pieces %}
-        <p class="buys-fineprint">Search above to add players to this side.</p>
-        {% endif %}
+        <h2 class="trade-side-title"><span>YOU GIVE</span>{% if verdict %}<span class="trade-side-total"><span class="trade-divider"> &middot; </span>{{ verdict.give_total_label }}</span>{% endif %}</h2>
+        {{ search_player("give", "Search a player you give") }}
         {% for p in give_pieces %}
         <article class="movers-row trade-row">
             <div class="buys-main trade-main">
-                <a href="/player/{{ p.id }}?mode={{ 'prospects' if p.is_prospect else 'dd_dynasty' }}">{{ p.name }}</a>{% if p.is_prospect %}{% include "partials/_prospect_tag.html" %}{% endif %}
+                <a href="{{ url_for('player_detail', player_id=p.id, mode='prospects' if p.is_prospect else 'dd_dynasty', preset=none if p.is_prospect else card_preset) }}">{{ p.name }}</a>{% if p.is_prospect %}{% include "partials/_prospect_tag.html" %}{% endif %}
                 <span class="buys-tag">{% if p.rank_label %}{{ p.rank_label }} &middot; {% endif %}{{ p.team }}{% if p.pos %} &middot; {{ p.pos }}{% endif %}{% if p.level %} &middot; {{ p.level }}{% endif %}{% if p.confidence %} &middot; {{ p.confidence }} confidence{% endif %}{% if p.momentum %} &middot; {{ p.momentum }}{% endif %}</span>
             </div>
             {{ row_value(p) }}
@@ -28,16 +33,14 @@
         {% if verdict and verdict.in_dollars and verdict.rounding_notes.give %}<p class="buys-fineprint">{{ verdict.rounding_notes.give }}</p>{% endif %}
     </section>
 
-    <section class="buys-list glass trade-side{% if verdict and verdict.favored_side == 'get' %} trade-side-fav{% endif %}"
+    <section class="buys-list trade-side{% if verdict and verdict.favored_side == 'get' %} trade-side-fav{% endif %}"
              aria-label="Players you get">
-        <h2 class="trade-side-title">YOU GET{% if verdict %} &middot; {{ verdict.get_total_label }}{% endif %}</h2>
-        {% if not get_pieces %}
-        <p class="buys-fineprint">Search above to add players to this side.</p>
-        {% endif %}
+        <h2 class="trade-side-title"><span>YOU GET</span>{% if verdict %}<span class="trade-side-total"><span class="trade-divider"> &middot; </span>{{ verdict.get_total_label }}</span>{% endif %}</h2>
+        {{ search_player("get", "Search a player you get") }}
         {% for p in get_pieces %}
         <article class="movers-row trade-row">
             <div class="buys-main trade-main">
-                <a href="/player/{{ p.id }}?mode={{ 'prospects' if p.is_prospect else 'dd_dynasty' }}">{{ p.name }}</a>{% if p.is_prospect %}{% include "partials/_prospect_tag.html" %}{% endif %}
+                <a href="{{ url_for('player_detail', player_id=p.id, mode='prospects' if p.is_prospect else 'dd_dynasty', preset=none if p.is_prospect else card_preset) }}">{{ p.name }}</a>{% if p.is_prospect %}{% include "partials/_prospect_tag.html" %}{% endif %}
                 <span class="buys-tag">{% if p.rank_label %}{{ p.rank_label }} &middot; {% endif %}{{ p.team }}{% if p.pos %} &middot; {{ p.pos }}{% endif %}{% if p.level %} &middot; {{ p.level }}{% endif %}{% if p.confidence %} &middot; {{ p.confidence }} confidence{% endif %}{% if p.momentum %} &middot; {{ p.momentum }}{% endif %}</span>
             </div>
             {{ row_value(p) }}
@@ -49,8 +52,11 @@
     </section>
 </div>
 
+{% if verdict and verdict.in_dollars %}
+<p class="trade-units">{{ "Ten-year dollars above replacement" if league_context.enabled else "Discounted ten-year dollars" }} per player.</p>
+{% endif %}
 {% if verdict %}
-<section class="trade-verdict glass{% if verdict.inside_noise %} trade-verdict-even{% elif verdict.favored_side == 'get' %} trade-verdict-win{% else %} trade-verdict-loss{% endif %}"
+<section class="trade-verdict{% if verdict.inside_noise %} trade-verdict-even{% elif verdict.favored_side == 'get' %} trade-verdict-win{% else %} trade-verdict-loss{% endif %}"
          aria-label="Trade verdict">
     <h2 class="trade-verdict-headline">{{ verdict.headline }}{% if not verdict.in_dollars %} <a href="/glossary#trade-margin" class="value-explainer-link" title="How the trade verdict is calculated.">(?)</a>{% endif %}</h2>
     <p class="trade-verdict-totals">
@@ -95,7 +101,7 @@
     {% endif %}
 </section>
 {% elif give_pieces or get_pieces %}
-<section class="trade-verdict glass" aria-label="Trade verdict">
+<section class="trade-verdict" aria-label="Trade verdict">
     <p class="buys-fineprint">{% if give_pieces and get_pieces %}One of these players has no usable value right now.{% else %}Add at least one player to each side to see the verdict.{% endif %}</p>
 </section>
 {% endif %}

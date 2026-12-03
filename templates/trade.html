@@ -11,33 +11,26 @@
 {% block twitter_description %}The Second Opinion: see what the ValuCast board says about your dynasty trade, free.{% endblock %}
 {% block twitter_image %}{{ og_share_image or 'https://valucast.app/static/og-card.png' }}{% endblock %}
 
+{% block page_styles %}<link rel="stylesheet" href="{{ url_for('static', filename='trade-board.css') }}">{% endblock %}
+
 {% block content %}
 {% from "partials/_editorial_date.html" import editorial_date %}
-{% from "partials/_board_nav.html" import board_nav with context %}
-{{ board_nav(active='trade', aria='Second Opinion board navigation') }}
 
-<section class="buys-heading movers-heading glass">
-    <svg class="buys-heading-arc" viewBox="0 0 330 150" aria-hidden="true">
-        <path d="M318 10 C220 2 126 34 14 140" />
-    </svg>
-    <div class="buys-heading-copy">
-        <span class="buys-heading-eyebrow">TRADE VERDICTS</span>
-        <h1>THE SECOND OPINION</h1>
-        <p class="buys-heading-sub">The boards say one thing. Here's what ours says{% if as_of %} &middot; {{ editorial_date(as_of) }}{% endif %}</p>
-        <p class="buys-fineprint">Add players to each side. Eligible MLB trades use discounted ten-year dollars alongside the 0–100 card scores. League mode estimates the cost of roster spots from your league's replacement cutoff. <strong>The Second Opinion is free, like every ValuCast number.</strong></p>
-        <p class="buys-fineprint"><strong>{{ trade_scope_note }}</strong></p>
-    </div>
-</section>
+<div class="trade-board">
+<header class="trade-board-heading vc-page-heading">
+    <h1>Trade calculator<span aria-hidden="true">.</span></h1>
+    {% if as_of %}<p class="trade-asof">Updated <time datetime="{{ as_of[:10] }}">{{ editorial_date(as_of)|title }}</time></p>{% endif %}
+</header>
 
 {% if not dd_available %}
-<section class="map-heading glass">
+<section class="trade-unavailable">
     <h2>Board unavailable</h2>
     <p>The Second Opinion will populate after the next daily build.</p>
 </section>
 {% else %}
 
-<section class="trade-settings glass" aria-labelledby="trade-settings-heading">
-    <h2 id="trade-settings-heading">League context <a href="/glossary#league-context" class="value-explainer-link" title="How league settings affect this result.">(?)</a></h2>
+<details class="trade-settings">
+    <summary><span>League settings</span><span class="trade-settings-current">{{ league_context.summary if league_context.enabled else 'Standard board' }}</span></summary>
     <form class="trade-settings-form" method="get" action="/trade">
         <input type="hidden" name="league" value="1">
         {% if give_param %}<input type="hidden" name="give" value="{{ give_param }}">{% endif %}
@@ -81,34 +74,22 @@
             {% endif %}
         </div>
     </form>
-    <p class="buys-fineprint">League depth changes the totals. Prospect slots and competitive window stay visible context only.</p>
-</section>
-
-<section class="trade-search glass" aria-label="Add players to the trade">
-    <div class="movers-grid trade-search-grid">
-        <div class="trade-search-side">
-            <label class="trade-search-label" for="trade-search-give">You give</label>
-            <input type="text" id="trade-search-give" class="trade-search-input"
-                   data-side="give" autocomplete="off" spellcheck="false"
-                   placeholder="Search a player to give away&hellip;" aria-label="Search a player you give">
-            <div class="trade-search-results" id="trade-results-give" data-side="give" hidden></div>
-        </div>
-        <div class="trade-search-side">
-            <label class="trade-search-label" for="trade-search-get">You get</label>
-            <input type="text" id="trade-search-get" class="trade-search-input"
-                   data-side="get" autocomplete="off" spellcheck="false"
-                   placeholder="Search a player to get&hellip;" aria-label="Search a player you get">
-            <div class="trade-search-results" id="trade-results-get" data-side="get" hidden></div>
-        </div>
-    </div>
-    <p class="buys-fineprint">Up to 6 players per side. The trade lives in the page URL &mdash; copy the link to share it.</p>
-</section>
+    <p class="buys-fineprint">League depth changes the totals. Prospect slots and competitive window stay visible context only. <a href="/glossary#league-context">League context</a></p>
+</details>
 
 <div id="trade-result">
 {% include "partials/_trade_result.html" %}
 </div>
 
+<details class="trade-guide">
+    <summary>How the verdict works</summary>
+    <p>Eligible MLB trades use discounted ten-year dollars. Each row also shows the player's 0–100 card score. In league mode, the totals use dollars above your roster cutoff.</p>
+    <p>{{ trade_scope_note }}</p>
+    <p>Add up to six players per side. Share the trade by copying its URL. The Second Opinion is free, like every ValuCast number.</p>
+</details>
+
 {% endif %}
+</div>
 
 <script>
 (function () {
@@ -218,9 +199,15 @@
             if (!players.length) { return; }
             renderResults(side, lookup(side, input.value), box);
         });
-        input.addEventListener('blur', function () {
-            // Delay so a result click registers before the box hides.
-            window.setTimeout(function () { box.hidden = true; }, 150);
+        var picker = input.closest('.trade-search-side');
+        picker.addEventListener('focusout', function (event) {
+            if (!picker.contains(event.relatedTarget)) box.hidden = true;
+        });
+        picker.addEventListener('keydown', function (event) {
+            if (event.key === 'Escape') {
+                input.focus();
+                box.hidden = true;
+            }
         });
     }
 
