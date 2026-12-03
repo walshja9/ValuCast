@@ -12,9 +12,7 @@
 {% block twitter_image %}https://valucast.app/scoreboard/share-card.png{% endblock %}
 
 {% block content %}
-{% from "partials/_board_nav.html" import board_nav with context %}
 {% from "partials/_editorial_date.html" import editorial_date %}
-{{ board_nav(active='', aria='Forward ledger navigation') }}
 {% set lead_days = (sc.median_lead_days | round | int) if sc and sc.median_lead_days is not none else none %}
 
 <section class="buys-heading glass ledger-hero">

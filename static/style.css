@@ -4435,7 +4435,7 @@ main {
 @media (max-width: 900px) {
     .backfields-page .bf-hero,
     .backfields-page .bf-main-grid {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
     }
 
     .backfields-page .bf-hero-actions {
@@ -4489,9 +4489,9 @@ main {
     }
 
     .backfields-page .bf-table-head {
-        grid-template-columns: repeat(5, max-content);
+        display: flex;
+        flex-wrap: wrap;
         gap: .45rem;
-        min-width: max-content;
     }
 
     .backfields-page .bf-table-head button {

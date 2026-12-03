@@ -9,8 +9,6 @@
 
 {% block content %}
 {% from "partials/_editorial_date.html" import editorial_date %}
-{% from "partials/_board_nav.html" import board_nav with context %}
-{{ board_nav(active='gaps', aria='Gaps board navigation') }}
 {% include "partials/_stale_notice.html" %}
 {# 7/9 audit (gap b): a page-local staleness notice, DISTINCT from the DD
    `snapshot_stale` banner above — the outside boards go stale on their own
