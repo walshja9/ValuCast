@@ -223,3 +223,11 @@ def test_aaa_card_omits_as_of_when_absent():
         _prospect_row(), aaa_contact_quality=_contact_quality(as_of=None)
     )
     assert "through" not in html.split("AAA Statcast")[1].split("</p>")[0]
+
+
+def test_aaa_chase_counts_render_beside_the_rate_for_each_role():
+    pitcher = {"outcomes": [{"label": "Chase%", "value": "25.0%", "opportunities": "3 swings / 12 out-of-zone pitches"}]}
+    hitter = _contact_quality(rows=[{"label": "Chase%", "value": "30.0%", "opportunities": "6 swings / 20 out-of-zone pitches"}])
+    page = _render_detail(_prospect_row(), aaa_pitch_shape=pitcher, aaa_contact_quality=hitter)
+    assert "3 swings / 12 out-of-zone pitches" in page
+    assert "6 swings / 20 out-of-zone pitches" in page
