@@ -80,6 +80,12 @@ _YOUNG_FOR_LEVEL = {
 }
 
 
+def named_sample_levels(levels) -> list[str]:
+    if not isinstance(levels, (list, tuple)):
+        return []
+    return [_LEVEL_NAMES.get(level, level) for level in levels if isinstance(level, str) and level]
+
+
 def exceptionally_young_for_level(age, level):
     """Board-badge cut: a full year inside the young-for-level line. Rare by
     design (~7 of the top 300) so the chip stays a signal, not decoration —
@@ -587,10 +593,7 @@ def _sample_context(row, line: dict, from_translation: bool) -> str:
     sample_levels = line.get("levels")
     if not (isinstance(sample_levels, list) and sample_levels):
         sample_levels = translated.get("levels")
-    named_levels = (
-        [_LEVEL_NAMES.get(lv, lv) for lv in sample_levels if lv]
-        if isinstance(sample_levels, list) else []
-    )
+    named_levels = named_sample_levels(sample_levels)
     if len(named_levels) > 1:
         level = (
             " and ".join(named_levels)
@@ -1034,6 +1037,9 @@ def _grade_from_pcts(pcts: list[int]) -> int | None:
     return round(max(20.0, min(80.0, 20.0 + avg * 0.6)))
 
 
+CURRENT_SKILLS_LABEL = "Current skills vs. qualified prospects (all levels)"
+
+
 def skill_grades(row, percentiles: dict) -> tuple[dict, ...]:
     """20-80-style current skill shape derived from ValuCast percentiles."""
     selection = card_line(row)
@@ -1054,45 +1060,10 @@ def skill_grades(row, percentiles: dict) -> tuple[dict, ...]:
         grades.append({
             "label": label,
             "grade": grade,
+            "bar_pct": (grade - 20) / 60 * 100,
             "metrics": " / ".join(METRIC_LABELS.get(key, key.upper()) for key in keys),
         })
     return tuple(grades)
-
-
-_PEAK_LABEL_ALIASES = {"Production": "Impact"}
-
-
-def _grade_to_pct(grade) -> float | None:
-    if grade is None:
-        return None
-    return max(0.0, min(100.0, (float(grade) - 20.0) / 60.0 * 100.0))
-
-
-def skill_shape_compare(grades, peak_items) -> tuple[dict, ...]:
-    """One row per skill: current 20-80 grade alongside its projected peak.
-
-    Pairs current grades to peak-shape items by label (with the hitter
-    Production<->Impact alias). ``peak`` is None when no peak projection
-    covers that skill. ``*_pct`` are 0-100 bar widths for the template.
-    """
-    peak_by_label = {p.get("label"): p for p in (peak_items or [])}
-    merged = []
-    for grade in grades:
-        label = grade.get("label")
-        peak = peak_by_label.get(label) or peak_by_label.get(
-            _PEAK_LABEL_ALIASES.get(label)
-        )
-        current = grade.get("grade")
-        peak_grade = peak.get("grade") if peak else None
-        merged.append({
-            "label": label,
-            "metrics": grade.get("metrics"),
-            "current": current,
-            "peak": peak_grade,
-            "current_pct": _grade_to_pct(current),
-            "peak_pct": _grade_to_pct(peak_grade),
-        })
-    return tuple(merged)
 
 
 def caption_for(metric: str, pct: int | None) -> str | None:

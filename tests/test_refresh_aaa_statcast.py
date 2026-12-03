@@ -6,6 +6,8 @@ import sys
 from datetime import date, timedelta
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import scripts.refresh_aaa_statcast as r
@@ -21,6 +23,7 @@ _HEADER = ["game_pk", "home_team", "game_date", "pitcher", "batter", "pitch_type
 
 def _row(**kw):
     base = {h: "" for h in _HEADER}
+    base["game_date"] = "2026-07-10"
     base.update(kw)
     return base
 
@@ -54,7 +57,7 @@ def test_day_chunk_request_is_single_date(monkeypatch):
 
     def fake_read(url, attempts=3):
         captured["url"] = url
-        return _csv([])
+        return _csv([_row(game_pk="100", home_team="BUF", pitcher="1", batter="2")])
 
     monkeypatch.setattr(r, "_read_with_retry", fake_read)
     r.fetch_day_rows("2026-07-10", {"BUF"})
@@ -63,6 +66,187 @@ def test_day_chunk_request_is_single_date(monkeypatch):
     assert "game_date_gt=2026-07-10" in url
     assert "game_date_lt=2026-07-10" in url
     assert "player_type=pitcher" in url
+
+
+
+def _dated_csv(day, *, pk="100", team="BUF"):
+    return _csv([_row(game_pk=pk, home_team=team, game_date=day, batter="1", pitcher="2")])
+
+
+@pytest.mark.parametrize("bad_day", [
+    "<html>Maintenance</html>", "", "unrelated,header\n1,2\n",
+    "game_pk,home_team,game_date\n100,BUF,2026-07-11\n",
+    _dated_csv("2026-07-10", team="DUN"),
+    _dated_csv("2026-07-11", pk=""), _dated_csv("2026-07-11", pk="0"),
+    _dated_csv("2026-07-11", pk="unknown"), _dated_csv("2026-07-11", team=""),
+    _csv([]) + "100,BUF,2026-07-11,1\n",
+    _dated_csv("2026-07-11").rstrip() + ",unexpected\n",
+    _csv([]) + '100,"unfinished quote\n',
+    _dated_csv("2026-07-11").replace("game_pk,", "home_team,", 1),
+])
+def test_rejected_day_keeps_only_last_verified_checkpoint(monkeypatch, tmp_path, bad_day):
+    # Exercise the normal incremental entry point and the actual CSV reader + cache writer.
+    cache_file = tmp_path / "cache.json"
+    marker = tmp_path / "ready"
+    marker.touch()
+    write = r.flush_cache
+    read = r.load_cache
+    write({"games": {}, "checked_through": "2026-07-09"}, cache_file)
+    monkeypatch.setattr(r, "load_cache", lambda: read(cache_file))
+    monkeypatch.setattr(r, "flush_cache", lambda c: write(c, cache_file))
+    monkeypatch.setattr(r, "READY_MARKER_PATH", marker)
+    monkeypatch.setattr(r.time, "sleep", lambda _: None)
+    requests = []
+
+    def reply(url):
+        if url.startswith("https://statsapi.mlb.com/api/v1/teams?"):
+            return '{"teams":[{"abbreviation":"BUF"}]}'
+        requests.append(url)
+        if "game_date_gt=2026-07-10&" in url:
+            return _dated_csv("2026-07-10")
+        if "game_date_gt=2026-07-11&" in url:
+            return bad_day
+        raise AssertionError("looked beyond the first bad response")
+
+    monkeypatch.setattr(r, "_read_with_retry", reply)
+    assert r.main(["--season", "2026", "--through", "2026-07-12"]) == 0
+    cache = read(cache_file)
+    assert cache["checked_through"] == "2026-07-10"
+    assert set(cache["games"]) == {"100"}
+    assert len(requests) == 2
+    assert r.incremental_dates(cache, 2026, through=date(2026, 7, 12)) == ["2026-07-11", "2026-07-12"]
+
+
+def test_day_reaching_source_cap_fails_before_level_filter(monkeypatch):
+    day = "2026-07-10"
+    body = _csv([]) + _dated_csv(day, team="DUN").splitlines(keepends=True)[1] * 25_000
+    monkeypatch.setattr(r, "_read_with_retry", lambda url: body)
+    with pytest.raises(ValueError, match="25,?000|row cap"):
+        r.fetch_day_rows(day, {"BUF"})
+
+
+def _schedule(day, statuses):
+    games = [{"gamePk": i, "officialDate": day, "gameDate": "2026-07-11T01:00:00Z",
+              "status": {"detailedState": status}} for i, status in enumerate(statuses, start=100)]
+    return {"totalGames": len(games), "dates": [{"date": day, "games": games}] if games else []}
+
+
+@pytest.mark.parametrize("change", ["duplicate game", "wrong sport", "contradictory count"])
+def test_inconsistent_schedule_cannot_certify_a_date(monkeypatch, change):
+    day = "2026-07-10"
+    schedule = _schedule(day, ["Cancelled", "Postponed"])
+    scheduled_day = schedule["dates"][0]
+    if change == "duplicate game":
+        scheduled_day["games"][1]["gamePk"] = 100
+    elif change == "wrong sport":
+        scheduled_day["games"][1]["sport"] = {"id": 12}
+    else:
+        scheduled_day["totalGames"] = 3
+
+    def reply(url):
+        if "statcast-search-minors" in url:
+            return _csv([])
+        if "/schedule?" in url:
+            return json.dumps(schedule)
+        pk = int(url.split("/game/")[1].split("/")[0])
+        return json.dumps(_unplayed_game(pk, day, "Postponed"))
+
+    monkeypatch.setattr(r, "_read_with_retry", reply)
+    with pytest.raises(ValueError):
+        r.fetch_day_rows(day, {"BUF"})
+
+
+@pytest.mark.parametrize("body", [_csv([]), _dated_csv("2026-07-10", team="DUN")])
+@pytest.mark.parametrize("status", [[], ["Postponed", "Cancelled"]])
+def test_confirmed_empty_aaa_date_advances_coverage(monkeypatch, body, status):
+    day = "2026-07-10"
+    urls = []
+
+    def reply(url):
+        urls.append(url)
+        if "statcast-search-minors" in url:
+            return body
+        if "/schedule?" in url:
+            return json.dumps(_schedule(day, status))
+        pk = int(url.split("/game/")[1].split("/")[0])
+        return json.dumps(_unplayed_game(pk, day, status[pk - 100]))
+
+    monkeypatch.setattr(r, "_read_with_retry", reply)
+    monkeypatch.setattr(r.time, "sleep", lambda _: None)
+    cache = {"games": {}, "checked_through": "2026-07-09"}
+    assert r.gather_days([day], 2026, cache, {"BUF"}, advance_coverage=True)["days_empty"] == 1
+    assert cache == {"games": {}, "checked_through": day}
+    assert len(urls) == 2 + len(status)
+    assert "/schedule?" in urls[1] and "sportId=11" in urls[1] and day in urls[1]
+
+
+@pytest.mark.parametrize("schedule", [
+    None, {}, {"dates": []}, {"totalGames": False, "dates": []},
+    {"totalGames": 1, "dates": []}, {"totalGames": 0, "dates": [{}]},
+    {"totalGames": 1, "dates": [{"date": "2026-07-10", "games": [{}]}]},
+    _schedule("2026-07-11", ["Postponed"]), _schedule("2026-07-10", ["Final"]),
+    _schedule("2026-07-10", ["In Progress"]), _schedule("2026-07-10", ["Scheduled"]),
+    _schedule("2026-07-10", ["Suspended"]),
+])
+def test_header_only_cannot_certify_coverage_without_complete_no_game_receipt(monkeypatch, schedule):
+    def reply(url):
+        return _csv([]) if "statcast-search-minors" in url else json.dumps(schedule)
+
+    monkeypatch.setattr(r, "_read_with_retry", reply)
+    cache = {"games": {}, "checked_through": "2026-07-09"}
+    with pytest.raises(ValueError):
+        r.gather_days(["2026-07-10"], 2026, cache, {"BUF"}, advance_coverage=True)
+    assert cache == {"games": {}, "checked_through": "2026-07-09"}
+
+
+def _unplayed_game(pk, day, status):
+    return {
+        "gamePk": pk, "gameData": {"datetime": {"officialDate": day}, "status": {"detailedState": status}},
+        "liveData": {"plays": {"allPlays": [], "currentPlay": {}}},
+    }
+
+
+@pytest.mark.parametrize("overrides", [
+    {"gamePk": 123}, {"gameData": {"datetime": {"officialDate": "2026-07-09"}}},
+    {"liveData": {}}, {"liveData": {"plays": {"allPlays": [{}]}}},
+    {"liveData": {"plays": {"allPlays": [], "currentPlay": {"playEvents": [{"isPitch": True}]}}}},
+])
+def test_postponed_game_needs_identified_feed_with_explicit_no_plays(monkeypatch, overrides):
+    day = "2026-07-10"
+    schedule = _schedule(day, ["Postponed"])
+    game = dict(_unplayed_game(100, day, "Postponed"), **overrides)
+    replies = iter([_csv([]), json.dumps(schedule), json.dumps(game)])
+    monkeypatch.setattr(r, "_read_with_retry", lambda url: next(replies))
+    with pytest.raises(ValueError):
+        r.fetch_day_rows(day, {"BUF"})
+
+
+def test_no_aaa_pitches_with_unavailable_schedule_preserves_coverage(monkeypatch):
+    day = "2026-07-10"
+    cache = {"games": {}, "checked_through": "2026-07-09"}
+
+    def reply(url):
+        if "statcast-search-minors" in url:
+            return _csv([])
+        raise OSError("schedule unavailable")
+
+    monkeypatch.setattr(r, "_read_with_retry", reply)
+    with pytest.raises(OSError):
+        r.gather_days([day], 2026, cache, {"BUF"}, advance_coverage=True)
+    assert cache == {"games": {}, "checked_through": "2026-07-09"}
+
+
+def test_valid_rows_accept_extra_columns_and_bom_without_a_schedule_lookup(monkeypatch):
+    body = "\ufeff" + _dated_csv("2026-07-10")
+    urls = []
+
+    def reply(url):
+        urls.append(url)
+        return body
+
+    monkeypatch.setattr(r, "_read_with_retry", reply)
+    assert [row["game_pk"] for row in r.fetch_day_rows("2026-07-10", {"BUF"})] == ["100"]
+    assert len(urls) == 1
 
 
 # --- compact slice ---------------------------------------------------------

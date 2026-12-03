@@ -1,20 +1,12 @@
 {
   "artifact": "sts_formulated_consensus_snapshot",
   "counts": {
-    "matched_to_mlbam": 2358,
+    "matched_to_mlbam": 2354,
     "total_rows": 3040,
-    "unmatched": 682
+    "unmatched": 686
   },
   "coverage_floor": 3,
   "players_by_mlbam": {
-    "671655": {
-      "avg_rank": 1032.5,
-      "coverage": 7.0,
-      "mlbam_id": "671655",
-      "name": "George Valera",
-      "role": "hitter",
-      "sts_rank": 1705
-    },
     "671748": {
       "avg_rank": 879.9,
       "coverage": 7.0,
@@ -367,14 +359,6 @@
       "role": "pitcher",
       "sts_rank": 2140
     },
-    "682769": {
-      "avg_rank": 560.8,
-      "coverage": 6.0,
-      "mlbam_id": "682769",
-      "name": "Eiberson Castellano",
-      "role": "pitcher",
-      "sts_rank": 811
-    },
     "682774": {
       "avg_rank": 808.1,
       "coverage": 6.0,
@@ -502,14 +486,6 @@
       "name": "Alexander Vargas",
       "role": "hitter",
       "sts_rank": 1592
-    },
-    "683079": {
-      "avg_rank": 1197.3,
-      "coverage": 6.0,
-      "mlbam_id": "683079",
-      "name": "Omar Martinez",
-      "role": "hitter",
-      "sts_rank": 2030
     },
     "683085": {
       "avg_rank": 1559.3,
@@ -4558,14 +4534,6 @@
       "name": "Ismael Agreda",
       "role": "pitcher",
       "sts_rank": 703
-    },
-    "697811": {
-      "avg_rank": 904.0,
-      "coverage": 4.0,
-      "mlbam_id": "697811",
-      "name": "Dylan Ross",
-      "role": "pitcher",
-      "sts_rank": 1448
     },
     "698785": {
       "avg_rank": 1912.8,
@@ -19612,6 +19580,11 @@
       "sts_rank": 809
     },
     {
+      "name": "Eiberson Castellano",
+      "role": "pitcher",
+      "sts_rank": 811
+    },
+    {
       "name": "Juan Carela",
       "role": "pitcher",
       "sts_rank": 822
@@ -19875,11 +19848,6 @@
       "name": "Dylan Campbell",
       "role": "hitter",
       "sts_rank": 1080
-    },
-    {
-      "name": "Sean Sullivan",
-      "role": "pitcher",
-      "sts_rank": 1088
     }
   ],
   "usage": "consensus_reference_for_divergence_display_only"

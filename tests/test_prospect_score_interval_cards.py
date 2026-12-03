@@ -138,7 +138,11 @@ def test_prospect_card_preview_bypasses_legacy_png_cache(prospect_card, monkeypa
     versioned = f"{path}?v={app_module._PROSPECT_CARD_VERSION}"
     assert versioned in preview.get_data(as_text=True)
     legacy_key = ("unchanged-snapshot", path, ())
-    cached = OrderedDict({legacy_key: (b"private legacy image", {"Content-Type": "image/png"})})
+    old_value = (b"legacy image", {"Content-Type": "image/png"})
+    cached = OrderedDict({
+        legacy_key: old_value,
+        ("unchanged-snapshot", path, (("card_version", "aggregate-1"),)): old_value,
+    })
     monkeypatch.setattr(app_module, "_PNG_CACHE", cached)
     render = Mock(wraps=app_module._prospect_player_card_png)
     monkeypatch.setattr(app_module, "_prospect_player_card_png", render)
