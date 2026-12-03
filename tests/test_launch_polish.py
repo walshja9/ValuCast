@@ -35,37 +35,32 @@ class TestLaunchPolish(unittest.TestCase):
         self.assertIn(f'<meta name="twitter:description" content="{description}">', html)
 
         self.assertIn('class="positioning-strip"', html)
-        self.assertIn(
-            "Independent prospect intelligence, translated for your dynasty league.",
-            html,
-        )
-        self.assertIn(
-            "ValuCast evaluates players independently, then turns that evidence into "
-            "league-aware rankings, values, trades, buys, and call-up decisions.",
-            html,
-        )
+        self.assertIn("<h1>Prospect rankings</h1>", html)
+        self.assertIn('aria-label="Prospect tools"', html)
 
         nav = re.search(r'<nav class="site-nav".*?</nav>', html, re.S).group(0)
         for marker in (
             'href="/dynasty" class="site-nav-link">Dynasty</a>',
             'href="/prospects" class="site-nav-link" aria-current="page">Prospects</a>',
             'href="/redraft" class="site-nav-link">Redraft</a>',
-            'href="/board">Archives</a>',
-            'href="/gaps">Disagreements</a>',
-            'href="/ledger">The Ledger</a>',
-            'href="/glossary">Glossary</a>',
-            'href="/backfields">Farm Systems</a>',
+            'href="/methodology">Methodology</a>',
         ):
             self.assertIn(marker, nav)
         self.assertIn("<summary>More</summary>", nav)
         for old_label in (">Board</a>", ">The Archives</a>", ">Gaps</a>", ">Backfields</a>"):
             self.assertNotIn(old_label, nav)
 
-        self.assertIn(
+        self.assertNotIn(
             "Independent prospect evaluation, league-aware value, current evidence, "
             "and actionable signals.",
             html,
         )
+        self.assertIn(
+            "Ranked by dynasty value: what prospects at this scouting rank and role went on to earn in MLB, "
+            "in the same unit as MLB players. The scouting score and rank are on each card.",
+            html,
+        )
+        self.assertIn("Board source: ValuCast public snapshot", html)
         self.assertIn(
             "ValuCast independently evaluates prospects, translates that evidence "
             "into league-specific fantasy decisions, and publishes the methodology "

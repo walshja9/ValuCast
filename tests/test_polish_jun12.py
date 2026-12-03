@@ -385,7 +385,7 @@ class TestGlassAndMap(_RealAppCase):
         self.assertIn("ambient-drift", css)
 
     def test_map_route_embeds_feed_players(self):
-        r = self.client.get("/map")
+        r = self.client.get("/dynasty/map")
         self.assertEqual(r.status_code, 200)
         html = r.data.decode("utf-8")
         self.assertIn('id="value-map"', html)
@@ -417,13 +417,11 @@ class TestGlassAndMap(_RealAppCase):
         self.assertEqual(payload[0]["group"], "sp")
 
     def test_toolbar_map_chips_removed_nav_owns_routing(self):
-        # Nav diet 7/1: Map/Backfields toolbar chips were a third nav layer
-        # duplicating the horizon tabs; the tabs own that routing now.
-        for mode in ("dd_dynasty", "prospects"):
+        for mode, destination in (("dd_dynasty", "/dynasty/map"), ("prospects", "/prospects/backfields#call-up-desk")):
             html = self.client.get(f"/?mode={mode}").data.decode("utf-8")
             self.assertNotIn('class="map-link"', html)
-            self.assertIn('href="/map"', html)
-            self.assertIn('href="/backfields"', html)
+            self.assertIn(f'href="{destination}"', html)
+
 
 
 class TestShareableCardLinks(_RealAppCase):

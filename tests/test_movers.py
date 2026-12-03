@@ -114,7 +114,7 @@ def test_movers_routes_render_html_and_png():
 
     client = app_module.app.test_client()
 
-    response = client.get("/movers")
+    response = client.get("/prospects/movers")
     assert response.status_code == 200
     assert b"PROSPECT MOVERS" in response.data
     assert b"/movers/share-card.png" in response.data
@@ -193,20 +193,20 @@ def test_movers_window_param_serves_variant_and_falls_back(monkeypatch):
         },
     }
     monkeypatch.setattr(app_module, "_load_movers_payload", lambda: payload)
-    assert client.get("/movers?window=7").status_code == 200
+    assert client.get("/prospects/movers?window=7").status_code == 200
     # No param serves the DEFAULT window (14d) — there is no "All" view.
-    default = client.get("/movers")
+    default = client.get("/prospects/movers")
     assert default.status_code == 200
     assert b"Fourteen Flag" in default.data
     # 7/14 declutter: the filter-methodology fineprint renders when movers exist...
     assert b"sustained movement" in default.data
     # Unknown/junk windows fall back to the default window too.
-    junk = client.get("/movers?window=999")
+    junk = client.get("/prospects/movers?window=999")
     assert junk.status_code == 200
     assert b"Fourteen Flag" in junk.data
     # A variant missing from an older artifact falls back to the top-level
     # board, never a 500.
-    assert client.get("/movers?window=21").status_code == 200
+    assert client.get("/prospects/movers?window=21").status_code == 200
 
 
 def test_movers_empty_state_distinguishes_epoch_drought_from_genuine_sparse(monkeypatch):
@@ -227,7 +227,7 @@ def test_movers_empty_state_distinguishes_epoch_drought_from_genuine_sparse(monk
         "windows": {f"{w}d": {"rising": [], "cooling": []} for w in (7, 14, 21, 30)},
     }
     monkeypatch.setattr(app_module, "_load_movers_payload", lambda: drought)
-    html = client.get("/movers").data.decode("utf-8")
+    html = client.get("/prospects/movers").data.decode("utf-8")
     assert (
         f"Score history restarted {_EPOCH.strftime('%B')} {_EPOCH.day}" in html
     )
@@ -252,7 +252,7 @@ def test_movers_empty_state_distinguishes_epoch_drought_from_genuine_sparse(monk
         "windows": {f"{w}d": {"rising": [], "cooling": []} for w in (7, 14, 21, 30)},
     }
     monkeypatch.setattr(app_module, "_load_movers_payload", lambda: sparse)
-    html = client.get("/movers").data.decode("utf-8")
+    html = client.get("/prospects/movers").data.decode("utf-8")
     assert "no risers cleared" in html
     assert "no fallers cleared" in html
     assert "Score history restarted" not in html

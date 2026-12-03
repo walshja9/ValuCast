@@ -1,33 +1,6 @@
 /* Loaded on the Dynasty board and its player pages. */
-:root {
-    color-scheme: dark;
-    --bg: #15191c; --surface: #191e21; --surface-2: #20272a;
-    --c-text: #f2f2ea; --c-muted: #aab3b3; --c-signal: #55d9bf;
-    --c-border: #353e40; --c-border-strong: #58656a;
-    --c-blue: #92cbed; --c-blue-strong: #a9dbf9;
-    --c-dynasty: var(--c-signal); --c-clay: #ef9a81;
-    --surface-glass: var(--surface); --surface-panel: var(--surface); --surface-panel-strong: var(--surface-2);
-    --bar-rail: var(--surface-2); --control-ink: #102b25;
-}
-:root[data-vc-theme="day"] {
-    color-scheme: light;
-    --bg: #f7f5ef; --surface: #fffdf8; --surface-2: #ebe9df;
-    --c-text: #1c282d; --c-muted: #4f6063; --c-signal: #006a5c;
-    --c-border: #c9cec5; --c-border-strong: #808f8d;
-    --c-amber: #77510e; --c-clay: #914535; --c-blue: #205979; --c-blue-strong: #174965;
-    --control-ink: #fffdf8;
-}
-body { background: var(--bg); color: var(--c-text); }
-body::before { content: none; }
 main { max-width: 1510px; padding: 1rem clamp(1rem, 4vw, 4rem) 3rem; }
 .site-header .site-nav { order: 1; }
-#vc-theme-toggle {
-    order: 2; margin-left: auto; padding: .35rem .65rem; min-height: 34px;
-    border: 1px solid var(--c-border-strong); border-radius: 4px;
-    color: var(--c-text); background: var(--surface); font: 600 .78rem var(--font-body); cursor: pointer;
-}
-#vc-theme-toggle[aria-pressed="true"] { background: var(--surface-2); }
-#vc-theme-toggle[hidden] { display: none; }
 .dynasty-board-heading {
     display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
     gap: .2rem 1.25rem; padding: clamp(.8rem, 2.2vw, 2rem) 0 .85rem;
@@ -126,7 +99,6 @@ main { max-width: 1510px; padding: 1rem clamp(1rem, 4vw, 4rem) 3rem; }
 }
 @media (max-width: 640px) {
     main { padding: .55rem .85rem 2rem; }
-    #vc-theme-toggle { grid-column: 2; grid-row: 1; }
     .dynasty-board-heading { padding: .65rem 0 .7rem; }
     .rank-toolbar-dynasty.glass {
         display: grid; grid-template-columns: 1fr auto; gap: .42rem .45rem; align-items: center; padding-block: .65rem;
@@ -176,7 +148,6 @@ main { max-width: 1510px; padding: 1rem clamp(1rem, 4vw, 4rem) 3rem; }
     }
     [data-vc-mobile-board] .site-brand { grid-area: 1 / 1; justify-self: start; gap: 8px; font: 700 26px/1 var(--font-display); letter-spacing: -.065em; }
     [data-vc-mobile-board] .brand-word > span { color: var(--c-signal); }
-    [data-vc-mobile-board] #vc-theme-toggle { display: none; }
     [data-vc-mobile-board] .site-header:has(.site-brand) .site-nav {
         grid-row: 2; align-self: stretch; display: flex; justify-content: flex-start; align-items: stretch;
         flex-wrap: nowrap; gap: 27px; border-bottom: 1px solid var(--c-border);
@@ -199,10 +170,6 @@ main { max-width: 1510px; padding: 1rem clamp(1rem, 4vw, 4rem) 3rem; }
     [data-vc-mobile-board] .site-nav-research-menu {
         right: 0; left: auto; width: min(260px, calc(100vw - 40px)); max-height: 76vh; overflow-y: auto;
     }
-    [data-vc-mobile-board] .vc-menu-theme {
-        text-align: left; border: 0; padding: .55rem .7rem; background: none; color: var(--c-text); font: inherit; cursor: pointer;
-    }
-    [data-vc-theme="night"] .vc-to-night, [data-vc-theme="day"] .vc-to-day { display: none; }
     [data-vc-mobile-board] .results-meta {
         display: flex; justify-content: flex-start; align-items: baseline; gap: .4rem; flex-wrap: wrap; margin: 0; padding: 0 0 14px;
         color: var(--c-muted); font: 400 12px/1.5 var(--font-body);

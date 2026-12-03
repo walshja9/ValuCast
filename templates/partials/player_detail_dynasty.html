@@ -218,25 +218,21 @@
                 </div>
                 {% endfor %}
             </div>
-            {% set skill_shape = skill_shape if skill_shape is defined else skill_grades %}
-            {% if skill_shape %}
-            {% set has_peak_shape = skill_shape | selectattr('peak', 'ne', none) | list | length > 0 %}
+            {% if skill_grades %}
             <div class="skill-shape-card">
                 <div class="skill-shape-head">
-                    <h5>Skill Shape</h5>
-                    <span>{% if has_peak_shape %}Now &rarr; projected peak &middot; {% endif %}20-80 scale from stats, not scouting grades</span>
+                    <h5>{{ current_skills_label }}</h5>
+                    <span>20-80 scale from stats, not scouting grades</span>
                 </div>
                 <div class="skill-compare">
-                    {% for skill in skill_shape %}
-                    {% set tone = 'plus' if skill.current >= 60 else ('risk' if skill.current <= 40 else '') %}
+                    {% for skill in skill_grades %}
+                    {% set tone = 'plus' if skill.grade >= 60 else ('risk' if skill.grade <= 40 else '') %}
                     <div class="skill-compare-row">
                         <span class="skill-compare-label">{{ skill.label }}</span>
-                        <div class="skill-compare-track" role="img" aria-label="{{ skill.label }}: now {{ skill.current }}{% if skill.peak is not none %}, projected peak {{ skill.peak }}{% endif %} on the 20-80 scale">
-                            <span class="skill-compare-fill {{ tone }}" style="width: {{ skill.current_pct }}%"></span>
-                            {% if skill.peak is not none %}<span class="skill-compare-peak" style="left: {{ skill.peak_pct }}%"></span>{% endif %}
-                            <span class="skill-compare-cur" style="left: {{ skill.current_pct }}%">{{ skill.current }}</span>
+                        <div class="skill-compare-track" role="img" aria-label="{{ skill.label }}: current grade {{ skill.grade }} on the 20-80 scale">
+                            <span class="skill-compare-fill {{ tone }}" style="width: {{ skill.bar_pct }}%"></span>
+                            <span class="skill-compare-cur" style="left: {{ skill.bar_pct }}%">{{ skill.grade }}</span>
                         </div>
-                        <span class="skill-compare-target">{% if skill.peak is not none %}&rarr;&nbsp;{{ skill.peak }}{% else %}&mdash;{% endif %}</span>
                         <span class="skill-compare-metrics">{{ skill.metrics }}</span>
                     </div>
                     {% endfor %}

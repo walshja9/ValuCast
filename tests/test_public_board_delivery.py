@@ -45,7 +45,8 @@ def test_old_snapshot_shows_date_and_age_instead_of_today_claim():
         assert '21 days old' in html
         assert old[:10] in html
         assert "today's refresh hasn't published yet" not in html
-        assert 'Latest on ValuCast' in html
+        assert 'Daily refresh overdue. Latest snapshot:' in html
+        assert 'Latest on ValuCast' not in html
 
 
 def test_health_distinguishes_missing_surface_and_stale_data():

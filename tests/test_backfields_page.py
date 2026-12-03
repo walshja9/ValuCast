@@ -38,7 +38,7 @@ def _scouting_url(name):
 
 
 def _team_board_org_from_backfields():
-    response, html = _html("/backfields")
+    response, html = _html("/prospects/backfields")
     assert response.status_code == 200
     marker = 'href="/backfields/team/'
     start = html.index(marker) + len(marker)
@@ -67,59 +67,26 @@ def _row(name, team, prospect_rank=None, dynasty_rank=None, value=0):
 
 
 def test_backfields_route_returns_200():
-    response, html = _html("/backfields")
+    response, html = _html("/prospects/backfields")
 
     assert response.status_code == 200
     assert "Backfields" in html
     assert "Prospects, call-ups, risers, and minor-league signal in one place." in html
 
 
-def test_backfields_nav_link_and_active_state():
-    response, html = _html("/")
+def test_backfields_is_reached_from_the_prospects_tools():
+    response, html = _html("/prospects")
     assert response.status_code == 200
-    nav = _site_nav(html)
-    research = nav.split('<div class="site-nav-research-menu">', 1)[1]
-    assert 'href="/backfields">Farm Systems</a>' in research
-    assert 'href="/buys">Buys</a>' in research
+    tools = re.search(r'<nav class="feature-links" aria-label="Prospect tools">(.*?)</nav>', html, re.S).group(1)
+    assert 'href="/farms">Farm systems' in tools
+    assert 'href="/prospects/backfields#call-up-desk">Call-up desk' in tools
+    assert 'href="/prospects/movers"' in tools
+    assert 'href="/prospects/archive"' in tools
 
-    response, html = _html("/backfields")
+    response, html = _html("/prospects/backfields")
     assert response.status_code == 200
-    nav = _site_nav(html)
-    assert '<details class="site-nav-research has-current">' in nav
-    assert 'href="/backfields" aria-current="page">Farm Systems</a>' in nav
-    assert nav.count('aria-current="page"') == 1
-
-
-def test_research_pages_link_directly_to_farm_systems_and_the_prospect_board():
-    for path in ("/buys", "/map"):
-        response, html = _html(path)
-        assert response.status_code in {200, 503}
-        if response.status_code == 503:
-            continue
-        site_nav = _site_nav(html)
-        horizon_nav = re.search(
-            r'<nav class="horizon-tabs"[^>]*>(.*?)</nav>', html, re.S
-        ).group(1)
-        assert 'href="/backfields">Farm Systems</a>' in site_nav
-        assert 'href="/backfields"' not in horizon_nav
-        assert 'href="/prospects" class="htab' in horizon_nav
-
-
-def test_primary_nav_uses_backfields_as_prospect_hub():
-    response, html = _html("/")
-    assert response.status_code == 200
-    nav_start = html.index('<nav class="site-nav"')
-    nav_end = html.index("</nav>", nav_start)
-    nav_html = html[nav_start:nav_end]
-
-    assert 'href="/backfields"' in nav_html
-    # Backfields stays the prospect/minors hub; the promoted intelligence surfaces
-    # (Buys/Movers/Receipts/Gaps) now sit alongside it. Scouting stays folded in.
-    assert 'href="/buys"' in nav_html
-    assert 'href="/movers"' in nav_html
-    assert 'href="/receipts"' in nav_html
-    assert 'href="/gaps"' in nav_html
-    assert 'href="/scouting"' not in nav_html
+    assert 'href="/prospects" class="site-nav-link" aria-current="location"' in _site_nav(html)
+    assert 'id="call-up-desk"' in html
 
 
 def test_backfields_hides_held_buys_but_keeps_scouting_deep_link():
@@ -127,19 +94,19 @@ def test_backfields_hides_held_buys_but_keeps_scouting_deep_link():
     original = app_module.AHEAD_OF_THE_CURVE_HOLD
     app_module.AHEAD_OF_THE_CURVE_HOLD = True
     try:
-        response, html = _html("/backfields")
+        response, html = _html("/prospects/backfields")
     finally:
         app_module.AHEAD_OF_THE_CURVE_HOLD = original
 
     assert response.status_code == 200
     main = html[html.index("<main>"):html.index("</main>")]
     assert 'href="/buys"' not in main
-    assert re.search(r'href="/buys"[^>]*is-held', _site_nav(html))
+    assert 'href="/buys"' not in _site_nav(html)
     assert 'href="/scouting' in html
 
 
 def test_backfields_section_anchors_present():
-    response, html = _html("/backfields")
+    response, html = _html("/prospects/backfields")
 
     assert response.status_code == 200
     for anchor in ("rankings", "call-up-desk", "stats", "team-boards"):
@@ -172,7 +139,7 @@ def test_backfields_visual_contract_uses_semantic_signals():
 def test_backfields_degrades_when_artifacts_are_missing(monkeypatch):
     monkeypatch.setattr(app_module, "_load_artifact", lambda _path: None)
 
-    response, html = _html("/backfields")
+    response, html = _html("/prospects/backfields")
 
     assert response.status_code == 200
     assert "No reports yet - first looks land here." in html
@@ -223,7 +190,7 @@ def test_backfields_ahead_of_curve_is_the_buy_signal_entry_point():
     original = app_module.AHEAD_OF_THE_CURVE_HOLD
     app_module.AHEAD_OF_THE_CURVE_HOLD = False
     try:
-        response, html = _html("/backfields")
+        response, html = _html("/prospects/backfields")
     finally:
         app_module.AHEAD_OF_THE_CURVE_HOLD = original
 
@@ -257,7 +224,7 @@ def test_backfields_context_links_visible_names_to_inline_player_detail():
 
 
 def test_backfields_player_links_and_report_links_are_distinct():
-    response, html = _html("/backfields")
+    response, html = _html("/prospects/backfields")
 
     assert response.status_code == 200
     assert 'class="bf-player-link"' in html
@@ -270,7 +237,7 @@ def test_backfields_player_links_and_report_links_are_distinct():
 
 
 def test_backfields_rankings_are_client_sortable():
-    response, html = _html("/backfields")
+    response, html = _html("/prospects/backfields")
     source = Path("templates/backfields.html").read_text(encoding="utf-8")
 
     assert response.status_code == 200
@@ -288,7 +255,7 @@ def test_backfields_rankings_are_client_sortable():
 
 
 def test_backfields_sort_controls_use_columnheader_aria_sort():
-    response, html = _html("/backfields")
+    response, html = _html("/prospects/backfields")
     source = Path("templates/backfields.html").read_text(encoding="utf-8")
 
     assert response.status_code == 200
@@ -304,7 +271,7 @@ def test_backfields_sort_controls_use_columnheader_aria_sort():
 
 
 def test_backfields_detail_drawer_updates_expanded_state_and_focus():
-    response, html = _html("/backfields")
+    response, html = _html("/prospects/backfields")
     source = Path("templates/backfields.html").read_text(encoding="utf-8")
 
     assert response.status_code == 200
@@ -328,7 +295,7 @@ def test_backfields_detail_drawer_updates_expanded_state_and_focus():
 
 
 def test_backfields_tier_and_report_badges_are_accessible_tap_targets():
-    response, html = _html("/backfields")
+    response, html = _html("/prospects/backfields")
     css = Path("static/style.css").read_text(encoding="utf-8")
 
     assert response.status_code == 200
@@ -340,7 +307,7 @@ def test_backfields_tier_and_report_badges_are_accessible_tap_targets():
 
 
 def test_backfields_stat_toggle_does_not_misdeclare_tabs():
-    response, html = _html("/backfields")
+    response, html = _html("/prospects/backfields")
 
     assert response.status_code == 200
     assert 'class="bf-stat-tabs" role="tablist"' not in html
@@ -412,7 +379,7 @@ def test_backfields_zero_matches_shows_no_results_message():
     # 7/6: a filter combo matching nothing left the Rankings card silently empty
     # (just header + footer, no explanation) -- the dynasty board has a "no results"
     # affordance for the same case, Backfields' parallel filter never got one.
-    response, html = _html("/backfields")
+    response, html = _html("/prospects/backfields")
     assert response.status_code == 200
     assert 'data-bf-no-results hidden' in html
     assert "No prospects match these filters." in html
@@ -1066,7 +1033,7 @@ def test_team_board_current_roster_org_reads_unique_fantrax_team(tmp_path, monke
 
 
 def test_backfields_exposes_team_boards_module():
-    response, html = _html("/backfields")
+    response, html = _html("/prospects/backfields")
 
     assert response.status_code == 200
     assert "Team Boards" in html
@@ -1105,7 +1072,7 @@ def test_farm_rankings_route_renders_method_and_team_links(monkeypatch):
 
 
 def test_backfields_links_to_farm_rankings():
-    response, html = _html("/backfields")
+    response, html = _html("/prospects/backfields")
 
     assert response.status_code == 200
     assert 'href="/farms">Farm-system rankings</a>' in html
@@ -1261,7 +1228,7 @@ def test_team_board_share_png_renderer_uses_compact_backfields_export_language()
 
 def test_backfields_callup_desk_explains_why_each_player_is_listed():
     ctx = app_module._build_backfields_page_context()
-    response, html = _html("/backfields")
+    response, html = _html("/prospects/backfields")
 
     assert response.status_code == 200
     assert 'class="bf-callup-why"' in html

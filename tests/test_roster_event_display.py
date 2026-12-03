@@ -490,7 +490,7 @@ def test_qualified_badges_flow_through_both_pages_and_leave_scorecard_intact():
         [], ["40-man roster", "Active MLB roster"],
     ]
     with app.test_client() as client:
-        for path in ("/ledger", "/backfields"):
+        for path in ("/methodology/historical-calls", "/prospects/backfields"):
             result = client.get(path)
             assert result.status_code == 200
             html = result.get_data(as_text=True)
@@ -499,14 +499,14 @@ def test_qualified_badges_flow_through_both_pages_and_leave_scorecard_intact():
         assert group[0]["observed_at"] == observed
     without_badges = lambda html: re.sub(r'\s*<span class="ledger-chip ledger-chip-mlb"[^>]*>.*?</span>', "", html)
     with app.test_client() as client:
-        before_expiry = without_badges(client.get("/ledger").get_data(as_text=True))
+        before_expiry = without_badges(client.get("/methodology/historical-calls").get_data(as_text=True))
     now = datetime(2026, 8, 11, tzinfo=timezone.utc)
     with app.test_client() as client:
-        for path in ("/ledger", "/backfields"):
+        for path in ("/methodology/historical-calls", "/prospects/backfields"):
             html = client.get(path).get_data(as_text=True)
             assert NEUTRAL in html and "Active MLB roster" not in html
             assert DEBUT in html
-            if path == "/ledger":
+            if path == "/methodology/historical-calls":
                 assert without_badges(html) == before_expiry
 
 
@@ -711,7 +711,7 @@ def test_collected_evidence_survives_pulse_publication_and_both_page_paths(tmp_p
     assert before["callups"] == baseline["callups"]
     assert scorecard_path.read_text(encoding="utf-8") == json.dumps(original)
     with app.test_client() as client:
-        for path in ("/backfields", "/ledger"):
+        for path in ("/prospects/backfields", "/methodology/historical-calls"):
             response = client.get(path)
             assert response.status_code == 200
             html = response.get_data(as_text=True)
@@ -731,7 +731,7 @@ def test_collected_evidence_survives_pulse_publication_and_both_page_paths(tmp_p
                 for entry in before["recently_called_up"] + before["recently_called_up_more"]]
     assert ld_app["_track_record_context"]()["sc"] is sc and sc == original
     with app.test_client() as client:
-        for path in ("/backfields", "/ledger"):
+        for path in ("/prospects/backfields", "/methodology/historical-calls"):
             response = client.get(path)
             assert response.status_code == 200
             html = response.get_data(as_text=True)

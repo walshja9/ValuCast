@@ -921,7 +921,7 @@ class TestDynastyMode(unittest.TestCase):
         self.assertIn(b'property="og:image"', response.data)
         self.assertIn(b"Download PNG", response.data)
         self.assertIn(b"/map/share-card.png", response.data)
-        map_html = self.client.get("/map").data
+        map_html = self.client.get("/dynasty/map").data
         self.assertIn(b"/map/share-card", map_html)
         self.assertIn(b"/map/share-card.png", map_html)
         self.assertIn(b"/api/value-map-players", map_html)
@@ -948,7 +948,7 @@ class TestDynastyMode(unittest.TestCase):
         # V9: MLB dynasty values use the June 30 seasonal age.
         for label, phase, target, year in valued_age_years():
             with self.subTest(phase=label), published_phase(phase, target):
-                html = self.client.get("/map").data.decode("utf-8")
+                html = self.client.get("/dynasty/map").data.decode("utf-8")
                 self.assertIn(
                     f"<p>Age on the board date. MLB values use age on June 30, {year}.</p>",
                     html,
@@ -979,7 +979,7 @@ class TestDynastyMode(unittest.TestCase):
             self.assertIn(b'property="og:image"', preview.data)
             self.assertIn(b"/buys/share-card.png", preview.data)
 
-            buys_html = self.client.get("/buys").data
+            buys_html = self.client.get("/prospects/buys").data
             self.assertIn(b"/buys/share-card.png", buys_html)
             self.assertIn(b"Ahead of the Curve returns later this week", buys_html)
             self.assertNotIn(b'class="buys-row"', buys_html)
@@ -1040,7 +1040,7 @@ class TestDynastyMode(unittest.TestCase):
         self.assertEqual(preview.status_code, 200)
         self.assertIn("text/html", preview.content_type)
         self.assertIn(b"Ahead of the Curve", preview.data)
-        self.assertIn(b"current skill percentiles + peak context", preview.data)
+        self.assertIn(b"current skills and MiLB production", preview.data)
         self.assertIn(b'property="og:image"', preview.data)
         self.assertIn(f"/prospects/player-card/{row.id}.png".encode(), preview.data)
 
@@ -2143,9 +2143,6 @@ def preliminary_surface(monkeypatch):
     monkeypatch.setattr(app_module, "_dynasty_z_map", lambda: {})
     monkeypatch.setattr(app_module, "_dynasty_stats_map", lambda: {})
     monkeypatch.setattr(app_module, "_load_artifact", lambda *a, **kw: None)
-    monkeypatch.setattr(app_module, "_front_door_digest", lambda: {
-        "callup_count": 1, "callup_top": {"name": rows[1].name},
-    })
     buy_row = {"mlbam_id": 990002, "role": "hitter", "rank": 1,
                "player_id": rows[1].id, "name": rows[1].name,
                "team": "TST", "positions": ["SS"], "score": 60}
@@ -2168,7 +2165,7 @@ def _set_publication_gate(fake, gate):
 
 
 @pytest.mark.parametrize("gate", [False, True, "missing_key", "missing_attribute"])
-@pytest.mark.parametrize("url", ["/?mode=dd_dynasty", "/", "/buys", "/prospects/share-card"])
+@pytest.mark.parametrize("url", ["/?mode=dd_dynasty", "/", "/prospects/buys", "/prospects/share-card"])
 def test_preliminary_public_surfaces(preliminary_surface, gate, url):
     from html import unescape
 
@@ -2183,8 +2180,9 @@ def test_preliminary_public_surfaces(preliminary_surface, gate, url):
     if gate is False:
         assert 'role="status"' in html
     if url == "/":
-        assert "top-ranked: " + rows[1].name in html
-    elif url == "/buys":
+        assert rows[1].name in html
+        assert "top-ranked: " + rows[1].name not in html
+    elif url == "/prospects/buys":
         assert rows[1].name in html
 
 
@@ -2502,7 +2500,7 @@ class TestBulletproofing(unittest.TestCase):
 
     def test_buys_graphic_empty_rows_degrade_not_500(self):
         from flask import render_template
-        with app.test_request_context("/buys"):
+        with app.test_request_context("/prospects/buys"):
             html = render_template(
                 "partials/_buys_graphic.html",
                 graphic_rows=[], buy_source_label="ValuCast", dd_generated_at=None,
@@ -2547,6 +2545,36 @@ class TestTradeAnalyzer(unittest.TestCase):
     def _row(value, is_prospect=False):
         from types import SimpleNamespace
         return SimpleNamespace(dynasty_value=value, is_prospect=is_prospect)
+
+    @staticmethod
+    @contextmanager
+    def _mlb_trade_board(players, *, dollars):
+        """Serve a fixed 4-team, 10-slot board with or without the snapshot's dollar inputs."""
+        from web.public_snapshot_models import PublicSnapshotRow
+
+        # (id, 5x5 display score, 7x7 OPS display score). The last player at the
+        # roster cutoff scores 10 / 16.06. The curves use 2.5 / 4 score points per dollar.
+        cutoff_rows = [(f"reserve-{i}", 10, 16.06) for i in range(40 - len(players))]
+        rows = {}
+        for i, (pid, score, ops_score) in enumerate([*players, *cutoff_rows], start=1):
+            values = {"5x5": score / 2.5, "7x7_ops": ops_score / 4}
+            rows[pid] = PublicSnapshotRow.from_snapshot({
+                "id": pid, "name": pid, "mlbam_id": i, "rank": i, "age": 24,
+                "player_type": "mlb", "role": "hitter", "positions": ["OF"],
+                "value": score, "value_by_preset": {"5x5": score, "7x7_ops": ops_score},
+                "value_scale": "0-100", "value_source": "mlb_dynasty", "updated_at": "2026-12-03",
+                "context": {"ten_year_value_by_preset": values, "order_by_preset": values} if dollars else {},
+            })
+        curves = {"display_knots": {"5x5": [(0, 0), (40, 100)], "7x7_ops": [(0, 0), (25, 100)]}}
+        with (
+            patch.object(app_module.dd_store, "get_all", return_value=list(rows.values())),
+            patch.object(app_module.dd_store, "get_by_id", side_effect=rows.get),
+            patch.object(app_module.dd_store, "_is_available", True),
+            patch.object(app_module, "cached_value_table", return_value=curves),
+            patch.object(app_module, "_trade_momentum_label", return_value=None),
+            patch.object(app_module, "_VALUE_MAP_CACHE", (None, None)),
+        ):
+            yield rows
 
     # --- Step 1: the pure verdict function -------------------------------
     def test_verdict_inside_noise_calls_it_even(self):
@@ -2735,43 +2763,27 @@ class TestTradeAnalyzer(unittest.TestCase):
         )
 
     def test_trade_mlb_preset_uses_preset_values(self):
-        from werkzeug.datastructures import MultiDict
-        from app import _build_trade_page_context, dd_store
-
-        candidates = [
-            row for row in dd_store.get_all()
-            if not row.is_prospect
-            and row.value_for("7x7_ops") != row.dynasty_value
-        ]
-        give, get = candidates[:2]
-        ctx = _build_trade_page_context(MultiDict([
-            ("league", "1"),
-            ("teams", "12"),
-            ("roster", "26"),
-            ("preset", "7x7_ops"),
-            ("give", give.id),
-            ("get", get.id),
-        ]))
-        replacement = ctx["league_context"]["replacement_value"]
-
-        self.assertTrue(ctx["league_context"]["preset_applied"])
-        # The app subtracts the UNROUNDED replacement (app.py `value_of`) but
-        # exposes replacement_value rounded to 1dp, and rounds each piece
-        # value to 1dp as well — so recomputing from the exposed replacement
-        # can differ by up to 0.05 (replacement rounding) + 0.05 (piece
-        # rounding) = 0.10 on rounding-boundary days (first tripped by the
-        # 2026-07-30 refresh data). Assert within that combined
-        # display-rounding bound instead of exact equality.
-        self.assertAlmostEqual(
-            ctx["give_pieces"][0]["value"],
-            max(0.0, give.value_for("7x7_ops") - replacement),
-            delta=0.101,
-        )
-        self.assertAlmostEqual(
-            ctx["get_pieces"][0]["value"],
-            max(0.0, get.value_for("7x7_ops") - replacement),
-            delta=0.101,
-        )
+        players = [("give", 74, 80.04), ("get", 90, 48.04)]
+        args = {"league": "1", "teams": "4", "roster": "10", "preset": "7x7_ops",
+                "give": "give", "get": "get"}
+        for dollars in (False, True):
+            with self.subTest(dollars=dollars), self._mlb_trade_board(players, dollars=dollars):
+                ctx = app_module._build_trade_page_context(args)
+                verdict = ctx["verdict"]
+                self.assertTrue(ctx["league_context"]["preset_applied"])
+                self.assertEqual(verdict["in_dollars"], dollars)
+                pieces = (ctx["give_pieces"][0]["value"], ctx["get_pieces"][0]["value"])
+                if dollars:
+                    self.assertEqual(ctx["league_context"]["replacement_value"], 4)
+                    self.assertEqual(pieces, (80, 48))  # The selected-format card scores.
+                    self.assertEqual(verdict["player_dollars"], {"give": "$16.0", "get": "$8.0"})
+                    self.assertEqual((verdict["give_total"], verdict["get_total"]), (16, 8))
+                else:
+                    # The displayed cutoff rounds to 16.1. Subtracting it early would
+                    # display 63.9 instead of round(80.04 - 16.06, 1) == 64.0.
+                    self.assertEqual(ctx["league_context"]["replacement_value"], 16.1)
+                    self.assertEqual(pieces, (64, 32))
+                    self.assertEqual((verdict["give_total"], verdict["get_total"]), pieces)
 
     def test_trade_mixed_preset_uses_preset_values_for_every_piece(self):
         from dataclasses import replace
@@ -2886,38 +2898,33 @@ class TestTradeAnalyzer(unittest.TestCase):
 
     # --- Step 2/5: the route -------------------------------------------
     def test_trade_search_display_matches_pieces_without_rounding_raw_totals(self):
-        from dataclasses import replace
-        from werkzeug.datastructures import MultiDict
-
-        base = app_module.dd_store.get_all()[0]
-        give = replace(base, id="rounding-give", age=24, value=35.65)
-        other = replace(give, id="rounding-other")
-        get = replace(give, id="rounding-get", value=46.65)
-        replacement = replace(give, id="rounding-replacement", value=10.0)
-        rows = [give, other, get, replacement]
-        by_id = {row.id: row for row in rows}
-        with (
-            patch.object(app_module.dd_store, "get_all", return_value=rows),
-            patch.object(app_module.dd_store, "get_by_id", side_effect=by_id.get),
-            patch.object(app_module, "_VALUE_MAP_CACHE", (None, None)),
-        ):
-            payload = self.client.get("/api/value-map-players").get_json()
-            player = next(p for p in payload["players"] if p["id"] == give.id)
-            self.assertEqual(player["value"], 35.65)
-            self.assertEqual(player["display_value"], 35.6)
-            for league, piece_value, total in (("0", 35.6, 71.3), ("1", 25.6, 51.3)):
-                with self.subTest(league=league):
-                    ctx = app_module._build_trade_page_context(MultiDict([
-                        ("give", give.id + "," + other.id), ("get", get.id),
-                        ("league", league), ("teams", "4"), ("roster", "10"),
-                    ]))
-                    self.assertEqual(ctx["give_pieces"][0]["value"], piece_value)
-                    self.assertEqual(ctx["verdict"]["give_total"], total)
-                    self.assertEqual(give.dynasty_value, 35.65)
-            body = self.client.get("/trade?league=1").data.decode()
-            self.assertIn("searchValuePrefix + p.display_value.toFixed(1)", body)
-            self.assertIn('var searchValuePrefix = "Base value ";', body)
-            self.assertNotIn("Math.round(p.value * 10)", body)
+        players = [("give", 35.65, 60), ("other", 35.65, 60), ("get", 46.65, 80)]
+        for dollars in (False, True):
+            with self.subTest(dollars=dollars), self._mlb_trade_board(players, dollars=dollars) as rows:
+                payload = self.client.get("/api/value-map-players").get_json()
+                player = next(p for p in payload["players"] if p["id"] == "give")
+                self.assertEqual((player["value"], player["display_value"]), (35.65, 35.6))
+                for league in ("0", "1"):
+                    with self.subTest(league=league):
+                        ctx = app_module._build_trade_page_context({
+                            "give": "give,other", "get": "get", "league": league,
+                            "teams": "4", "roster": "10",
+                        })
+                        verdict = ctx["verdict"]
+                        self.assertEqual(verdict["in_dollars"], dollars)
+                        if dollars:
+                            self.assertEqual(ctx["give_pieces"][0]["value"], 35.6)
+                            self.assertEqual(verdict["player_dollars"]["give"], "$14.3" if league == "0" else "$10.3")
+                            # $14.26 + $14.26 = $28.52. Two displayed $14.3 rows would give $28.6.
+                            self.assertEqual(verdict["give_total"], 28.5 if league == "0" else 20.5)
+                        else:
+                            self.assertEqual(ctx["give_pieces"][0]["value"], 35.6 if league == "0" else 25.6)
+                            self.assertEqual(verdict["give_total"], 71.3 if league == "0" else 51.3)
+                        self.assertEqual(rows["give"].dynasty_value, 35.65)
+                body = self.client.get("/trade?league=1").data.decode()
+                self.assertIn("searchValuePrefix + p.display_value.toFixed(1)", body)
+                self.assertIn('var searchValuePrefix = "Base value ";', body)
+                self.assertNotIn("Math.round(p.value * 10)", body)
 
     def test_trade_empty_state_renders_search(self):
         r = self.client.get("/trade")
@@ -3130,15 +3137,17 @@ class TestTradeAnalyzer(unittest.TestCase):
     def test_trade_cross_side_cancel_scores_the_real_remainder(self):
         # 7/12 audit F8: give A,C / get A,B is really C-for-B. The duplicate
         # must not survive to widen the band (2v2 = +/-18) around a 1v1 trade.
-        from werkzeug.datastructures import MultiDict
-        from app import _build_trade_page_context, dd_store
-        a, b, c = dd_store.get_all()[:3]
-        ctx = _build_trade_page_context(
-            MultiDict([("give", f"{a.id},{c.id}"), ("get", f"{a.id},{b.id}")]))
-        self.assertEqual(ctx["give_ids"], [c.id])
-        self.assertEqual(ctx["get_ids"], [b.id])
-        self.assertIsNotNone(ctx["verdict"])
-        self.assertEqual(ctx["verdict"]["noise"], 9.0)   # 1v1 band, not 2v2
+        players = [("a", 90, 72), ("b", 40, 48), ("c", 60, 80)]
+        for dollars in (False, True):
+            with self.subTest(dollars=dollars), self._mlb_trade_board(players, dollars=dollars):
+                ctx = app_module._build_trade_page_context({"give": "a,c", "get": "a,b"})
+                clean = app_module._build_trade_page_context({"give": "c", "get": "b"})
+                self.assertEqual((ctx["give_ids"], ctx["get_ids"]), (["c"], ["b"]))
+                self.assertEqual(ctx["verdict"], clean["verdict"])
+                self.assertEqual(ctx["verdict"]["in_dollars"], dollars)
+                # A 5x5 band of 9 display points converts to $3.60 at 2.5 points per dollar.
+                self.assertEqual(ctx["verdict"]["noise"], 3.6 if dollars else 9.0)
+                self.assertEqual(ctx["verdict"]["favored_side"], "give")
 
     def test_trade_no_per_source_ranks_leak(self):
         # ToS: the page shows ValuCast value/rank ONLY -- no outside-board source.
@@ -3327,105 +3336,23 @@ class TestTradeAnalyzer(unittest.TestCase):
         env.get_template("trade.html")  # raises TemplateNotFound / syntax error on failure
 
 
-class TestTodayStrip(unittest.TestCase):
-    """Front-door "Latest on ValuCast" digest (7/3 landscape review, Batch 1)."""
+@pytest.mark.parametrize("url", ["/", "/dynasty", "/prospects", "/redraft"])
+def test_boards_never_promote_raw_buys_or_new_consensus_calls(monkeypatch, url):
+    real_load = app_module._load_artifact
 
-    def setUp(self):
-        self.client = app.test_client()
-        app.config["TESTING"] = True
+    def unapproved(path):
+        if Path(path).name == "valucast_prospect_buys.json":
+            return {"board": [{"name": "Unapproved recommendation", "score": 91}]}
+        return real_load(path)
 
-    def test_front_door_carries_daily_digest_and_ledger_counts(self):
-        html = self.client.get("/").data.decode("utf-8")
-        self.assertIn("Latest on ValuCast", html)
-        self.assertIn("calls tracked publicly", html)
-        self.assertIn("Receipts open", html)
-        # 7/14 declutter: the freshness badge is gone from the front door — the
-        # prov-line and toolbar "Updated" stamps carry freshness now.
-        self.assertNotIn("freshness-badge", html)
-        # The strip must never leak a pre-gate success RATE — counts only.
-        import re
-        strip = re.search(r'class="today-ledger".*?</a>', html, re.S)
-        self.assertIsNotNone(strip)
-        self.assertNotIn("%", strip.group(0))
-
-    def test_digest_renders_on_all_horizons(self):
-        for url in ("/?mode=dd_dynasty", "/?mode=prospects"):
-            html = self.client.get(url).data.decode("utf-8")
-            self.assertIn("Latest on ValuCast", html, url)
-
-    def test_digest_degrades_to_nothing_when_artifacts_missing(self):
-        import app as app_module
-        from unittest.mock import patch
-        with patch.object(app_module, "_load_movers_payload", return_value={}), \
-             patch.object(app_module, "_load_artifact", return_value=None):
-            self.assertEqual(app_module._front_door_digest(), {})
-            html = self.client.get("/").data.decode("utf-8")
-        self.assertEqual(html.count("today-strip"), 0)
-        # Page itself still healthy.
-        self.assertIn("rankings-table", html)
-
-    def test_digest_today_cells_render_when_present_and_fail_soft(self):
-        """Two "logged today" cells (receipts logged, gaps claims resolved) appear
-        only when their count is > 0, carry NO percent sign, and drop cleanly when
-        the artifact is absent."""
-        from datetime import date
-        today = date.today().isoformat()
-
-        receipts_artifact = {"receipts": [
-            {"logged_at": today + "T01:00:00+00:00"},
-            {"logged_at": today + "T02:00:00+00:00"},
-            {"logged_at": "2026-01-01T00:00:00+00:00"},  # a different day, excluded
-        ]}
-        gaps_ledger = {"claims": [
-            {"resolved_date": today}, {"resolved_date": today}, {"resolved_date": today},
-            {"resolved_date": "2026-01-01"},  # excluded
-            {"resolved_date": None},          # excluded
-        ]}
-
-        def fake_load(path):
-            p = str(path)
-            if "valucast_call_up_receipts.json" in p:
-                return receipts_artifact
-            return None
-
-        with patch.object(app_module, "_load_artifact", side_effect=fake_load), \
-             patch.object(app_module, "_load_gaps_ledger", return_value=gaps_ledger):
-            digest = app_module._front_door_digest()
-        self.assertEqual(digest.get("receipts_today"), 2)
-        self.assertEqual(digest.get("gaps_resolved_today"), 3)
-
-        # Render: cells present, no percent sign leaks in.
-        with patch.object(app_module, "_load_artifact", side_effect=fake_load), \
-             patch.object(app_module, "_load_gaps_ledger", return_value=gaps_ledger):
-            html = self.client.get("/").data.decode("utf-8")
-        self.assertIn("Receipts logged today", html)
-        self.assertIn("Claims resolved today", html)
-
-        # Fail-soft: absent artifacts -> no cells, no crash.
-        with patch.object(app_module, "_load_movers_payload", return_value={}), \
-             patch.object(app_module, "_load_artifact", return_value=None), \
-             patch.object(app_module, "_load_gaps_ledger", return_value={}):
-            digest = app_module._front_door_digest()
-        self.assertNotIn("receipts_today", digest)
-        self.assertNotIn("gaps_resolved_today", digest)
-
-    def test_top_buy_cell_hides_when_aotc_held(self):
-        # 7/17 nav audit P1: the today-strip's "Top buy" cell linked /buys
-        # unconditionally, while the primary nav + backfields.html both
-        # correctly gate the same destination on aotc_hold.
-        html = self.client.get("/").data.decode("utf-8")
-        self.assertIn('href="/buys"', html)
-        self.assertIn("Top buy", html)
-
-        original = app_module.AHEAD_OF_THE_CURVE_HOLD
-        app_module.AHEAD_OF_THE_CURVE_HOLD = True
-        try:
-            held_html = self.client.get("/").data.decode("utf-8")
-        finally:
-            app_module.AHEAD_OF_THE_CURVE_HOLD = original
-        self.assertNotIn("Top buy", held_html)
-        # The rest of the strip (movers/callups) still renders.
-        self.assertIn("Latest on ValuCast", held_html)
+    monkeypatch.setattr(app_module, "_load_artifact", unapproved)
+    monkeypatch.setattr(app_module, "AHEAD_OF_THE_CURVE_HOLD", False)
+    response = app.test_client().get(url)
+    assert response.status_code == 200
+    body = response.get_data(as_text=True)
+    for claim in ("Unapproved recommendation", "Newest call:", "Receipts logged today",
+                  "calls tracked publicly", "Top buy", "Check our record"):
+        assert claim not in body
 
 
 class TestFamiliarNameOnRamp(unittest.TestCase):
@@ -3524,7 +3451,7 @@ class TestTrustGrammarAndCards(unittest.TestCase):
         with patch.object(app_module, "AHEAD_OF_THE_CURVE_HOLD", False), patch.object(
             app_module, "_select_buy_source", return_value=(buy_store, "valucast_buys")
         ), patch.object(app_module, "_indexed_artifact_rows", return_value=reports):
-            html = self.client.get("/buys").data.decode("utf-8")
+            html = self.client.get("/prospects/buys").data.decode("utf-8")
         # Scarcity + funnel disclosure at point of use.
         self.assertIn("of the pool by design", html)
         self.assertIn("active-MLB call-ups excluded", html)
@@ -3539,7 +3466,7 @@ class TestTrustGrammarAndCards(unittest.TestCase):
         with patch.object(app_module, "AHEAD_OF_THE_CURVE_HOLD", False), patch.object(
             app_module, "_select_buy_source", return_value=(buy_store, "unavailable")
         ):
-            unavailable = self.client.get("/buys").data.decode("utf-8")
+            unavailable = self.client.get("/prospects/buys").data.decode("utf-8")
         self.assertIn("buys board will return", unavailable)
         self.assertNotIn("of the pool by design", unavailable)
         self.assertNotIn('class="buys-row"', unavailable)
@@ -3550,14 +3477,14 @@ class TestTrustGrammarAndCards(unittest.TestCase):
         def spans(html):
             return [int(m) for m in _re.findall(r'aria-label="(\d+)-day value trend', html)]
 
-        default_spans = spans(self.client.get("/buys").data.decode("utf-8"))
-        windowed = self.client.get("/buys?window=7")
+        default_spans = spans(self.client.get("/prospects/buys").data.decode("utf-8"))
+        windowed = self.client.get("/prospects/buys?window=7")
         self.assertEqual(windowed.status_code, 200)
         seven_spans = spans(windowed.data.decode("utf-8"))
         if seven_spans:
             self.assertLessEqual(max(seven_spans), 7)
         # Junk window falls back to the default view, never a 500.
-        junk = self.client.get("/buys?window=999").data.decode("utf-8")
+        junk = self.client.get("/prospects/buys?window=999").data.decode("utf-8")
         self.assertEqual(spans(junk), default_spans)
 
     def test_movers_shows_qualification_thresholds(self):
@@ -3575,7 +3502,7 @@ class TestTrustGrammarAndCards(unittest.TestCase):
         )
         sides = (payload.get("windows") or {}).get(f"{DEFAULT_MOVER_WINDOW}d") or payload
         mover_count = len(sides.get("rising") or []) + len(sides.get("cooling") or [])
-        html = self.client.get("/movers").data.decode("utf-8")
+        html = self.client.get("/prospects/movers").data.decode("utf-8")
         if mover_count:
             # Plan 013: the cap fineprint is two-sided — Rising capped at the current
             # top-N, Cooling qualified at the window start (a faller can drop past it).
@@ -3587,13 +3514,13 @@ class TestTrustGrammarAndCards(unittest.TestCase):
             self.assertIn("0 movers", html)
 
     def test_provenance_line_on_every_board(self):
-        for path in ("/", "/movers", "/ledger", "/cards"):
+        for path in ("/", "/prospects/movers", "/methodology/historical-calls", "/cards"):
             html = self.client.get(path).data.decode("utf-8")
-            self.assertIn("publicly scored", html, path)
-            self.assertIn("free, no login", html, path)
+            self.assertIn('href="/methodology"', html, path)
+            self.assertNotIn("publicly scored</a>", html, path)
 
     def test_ledger_hero_carries_metadata_subtitle(self):
-        html = self.client.get("/ledger").data.decode("utf-8")
+        html = self.client.get("/methodology/historical-calls").data.decode("utf-8")
         self.assertIn("calls tracked since", html)
 
     def test_new_chip_on_opt_in_valucast_source(self):
@@ -4375,7 +4302,7 @@ class TestModelsRegistryPage(unittest.TestCase):
             app_mod._ARTIFACT_CACHE.clear()
 
     def test_footer_links_models_on_board_page(self):
-        self.assertIn(b"/models", self.client.get("/ledger").data)
+        self.assertIn(b"/models", self.client.get("/methodology/historical-calls").data)
 
     def test_methodology_cross_links_models(self):
         body = self.client.get("/methodology").data.decode()
@@ -4402,10 +4329,10 @@ class TestModelsRegistryPage(unittest.TestCase):
         ]
         self.assertNotIn('href="/receipts"', models_main)
         self.assertNotIn('href="/receipts"', methodology_main)
-        self.assertRegex(models_body, r'href="/receipts"[^>]*is-held')
+        self.assertNotIn('href="/receipts"', models_body)
         # The Ledger link is a separate, unheld surface and must stay.
-        self.assertIn("/ledger", models_body)
-        self.assertIn("/ledger", methodology_body)
+        self.assertIn("/ledger", models_main)
+        self.assertIn("/methodology/historical-calls", methodology_main)
 
 
 class TestModelRegistryValidator(unittest.TestCase):
@@ -4587,41 +4514,41 @@ class TestBoardTimeMachineRoute(unittest.TestCase):
         return response, response.data.decode("utf-8")
 
     def test_clean_date_renders_as_of_banner_and_today_link(self):
-        response, html = self._get(f"/board/{self.post_date}")
+        response, html = self._get(f"/prospects/archive/{self.post_date}")
         self.assertEqual(response.status_code, 200)
         self.assertIn("BOARD AS OF", html)
-        self.assertIn("View today's board", html)
+        self.assertIn('href="/prospects">Current prospect board', html)
         self.assertIn('href="/"', html)
         self.assertIn("9.9.9", html)            # the archive's own rank_version
         self.assertIn("Fixture Player 1", html)
 
     def test_pre_baseline_date_shows_disclosure_flag(self):
-        response, html = self._get(f"/board/{self.pre_date}")
+        response, html = self._get(f"/prospects/archive/{self.pre_date}")
         self.assertEqual(response.status_code, 200)
         self.assertIn("Pre-baseline date", html)
         self.assertIn("/methodology#board-time-machine", html)
 
     def test_clean_date_has_no_pre_baseline_notice(self):
-        _, html = self._get(f"/board/{self.post_date}")
+        _, html = self._get(f"/prospects/archive/{self.post_date}")
         self.assertNotIn("Pre-baseline date", html)
 
     def test_unknown_date_renders_honest_unavailable_state(self):
-        response, html = self._get("/board/2019-01-01")
+        response, html = self._get("/prospects/archive/2019-01-01")
         self.assertEqual(response.status_code, 200)
         self.assertIn("No board was published", html)
         self.assertIn(self.pre_date, html)       # real archive range disclosed
         self.assertIn(self.post_date, html)
-        self.assertIn("today's board", html)
+        self.assertIn('href="/prospects">the current prospect board', html)
         # Never a fabricated board: no fixture rows render on the unavailable page.
         self.assertNotIn("Fixture Player", html)
 
     def test_nearest_date_offered_as_itself_not_substituted(self):
-        _, html = self._get("/board/2019-01-01")
-        self.assertIn(f'href="/board/{self.pre_date}"', html)
+        _, html = self._get("/prospects/archive/2019-01-01")
+        self.assertIn(f'href="/prospects/archive/{self.pre_date}"', html)
         self.assertNotIn("BOARD AS OF", html)
 
     def test_no_per_source_ranks_in_html(self):
-        _, html = self._get(f"/board/{self.post_date}")
+        _, html = self._get(f"/prospects/archive/{self.post_date}")
         self.assertIn("~P#8", html)              # aggregate median renders
         self.assertIn("5 boards", html)          # with the board count
         for token in ("fg_ord", "hkb", "source_ranks"):
@@ -4629,11 +4556,11 @@ class TestBoardTimeMachineRoute(unittest.TestCase):
 
     def test_path_traversal_and_junk_dates_fail_soft(self):
         for path in (
-            "/board/..%2f..%2fetc",
-            "/board/....",
-            "/board/not-a-date",
-            f"/board/{self.post_date}%2F..%2Fx",
-            "/board/%2e%2e%2f%2e%2e",
+            "/prospects/archive/..%2f..%2fetc",
+            "/prospects/archive/....",
+            "/prospects/archive/not-a-date",
+            f"/prospects/archive/{self.post_date}%2F..%2Fx",
+            "/prospects/archive/%2e%2e%2f%2e%2e",
         ):
             response = self.client.get(path)
             self.assertIn(response.status_code, (200, 404), path)
@@ -4643,18 +4570,18 @@ class TestBoardTimeMachineRoute(unittest.TestCase):
                 self.assertNotIn("Fixture Player", html, path)
 
     def test_board_landing_shows_latest_available_date(self):
-        response, html = self._get("/board")
+        response, html = self._get("/prospects/archive")
         self.assertEqual(response.status_code, 200)
         self.assertIn("BOARD AS OF", html)
         self.assertIn("Fixture Player 1", html)
 
     def test_date_form_get_redirects_to_canonical_path(self):
-        response = self.client.get(f"/board?date={self.post_date}")
+        response = self.client.get(f"/prospects/archive?date={self.post_date}")
         self.assertEqual(response.status_code, 302)
-        self.assertTrue(response.headers["Location"].endswith(f"/board/{self.post_date}"))
+        self.assertTrue(response.headers["Location"].endswith(f"/prospects/archive/{self.post_date}"))
 
     def test_invalid_form_date_is_honest_not_500(self):
-        response, html = self._get("/board?date=not-a-date")
+        response, html = self._get("/prospects/archive?date=not-a-date")
         self.assertEqual(response.status_code, 200)
         self.assertIn("No board was published", html)
 
@@ -4666,18 +4593,18 @@ class TestBoardTimeMachineRoute(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         app_module.board_time_machine_store = BoardTimeMachineStore(Path(tmp.name))
-        response, html = self._get("/board")
+        response, html = self._get("/prospects/archive")
         self.assertEqual(response.status_code, 200)
         self.assertIn("archive is empty", html)
 
     def test_prev_next_omitted_at_archive_ends_never_dead(self):
         # Oldest archived date: next only — no prev link exists at all.
-        _, html = self._get(f"/board/{self.pre_date}")
-        self.assertIn(f'rel="next" href="/board/{self.post_date}"', html)
+        _, html = self._get(f"/prospects/archive/{self.pre_date}")
+        self.assertIn(f'rel="next" href="/prospects/archive/{self.post_date}"', html)
         self.assertNotIn('rel="prev"', html)
         # Newest archived date: prev only — no next link exists at all.
-        _, html = self._get(f"/board/{self.post_date}")
-        self.assertIn(f'rel="prev" href="/board/{self.pre_date}"', html)
+        _, html = self._get(f"/prospects/archive/{self.post_date}")
+        self.assertIn(f'rel="prev" href="/prospects/archive/{self.pre_date}"', html)
         self.assertNotIn('rel="next"', html)
 
     def test_prev_next_step_adjacent_entries_mid_archive(self):
@@ -4686,19 +4613,19 @@ class TestBoardTimeMachineRoute(unittest.TestCase):
         # EPOCH_DATE sits between the pre (-1) / post (+1) fixtures; links must
         # step to adjacent archive ENTRIES, not calendar days.
         self._write_board(EPOCH_DATE)
-        _, html = self._get(f"/board/{EPOCH_DATE}")
-        self.assertIn(f'rel="prev" href="/board/{self.pre_date}"', html)
-        self.assertIn(f'rel="next" href="/board/{self.post_date}"', html)
+        _, html = self._get(f"/prospects/archive/{EPOCH_DATE}")
+        self.assertIn(f'rel="prev" href="/prospects/archive/{self.pre_date}"', html)
+        self.assertIn(f'rel="next" href="/prospects/archive/{self.post_date}"', html)
 
     def test_era_chip_on_pre_baseline_heading_only(self):
-        _, html = self._get(f"/board/{self.pre_date}")
+        _, html = self._get(f"/prospects/archive/{self.pre_date}")
         self.assertIn("PRE-BASELINE ERA", html)
         self.assertIn("Pre-baseline date", html)   # chip points, notice remains
-        _, html = self._get(f"/board/{self.post_date}")
+        _, html = self._get(f"/prospects/archive/{self.post_date}")
         self.assertNotIn("PRE-BASELINE ERA", html)
 
     def test_picker_options_human_text_iso_values(self):
-        _, html = self._get(f"/board/{self.post_date}")
+        _, html = self._get(f"/prospects/archive/{self.post_date}")
         self.assertIn(
             f'<option value="{self.post_date}" selected>'
             f"{self._editorial(self.post_date)}</option>",
@@ -4710,7 +4637,7 @@ class TestBoardTimeMachineRoute(unittest.TestCase):
         )
 
     def test_archive_span_fineprint(self):
-        _, html = self._get("/board")
+        _, html = self._get("/prospects/archive")
         self.assertIn("2 boards archived", html)
         self.assertIn(
             f"{self._editorial(self.pre_date)} &rarr; {self._editorial(self.post_date)}", html
@@ -4721,13 +4648,116 @@ class TestBoardTimeMachineRoute(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn('id="board-time-machine"', html)
         self.assertIn("<h3>The Archives: committed boards, replayed</h3>", html)
-        self.assertIn('href="/board">Archives</a>', html)
+        self.assertIn('href="/prospects/archive">Prospect board archive</a>', html)
         self.assertNotIn("Board Time Machine", html)
         self.assertIn("re-baseline", html)
 
     def test_site_nav_links_time_machine(self):
-        _, html = self._get("/board")
-        self.assertIn('href="/board" aria-current="page">Archives</a>', html)
+        _, html = self._get("/prospects/archive")
+        self.assertIn('href="/prospects" class="site-nav-link" aria-current="location"', html)
         self.assertIn("<title>The Archives | ValuCast</title>", html)
         self.assertIn("THE ARCHIVES", html)
         self.assertNotIn("Time Machine", html)
+
+
+@pytest.mark.parametrize("scenario", ("matching", "different_rates", "other_sample", "other_year", "missing_pa", "different_levels", "missing_hr"))
+def test_prospect_png_hitter_total_uses_own_complete_season_lines(monkeypatch, scenario):
+    from PIL import ImageDraw
+    from prospects.milb_translation import combined_season_stat_line
+    from web.public_snapshot_models import PublicSnapshotRow
+
+    levels = [
+        dict(level="AA", plate_appearances=100, at_bats=50, hits=15, walks=40,
+             avg=.300, obp=.550, slg=.420, ops=.970, doubles=3, triples=0, home_runs=1),
+        dict(level="A+", plate_appearances=100, at_bats=90, hits=18, walks=8,
+             avg=.200, obp=.260, slg=.300, ops=.560, doubles=3, triples=0, home_runs=2),
+    ]
+    for item in levels:
+        item.update(mlbam_id=12345, role="hitter", stolen_bases=2)
+    history = [{**item, "season": 2026} for item in levels]
+    if scenario == "other_sample":
+        history = history[:1]
+    line = combined_season_stat_line(history, "hitter", 2026)
+    if scenario == "different_rates":
+        # Both feeds cover the same season, levels and PA. The card owns the total.
+        line["ops"] = .869
+        levels[0]["ops"] = .900
+        levels[1]["ops"] = .834  # Their PA-weighted OPS is .867.
+    if scenario == "missing_pa":
+        levels[1].pop("plate_appearances")
+    if scenario == "missing_hr":
+        levels[1].pop("home_runs")
+    if scenario == "different_levels":
+        levels[1]["level"] = "AAA"
+    if scenario == "other_year":
+        levels[1]["season"] = 2025
+    index = app_module._index_milb_season_stats({
+        "season": 2026, "source": "mlb_statsapi_season_stats", "hitters": levels})
+    monkeypatch.setattr(app_module, "MILB_SEASON_STATS_BY_MLBAM", index)
+    row = PublicSnapshotRow.from_snapshot(dict(
+        id="fixture", mlbam_id=12345, name="Invented Hitter", player_type="prospect",
+        role="hitter", positions=["SS"], rank=1, value=50, value_scale="0-100",
+        value_source="prospect_model", updated_at="2026-09-01", confidence="medium",
+        context={"combined_season_stat_line": line}, combined_season_stat_line=line,
+    ))
+    assert app_module.prospect_percentiles.card_line(row).line == line
+    monkeypatch.setattr(app_module, "prospect_pool", {key: [line[key]] for key in ("avg", "slg", "ops")})
+    monkeypatch.setattr(type(row), "peak_shape_items", property(lambda _: (
+        {"label": "Invented peak", "grade": 40, "metrics": "Historical benchmark"},)))
+    drawn = []
+    orig = ImageDraw.ImageDraw.text
+    def record(draw, xy, text, *args, **kwargs):
+        drawn.append((xy[1], str(text)))
+        return orig(draw, xy, text, *args, **kwargs)
+    monkeypatch.setattr(ImageDraw.ImageDraw, "text", record)
+    png = app_module._prospect_player_card_png(row)
+    assert png.startswith(b"\x89PNG\r\n\x1a\n")
+    y = next(y for y, text in drawn if text == "Total")
+    cells = [text for height, text in drawn if height == y]
+
+    if scenario in {"matching", "different_rates", "missing_hr"}:
+        assert cells[2:6] == [f"{line[key]:.3f}" for key in ("avg", "obp", "slg", "ops")]
+    else:
+        assert cells[2:6] == ["---"] * 4
+    assert cells[6:8] == ["---" if scenario == "missing_hr" else "3", "4"]
+    if scenario == "different_rates":
+        monkeypatch.setattr(app_module.dd_store, "get_by_id", lambda _: row)
+        response = app_module.app.test_client().get(
+            "/player/fixture?mode=prospects", headers={"HX-Request": "true"})
+        assert response.status_code == 200
+        assert b".869" in response.data
+        assert "0.867" not in cells
+    labels = [text for _, text in drawn]
+    assert "Current skills vs. qualified prospects (all levels)" in labels
+    assert "Production" in labels
+    assert "Invented peak" not in labels
+    assert not any("projected peak" in text.lower() for text in labels)
+
+
+def test_prospect_png_pitcher_rates_follow_card_line(monkeypatch):
+    from PIL import ImageDraw
+    from web.public_snapshot_models import PublicSnapshotRow
+
+    line = dict(role="pitcher", season=2026, levels=["AA", "A+"], ip=60,
+                sample=60, sample_unit="IP", era=3.42, whip=1.17, k_bb_pct=18)
+    row = PublicSnapshotRow.from_snapshot(dict(
+        id="pitcher-fixture", name="Invented Pitcher", mlbam_id=54321, player_type="prospect",
+        role="pitcher", positions=["SP"], rank=1, value=50, value_scale="0-100",
+        value_source="prospect_model", updated_at="2026-09-01", confidence="medium",
+        context={"combined_season_stat_line": line}, combined_season_stat_line=line))
+    levels = [dict(mlbam_id=54321, role="pitcher", season=2026, level=level,
+                   innings_pitched=30, strikeouts=35, walks=10)
+              for level in ("AA", "A+")]
+    monkeypatch.setattr(app_module, "MILB_SEASON_STATS_BY_MLBAM", {"54321": levels})
+    table = []
+    original = ImageDraw.ImageDraw.text
+
+    def record(draw, xy, value, *args, **kwargs):
+        table.append((xy[1], str(value)))
+        return original(draw, xy, value, *args, **kwargs)
+
+    monkeypatch.setattr(ImageDraw.ImageDraw, "text", record)
+    assert app_module._prospect_player_card_png(row).startswith(b"\x89PNG")
+    total_y = next(y for y, value in table if value == "Total")
+    cells = [value for y, value in table if y == total_y]
+    assert cells[2:6] == ["3.42", "1.17", "70", "20"]

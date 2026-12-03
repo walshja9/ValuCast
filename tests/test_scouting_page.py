@@ -310,52 +310,14 @@ def test_primary_nav_leads_with_boards_and_trade_and_groups_research_routes():
     site_nav = re.search(r'<nav class="site-nav".*?</nav>', html, re.S).group(0)
     primary, research = site_nav.split('<details class="site-nav-research">', 1)
     assert re.findall(r'<a href="([^"]+)"', primary) == ["/dynasty", "/prospects", "/redraft", "/trade"]
-    for marker in (
-        'href="/movers">Movers</a>',
-        'href="/buys">Buys</a>',
-        'href="/receipts">Receipts</a>',
-        'href="/backfields">Farm Systems</a>',
-        'href="/gaps">Disagreements</a>',
-        'href="/ledger">The Ledger</a>',
-        'href="/glossary">Glossary</a>',
-        'href="/board">Archives</a>',
-        'href="/map">Map</a>',
-        'href="/methodology">Methodology</a>',
-    ):
-        assert marker in research
-    assert 'href="/intelligence"' not in site_nav
-    assert 'href="/intelligence">Intelligence Hub</a>' in html
-    # Intelligence Hub and Scouting remain contextual/footer destinations.
+    assert re.findall(r'<a href="([^"]+)"', research) == ["/methodology"]
+    assert 'id="vc-theme-toggle"' in research
     assert 'href="/scouting"' not in site_nav
 
-    ledger_nav = re.search(
-        r'<nav class="site-nav".*?</nav>',
-        client.get("/ledger").data.decode("utf-8"),
-        re.S,
-    ).group(0)
-    assert '<details class="site-nav-research has-current">' in ledger_nav
-    assert 'href="/ledger" aria-current="page">The Ledger</a>' in ledger_nav
-
-
-def test_primary_nav_hold_flags_keep_honest_anchor_positions(monkeypatch):
-    import re
-
-    # A hold changes status, not the header's information architecture.
-    import app as app_module
-
-    monkeypatch.setattr(app_module, "AHEAD_OF_THE_CURVE_HOLD", True)
-    monkeypatch.setattr(app_module, "RECEIPTS_HOLD", True)
-    html = app.test_client().get("/").data.decode("utf-8")
-    site_nav = re.search(r'<nav class="site-nav".*?</nav>', html, re.S).group(0)
-
-    for path, label in (("/buys", "Buys"), ("/receipts", "Receipts")):
-        anchor = re.search(rf'<a href="{path}"[^>]*>.*?</a>', site_nav, re.S).group(0)
-        assert "is-held" in anchor
-        assert f'aria-label="{label}, temporarily held"' in anchor
-        assert '<span class="site-nav-held" aria-hidden="true">Held</span>' in anchor
-
-    assert site_nav.index('href="/movers"') < site_nav.index('href="/buys"')
-    assert site_nav.index('href="/buys"') < site_nav.index('href="/receipts"')
+    ledger_nav = re.search(r'<nav class="site-nav".*?</nav>',
+                          client.get("/methodology/historical-calls").get_data(as_text=True),
+                          re.S).group(0)
+    assert 'href="/methodology" aria-current="location">Methodology' in ledger_nav
 
 
 def test_primary_nav_research_menu_has_interaction_and_mobile_styles():

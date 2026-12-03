@@ -133,9 +133,11 @@ def test_gaps_page_drift_locks_to_the_committed_artifact():
     )
     import app as app_module
     client = app_module.app.test_client()
-    html = client.get("/gaps").data.decode("utf-8")
+    html = client.get("/methodology/historical-calls/disagreements").data.decode("utf-8")
 
-    assert "WHERE WE DISAGREE" in html
+    outside_date = artifact.get("board_min_date")
+    current = outside_date and app_module._within_stale_window(outside_date)
+    assert ("WHERE WE DISAGREE" if current else "Historical disagreements") in html
     for row in artifact["higher"][:3] + artifact["lower"][:3]:
         assert row["name"] in html
         assert f"~#{row['consensus_rank']}" in html
@@ -192,9 +194,7 @@ def test_gaps_wired_into_nav_llms_and_daily_build():
     assert "scripts/validate_gaps_claim_ledger.py" in validate
     workflow = (ROOT / ".github" / "workflows" / "daily-public-data.yml").read_text(encoding="utf-8")
     assert "data/models/valucast_consensus_gap.json" in workflow
-    # Destination ownership stays in the primary nav; the horizon partial carries
-    # only Redraft, Dynasty, and Prospects.
-    nav = (ROOT / "templates" / "base.html").read_text(encoding="utf-8")
-    assert '/gaps' in nav
+    ledger = (ROOT / "templates" / "track_record.html").read_text(encoding="utf-8")
+    assert '/methodology/historical-calls/disagreements' in ledger
     llms = (ROOT / "static" / "llms.txt").read_text(encoding="utf-8")
     assert "valucast.app/gaps" in llms

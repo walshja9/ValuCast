@@ -3,7 +3,6 @@
 
 {% block content %}
 {% from "partials/_editorial_date.html" import editorial_date %}
-{% from "partials/_board_nav.html" import board_nav with context %}
 {% set dynasty_editor = horizon == 'dynasty' and preset_value_enabled and dd_schema_version == '1.1' %}
 <form id="league-setup"
       hx-history="false"
@@ -23,20 +22,10 @@
         {% if dd_generated_at %}<span class="board-vintage" title="ValuCast public snapshot">Updated <time datetime="{{ dd_generated_at[:10] }}"><span class="discovery-desktop">{{ editorial_date(dd_generated_at) }}</span><span class="discovery-phone">{{ editorial_date(dd_generated_at)|title|truncate(3, true, '', 0) }} {{ dd_generated_at[8:10]|int }}, {{ dd_generated_at[:4] }}</span></time></span>{% endif %}
     </header>
     {% else %}
-    <section class="positioning-strip" aria-labelledby="positioning-title">
-        <h2 id="positioning-title">Independent prospect intelligence, translated for your dynasty league.</h2>
-        {% if mode == 'prospects' %}<p>Ranked by dynasty value: what prospects at this scouting rank and role went on to earn in MLB, in the same unit as MLB players. The scouting score and rank are on each card.</p>{% endif %}
-        <p>ValuCast evaluates players independently, then turns that evidence into league-aware rankings, values, trades, buys, and call-up decisions.</p>
-    </section>
-
-    {{ board_nav(active=horizon, dd_available=dd_available, aria='Board horizon') }}
-
-    {# 7/14 declutter: freshness badge and on-ramp strip dropped from the front
-       door — the prov-line and the footer "Updated" line carry freshness, and the
-       on-ramp's differ-from-the-field job is covered by the today-strip ledger
-       line + /gaps (partial kept; tests render it directly). #}
-    {% include "partials/_today_strip.html" %}
-
+    <header class="positioning-strip">
+        <h1>{{ 'Prospect rankings' if horizon == 'prospects' else 'Redraft rankings' }}</h1>
+        {% if as_of %}<p>Updated {{ editorial_date(as_of) }}</p>{% endif %}
+    </header>
     {% if horizon == 'redraft' %}
     {% include "partials/_welcome_strip.html" %}
     {% endif %}
@@ -195,7 +184,7 @@
     {% else %}{# prospects #}
     <div class="rank-toolbar rank-toolbar-locked glass" id="rank-toolbar">
         <span class="config-summary-line">
-            <span class="config-summary">Independent prospect evaluation, league-aware value, current evidence, and actionable signals.{% if dd_generated_at %} - Updated {{ editorial_date(dd_generated_at) }}{% endif %}</span>
+            <span class="config-summary"><strong>Default order.</strong> Ranked by dynasty value: what prospects at this scouting rank and role went on to earn in MLB, in the same unit as MLB players. The scouting score and rank are on each card.{% if dd_generated_at %} - Updated {{ editorial_date(dd_generated_at) }}{% endif %}</span>
             <span class="board-source">Board source: ValuCast public snapshot</span>
         </span>
         {# No visible knobs on this horizon, so the form must carry the league
@@ -255,6 +244,18 @@
     {% include "partials/prospect_category_fit.html" %}
     {% endif %}
 
+{% if horizon == 'prospects' %}
+<details class="prospect-tools"><summary>Prospect tools</summary>
+<nav class="feature-links" aria-label="Prospect tools">
+    <a href="/prospects/movers">Prospect movers</a>
+    <a href="/farms">Farm systems</a>
+    <a href="/prospects/backfields#call-up-desk">Call-up desk</a>
+    <a href="/prospects/archive">Prospect board archive</a>
+    <a href="/scouting">Scouting reports</a>
+    <a href="/discipline-leaders">Plate-discipline leaders</a>
+</nav>
+</details>
+{% endif %}
 <section id="my-players" class="my-players" aria-live="polite" hidden></section>
 <div id="rankings-container" tabindex="0" role="region" aria-label="Player rankings">
     {% if mode == 'dd_dynasty' or mode == 'prospects' %}
@@ -265,8 +266,9 @@
 </div>
 </form>
 {% if horizon == 'dynasty' %}
-{{ board_nav(active=horizon, dd_available=dd_available, aria='Board horizon') }}
-{% include "partials/_today_strip.html" %}
+<nav class="feature-links" aria-label="Dynasty tools">
+    <a href="/dynasty/map">Age vs. dynasty score (5×5)</a>
+</nav>
 {% endif %}
 {% if dynasty_editor %}{% include "partials/dynasty_mobile_settings.html" %}{% endif %}
 

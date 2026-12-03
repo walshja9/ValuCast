@@ -63,13 +63,17 @@ _SAVANT_CSV = (
     "&minors=true&game_date_gt={day}&game_date_lt={day}&player_type=pitcher"
 )
 _AAA_TEAMS_URL = "https://statsapi.mlb.com/api/v1/teams?sportId=11&season={season}"
+_AAA_SCHEDULE_URL = "https://statsapi.mlb.com/api/v1/schedule?sportId=11&date={day}"
+_NO_PLAY_STATES = {"Cancelled", "Canceled", "Postponed"}
+_CSV_ROW_CAP = 25_000
+_REQUIRED_CSV_FIELDS = {"game_date", "game_pk", "home_team", "pitcher", "batter", "description",
+                        "pitch_type", "release_speed", "launch_speed"}
 _USER_AGENT = "Mozilla/5.0 (ValuCast AAA statcast fetch)"
 _TIMEOUT = 60
 _RATE_LIMIT_SECONDS = 0.15
 _FLUSH_EVERY = 25
 
-# AAA seasons open in late March / early April; a fixed early anchor is safe because
-# the endpoint returns 0 rows for empty days (skipped without caching).
+# AAA seasons open in late March / early April. Earlier empty dates need schedule evidence.
 _SEASON_START_MONTH_DAY = (3, 20)
 
 # Incremental-mode safety budget: at most this many NEW game_dates per run (a stale
@@ -135,17 +139,73 @@ def fetch_aaa_abbreviations(season: int) -> set[str]:
     return {a for a in abbrs if a}
 
 
-def fetch_day_rows(day: str, aaa_abbrevs: set[str]) -> list[dict]:
-    """Fetch one game_date's minors CSV and return AAA-only rows.
+def _verify_empty_aaa_day(day: str) -> None:
+    """A valid empty minors CSV alone cannot distinguish an off day from missing coverage."""
+    schedule = json.loads(_read_with_retry(_AAA_SCHEDULE_URL.format(day=day)))
+    if not isinstance(schedule, dict):
+        raise ValueError(f"Invalid AAA schedule for {day}")
+    total, dates = schedule.get("totalGames"), schedule.get("dates")
+    if type(total) is not int or total < 0 or not isinstance(dates, list):
+        raise ValueError(f"Incomplete AAA schedule for {day}")
+    if total == 0 and dates == []:
+        return
+    if len(dates) != 1 or not isinstance(dates[0], dict) or dates[0].get("date") != day:
+        raise ValueError(f"AAA schedule does not cover {day}")
+    games = dates[0].get("games")
+    if not isinstance(games, list) or len(games) != total or dates[0].get("totalGames", total) != total:
+        raise ValueError(f"Incomplete AAA game list for {day}")
+    game_ids = set()
+    for game in games:
+        if not isinstance(game, dict) or game.get("officialDate") != day:
+            raise ValueError(f"AAA schedule game date mismatch for {day}")
+        pk = game.get("gamePk")
+        if type(pk) is not int or pk <= 0 or pk in game_ids:
+            raise ValueError(f"Invalid or duplicate game ID in AAA schedule for {day}")
+        game_ids.add(pk)
+        if "sport" in game and (not isinstance(game["sport"], dict) or game["sport"].get("id") != 11):
+            raise ValueError(f"Wrong sport in AAA schedule for {day}")
+        if (game.get("status") or {}).get("detailedState") not in _NO_PLAY_STATES:
+            raise ValueError(f"AAA games on {day} are unaccounted for in the pitch CSV")
+        _verify_game_never_started(pk, day)
 
-    One request == one game_date (the 25k-row cap makes wider windows unsafe). Rows
-    are filtered to AAA by home_team membership in the StatsAPI abbreviation set.
-    """
+
+def _verify_game_never_started(game_pk: int, day: str) -> None:
+    """A postponement label alone does not rule out a partial game."""
+    feed = json.loads(_read_with_retry(f"https://statsapi.mlb.com/api/v1.1/game/{game_pk}/feed/live"))
+    info = feed.get("gameData") or {}
+    plays = (feed.get("liveData") or {}).get("plays") or {}
+    current = plays.get("currentPlay", {})
+    if (feed.get("gamePk") != game_pk or (info.get("datetime") or {}).get("officialDate") != day
+            or (info.get("status") or {}).get("detailedState") not in _NO_PLAY_STATES
+            or plays.get("allPlays") != [] or not isinstance(current, dict)
+            or (current and current.get("playEvents") != [])):
+        raise ValueError(f"No confirmed zero-play game for {game_pk} on {day}")
+
+
+def fetch_day_rows(day: str, aaa_abbrevs: set[str]) -> list[dict]:
+    """Validate the whole one-day minors CSV before returning AAA rows or certifying an off day."""
     body = _read_with_retry(_SAVANT_CSV.format(day=day))
+    reader = csv.DictReader(io.StringIO(body.removeprefix("\ufeff"), newline=""), strict=True)
+    header = reader.fieldnames or []
+    if not _REQUIRED_CSV_FIELDS.issubset(header) or any(
+        header.count(field) != 1 for field in ("home_team", "game_date", "game_pk")
+    ):
+        raise ValueError(f"Unrecognized minors pitch CSV for {day}")
     rows = []
-    for row in csv.DictReader(io.StringIO(body)):
-        if (row.get("home_team") or "").strip() in aaa_abbrevs:
+    for count, row in enumerate(reader, start=1):
+        if count >= _CSV_ROW_CAP:
+            raise ValueError(f"Minors pitch CSV reached the row cap on {day}")
+        if None in row or None in row.values():
+            raise ValueError(f"Incomplete minors pitch CSV row for {day}")
+        pk = row["game_pk"].strip()
+        home = row["home_team"].strip()
+        valid_pk = pk.isascii() and pk.isdecimal() and not pk.startswith("0")
+        if row["game_date"].strip() != day or not home or not valid_pk:
+            raise ValueError(f"Invalid game identity or date in minors pitch CSV for {day}")
+        if home in aaa_abbrevs:
             rows.append(row)
+    if not rows:
+        _verify_empty_aaa_day(day)
     return rows
 
 

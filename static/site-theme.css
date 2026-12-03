@@ -1,0 +1,42 @@
+/* Shared palette and appearance preference for public pages. */
+:root {
+    color-scheme: dark;
+    --bg: #15191c; --surface: #191e21; --surface-2: #20272a;
+    --c-text: #f2f2ea; --c-muted: #aab3b3; --c-signal: #55d9bf;
+    --c-border: #353e40; --c-border-strong: #58656a;
+    --c-blue: #92cbed; --c-blue-strong: #a9dbf9;
+    --c-dynasty: var(--c-signal); --c-clay: #ef9a81;
+    --surface-glass: var(--surface); --surface-panel: var(--surface); --surface-panel-strong: var(--surface-2);
+    --bar-rail: var(--surface-2); --control-ink: #102b25;
+}
+:root[data-vc-theme="day"] {
+    color-scheme: light;
+    --bg: #f7f5ef; --surface: #fffdf8; --surface-2: #ebe9df;
+    --c-text: #1c282d; --c-muted: #4f6063; --c-signal: #006a5c;
+    --c-border: #c9cec5; --c-border-strong: #808f8d;
+    --c-amber: #77510e; --c-clay: #914535; --c-blue: #205979; --c-blue-strong: #174965;
+    --control-ink: #fffdf8;
+}
+body { background: var(--bg); color: var(--c-text); }
+body::before { content: none; }
+#vc-theme-toggle {
+    order: 2; margin-left: auto; padding: .35rem .65rem; min-height: 34px;
+    border: 1px solid var(--c-border-strong); border-radius: 4px;
+    color: var(--c-text); background: var(--surface); font: 600 .78rem var(--font-body); cursor: pointer;
+}
+#vc-theme-toggle[aria-pressed="true"] { background: var(--surface-2); }
+#vc-theme-toggle[hidden] { display: none; }
+
+.site-nav-research-menu #vc-theme-toggle {
+    margin: 0; padding: .55rem .7rem; min-height: 44px;
+    text-align: left; font: inherit; color: var(--c-text); border: 0; background: var(--surface);
+}
+.site-nav-research-menu #vc-theme-toggle:focus-visible { outline: 2px solid var(--c-signal); }
+.feature-links { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; margin-block: 1rem; }
+.feature-links a { color: var(--c-signal); text-underline-offset: .15em; }
+html[data-vc-theme="day"] :is(.site-header, .site-nav-research-menu, .glass, dialog) {
+    color: var(--c-text); background: var(--surface); border-color: var(--c-border);
+}
+html[data-vc-theme="day"] :is(select, input:not([type="checkbox"]):not([type="radio"]), textarea) {
+    color: var(--c-text); background-color: var(--surface); border-color: var(--c-border-strong);
+}
