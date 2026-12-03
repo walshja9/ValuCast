@@ -1,12 +1,3 @@
 {% macro board_nav(active='', dd_available=true, aria='Board navigation') %}
-{% if active not in ['dynasty', 'redraft', 'prospects'] %}
-<nav class="horizon-tabs" aria-label="{{ aria }}">
-    <a href="/redraft" class="htab">Redraft</a>
-    {% if dd_available is not false %}
-    <a href="/dynasty" class="htab htab-dynasty">Dynasty</a>
-    <a href="/prospects" class="htab">Prospects</a>
-    {% endif %}
-</nav>
-{% endif %}
 <p class="prov-line">Deterministic &middot; committed daily &middot; <a href="/methodology">Methodology</a> &middot; free, no login</p>
 {% endmacro %}

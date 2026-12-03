@@ -42,7 +42,7 @@
 <div class="player-detail dynasty-detail {{ 'prospect-detail' if row.is_prospect else 'mlb-detail' }}">
     <div class="detail-header dynasty-card-header">
         <div class="detail-identity">
-            <h3>{{ row.name }}{% if row.is_prospect %}{% include "partials/_prospect_tag.html" %}{% endif %}</h3>
+            <{{ player_heading|default('h3') }}>{{ row.name }}{% if row.is_prospect %}{% include "partials/_prospect_tag.html" %}{% endif %}</{{ player_heading|default('h3') }}>
             <span class="detail-meta">
                 {{ row.positions | join(', ') or 'N/A' }}
                 {% if row.team %} | {{ row.team }}{% endif %}

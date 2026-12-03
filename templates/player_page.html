@@ -6,6 +6,7 @@
     {% if horizon == 'dynasty' and headline_rank is defined and headline_rank is not none %}
     <p class="player-page-rank">{{ preset_label or 'Standard 5×5' }} dynasty rank <strong>#{{ headline_rank }}</strong></p>
     {% endif %}
+    {% set player_heading = 'h1' %}
     {% include card_template %}
 </article>
 {% endblock %}

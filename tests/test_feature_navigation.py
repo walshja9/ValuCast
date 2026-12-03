@@ -71,7 +71,10 @@ def test_saved_feature_opens_its_own_page(url, heading):
     assert response.status_code == 200
     html = response.get_data(as_text=True)
     assert heading in html
-    assert 'id="vc-theme-toggle"' in html
+    assert html.count('id="vc-theme-toggle"') == 1
+    assert 'data-vc-shell' in html and '<span class="vc-menu-label">Menu</span>' in html
+    assert html.count('aria-label="Primary navigation"') == 1
+    assert '<nav class="horizon-tabs"' not in html
 
 
 def test_saved_archive_picker_preserves_selected_date_and_filters(monkeypatch):

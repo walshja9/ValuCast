@@ -40,3 +40,74 @@ html[data-vc-theme="day"] :is(.site-header, .site-nav-research-menu, .glass, dia
 html[data-vc-theme="day"] :is(select, input:not([type="checkbox"]):not([type="radio"]), textarea) {
     color: var(--c-text); background-color: var(--surface); border-color: var(--c-border-strong);
 }
+
+/* Navigation and page headings follow the Dynasty board in both appearances. */
+:root {
+    --vc-page-title-size: clamp(2rem, 3.7vw, 3.7rem);
+    --vc-page-title-tracking: -.055em;
+}
+.site-brand .brand-word { text-transform: none; }
+.brand-word > span { color: var(--c-signal); }
+.site-header :focus-visible { outline: 2px solid var(--c-signal); outline-offset: 2px; }
+.vc-menu-label { display: none; }
+[data-vc-shell] main { max-width: 1510px; padding: 1rem clamp(1rem, 4vw, 4rem) 3rem; }
+[data-vc-shell] :is(.buys-heading, .bf-hero, .topline, .map-heading, .vc-page-heading) h1,
+.player-page .detail-header h1 {
+    margin: 0; max-width: none; color: var(--c-text);
+    font: 650 var(--vc-page-title-size)/1.04 var(--font-display);
+    letter-spacing: var(--vc-page-title-tracking); overflow-wrap: anywhere;
+}
+[data-vc-shell] :is(.buys-heading, .map-heading:has(h1), .bf-hero, .topline:has(h1)) {
+    min-height: 0; padding: clamp(.8rem, 2.2vw, 2rem) 0 .85rem;
+    border: 0; border-bottom: 2px solid var(--c-text); border-radius: 0;
+    background: transparent; box-shadow: none; backdrop-filter: none;
+}
+[data-vc-shell] .buys-heading-sub { max-width: 70ch; }
+.buys-heading-arc { display: none; }
+[data-vc-shell] .glass:not(.buys-heading, .map-heading:has(h1), .rank-toolbar) {
+    background: var(--surface); border-color: var(--c-border); box-shadow: none; backdrop-filter: none;
+}
+.feature-links a { display: inline-flex; align-items: center; min-height: 44px; }
+@media (max-width: 640px) {
+    :root {
+        --vc-page-title-size: clamp(29px, 9.25vw, 36px);
+        --vc-page-title-tracking: -.067em;
+    }
+    html[data-vc-shell] main { padding: 0 20px 2rem; }
+    [data-vc-shell] :is(.buys-heading, .map-heading:has(h1), .bf-hero, .topline:has(h1)) {
+        margin-top: 23px; align-items: start; gap: .65rem; flex-wrap: wrap;
+    }
+    [data-vc-shell][data-vc-theme="night"] {
+        --bg: #171b19; --surface: #101512; --surface-2: #232925;
+        --c-text: #f2f1e8; --c-muted: #b9c3ba; --c-signal: #82e7c7;
+        --c-border: #38423d; --c-border-strong: #6c7b70;
+    }
+    [data-vc-shell] .vc-wide-label { display: none; }
+    [data-vc-shell] .site-header:has(.site-brand) {
+        display: grid; grid-template-columns: 1fr auto; grid-template-rows: 62px 47px;
+        gap: 0; padding: 0 20px; border: 0;
+        background: linear-gradient(to bottom, var(--surface) 61px, var(--c-border) 61px 62px, var(--bg) 62px);
+    }
+    [data-vc-shell] .site-brand { grid-area: 1 / 1; justify-self: start; gap: 8px; font: 700 26px/1 var(--font-display); letter-spacing: -.065em; }
+    [data-vc-shell] .site-header:has(.site-brand) .site-nav {
+        grid-row: 2; align-self: stretch; display: flex; justify-content: flex-start; align-items: stretch;
+        flex-wrap: nowrap; gap: clamp(14px, 6vw, 27px); border-bottom: 1px solid var(--c-border);
+    }
+    [data-vc-shell] .site-header .site-nav > .site-nav-link {
+        padding: 0; min-height: 44px; font: 600 14px/1 var(--font-body); letter-spacing: 0;
+    }
+    [data-vc-shell] .site-header .site-nav > .site-nav-link[aria-current] {
+        color: var(--c-text); border-bottom: 3px solid var(--c-signal); padding-top: 3px;
+    }
+    [data-vc-shell] .site-nav-research { position: absolute; right: 20px; top: 9px; }
+    [data-vc-shell] .site-header .site-nav-research > summary { min-height: 44px; padding: 0; color: var(--c-text); }
+    [data-vc-shell] .site-nav-research > summary::after { content: none; }
+    [data-vc-shell] .vc-menu-label { display: inline-flex; align-items: center; gap: 7px; }
+    [data-vc-shell] .vc-menu-label::before {
+        content: ''; width: 15px; height: 9px; border-block: 1px solid var(--c-muted);
+        background: linear-gradient(var(--c-muted),var(--c-muted)) center / 100% 1px no-repeat;
+    }
+    [data-vc-shell] .site-nav-research-menu {
+        right: 0; left: auto; width: min(260px, calc(100vw - 40px)); max-height: 76vh; overflow-y: auto;
+    }
+}

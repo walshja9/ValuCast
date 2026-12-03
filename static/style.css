@@ -3649,60 +3649,13 @@ main {
    Backfields MVP — warm dialect, scoped to the prospect/minors hub
    ============================================================ */
 
-.backfields-page { --bf-bg: #100E0A; --bf-panel: #15110c; --bf-panel-2: #1b160f; --bf-line: rgba(200, 146, 63, .22); --bf-amber: #C8923F; --bf-signal: var(--c-signal); --bf-clay: var(--c-clay); --bf-text: var(--c-text); --bf-muted: #8a8172; --bf-muted-2: #5f574c; --bf-slate: #5e6678; --bf-platinum: #e6eaf1; }
-
-body:has(.backfields-page) {
-    background:
-        radial-gradient(circle at 78% -10%, rgba(200, 146, 63, .10), transparent 34rem),
-        radial-gradient(circle at 70% 8%, rgba(52, 226, 196, .08), transparent 28rem),
-        var(--bf-bg);
-}
-
-body:has(.backfields-page) .site-nav a[aria-current="page"] {
-    background: rgba(200, 146, 63, .18);
-    border-color: rgba(200, 146, 63, .34);
-    color: var(--bf-text);
-}
-
 .backfields-page {
-    box-sizing: border-box;
-    position: relative;
-    width: min(1180px, calc(100vw - 2rem));
-    margin: 0 auto 3rem;
-    padding: clamp(1rem, 2vw, 1.65rem);
-    color: var(--bf-text);
-    background:
-        linear-gradient(115deg, rgba(16, 14, 10, .97), rgba(16, 14, 10, .91)),
-        var(--bf-bg);
-    border: 1px solid var(--bf-line);
-    border-radius: var(--radius-lg);
-    box-shadow: 0 28px 70px rgba(0, 0, 0, .34);
-    overflow: hidden;
-}
-
-.backfields-page::before {
-    content: "";
-    position: absolute;
-    inset: 0 0 auto 42%;
-    height: 220px;
-    pointer-events: none;
-    background:
-        linear-gradient(156deg, transparent 42%, rgba(52, 226, 196, .32) 43%, rgba(52, 226, 196, .08) 44%, transparent 45%),
-        radial-gradient(circle at 95% 14%, rgba(52, 226, 196, .34), transparent 2.2rem);
-    opacity: .55;
-}
-
-.backfields-page::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    opacity: .08;
-    background-image:
-        linear-gradient(rgba(200, 146, 63, .72) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(200, 146, 63, .72) 1px, transparent 1px);
-    background-size: 100% 42px, 42px 100%;
-    mask-image: linear-gradient(to bottom, transparent, #000 12%, transparent 72%);
+    --bf-bg: var(--bg); --bf-panel: var(--surface); --bf-panel-2: var(--surface-2);
+    --bf-line: var(--c-border); --bf-amber: var(--c-signal); --bf-signal: var(--c-signal);
+    --bf-clay: var(--c-clay); --bf-text: var(--c-text); --bf-muted: var(--c-muted);
+    --bf-muted-2: var(--c-muted); --bf-slate: var(--c-border-strong); --bf-platinum: var(--c-text);
+    box-sizing: border-box; position: relative; width: 100%; max-width: 1180px;
+    margin: 0 auto 3rem; color: var(--bf-text);
 }
 
 .backfields-page > * {
@@ -3770,7 +3723,7 @@ body:has(.backfields-page) .site-nav a[aria-current="page"] {
 
 .backfields-page .bf-tagline {
     max-width: 58ch;
-    color: #b9ad9b;
+    color: var(--bf-muted);
     font-size: 1rem;
 }
 
@@ -3869,10 +3822,10 @@ body:has(.backfields-page) .site-nav a[aria-current="page"] {
 .backfields-page .bf-team-card,
 .backfields-page .bf-team-board-card,
 .backfields-page .bf-report-card {
-    background: rgba(21, 17, 12, .86);
+    background: var(--bf-panel);
     border: 1px solid var(--bf-line);
     border-radius: var(--radius);
-    box-shadow: 0 14px 34px rgba(0, 0, 0, .24);
+    box-shadow: none;
 }
 
 .backfields-page .bf-riser-card {
@@ -4055,7 +4008,7 @@ body:has(.backfields-page) .site-nav a[aria-current="page"] {
     min-height: 34px;
     padding: .32rem .58rem;
     color: var(--bf-muted);
-    background: rgba(21, 17, 12, .65);
+    background: var(--bf-panel);
     border: 1px solid var(--bf-line);
     border-radius: var(--radius-sm);
     font-family: var(--font-mono);
@@ -4069,7 +4022,7 @@ body:has(.backfields-page) .site-nav a[aria-current="page"] {
 .backfields-page .bf-team-pill.is-active,
 .backfields-page .bf-action:hover,
 .backfields-page .bf-action:focus-visible {
-    color: #0b0d13;
+    color: var(--control-ink);
     background: var(--bf-amber);
     border-color: var(--bf-amber);
 }
@@ -4101,7 +4054,7 @@ body:has(.backfields-page) .site-nav a[aria-current="page"] {
 .backfields-page .bf-team-card {
     margin-top: .7rem;
     padding: .9rem;
-    color: #c7bcaa;
+    color: var(--bf-muted);
 }
 
 .backfields-page .bf-team-board-card {
@@ -4112,7 +4065,7 @@ body:has(.backfields-page) .site-nav a[aria-current="page"] {
 .backfields-page .bf-system-snapshot {
     padding: .85rem;
     border-bottom: 1px solid var(--bf-line);
-    background: rgba(12, 25, 25, .38);
+    background: var(--bf-panel-2);
 }
 
 .backfields-page .bf-system-snapshot-head {
@@ -4148,7 +4101,7 @@ body:has(.backfields-page) .site-nav a[aria-current="page"] {
     padding: .6rem;
     border: 1px solid var(--bf-line);
     border-radius: var(--radius-sm);
-    background: rgba(8, 12, 16, .42);
+    background: var(--bf-panel-2);
 }
 
 .backfields-page .bf-system-metrics strong {
@@ -4326,7 +4279,7 @@ body:has(.backfields-page) .site-nav a[aria-current="page"] {
 
 .backfields-page .bf-tier-badge {
     flex: 0 0 auto;
-    color: #0b0d13;
+    color: var(--control-ink);
     background: var(--bf-amber);
     border-radius: var(--radius-sm);
     padding: .1rem .25rem;
@@ -4451,14 +4404,14 @@ body:has(.backfields-page) .site-nav a[aria-current="page"] {
 
 .backfields-page .bf-report-line {
     margin-top: .55rem;
-    color: #c7bcaa;
+    color: var(--bf-muted);
     line-height: 1.45;
 }
 
 .backfields-page .bf-empty {
     padding: .85rem;
     color: var(--bf-muted);
-    background: rgba(21, 17, 12, .62);
+    background: var(--bf-panel);
     border: 1px dashed var(--bf-line);
     border-radius: var(--radius);
 }
@@ -4506,12 +4459,6 @@ body:has(.backfields-page) .site-nav a[aria-current="page"] {
 }
 
 @media (max-width: 640px) {
-    .backfields-page {
-        width: min(100vw - 2rem, 430px);
-        padding: .8rem;
-        border-radius: var(--radius);
-    }
-
     .backfields-page .bf-anchor-tabs {
         gap: .35rem;
     }
@@ -4552,7 +4499,7 @@ body:has(.backfields-page) .site-nav a[aria-current="page"] {
         padding: .3rem .5rem;
         border: 1px solid var(--bf-line);
         border-radius: var(--radius-sm);
-        background: rgba(21, 17, 12, .65);
+        background: var(--bf-panel);
     }
 
     .backfields-page .bf-rank-row {
@@ -4638,7 +4585,7 @@ body:has(.backfields-page) .site-nav a[aria-current="page"] {
 
 /* ── "Ahead of the Curve" divergence cards (Backfields) — broadcast-board styling ── */
 .backfields-page .bf-consensus-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(208px, 1fr)); gap: .7rem; margin-top: .8rem; }
-.backfields-page .bf-consensus-card { background: rgba(21, 17, 12, .86); border: 1px solid var(--bf-line); border-left: 3px solid var(--bf-signal); border-radius: var(--radius); box-shadow: 0 14px 34px rgba(0, 0, 0, .24); padding: .72rem .8rem; }
+.backfields-page .bf-consensus-card { background: var(--bf-panel); border: 1px solid var(--bf-line); border-left: 3px solid var(--bf-signal); border-radius: var(--radius); box-shadow: none; padding: .72rem .8rem; }
 .backfields-page .bf-consensus-top { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
 .backfields-page .bf-consensus-top h3 { margin: 0; font-size: 1rem; font-family: var(--font-display); }
 .backfields-page .bf-consensus-badge { font-family: var(--font-mono); font-weight: 800; font-size: 1.1rem; color: var(--bf-signal); text-shadow: 0 0 14px rgba(52, 226, 196, .32); }
