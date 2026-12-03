@@ -126,14 +126,11 @@ def test_hold_off_badge_lights_up(monkeypatch):
 
 def test_open_claim_neutral_with_claim_date(monkeypatch):
     _serve_ledger(monkeypatch, [_claim()], provisional=False)
-    html = _render_detail(
-        _prospect_row(), forward_ledger=app_module._forward_ledger_badge("999999")
-    )
-    assert "higher claim — open · claimed 2026-06-24" in html
-    assert 'href="/scoreboard"' in html
+    label = app_module._forward_ledger_badge("999999")["claims"][0]["label"]
+    assert label == "higher claim — open · claimed 2026-06-24"
     # Never trophy-cased: an open claim must not read as a result.
     for banned in ("win", "leading", "ahead of the field"):
-        assert banned not in html.lower()
+        assert banned not in label.lower()
 
 
 def test_callup_resolution_with_lead_time(monkeypatch):
@@ -142,12 +139,9 @@ def test_callup_resolution_with_lead_time(monkeypatch):
         [_claim(outcome="resolved_by_callup", resolved_date="2026-06-26",
                 lead_time_days=2)],
     )
-    html = _render_detail(
-        _prospect_row(), forward_ledger=app_module._forward_ledger_badge("999999")
-    )
-    assert (
+    label = app_module._forward_ledger_badge("999999")["claims"][0]["label"]
+    assert label == (
         "higher claim — called up · 2 days early · claimed 2026-06-24 · resolved 2026-06-26"
-        in html
     )
 
 
@@ -157,12 +151,9 @@ def test_field_move_resolution_states_outcome(monkeypatch):
         [_claim(side="lower", outcome="resolved_by_consensus_move",
                 resolved_date="2026-07-14")],
     )
-    html = _render_detail(
-        _prospect_row(), forward_ledger=app_module._forward_ledger_badge("999999")
-    )
-    assert (
+    label = app_module._forward_ledger_badge("999999")["claims"][0]["label"]
+    assert label == (
         "lower claim — field moved toward us · claimed 2026-06-24 · resolved 2026-07-14"
-        in html
     )
 
 
@@ -171,12 +162,9 @@ def test_retracted_claim_says_retracted_never_hidden(monkeypatch):
         monkeypatch,
         [_claim(outcome="retracted_by_model_move", resolved_date="2026-07-14")],
     )
-    html = _render_detail(
-        _prospect_row(), forward_ledger=app_module._forward_ledger_badge("999999")
-    )
-    assert (
+    label = app_module._forward_ledger_badge("999999")["claims"][0]["label"]
+    assert label == (
         "higher claim — retracted (we backed off) · claimed 2026-06-24 · resolved 2026-07-14"
-        in html
     )
 
 
@@ -233,7 +221,8 @@ def test_provisional_note_on_open_claim_when_scoreboard_provisional(monkeypatch)
     badge = app_module._forward_ledger_badge("999999")
     assert badge["provisional_note"] == "expiry lane opens 2026-08-23"
     html = _render_detail(_prospect_row(), forward_ledger=badge)
-    assert "expiry lane opens 2026-08-23" in html
+    assert "expiry lane opens 2026-08-23" not in html
+    assert "Forward Ledger" not in html
 
 
 @pytest.mark.parametrize(
@@ -321,8 +310,9 @@ def test_real_card_via_test_client_hold_off_and_on(monkeypatch):
     )
     assert resp.status_code == 200
     html = resp.get_data(as_text=True)
-    assert "higher claim — open · claimed 2026-06-24" in html
-    assert 'href="/scoreboard"' in html
+    assert "higher claim — open · claimed 2026-06-24" not in html
+    assert "Forward Ledger" not in html
+    assert 'href="/scoreboard"' not in html
 
     _serve_ledger(monkeypatch, claims, hold=True)
     resp = client.get(
@@ -332,3 +322,4 @@ def test_real_card_via_test_client_hold_off_and_on(monkeypatch):
     held = resp.get_data(as_text=True)
     assert "Forward Ledger" not in held
     assert "claimed 2026-06-24" not in held
+    assert html == held

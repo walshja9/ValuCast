@@ -5,14 +5,10 @@ from functools import lru_cache
 import json
 import math
 from pathlib import Path
-import re
 from types import SimpleNamespace
 import unittest
 from urllib.parse import quote, urlencode
-from xml.etree import ElementTree
 
-from flask import Flask
-from jinja2 import DictLoader, Environment, select_autoescape
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -50,27 +46,6 @@ def app_functions(names, **stubs):
     return namespace
 
 
-@lru_cache
-def templates():
-    sources = {
-        name: (ROOT / "templates" / name).read_text(encoding="utf-8")
-        for name in ("backfields.html", "track_record.html")
-    }
-    sources.update({
-        "base.html": "{% block content %}{% endblock %}",
-        "partials/_editorial_date.html": "{% macro editorial_date(day) %}{{ day }}{% endmacro %}",
-        "partials/_board_nav.html": "{% macro board_nav(active, aria) %}{% endmacro %}",
-        "partials/_stale_notice.html": "",
-        "partials/_prospect_tag.html": "",
-        "partials/_call_up_scoring_rules.html": "",
-    })
-    return Environment(loader=DictLoader(sources), autoescape=select_autoescape(("html",)))
-
-
-def render(name, context):
-    return templates().get_template(name).render(**context)
-
-
 def row(mlbam_id, name, score, retained=False):
     return SimpleNamespace(
         id=f"vc_prospect_{mlbam_id}_hitter", mlbam_id=mlbam_id, role="hitter", name=name,
@@ -86,7 +61,7 @@ def appearance_payload(ids):
     }}
 
 
-def backfields_app(service, qualified=None, routes=None, appearances=None, extra_rows=()):
+def backfields_app(service, qualified=None, readers=None, appearances=None, extra_rows=()):
     luke = row(LUKE_ID, "Luke Adams", 20, retained=True)
     fillers = [row(800000 + i, f"Prospect {i}", 19 - i, retained=True) for i in range(7)]
     watch = row(800007, "Upcoming Prospect", 4)
@@ -104,7 +79,7 @@ def backfields_app(service, qualified=None, routes=None, appearances=None, extra
         (
             "_identity_key", "_row_identity_key", "_prospect_has_debuted",
             "_active_mlb_roster_rows", "_build_backfields_page_context", "_prospect_has_roster_signal",
-            *(("backfields", "_qualified_roster_display", "_appearance_ids") if routes else ()),
+            *(("_qualified_roster_display", "_appearance_ids") if readers else ()),
         ),
         Path=Path,
         __file__="synthetic-app-root/app.py",
@@ -116,7 +91,7 @@ def backfields_app(service, qualified=None, routes=None, appearances=None, extra
         _load_artifact=load_artifact,
         _qualified_roster_display=lambda: {},
         _appearance_ids=lambda: appearances or {},
-        **(routes or {}),
+        **(readers or {}),
         _prospect_tiers=lambda: {},
         _prospect_rows=lambda: snapshot,
         _debuted_prospect_ids=lambda: service,
@@ -175,17 +150,17 @@ def service_fixture(payload):
     return fixture
 
 
-def ledger_app(sc, service_path, qualified=None, routes=None, appearances=None):
+def ledger_app(sc, service_path, qualified=None, readers=None, appearances=None):
     return app_functions(
         ("_track_record_scorecard", "_track_record_context", "_debuted_prospect_ids",
-         *(("ledger", "_qualified_roster_display", "_appearance_ids") if routes else ())),
+         *(("_qualified_roster_display", "_appearance_ids") if readers else ())),
         _load_scorecard_payload=lambda: sc,
         _qualified_roster_display=lambda: {},
         _appearance_ids=lambda: appearances or {},
         _load_artifact=lambda _: {"roster_display_evidence": qualified,
                                  "appearance_display_evidence": appearance_payload(appearances or {})},
         _ACTIVE_ROSTER_PULSE_PATH=None,
-        **(routes or {}),
+        **(readers or {}),
         _build_receipts_page_context=lambda: {"receipts_available": False},
         _DEBUTED_PROSPECT_IDS=None,
         _DEBUTED_PROSPECT_IDS_PATH=service_path,
@@ -270,14 +245,9 @@ class BackfieldsTests(unittest.TestCase):
     def test_folded_row_keeps_roster_badges_outside_team_and_value(self):
         context = backfields_app({"800008": "3 IP"}, appearances={"800008": True})["_build_backfields_page_context"]()
         player = context["recently_called_up_more"][0]
-        html = render("backfields.html", context)
-        folded = html.split('<ul class="bf-callup-more-list">', 1)[1].split('</ul>', 1)[0]
-        entry = ElementTree.fromstring(folded.strip().replace("<br>", "<br/>"))
-        name, meta, *status_line = entry
-        self.assertEqual(name.text.strip(), player["name"])
-        self.assertEqual("".join(meta.itertext()).strip(), f'{player["flag"]} · {player["value"]}')
-        self.assertEqual(len(status_line), 1)
-        self.assertEqual([badge.text for badge in status_line[0]], [NEUTRAL, DEBUT])
+        self.assertEqual(player["name"], "Pulse-only Prospect")
+        self.assertTrue(player["flag"])
+        self.assertEqual([b["label"] for b in player["roster_badges"]], [NEUTRAL, DEBUT])
 
     def test_legacy_rows_render_neutral_in_cards_and_folded_list(self):
         context = backfields_app({})["_build_backfields_page_context"]()
@@ -289,21 +259,9 @@ class BackfieldsTests(unittest.TestCase):
         self.assertEqual([r["name"] for r in context["recently_called_up_more"]], ["Pulse-only Prospect"])
         self.assertEqual([r["name"] for r in context["callups"]], ["Upcoming Prospect"])
 
-        html = render("backfields.html", context)
-        nav_label = html.split('href="#got-the-call">', 1)[1].split('</a>', 1)[0]
-        self.assertEqual(nav_label, 'MLB roster status')
-        for label in ('data-bf-debut="Debuted"', 'data-bf-debut="Not debuted"', 'callups=debuted',
-                      'callups=undebuted', '>Debut recorded</', '>No debut recorded</'):
-            self.assertIn(label, html)
-        section = html.split('id="got-the-call"', 1)[1].split("</section>", 1)[0]
-        main, folded = section.split('<details class="bf-callup-more">', 1)
-        self.assertIn("9 rookie-eligible prospects listed", main)
-        self.assertIn("Luke Adams", main)
-        self.assertEqual(main.count(NEUTRAL), 8)
-        self.assertIn("Pulse-only Prospect", folded)
-        self.assertEqual(folded.count(NEUTRAL), 1)
-        self.assertNotIn("In the show", section)
-        self.assertNotIn(DEBUT, section)
+        for field in ("recently_called_up", "recently_called_up_more"):
+            for entry in context[field]:
+                self.assertEqual([b["label"] for b in entry["roster_badges"]], [NEUTRAL])
 
     def test_service_changes_do_not_create_badges(self):
         service = {}
@@ -318,23 +276,12 @@ class BackfieldsTests(unittest.TestCase):
         for field in ("recently_called_up", "recently_called_up_more"):
             self.assertEqual([b["label"] for b in context[field][0]["roster_badges"]], [NEUTRAL])
 
-    def test_explicit_facts_and_html_escaping_in_real_template(self):
-        context = backfields_app({})["_build_backfields_page_context"]()
-        context["recently_called_up"][0]["roster_badges"] = badges(
-            on_40_man=True, rule_5_protection=True, active_roster=True,
-        )
-        context["recently_called_up_more"][0]["roster_badges"] = [
-            *badges(debut_recorded=True), {"label": '<b>"unsafe"</b>', "title": '"<&'},
-        ]
-        html = render("backfields.html", context)
-        section = html.split('id="got-the-call"', 1)[1].split("</section>", 1)[0]
-        main, folded = section.split('<details class="bf-callup-more">', 1)
-        self.assertIn("40-man roster · Rule 5 protection", main)
-        self.assertIn("Active MLB roster", main)
-        self.assertIn(DEBUT, folded)
-        self.assertIn("&lt;b&gt;&#34;unsafe&#34;&lt;/b&gt;", folded)
-        self.assertIn('title="&#34;&lt;&amp;"', folded)
-        self.assertNotIn('<b>"unsafe"</b>', folded)
+    def test_retired_roster_template_no_longer_exposes_markup(self):
+        routes = [d.args[0].value for func in app_tree().body if isinstance(func, ast.FunctionDef)
+                  for d in func.decorator_list if isinstance(d, ast.Call) and isinstance(d.func, ast.Attribute)
+                  and d.func.attr == "route"]
+        for path in ("/backfields", "/prospects/backfields"):
+            self.assertNotIn(path, routes)
 
 
 class LedgerTests(unittest.TestCase):
@@ -379,7 +326,7 @@ class LedgerTests(unittest.TestCase):
             [[b["label"] for b in group] for group in context["call_roster_badges"]],
             [[NEUTRAL], [DEBUT], []],
         )
-        self.assertEqual(render("track_record.html", context), render("track_record.html", ledger_context(original)))
+        self.assertEqual(context["call_roster_badges"], ledger_context(original)["call_roster_badges"])
 
     def test_real_service_cache_refreshes_when_file_stamp_changes(self):
         service = service_fixture({"mlb_service": [{"mlbam_id": LUKE_ID, "pa": 2}]})
@@ -412,48 +359,39 @@ class LedgerTests(unittest.TestCase):
         context = ledger_context(None)
         self.assertIsNone(context["sc"])
         self.assertEqual(context.get("call_roster_badges"), [])
-        self.assertIn("The ledger artifact is not available", render("track_record.html", context))
 
-    def test_real_template_preserves_values_and_outcomes_and_renders_new_badges(self):
-        context = ledger_context(scorecard())
-        html = render("track_record.html", context)
-        rows = re.findall(r'<article class="ledger-row".*?</article>', html, re.S)
-        self.assertEqual(len(rows), 3)
-        self.assertIn(NEUTRAL, rows[0])
-        self.assertIn("Active roster status is unverified", rows[0])
-        self.assertIn(DEBUT, rows[1])
-        self.assertNotIn('ledger-chip-mlb', rows[2])
-        self.assertNotIn(">in the majors<", html)
-        for text in (
-            "3–1 across 4 scored calls (75%)", "7 of 10 mature decisions (70%)",
-            "21 calls tracked since 2026-07-02", "3/8 vs 2/8 matched controls (1.5x)",
-            "3 caught up &middot; 4 trending our way", "6 resolved by call-up/graduation",
-        ):
-            self.assertIn(text, html)
-        for rendered, kind, outcome in zip(rows, ("win", "resolved", "open"), (
-            "Field moving to us", "Called up / graduated", "No decisive move",
-        )):
-            self.assertIn(f'data-ledger-kind="{kind}"', rendered)
-            self.assertIn(outcome, rendered)
-            self.assertIn("us #18 &rarr; #23", rendered)
-            self.assertIn("field ~#49 &rarr; ~#37", rendered)
-            self.assertIn("field +12", rendered)
-            self.assertIn("2026-07-16 &middot; 19d", rendered)
+    def test_ledger_keeps_each_calls_rank_history_status_and_outcomes(self):
+        saved = scorecard()
+        before = deepcopy(saved)
+        context = ledger_context(saved)
+        self.assertEqual(context["sc"], before)
+        self.assertEqual(len(context["call_roster_badges"]), len(before["calls"]))
+        self.assertEqual([call["status"] for call in context["sc"]["calls"]],
+                         ["open_toward", "resolved_called_up_or_graduated", "open_flat"])
+        for call in context["sc"]["calls"]:
+            self.assertEqual((call["valucast_then"], call["valucast_now"]), (18, 23))
+            self.assertEqual((call["consensus_then"], call["consensus_now"], call["consensus_catch_up"]),
+                             (49, 37, 12))
+        self.assertEqual(context["sc"]["summary"]["decided_count"], 10)
+        self.assertEqual(context["sc"]["summary"]["control_lift"], 1.5)
 
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
 
 
-def test_appearance_badges_ignore_samples_on_both_pages():
+def test_appearance_badges_ignore_samples_in_both_readers():
     # Positive numbers alone cannot make a debut badge either.
     bf = backfields_app({str(LUKE_ID): "50 PA"})
     ld = ledger_app(scorecard(), service_fixture({"mlb_service": [{"mlbam_id": LUKE_ID, "pa": 50}]}))
-    assert DEBUT not in render("backfields.html", bf["_build_backfields_page_context"]())
-    assert DEBUT not in render("track_record.html", ld["_track_record_context"]())
+    bf_context = bf["_build_backfields_page_context"]()
+    groups = [row["roster_badges"] for key in ("recently_called_up", "recently_called_up_more")
+              for row in bf_context[key]]
+    groups.extend(ld["_track_record_context"]()["call_roster_badges"])
+    assert all(b["label"] != DEBUT for group in groups for b in group)
 
 
-def test_qualified_badges_flow_through_both_pages_and_leave_scorecard_intact():
+def test_qualified_badges_flow_through_both_readers_and_leave_scorecard_intact():
     from web.roster_event_display import qualified_appearance_display, qualified_roster_display
 
     now = datetime(2026, 8, 9, 22, tzinfo=timezone.utc)
@@ -467,47 +405,33 @@ def test_qualified_badges_flow_through_both_pages_and_leave_scorecard_intact():
             "800010": {"on_40_man": True, "active_roster": True, "observed_at": observed},
         },
     }
-    app = Flask(__name__)
-    routes = {"app": app, "render_template": lambda name, **ctx: render(name, ctx),
-              "qualified_roster_display": lambda payload: qualified_roster_display(payload, now=now),
+    readers = {"qualified_roster_display": lambda payload: qualified_roster_display(payload, now=now),
               "qualified_appearance_display": lambda payload: qualified_appearance_display(payload, now=now)}
-    bf_app = backfields_app({str(LUKE_ID): "3 PA"}, source, routes, {str(LUKE_ID): True})
+    bf_app = backfields_app({str(LUKE_ID): "3 PA"}, source, readers, {str(LUKE_ID): True})
     bf = bf_app["_build_backfields_page_context"]()
     main = bf["recently_called_up"][0]
     folded = bf["recently_called_up_more"][0]
     assert [b["label"] for b in main["roster_badges"]] == ["40-man roster", DEBUT]
     assert [b["label"] for b in folded["roster_badges"]] == ["40-man roster", "Active MLB roster"]
-    assert "Active MLB roster" in render("backfields.html", bf)
     sc = scorecard()
     sc["calls"].append(call("800008_pitcher", "open_toward", False))
     original = deepcopy(sc)
     svc = service_fixture({"mlb_service": [{"mlbam_id": 800010, "ip": 4}]})
-    ld_app = ledger_app(sc, svc, source, routes, {"800010": True})
+    ld_app = ledger_app(sc, svc, source, readers, {"800010": True})
     ld = ld_app["_track_record_context"]()
     assert ld["sc"] is sc and ld["sc"] == original
     assert [[b["label"] for b in group] for group in ld["call_roster_badges"]] == [
         ["40-man roster"], ["40-man roster", "Active MLB roster", DEBUT],
         [], ["40-man roster", "Active MLB roster"],
     ]
-    with app.test_client() as client:
-        for path in ("/methodology/historical-calls", "/prospects/backfields"):
-            result = client.get(path)
-            assert result.status_code == 200
-            html = result.get_data(as_text=True)
-            assert all(label in html for label in ("40-man roster", "Active MLB roster", DEBUT, observed))
-    for group in (main["roster_badges"], folded["roster_badges"], ld["call_roster_badges"][-1]):
-        assert group[0]["observed_at"] == observed
-    without_badges = lambda html: re.sub(r'\s*<span class="ledger-chip ledger-chip-mlb"[^>]*>.*?</span>', "", html)
-    with app.test_client() as client:
-        before_expiry = without_badges(client.get("/methodology/historical-calls").get_data(as_text=True))
     now = datetime(2026, 8, 11, tzinfo=timezone.utc)
-    with app.test_client() as client:
-        for path in ("/methodology/historical-calls", "/prospects/backfields"):
-            html = client.get(path).get_data(as_text=True)
-            assert NEUTRAL in html and "Active MLB roster" not in html
-            assert DEBUT in html
-            if path == "/methodology/historical-calls":
-                assert without_badges(html) == before_expiry
+    expired = bf_app["_build_backfields_page_context"]()
+    final = ld_app["_track_record_context"]()
+    groups = [row["roster_badges"] for key in ("recently_called_up", "recently_called_up_more")
+              for row in expired[key]] + final["call_roster_badges"]
+    labels = [b["label"] for group in groups for b in group]
+    assert NEUTRAL in labels and DEBUT in labels and "Active MLB roster" not in labels
+    assert final["sc"] == original
 
 
 def test_official_dated_source_does_not_promote_collapsed_or_unmatched_rosters():
@@ -594,7 +518,7 @@ def test_qualified_display_rejects_bad_provenance_dates_clock_and_identity():
     )
 
 
-def test_collected_evidence_survives_pulse_publication_and_both_page_paths(tmp_path):
+def test_collected_evidence_survives_pulse_publication_and_both_readers(tmp_path):
     import os
 
     from mlb.roster_display import collect_appearance_display, collect_roster_display
@@ -682,11 +606,9 @@ def test_collected_evidence_survives_pulse_publication_and_both_page_paths(tmp_p
         __file__=str(tmp_path / "app.py"), _ARTIFACT_CACHE={},
     )
     read_pulse = lambda path: reader["_load_artifact"](path) if path == pulse_path else None
-    app = Flask(__name__)
-    routes = {"app": app, "render_template": lambda name, **ctx: render(name, ctx),
-              "qualified_roster_display": lambda payload: qualified_roster_display(payload, now=now),
+    readers = {"qualified_roster_display": lambda payload: qualified_roster_display(payload, now=now),
               "qualified_appearance_display": lambda payload: qualified_appearance_display(payload, now=now)}
-    bf_app = backfields_app({str(LUKE_ID): "3 PA"}, routes=routes,
+    bf_app = backfields_app({str(LUKE_ID): "3 PA"}, readers=readers,
                            extra_rows=(row(800010, "Unplayed Active", 12, True),))
     bf_app.update(_load_artifact=read_pulse, _ACTIVE_ROSTER_PULSE_PATH=pulse_path,
                   _call_up_pulse_keys=reader["_call_up_pulse_keys"])
@@ -695,7 +617,7 @@ def test_collected_evidence_survives_pulse_publication_and_both_page_paths(tmp_p
         {"mlbam_id": LUKE_ID, "pa": 0}, {"mlbam_id": 800008, "ip": 0},
         {"mlbam_id": 800010, "pa": 0, "ip": 0},
     ]})
-    ld_app = ledger_app(sc, service, routes=routes)
+    ld_app = ledger_app(sc, service, readers=readers)
     ld_app.update(_load_artifact=read_pulse, _ACTIVE_ROSTER_PULSE_PATH=pulse_path)
     before = bf_app["_build_backfields_page_context"]()
     cached_rows = bf_app["_ACTIVE_ROSTER_ROWS"]
@@ -710,14 +632,6 @@ def test_collected_evidence_survives_pulse_publication_and_both_page_paths(tmp_p
     assert before["rankings"] == baseline["rankings"]
     assert before["callups"] == baseline["callups"]
     assert scorecard_path.read_text(encoding="utf-8") == json.dumps(original)
-    with app.test_client() as client:
-        for path in ("/prospects/backfields", "/methodology/historical-calls"):
-            response = client.get(path)
-            assert response.status_code == 200
-            html = response.get_data(as_text=True)
-            assert "Active MLB roster" in html
-            assert html.count(DEBUT) == 2
-
     stamp = pulse_path.stat().st_mtime_ns
     now = datetime(2026, 8, 11, tzinfo=timezone.utc)
     after = bf_app["_build_backfields_page_context"]()
@@ -730,9 +644,7 @@ def test_collected_evidence_survives_pulse_publication_and_both_page_paths(tmp_p
                 (entry["name"], entry["flag"], entry["why"], entry["value"])
                 for entry in before["recently_called_up"] + before["recently_called_up_more"]]
     assert ld_app["_track_record_context"]()["sc"] is sc and sc == original
-    with app.test_client() as client:
-        for path in ("/prospects/backfields", "/methodology/historical-calls"):
-            response = client.get(path)
-            assert response.status_code == 200
-            html = response.get_data(as_text=True)
-            assert NEUTRAL in html and "Active MLB roster" not in html and DEBUT in html
+    groups = [r["roster_badges"] for r in after["recently_called_up"] + after["recently_called_up_more"]]
+    groups.extend(ld_app["_track_record_context"]()["call_roster_badges"])
+    labels = [b["label"] for group in groups for b in group]
+    assert NEUTRAL in labels and DEBUT in labels and "Active MLB roster" not in labels

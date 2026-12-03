@@ -53,7 +53,7 @@ def test_install_manifest_contract_and_icons():
 
 def test_every_full_page_links_the_install_manifest():
     client = app.test_client()
-    for path in ("/", "/methodology", "/trade"):
+    for path in ("/", "/dynasty", "/prospects", "/redraft", "/methodology"):
         response = client.get(path)
         assert response.status_code == 200
         assert b'rel="manifest"' in response.data

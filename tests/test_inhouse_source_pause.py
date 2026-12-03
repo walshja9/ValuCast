@@ -1,7 +1,6 @@
 """The redraft board pauses the in-house (H+P) source while its run is for another season."""
 import json
 import re
-from html import unescape
 from urllib.parse import parse_qs, quote, urlsplit
 
 import pytest
@@ -192,7 +191,7 @@ def test_paused_methodology_says_h_and_p_returns_when_the_run_is_built(client, p
         "option when the new run is ready."
     ) in html
     assert "available as an opt-in" not in html
-    assert "You can value players from two sources" in html
+    assert "The default MLB board uses these projections as inputs." in html
     assert (
         "ValuCast H+P is paused until ValuCast's 2027 projections are built, so the main "
         "board currently shows Steamer only."
@@ -207,22 +206,9 @@ def test_paused_methodology_says_h_and_p_returns_when_the_run_is_built(client, p
     assert "selectable on the main board" not in html
 
 
-def test_paused_hub_and_scouting_do_not_call_h_and_p_opt_in_or_available(client, paused):
-    hub = unescape(client.get("/intelligence").get_data(as_text=True))
-    assert ">Paused</span>" in hub
-    assert (
-        "The ValuCast Hitter + Pitcher source is paused until ValuCast's 2027 projections are "
-        "built, and returns as an option when the new run is ready. The pause does not depend "
-        "on the held-out scorecard, which the methodology page publishes along with what has "
-        "not been proven yet."
-    ) in hub
-    assert "stays opt-in" not in hub
-    assert "paused between seasons" not in hub
-    scouting = client.get("/scouting").get_data(as_text=True)
-    assert "<span>Paused</span>" in scouting
-    assert "<dt>ValuCast source</dt><dd>Paused</dd>" in scouting
-    assert "<span>Opt-in</span>" not in scouting
-    assert "<dt>ValuCast source</dt><dd>Available</dd>" not in scouting
+def test_retired_pages_do_not_offer_the_paused_source(client, paused):
+    for path in ("/intelligence", "/scouting"):
+        assert client.get(path, follow_redirects=False).status_code == 404
 
 
 def test_current_source_is_offered_and_honoured(client, current):
@@ -244,12 +230,5 @@ def test_current_source_is_offered_and_honoured(client, current):
     assert "returns when the new run is ready" not in methodology
     assert "projection. Flipping the toggle is useful" in methodology
     assert "The projection source for player values is selectable on the main board." in methodology
-    hub = client.get("/intelligence").get_data(as_text=True)
-    assert "source stays opt-in while the methodology page" in " ".join(hub.split())
-    assert ">Paused</span>" not in hub
-    scouting = client.get("/scouting").get_data(as_text=True)
-    assert "<span>Paused</span>" not in scouting
-    assert "<dt>ValuCast source</dt><dd>Paused</dd>" not in scouting
-    assert any(
-        f"<dt>ValuCast source</dt><dd>{word}</dd>" in scouting for word in ("Available", "Building")
-    )
+    for path in ("/intelligence", "/scouting"):
+        assert client.get(path, follow_redirects=False).status_code == 404

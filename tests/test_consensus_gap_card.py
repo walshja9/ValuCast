@@ -1,4 +1,4 @@
-"""Historical consensus-gap reads and the card attribution panel's /models link."""
+"""Historical consensus-gap reads and the retained card attribution panel."""
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -241,7 +241,7 @@ def test_absent_from_artifact_leaves_context_unchanged(monkeypatch):
 # --- attribution panel /models cross-link ---
 
 
-def test_attribution_panel_links_model_verdicts():
+def test_attribution_panel_preserves_the_grade_without_a_retired_link():
     metadata = _metadata("999999")
     metadata["components"] = {
         "uncertainty": {"band": "medium", "lower": 60.0, "upper": 70.0}
@@ -250,8 +250,8 @@ def test_attribution_panel_links_model_verdicts():
     html = _render_detail(_row(metadata), None)
 
     assert "How ValuCast graded him" in html
-    assert 'href="/models"' in html
-    assert "Model Verdicts" in html
+    assert 'href="/models"' not in html
+    assert "Model Verdicts" not in html
 
 
 def test_models_link_absent_without_attribution_panel():

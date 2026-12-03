@@ -26,23 +26,11 @@ def test_template_context_has_both_in_house_and_target_seasons():
     }
 
 
-def test_role_watch_labels_the_in_house_season():
-    with app_module.app.test_request_context("/role-watch"):
-        body = render_template("role_watch.html", rows=[], generated_at=None)
-    assert NOTE in body
-
-
-@pytest.mark.parametrize("route", ["/scouting", "/intelligence"])
-def test_tracker_summary_labels_the_in_house_season(monkeypatch, route):
-    repository = {"summary": {"report_count": 0}, "reports": []}
-    monkeypatch.setattr(
-        app_module,
-        "_load_artifact",
-        lambda path: repository if path.name == "valucast_scouting_reports.json" else None,
-    )
-    response = app_module.app.test_client().get(route)
-    assert response.status_code == 200
-    assert NOTE in response.get_data(as_text=True)
+def test_methodology_labels_the_in_house_season():
+    with app_module.app.test_client() as client:
+        assert NOTE in client.get("/methodology").get_data(as_text=True)
+        for path in ("/role-watch", "/scouting", "/intelligence"):
+            assert client.get(path, follow_redirects=False).status_code == 404
 
 
 @pytest.mark.parametrize("player_type", ["mlb", "prospect"])
