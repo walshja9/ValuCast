@@ -218,9 +218,9 @@ def test_redraft_url_settings_survive_form_and_replaced_url(dollar_board):
         assert f'type="hidden" name="{name}" value="{value}"' in html
     response = dollar_board.get("/rankings?" + query, headers={"HX-Request": "true"})
     assert response.status_code == 200
-    assert response.headers["HX-Replace-Url"] == "/?" + query
+    assert response.headers["HX-Replace-Url"] == "/redraft?" + query
     default = dollar_board.get("/rankings", headers={"HX-Request": "true"})
-    assert default.headers["HX-Replace-Url"] == "/"
+    assert default.headers["HX-Replace-Url"] == "/redraft"
 
 
 def test_slot_params_have_distinct_png_cache_keys():

@@ -8,6 +8,10 @@
     {% if r1 and r2 %}
     {% set c1 = r1.confidence if r1.confidence is mapping else {'level': r1.confidence} %}
     {% set c2 = r2.confidence if r2.confidence is mapping else {'level': r2.confidence} %}
+    {% set v1 = r1.value_for(active_preset) if active_preset and r1.value_for is defined else r1.dynasty_value %}
+    {% set v2 = r2.value_for(active_preset) if active_preset and r2.value_for is defined else r2.dynasty_value %}
+    {% set rank1 = preset_rank_by_id.get(r1.id, r1.dynasty_rank) %}
+    {% set rank2 = preset_rank_by_id.get(r2.id, r2.dynasty_rank) %}
     <table class="compare-table">
         <thead>
             <tr>
@@ -25,20 +29,20 @@
         <tbody>
             <tr class="compare-total">
                 <td><strong>Dynasty Value</strong></td>
-                <td class="{{ 'val-pos' if r1.dynasty_value is not none and r2.dynasty_value is not none and r1.dynasty_value > r2.dynasty_value else ('val-neg' if r1.dynasty_value is not none and r2.dynasty_value is not none and r1.dynasty_value < r2.dynasty_value else '') }}">
-                    <strong>{% if r1.dynasty_value is not none %}{{ "%.1f" | format(r1.dynasty_value) }}{% else %}&mdash;{% endif %}</strong>
+                <td class="{{ 'val-pos' if v1 is not none and v2 is not none and v1 > v2 else ('val-neg' if v1 is not none and v2 is not none and v1 < v2 else '') }}">
+                    <strong>{% if v1 is not none %}{{ "%.1f" | format(v1) }}{% else %}&mdash;{% endif %}</strong>
                 </td>
-                <td class="{{ 'val-pos' if r1.dynasty_value is not none and r2.dynasty_value is not none and r2.dynasty_value > r1.dynasty_value else ('val-neg' if r1.dynasty_value is not none and r2.dynasty_value is not none and r2.dynasty_value < r1.dynasty_value else '') }}">
-                    <strong>{% if r2.dynasty_value is not none %}{{ "%.1f" | format(r2.dynasty_value) }}{% else %}&mdash;{% endif %}</strong>
+                <td class="{{ 'val-pos' if v1 is not none and v2 is not none and v2 > v1 else ('val-neg' if v1 is not none and v2 is not none and v2 < v1 else '') }}">
+                    <strong>{% if v2 is not none %}{{ "%.1f" | format(v2) }}{% else %}&mdash;{% endif %}</strong>
                 </td>
             </tr>
             <tr>
                 <td>Overall Dynasty Rank</td>
-                <td class="{{ 'val-pos' if r1.dynasty_rank is not none and r2.dynasty_rank is not none and r1.dynasty_rank < r2.dynasty_rank else ('val-neg' if r1.dynasty_rank is not none and r2.dynasty_rank is not none and r1.dynasty_rank > r2.dynasty_rank else '') }}">
-                    {% if r1.dynasty_rank is not none %}{{ r1.dynasty_rank | int }}{% else %}&mdash;{% endif %}
+                <td class="{{ 'val-pos' if rank1 is not none and rank2 is not none and rank1 < rank2 else ('val-neg' if rank1 is not none and rank2 is not none and rank1 > rank2 else '') }}">
+                    {% if rank1 is not none %}{{ rank1 | int }}{% else %}&mdash;{% endif %}
                 </td>
-                <td class="{{ 'val-pos' if r1.dynasty_rank is not none and r2.dynasty_rank is not none and r2.dynasty_rank < r1.dynasty_rank else ('val-neg' if r1.dynasty_rank is not none and r2.dynasty_rank is not none and r2.dynasty_rank > r1.dynasty_rank else '') }}">
-                    {% if r2.dynasty_rank is not none %}{{ r2.dynasty_rank | int }}{% else %}&mdash;{% endif %}
+                <td class="{{ 'val-pos' if rank1 is not none and rank2 is not none and rank2 < rank1 else ('val-neg' if rank1 is not none and rank2 is not none and rank2 > rank1 else '') }}">
+                    {% if rank2 is not none %}{{ rank2 | int }}{% else %}&mdash;{% endif %}
                 </td>
             </tr>
             {% if mode == 'prospects' %}

@@ -298,7 +298,7 @@ def test_intelligence_hub_leads_with_user_facing_surfaces():
     assert "H+P model track" not in html
 
 
-def test_primary_nav_is_proof_first_and_groups_research_routes():
+def test_primary_nav_leads_with_boards_and_trade_and_groups_research_routes():
     import re
 
     client = app.test_client()
@@ -307,16 +307,14 @@ def test_primary_nav_is_proof_first_and_groups_research_routes():
     html = response.data.decode("utf-8")
 
     assert response.status_code == 200
-    # The proof trio leads; broad entry points follow; research utilities are
-    # grouped without removing their real links.
     site_nav = re.search(r'<nav class="site-nav".*?</nav>', html, re.S).group(0)
-    positions = [
-        site_nav.index(f'href="{path}"')
-        for path in ("/movers", "/buys", "/receipts", "/", "/backfields")
-    ]
-    assert positions == sorted(positions)
-    assert '<details class="site-nav-research">' in site_nav
+    primary, research = site_nav.split('<details class="site-nav-research">', 1)
+    assert re.findall(r'<a href="([^"]+)"', primary) == ["/dynasty", "/prospects", "/redraft", "/trade"]
     for marker in (
+        'href="/movers">Movers</a>',
+        'href="/buys">Buys</a>',
+        'href="/receipts">Receipts</a>',
+        'href="/backfields">Farm Systems</a>',
         'href="/gaps">Disagreements</a>',
         'href="/ledger">The Ledger</a>',
         'href="/glossary">Glossary</a>',
@@ -324,7 +322,7 @@ def test_primary_nav_is_proof_first_and_groups_research_routes():
         'href="/map">Map</a>',
         'href="/methodology">Methodology</a>',
     ):
-        assert marker in site_nav
+        assert marker in research
     assert 'href="/intelligence"' not in site_nav
     assert 'href="/intelligence">Intelligence Hub</a>' in html
     # Intelligence Hub and Scouting remain contextual/footer destinations.

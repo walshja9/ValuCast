@@ -331,11 +331,11 @@ def test_dynasty_footer_data_line_follows_published_phase():
 
 
 def test_redraft_footer_data_line_follows_published_phase():
-    html = _page("/", *_PRESEASON)
+    html = _page("/redraft", *_PRESEASON)
     assert "Data: FanGraphs Steamer 2027 full-season projections + MLB Stats API" in html
     assert "Steamer rest-of-season + MLB Stats API" not in html
 
-    html = _page("/", *_IN_SEASON)
+    html = _page("/redraft", *_IN_SEASON)
     assert "Data: FanGraphs Steamer rest-of-season + MLB Stats API" in html
     assert "full-season projections + MLB Stats API" not in html
 

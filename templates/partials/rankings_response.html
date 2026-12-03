@@ -5,6 +5,11 @@
 {% include "partials/rankings_table_dynasty.html" %}
 {% if mode == 'dd_dynasty' %}
 <span class="config-summary" hx-swap-oob="innerHTML:.config-summary">{{ config_summary }}{% if dd_generated_at %} · Updated {{ editorial_date(dd_generated_at) }}{% endif %}</span>
+{% if preset_value_enabled and dd_schema_version == '1.1' %}
+<span id="dynasty-scoring-label" hx-swap-oob="innerHTML">{{ 'Standard 5×5' if (active_preset or '5x5') == '5x5' else dynasty_value_preset_labels[active_preset]|replace('x', '×') }}</span>
+<span id="dynasty-budget" hx-swap-oob="innerHTML">{{ league_settings.teams }} teams · ${{ league_settings.budget }} budget</span>
+<a id="dynasty-trade-action" class="discovery-phone" hx-swap-oob="outerHTML" href="{{ trade_nav_url }}"><span class="discovery-icon icon-trade" aria-hidden="true">⇄</span>Trade calculator</a>
+{% endif %}
 <section id="setup-panel" class="setup-panel glass" hx-swap-oob="innerHTML:#setup-panel">
     {% include "partials/setup_dynasty.html" %}
 </section>

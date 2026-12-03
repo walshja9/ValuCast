@@ -59,7 +59,7 @@ class TestSourceSelection(unittest.TestCase):
     def test_form_carries_source_selector(self):
         # The form has a source <select> -> source serializes into every filter/
         # detail/compare/export request automatically.
-        r = self.client.get("/")
+        r = self.client.get("/redraft")
         self.assertIn(b'name="source"', r.data)
 
     def test_valucast_source_is_sticky_via_replace_url(self):
@@ -74,7 +74,7 @@ class TestSourceSelection(unittest.TestCase):
 
     def test_source_control_is_segmented_radios(self):
         # The plain <select> is gone; two name="source" radios remain.
-        r = self.client.get("/")
+        r = self.client.get("/redraft")
         self.assertNotIn(b'<select name="source"', r.data)
         self.assertIn(b'name="source"', r.data)
         self.assertIn(b'type="radio"', r.data)
@@ -82,7 +82,7 @@ class TestSourceSelection(unittest.TestCase):
 
     def test_source_control_equal_weight_no_valucast_badge(self):
         # Equal visual weight: no ValuCast-only badge/marketing class.
-        r = self.client.get("/")
+        r = self.client.get("/redraft")
         self.assertNotIn(b'vc-badge', r.data)
         self.assertNotIn(b'IN-HOUSE', r.data)
 
@@ -145,7 +145,7 @@ class TestSourceSelection(unittest.TestCase):
     def test_footer_steamer_board_unchanged(self):
         with patch.object(store, "_ros_status", "fetched"), \
              patch.object(store, "_projection_phase", "in_season_outlook"):
-            r = self.client.get("/")
+            r = self.client.get("/redraft")
         self.assertIn(b'Redraft values use 2026 actual stats + Steamer', r.data)
         self.assertIn(
             b'all built in-house by ValuCast',
@@ -156,7 +156,7 @@ class TestSourceSelection(unittest.TestCase):
         with patch.object(store, "_ros_status", "fetched"), \
              patch.object(store, "_projection_phase", "preseason_full_season"), \
              patch.object(store, "_target_season", 2027):
-            r = self.client.get("/")
+            r = self.client.get("/redraft")
         self.assertIn(
             b"Redraft values use Steamer 2027 full-season projections, "
             b"scored against your league's categories and weights.",
@@ -216,7 +216,7 @@ class TestSourceSelection(unittest.TestCase):
                 # Said once, on the dynasty/prospect footer: not on the redraft board.
                 with self.subTest(phase=label, mode="redraft"):
                     self.assertNotIn(
-                        self.age_basis(year), self.client.get("/").data.decode("utf-8"))
+                        self.age_basis(year), self.client.get("/redraft").data.decode("utf-8"))
 
     def test_methodology_states_the_dynasty_board_age_basis(self):
         for label, phase, target, year in valued_age_years():

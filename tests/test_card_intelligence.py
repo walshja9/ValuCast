@@ -1159,7 +1159,7 @@ class TestCardIntelligenceUI(unittest.TestCase):
         self.assertNotIn(b"hitter pool", response.data)
 
     def test_index_has_glass_toolbar_and_welcome_strip(self):
-        response = self.client.get("/")
+        response = self.client.get("/redraft")
         self.assertIn(b'class="rank-toolbar rank-toolbar-redraft glass"', response.data)
         self.assertIn(b'class="welcome-strip glass"', response.data)
 
