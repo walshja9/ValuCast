@@ -56,15 +56,6 @@ class TestToolbar(unittest.TestCase):
         self.assertIn("/prospects/share-card?limit=100", html)
         self.assertIn("openProspectGraphic", html)
 
-    def test_custom_prospect_league_selection_survives_reopening_board(self):
-        html = self.client.get("/prospects?rank_by=league&cats=HR").get_data(as_text=True)
-        self.assertIn('id="prospect-rank-by" value="league"', html)
-        self.assertIn('<option value="custom" disabled hidden selected>Custom categories</option>', html)
-        self.assertIn('name="cats" value="HR"', html)
-        default = self.client.get("/prospects").get_data(as_text=True)
-        self.assertIn('id="prospect-rank-by" value="default"', default)
-        self.assertNotIn('disabled hidden selected>Custom categories', default)
-
     def test_prospects_debut_filter_hides_and_isolates_debuted_players(self):
         # Put recorded MLB service on both sides of the unfiltered limit.
         rows = app_module._prospect_rows(limit=None)

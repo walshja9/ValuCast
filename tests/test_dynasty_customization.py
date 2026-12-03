@@ -499,7 +499,6 @@ class TestProspectExportParity(unittest.TestCase):
         patches = {
             "dd_store": _PresetValueStore(rows),
             "_DYNASTY_METADATA_CACHE": {},
-            "_UNIVERSAL_PROSPECT_AVAILABLE": True,
         }
         for name, value in patches.items():
             patcher = patch.object(app_module, name, value)
@@ -510,10 +509,6 @@ class TestProspectExportParity(unittest.TestCase):
             "_debuted_prospect_ids": {"1": "2026-07-01"},
             "_call_up_pulse_keys": frozenset(),
             "_native_prospect_movers_strip": [], "_load_artifact": {},
-            "_custom_prospect_ranks": {
-                "role_status": {role: {"status": "ready"} for role in ("hitter", "pitcher")},
-                "ranks": {(i, "hitter"): {"adapter_rank": 4 - i} for i in range(1, 4)},
-            },
         }.items():
             patcher = patch.object(app_module, name, return_value=value)
             patcher.start()
@@ -530,16 +525,16 @@ class TestProspectExportParity(unittest.TestCase):
                 rows = list(csv.DictReader(io.StringIO(response.get_data(as_text=True))))
                 self.assertEqual([row["Player"] for row in rows], expected)
 
-    def test_export_keeps_the_league_order_after_filtering(self):
+    def test_export_keeps_the_default_order_after_filtering(self):
         with flask_app.test_request_context(
             "/export?mode=prospects&callups=undebuted&rank_by=league"
             "&cats=HR,SB,OPS&pcats=K,ERA,WHIP"
         ):
             response = app_module.export_csv()
         rows = list(csv.DictReader(io.StringIO(response.get_data(as_text=True))))
-        self.assertEqual([row["Player"] for row in rows], ["Gamma", "Beta"])
-        self.assertEqual([row["Prospect Rank"] for row in rows], ["3", "2"])
-        self.assertEqual([row["League Rank"] for row in rows], ["1", "2"])
+        self.assertEqual([row["Player"] for row in rows], ["Beta", "Gamma"])
+        self.assertEqual([row["Prospect Rank"] for row in rows], ["2", "3"])
+        self.assertNotIn("League Rank", rows[0])
 
 
 class TestDynastyRoutes(unittest.TestCase):

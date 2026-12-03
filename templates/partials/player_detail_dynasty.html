@@ -157,16 +157,6 @@
         {% include "partials/_value_spark.html" %}
         {% endif %}
         {% if row.is_prospect %}
-        {% if format_ranks is defined and format_ranks %}
-        <div class="detail-section format-ranks-section">
-            <div class="format-ranks" aria-label="Scouting ranks by format">
-                <span class="format-ranks-label">Scouting ranks by format</span>
-                {% for item in format_ranks %}
-                <span class="format-rank"><b>{{ item.label }}</b><span class="fr-num">#{{ item.rank }}</span> <span class="fr-total">/ {{ item.total_label }}</span></span>
-                {% endfor %}
-            </div>
-        </div>
-        {% endif %}
         {#- Forward Ledger claim badge — this player's registered claims from the same
            committed ledger /gaps and the scoreboard roll-up read. Hold-gated with
            /scoreboard (context is None while SCOREBOARD_HOLD holds) and

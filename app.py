@@ -79,7 +79,6 @@ from web.board_time_machine_store import (
 )
 from web.player_links import build_player_links
 from web.search_fold import fold as fold_search
-from web.prospect_league_ranks import format_ranks_for
 from web.value_spark import build_spark, chart_value_history, movement_value_history
 from web import buy_score
 from web import prospect_percentiles
@@ -967,47 +966,6 @@ def _native_prospect_movers_strip(limit: int = 8, path: Path = VALUCAST_MOVERS_P
 public_snapshot_store = PublicSnapshotStore(PUBLIC_SNAPSHOT_PATH)
 valucast_buy_store = ValuCastBuyStore(VALUCAST_BUYS_PATH)
 
-# Universal prospect profiles for the live settings-aware re-ranking adapter —
-# parsed lazily on FIRST USE, not at import: the artifact is ~11MB and workers
-# recycle every ~300 requests, so an import-time parse taxed every boot even
-# when no prospect re-rank ever ran. Keyed (int(mlbam_id), role) -> profile,
-# mirroring prospects.forward_shadow._profile_index. If the artifact is
-# missing/empty the feature degrades to unavailable and the board still serves
-# its default order (every path returns 200).
-UNIVERSAL_PROSPECT_MODEL_PATH = Path(os.environ.get(
-    "VALUCAST_UNIVERSAL_PROSPECT_MODEL_PATH",
-    str(Path(__file__).parent / "data" / "models" / "valucast_universal_prospect_model.json"),
-))
-
-
-def _load_universal_prospect_profiles(path):
-    """Return ((mlbam_id:int, role) -> profile, available:bool)."""
-    try:
-        snapshot = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}, False
-    index = {}
-    for profile in snapshot.get("profiles") or []:
-        mlbam_id = profile.get("mlbam_id")
-        role = profile.get("role")
-        if not isinstance(mlbam_id, int) or role not in {"hitter", "pitcher"}:
-            continue
-        index.setdefault((mlbam_id, role), profile)
-    return index, bool(index)
-
-
-@lru_cache(maxsize=1)
-def _universal_prospect_profiles_cached():
-    """One-time lazy parse of the universal model (thread-safe: worst case
-    under --threads 4 is a duplicate parse, never a torn read)."""
-    return _load_universal_prospect_profiles(UNIVERSAL_PROSPECT_MODEL_PATH)
-
-
-# Availability gate = a cheap existence stat, so routes can branch without
-# triggering the 11MB parse. (A present-but-corrupt artifact now parses to an
-# empty index on first use instead of flipping this flag at import — the
-# adapter path degrades the same way: no re-rank, still 200.)
-_UNIVERSAL_PROSPECT_AVAILABLE = UNIVERSAL_PROSPECT_MODEL_PATH.exists()
 # Null-object served when no ValuCast snapshot is usable: is_available is False, so
 # routes fall through to their existing "unavailable" handling. DD is NEVER served as
 # a valuation source — only a ready or stale-but-valid ValuCast snapshot, else this.
@@ -1697,185 +1655,6 @@ def _custom_dynasty_values(cats, pcats, teams, budget):
     return mapped
 
 
-# Board vocabulary uses SV_HLD / K_BB; the adapter vocabulary uses SV+HLD / K/BB.
-# FIT_QUERY_ALIASES already maps adapter -> board (SV+HLD -> SV_HLD); invert it for
-# board -> adapter so the memoized re-scorer can hand the adapter its own keys.
-_BOARD_TO_ADAPTER_CATEGORY = {board: adapter for adapter, board in FIT_QUERY_ALIASES.items()}
-
-# Prospect-board presets, sourced from the shipped adapter PRESETS so the board and
-# the adapter never drift. Categories are stored in board vocabulary (the URL/state
-# contract); _custom_prospect_ranks canonicalizes them back to adapter vocabulary.
-
-
-def _to_board_category(name):
-    return FIT_QUERY_ALIASES.get(name, name)
-
-
-def _to_adapter_category(name):
-    return _BOARD_TO_ADAPTER_CATEGORY.get(name, name)
-
-
-def _prospect_preset_cats(preset_key):
-    """Return ((cat, weight), ...) pairs in board vocabulary for a preset.
-
-    Weights (including the negative signs on SO/ERA/WHIP/L) come straight from the
-    shipped adapter PRESETS, so the board never re-derives or drifts from them.
-    """
-    from prospects.adapters import PRESETS as _ADAPTER_PRESETS
-    preset = _ADAPTER_PRESETS[preset_key]
-    cats = tuple((_to_board_category(cat), weight) for cat, weight in preset["hitter"].items())
-    pcats = tuple((_to_board_category(cat), weight) for cat, weight in preset["pitcher"].items())
-    return cats, pcats
-
-
-PROSPECT_CATEGORY_PRESETS = {
-    "ops_7x7": "7x7 OPS",
-    "roto_5x5": "Standard 5x5",
-}
-
-
-def _prospect_canonical_signs():
-    """Per-category sign (+1/-1) in board vocabulary for arbitrary user picks.
-
-    Signs are DERIVED from the shipped adapter PRESETS — every category's
-    direction is consistent across presets. Supported categories absent from every
-    preset inherit the existing dynasty fit direction, so retiring a preset cannot
-    silently flip a custom category such as lower-is-better L. Keyed by board
-    vocabulary (SV_HLD / K_BB) to match the URL/state contract.
-    """
-    from prospects.adapters import (
-        PRESETS as _ADAPTER_PRESETS,
-        SUPPORTED_CATEGORIES as _SUPPORTED_CATEGORIES,
-    )
-    signs = {}
-    for preset in _ADAPTER_PRESETS.values():
-        for role in ("hitter", "pitcher"):
-            for cat, weight in preset[role].items():
-                signs[_to_board_category(cat)] = 1 if weight >= 0 else -1
-    for categories in _SUPPORTED_CATEGORIES.values():
-        for cat in categories:
-            board_cat = _to_board_category(cat)
-            signs.setdefault(
-                board_cat,
-                -1 if board_cat in _FIT_STAT_SPACE_FLIP else 1,
-            )
-    return signs
-
-
-_PROSPECT_CANONICAL_SIGNS = _prospect_canonical_signs()
-
-
-def _prospect_supported_cats():
-    """SUPPORTED prospect categories in board vocabulary, split by role.
-
-    The adapter's projectable universe (prospects.adapters.SUPPORTED_CATEGORIES)
-    mapped to board vocabulary — the allowlist for arbitrary user picks and the UI
-    chips. Anything outside this set cannot be projected, so it is dropped from
-    custom selections (and the coverage guard catches any that slip through).
-    """
-    from prospects.adapters import SUPPORTED_CATEGORIES as _SUPPORTED
-    return {
-        role: {_to_board_category(cat) for cat in cats}
-        for role, cats in _SUPPORTED.items()
-    }
-
-
-_PROSPECT_SUPPORTED_CATS = _prospect_supported_cats()
-
-
-@lru_cache(maxsize=16)
-def _custom_prospect_ranks(cats_tuple, pcats_tuple):
-    """Settings-aware adapter re-rank over the universal prospect pool.
-
-    cats_tuple/pcats_tuple are (category, weight) pairs in BOARD vocabulary. They
-    are canonicalized to the adapter vocabulary (SV_HLD -> SV+HLD, K_BB -> K/BB),
-    fed to the within-role adapter, and returned as
-    {(mlbam_id:int, role): {"adapter_rank","adapter_score"}} plus per-role
-    status / missing_categories. Inputs are hashable tuples so the cache is keyed
-    by the actual category set. The adapter output is a downstream VIEW only and is
-    never fed back into the universal index or rank_v1.
-    """
-    from prospects.adapters import adapt_categories
-    hitter_cats = {_to_adapter_category(cat): weight for cat, weight in cats_tuple}
-    pitcher_cats = {_to_adapter_category(cat): weight for cat, weight in pcats_tuple}
-    profiles = list(_universal_prospect_profiles_cached()[0].values())
-    result = adapt_categories(
-        profiles,
-        name="prospect_board",
-        categories={"hitter": hitter_cats, "pitcher": pitcher_cats},
-    )
-    ranks = {}
-    role_status = {}
-    for role in ("hitter", "pitcher"):
-        role_result = result["roles"][role]
-        role_status[role] = {
-            "status": role_result["status"],
-            "missing_categories": role_result.get("missing_categories") or [],
-        }
-        for player in role_result["players"]:
-            mlbam_id = player.get("mlbam_id")
-            adapter_rank = player.get("adapter_rank")
-            if not isinstance(mlbam_id, int) or adapter_rank is None:
-                continue
-            ranks[(mlbam_id, role)] = {
-                "adapter_rank": adapter_rank,
-                "adapter_score": player.get("adapter_score"),
-            }
-    return {"ranks": ranks, "role_status": role_status}
-
-
-def _prospect_custom_cats(args):
-    """Arbitrary user-picked prospect cats/pcats as ((cat, weight), ...) pairs.
-
-    Reads cats/pcats from the URL in board vocabulary (comma-separated, like the
-    dynasty path) and attaches the canonical sign (magnitude 1.0) so
-    lower-is-better cats re-rank correctly. Pure garbage (anything outside the
-    recognized league vocabulary FIT_CATS/FIT_PCATS) is dropped here; a recognized
-    league category the model cannot project (e.g. a hand-edited W / SV) is kept so
-    the adapter's coverage guard in _apply_prospect_board_context explains why the
-    board can't re-rank and keeps the default order. The UI chips only ever offer
-    the SUPPORTED set, so normal selections never reach that guard.
-    """
-    picked_cats = parse_list(args.getlist("cats"))
-    picked_pcats = parse_list(args.getlist("pcats"))
-    cats = tuple(
-        (cat, float(_PROSPECT_CANONICAL_SIGNS.get(cat, 1)))
-        for cat in picked_cats
-        if cat in FIT_CATS
-    )
-    pcats = tuple(
-        (cat, float(_PROSPECT_CANONICAL_SIGNS.get(cat, 1)))
-        for cat in picked_pcats
-        if cat in FIT_PCATS
-    )
-    return cats, pcats
-
-
-def _prospect_category_state(args):
-    """Canonical prospect re-ranking params (presets or arbitrary custom cats).
-
-    Returns (cats, pcats, custom_active, preset_label). With rank_by=league a
-    named preset wins; otherwise arbitrary cats/pcats (board vocabulary) flow
-    through with canonical signs and a "Custom" label. A garbage preset or an
-    empty/unsupported custom set falls back to the default board (custom_active
-    False) so every path serves 200.
-    """
-    rank_by = args.get("rank_by", "default")
-    if rank_by != "league":
-        return (), (), False, ""
-    preset_key = (args.get("preset") or "").strip()
-    if preset_key in PROSPECT_CATEGORY_PRESETS:
-        cats, pcats = _prospect_preset_cats(preset_key)
-        return cats, pcats, True, PROSPECT_CATEGORY_PRESETS[preset_key]
-    if preset_key:
-        # A named-but-unknown preset is garbage, not an invitation to read cats.
-        return (), (), False, ""
-    cats, pcats = _prospect_custom_cats(args)
-    if not cats and not pcats:
-        return (), (), False, ""
-    return cats, pcats, True, "Custom"
-
-
 def _apply_prospect_board_context(ctx, args):
     """Apply dedicated prospect-board rows and metadata to a DD context."""
     # Filter on recorded MLB appearances before slicing, so each view can fill
@@ -1945,47 +1724,8 @@ def _apply_prospect_board_context(ctx, args):
         if str(getattr(row, "mlbam_id", "")) in debuted_ids
     }
 
-    # Opt-in league re-ranking changes row order only; it never touches
-    # dynasty_value, P#, or the prospect score.
-    cats, pcats, custom_active, preset_label = _prospect_category_state(args)
+    # Dynasty cats/pcats can enable the shared table's Dynasty-only Now $ column.
     ctx["custom_cats_active"] = False
-    ctx["prospect_preset"] = (args.get("preset") or "").strip()
-    ctx["prospect_rank_by"] = "league" if custom_active else "default"
-    ctx["prospect_preset_label"] = preset_label
-    # Board-vocabulary allowlist + selection echo for the custom category chips.
-    ctx["prospect_supported_cats"] = sorted(_PROSPECT_SUPPORTED_CATS["hitter"])
-    ctx["prospect_supported_pcats"] = sorted(_PROSPECT_SUPPORTED_CATS["pitcher"])
-    ctx["prospect_selected_cats"] = {cat for cat, _ in cats}
-    ctx["prospect_selected_pcats"] = {cat for cat, _ in pcats}
-    if custom_active and _UNIVERSAL_PROSPECT_AVAILABLE:
-        scored = _custom_prospect_ranks(cats, pcats)
-        role_status = scored["role_status"]
-        missing = sorted({
-            cat
-            for role in ("hitter", "pitcher")
-            if role_status[role]["status"] == "insufficient_category_coverage"
-            for cat in role_status[role]["missing_categories"]
-        })
-        if missing:
-            # Refuse partial coverage: keep the DEFAULT order and tell the user
-            # which categories the universal model cannot rank (roto_5x5 hits this
-            # because the model has no W / SV projections).
-            ctx["coverage_notice"] = (
-                f"{preset_label} re-ranking needs categories ValuCast's prospect "
-                f"model doesn't project yet ({', '.join(missing)}). Showing the "
-                "default prospect order."
-            )
-        else:
-            adapter_ranks = {}
-            for row in rows:
-                key = _prospect_adapter_key(row)
-                hit = scored["ranks"].get(key) if key else None
-                if hit:
-                    adapter_ranks[row.id] = hit["adapter_rank"]
-            # Ranked rows lead; unmatched rows keep their relative default order.
-            rows = sorted(rows, key=lambda r: (r.id not in adapter_ranks, adapter_ranks.get(r.id, 0)))
-            ctx["league_adapter_ranks"] = adapter_ranks
-            ctx["custom_cats_active"] = True
     # Bind the prospects publication gate: the build computes a per-surface
     # readiness verdict (surface_readiness.prospects) but serving only ever
     # honored the dynasty verdict. When the governor marks the prospect board
@@ -2029,18 +1769,6 @@ def _prospect_publication_context():
             "discipline_leaders", "ledger", "receipts", "forward_scoreboard", "buys",
         },
     }
-
-
-def _prospect_adapter_key(row):
-    """(int(mlbam_id), role) join key for a prospect row, or None when unusable."""
-    mlbam_id = getattr(row, "mlbam_id", None)
-    role = getattr(row, "role", None)
-    if mlbam_id in (None, "") or role not in {"hitter", "pitcher"}:
-        return None
-    try:
-        return (int(mlbam_id), role)
-    except (TypeError, ValueError):
-        return None
 
 
 def _prospect_graphic_svg(rows, *, limit, position=None, search=None, noun="Prospects", footer_note=None):
@@ -3753,21 +3481,6 @@ def _prospect_player_card_png(row):
         )
         draw.text((88, 382), avail_badge, fill=amber, font=badge_font)
 
-    # Ranks by format — settings-aware prospect ranks (the open-lane differentiator).
-    fr = format_ranks_for(getattr(row, "mlbam_id", None))
-    if fr:
-        fx, fy = 74, 414
-        lf = _graphic_font(13, bold=True, mono=True)
-        vf = _graphic_font(15, bold=True, mono=True)
-        draw.text((fx, fy + 1), "RANKS BY FORMAT", fill=muted, font=lf)
-        fx += draw.textbbox((0, 0), "RANKS BY FORMAT", font=lf)[2] + 18
-        for item in fr:
-            draw.text((fx, fy), item["label"], fill=text, font=vf)
-            fx += draw.textbbox((0, 0), item["label"], font=vf)[2] + 6
-            num = f"#{item['rank']}"
-            draw.text((fx, fy), num, fill=green, font=vf)
-            fx += draw.textbbox((0, 0), num, font=vf)[2] + 18
-
     # Skill bars
     _graphic_glass_panel(img, draw, (48, 438, 1032, 812), radius=12)
     draw.text((74, 468), "CURRENT SKILL PERCENTILES", fill=muted, font=_graphic_font(20, bold=True))
@@ -5170,10 +4883,7 @@ def _my_players_context(args, watch_keys) -> dict:
             key = _row_identity_key(row)
             if not key or key not in wanted:
                 continue
-            # Sort position and displayed board rank are intentionally distinct.
-            # "Now" and custom Prospect views re-order rows, but the primary
-            # rank cell still shows Dynasty # / P# (with a separate league-rank
-            # column on Prospects). Mirror that public contract here.
+            # Dynasty "Now" can reorder the board while its rank cell still shows Dynasty #.
             rank = row.prospect_rank if mode == "prospects" else (
                 ctx.get("preset_rank_by_id", {}).get(row.id) or row.dynasty_rank
             )
@@ -10463,10 +10173,6 @@ def _build_dynasty_player_detail_context(player_id, args, *, prospect_score_mode
         "mlb_stats_ros_split": mlb_stats_ros_split,
         "card_consensus_rank": consensus_rank,
         "card_consensus_count": board_count,
-        "format_ranks": (
-            format_ranks_for(getattr(dd_row, "mlbam_id", None))
-            if dd_row.is_prospect else []
-        ),
     }
     context.update(prospect_context)
     context.update(artifact_context)
@@ -10603,7 +10309,7 @@ def export_csv():
                   "Age", "Dynasty Value", "Dynasty $", "Confidence Level",
                   "Prospect Rank", "Level", "ETA",
                   "Board Rank", "MLBAM ID", "Role", "As Of", "Publication Status",
-                  "Publication Note", "League Rank", "Valued Age"]
+                  "Publication Note", "Valued Age"]
         if mode == "prospects":
             header += ["Scouting score", "Scouting rank"]
         writer.writerow(header)
@@ -10625,7 +10331,6 @@ def export_csv():
                 board_rank, row.mlbam_id or "", row.role or "", dd_store.generated_at or "",
                 publication_status if row.is_prospect else "",
                 _csv_safe(publication_note) if row.is_prospect else "",
-                ctx.get("league_adapter_ranks", {}).get(row.id, ""),
                 row.valued_age or "",
             ]
             if mode == "prospects":

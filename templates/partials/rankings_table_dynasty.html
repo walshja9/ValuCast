@@ -2,18 +2,12 @@
 {% set v11 = dd_schema_version == '1.1' %}
 {% set _ap = active_preset|default(None) %}
 {% set _league_custom_preset_active = _ap and _ap != '5x5' %}
-{% if mode == 'prospects' and coverage_notice %}
-<div class="notice coverage-notice" role="status">{{ coverage_notice }}</div>
-{% endif %}
 {% if mode == 'prospects' and prospect_preliminary %}
 <details class="board-publication-status">
     <summary>Prospect rankings preliminary</summary>
     {% include "partials/_prospect_notice.html" %}
     {% if prospect_gate_notice %}<div class="notice prospect-gate-notice" role="status">{{ prospect_gate_notice }}</div>{% endif %}
 </details>
-{% endif %}
-{% if mode == 'prospects' and custom_cats_active %}
-<p class="profile-note prospect-rerank-caption">League fit ({{ prospect_preset_label }}) from ValuCast's factual prospect projections, within hitters and pitchers separately. Not a dollar value. Sorted by league fit; P# is the dynasty-value order.</p>
 {% endif %}
 {% if mode == 'prospects' and prospect_movers %}
 <div class="movers-strip" aria-label="Biggest prospect movers">
@@ -40,7 +34,6 @@
 
 {# Category Fit and Confidence render only from a v1.1 feed — with a
    v1.0 feed they'd be a dead column and an always-empty one. #}
-{% set prospect_rerank = mode == 'prospects' and custom_cats_active %}
 {# Debut-filtered views renumber 1..N — a standalone list with P# holes (7, 9,
    11...) reads broken, and the share graphics already number sequentially. #}
 {% set callups_rerank = mode == 'prospects' and callups %}
@@ -51,7 +44,7 @@
 {# Projected stat columns follow the active category selection — dd_dynasty only;
    prospects mostly lack MLB projections and carry their own context strip. #}
 {% set show_stats = mode == 'dd_dynasty' and dyn_stats_map is defined and dyn_stats_map %}
-{% set ncols = (((9 if v11 else 7) + (1 if custom_cats_active else 0)) if mode == 'dd_dynasty' else ((8 if v11 else 7) + (1 if prospect_rerank else 0))) + 1 + (dyn_stat_cats | length if show_stats else 0) %}
+{% set ncols = (((9 if v11 else 7) + (1 if custom_cats_active else 0)) if mode == 'dd_dynasty' else (8 if v11 else 7)) + 1 + (dyn_stat_cats | length if show_stats else 0) %}
 {% if dd_rows %}
 <table class="rankings-table dynasty-rankings{{ ' preset-fit-hidden' if preset_value_enabled|default(false) else '' }}">
     <thead>
@@ -71,7 +64,6 @@
             {% if v11 %}
             <th class="col-confidence">Confidence <a href="/glossary#confidence" title="How stable the read is given sample and coverage.">?</a></th>
             {% endif %}
-            {% if prospect_rerank %}<th class="col-league-rank" title="League-fit order for your selected categories. Hitters and pitchers rank separately (H#/P#).">Your League # <a href="/glossary#valucast-rank">?</a></th>{% endif %}
             {% if show_stats %}{% for cat in dyn_stat_cats %}{% set _cl = (dyn_stat_labels | default({})).get(cat, cat) %}<th class="col-cat" title="Projected {{ _cl }} — full-season line">{{ _cl }}</th>{% endfor %}{% endif %}
             <th class="col-compare"></th>
         </tr>
@@ -85,8 +77,8 @@
         {% set confidence = row.confidence or {} %}
         {% set _pr = (preset_rank_by_id|default({})).get(row.id) if _ap else None %}
         {# The cutoff divider follows display position in a reordered view. #}
-        {% set this_rank = loop.index if (prospect_rerank or callups_rerank or dyn_rerank) else (row.prospect_rank if mode == 'prospects' else row.dynasty_rank) %}
-        {% set prev_rank = loop.index0 if (prospect_rerank or callups_rerank or dyn_rerank) else ((dd_rows[loop.index0 - 1].prospect_rank if mode == 'prospects' else dd_rows[loop.index0 - 1].dynasty_rank) if loop.index0 > 0 else 0) %}
+        {% set this_rank = loop.index if (callups_rerank or dyn_rerank) else (row.prospect_rank if mode == 'prospects' else row.dynasty_rank) %}
+        {% set prev_rank = loop.index0 if (callups_rerank or dyn_rerank) else ((dd_rows[loop.index0 - 1].prospect_rank if mode == 'prospects' else dd_rows[loop.index0 - 1].dynasty_rank) if loop.index0 > 0 else 0) %}
         {% if cutoff_rank and this_rank and prev_rank and prev_rank <= cutoff_rank < this_rank %}
         <tr class="cutoff-row"><td colspan="{{ ncols }}">&asymp; replacement level in your league ({{ cutoff_rank }} {% if mode == 'prospects' %}prospect slots{% else %}rostered{% endif %})</td></tr>
         {% endif %}
@@ -100,7 +92,7 @@
             data-z-scores="{{ z_row | tojson | forceescape if z_row else '{}' }}"
             onclick="toggleDetail('{{ row.id }}', this)">
             <td class="col-rank">
-                {% if callups_rerank and not prospect_rerank %}
+                {% if callups_rerank %}
                     {{ loop.index }}
                 {% elif mode == 'prospects' and row.prospect_rank %}
                     {{ row.prospect_rank }}
@@ -192,10 +184,6 @@
                 {% endif %}
             </td>
             {% endif %}
-            {# Adapter ranks are within-role (hitters 1..H, pitchers 1..P), so a
-               bare interleaved column read 1,1,2,2 — the H/P prefix says which
-               race each ordinal belongs to (7/3 review). #}
-            {% if prospect_rerank %}<td class="col-league-rank">{% set lr = (league_adapter_ranks or {}).get(row.id) %}{% if lr %}{{ 'P' if row.role == 'pitcher' else 'H' }}#{{ lr }}{% else %}—{% endif %}</td>{% endif %}
             {% if show_stats %}
             {% set _stats = dyn_stats_map.get(row.id) or {} %}
             {% for cat in dyn_stat_cats %}

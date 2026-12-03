@@ -60,12 +60,7 @@ class TestLaunchPolish(unittest.TestCase):
             "and actionable signals.",
             html,
         )
-        self.assertIn(
-            "Ranked by dynasty value: what prospects at this scouting rank and role went on to earn in MLB, "
-            "in the same unit as MLB players. The scouting score and rank are on each card.",
-            html,
-        )
-        self.assertIn("Board source: ValuCast public snapshot", html)
+        self.assertIn("Dynasty value (5x5)", html)
         self.assertIn(
             "ValuCast independently evaluates prospects, translates that evidence "
             "into league-specific fantasy decisions, and publishes the methodology "
@@ -143,9 +138,11 @@ class TestLaunchPolish(unittest.TestCase):
         self.assertIn('id="setup-panel" class="setup-panel collapsed', form)
 
     def test_mobile_disclosure_renders_on_all_board_horizons(self):
-        for path in ("/", "/?mode=dd_dynasty", "/?mode=prospects"):
+        for path, button_class in (("/", "toolbar-filters-btn"),
+                                   ("/?mode=dd_dynasty", "toolbar-filters-btn"),
+                                   ("/?mode=prospects", "board-action")):
             html = self.html(path)
-            self.assertIn('class="toolbar-filters-btn"', html)
+            self.assertRegex(html, rf'<button[^>]*class="{button_class}"[^>]*aria-controls="toolbar-secondary"')
             self.assertIn('aria-controls="toolbar-secondary"', html)
             self.assertIn('id="toolbar-secondary"', html)
 

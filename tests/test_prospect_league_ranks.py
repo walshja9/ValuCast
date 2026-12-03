@@ -2,8 +2,6 @@ import importlib
 import importlib.util
 import json
 
-import pytest
-
 
 def _module():
     spec = importlib.util.find_spec("web.prospect_league_ranks")
@@ -60,27 +58,3 @@ def test_loader_skips_entries_lacking_adapter_rank(tmp_path, monkeypatch):
 
     assert [r["label"] for r in ranks] == ["7x7 OPS"]
     assert isinstance(ranks[0]["rank"], int) and ranks[0]["rank"] >= 1
-
-
-def test_player_detail_renders_format_ranks_for_covered_prospects():
-    valucast_app = importlib.import_module("app")
-    if not valucast_app.dd_store.is_available:
-        pytest.skip("DD store not available")
-
-    covered_ids = _covered_hitter_ids()
-    covered = next((
-        row for row in valucast_app.dd_store.get_all()
-        if row.is_prospect and row.role == "hitter"
-        and str(row.mlbam_id) in covered_ids
-    ), None)
-    assert covered is not None, "available snapshot must join covered prospect hitters"
-
-    valucast_app.app.config["TESTING"] = True
-    client = valucast_app.app.test_client()
-
-    response = client.get(
-        f"/player/{covered.id}?mode=prospects",
-        headers={"HX-Request": "true"},
-    )
-    assert response.status_code == 200
-    assert "format-ranks" in response.get_data(as_text=True)

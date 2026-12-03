@@ -182,20 +182,6 @@
         <input type="hidden" name="pslots" value="{{ league_settings.pslots }}">
         {% endif %}
         {% include "partials/secondary_board_actions.html" %}
-        {# Category presets re-rank by within-role league fit. #}
-        <input type="hidden" name="rank_by" id="prospect-rank-by" value="{{ prospect_rank_by|default('league' if custom_cats_active else 'default') }}">
-        <div class="board-control-row">
-            <label class="board-option"><span>Order</span>
-                <select name="preset" id="prospect-preset" class="position-select" aria-label="Rank for your league"
-                        onchange="prospectPresetChanged(this.value)">
-                    <option value="">Default order (P#)</option>
-                    <option value="custom" disabled hidden {{ 'selected' if (prospect_rank_by == 'league' or custom_cats_active) and not prospect_preset else '' }}>Custom categories</option>
-                    <option value="ops_7x7" {{ 'selected' if prospect_preset == 'ops_7x7' else '' }}>7x7 OPS</option>
-                    <option value="roto_5x5" {{ 'selected' if prospect_preset == 'roto_5x5' else '' }}>Standard 5x5</option>
-                </select>
-            </label>
-            <button type="button" class="toolbar-filters-btn" aria-expanded="false" aria-controls="toolbar-secondary" onclick="toggleToolbarFilters(this)">Filter</button>
-        </div>
         <div id="toolbar-secondary" class="toolbar-secondary">
             <select name="limit" class="position-select" aria-label="Board depth">
                 <option value="200" {{ 'selected' if row_limit == 200 else '' }}>Top 200 matches</option>
@@ -229,16 +215,6 @@
             <a id="export-btn" download class="export-btn" href="/export" onclick="exportCsv(event)" title="Download every matching prospect, including rows beyond the display limit">Export all matches CSV</a>
         </div>
     </div>
-    {# Arbitrary custom-category re-ranking, restricted to the categories the
-       prospect model can actually project. Coexists with the presets above —
-       selecting chips clears the preset and vice versa. #}
-    <section id="setup-panel" class="setup-panel collapsed">
-        <span class="config-summary-line">
-            <span class="config-summary"><strong>Default order.</strong> Ranked by dynasty value: what prospects at this scouting rank and role went on to earn in MLB, in the same unit as MLB players. The scouting score and rank are on each card.</span>
-            <span class="board-source">Board source: ValuCast public snapshot</span>
-        </span>
-        {% include "partials/prospect_category_fit.html" %}
-    </section>
     {% endif %}
 
 <section id="my-players" class="my-players" aria-live="polite" hidden></section>

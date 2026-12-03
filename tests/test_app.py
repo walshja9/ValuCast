@@ -654,18 +654,6 @@ class TestDynastyMode(unittest.TestCase):
             html = self.client.get(url).data.decode("utf-8")
             self.assertLessEqual(html.count('class="cutoff-row"'), 1, url)
 
-    def test_prospect_league_rank_shows_role_prefixed_ordinals(self):
-        # 7/3 review: adapter ranks are within-role (hitters 1..H, pitchers
-        # 1..P) — a bare interleaved column read 1,1,2,2 like a broken rank.
-        from app import dd_store
-        if not dd_store.is_available:
-            self.skipTest("DD feed not available")
-        html = self.client.get("/?mode=prospects&preset=ops_7x7&rank_by=league").data.decode("utf-8")
-        if "col-league-rank" not in html:
-            self.skipTest("league re-rank not active for current data")
-        self.assertIn("H#1", html)
-        self.assertIn("P#1", html)
-
     def test_dynasty_rankings_returns_200(self):
         response = self.client.get("/rankings?mode=dd_dynasty")
         self.assertEqual(response.status_code, 200)
