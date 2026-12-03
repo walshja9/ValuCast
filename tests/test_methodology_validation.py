@@ -31,7 +31,8 @@ class TestMethodologyValidation(unittest.TestCase):
 
     # E3: layout + progressive disclosure
     def test_layout_and_disclosure(self):
-        self.assertIn("Back to board", self.html)
+        self.assertIn('href="/dynasty" class="site-nav-link"', self.html)
+        self.assertIn(f"Scorecard generated {app_module._editorial_date(self.art['generated_at'])}", self.html)
         self.assertIn("At a glance", self.html)
         self.assertIn("Prospect Rank v1", self.html)
         self.assertIn("<details", self.html)
