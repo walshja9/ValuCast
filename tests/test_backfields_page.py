@@ -78,19 +78,19 @@ def test_backfields_nav_link_and_active_state():
     response, html = _html("/")
     assert response.status_code == 200
     nav = _site_nav(html)
-    assert 'href="/backfields" class="site-nav-link">Farm Systems' in nav
-    # Intelligence surfaces are promoted into the primary nav (hold flags off).
-    assert 'href="/buys" class="site-nav-link">Buys' in nav
+    research = nav.split('<div class="site-nav-research-menu">', 1)[1]
+    assert 'href="/backfields">Farm Systems</a>' in research
+    assert 'href="/buys">Buys</a>' in research
 
     response, html = _html("/backfields")
     assert response.status_code == 200
-    assert re.search(
-        r'<a href="/backfields" class="site-nav-link"\s+aria-current="page">Farm Systems</a>',
-        html,
-    )
+    nav = _site_nav(html)
+    assert '<details class="site-nav-research has-current">' in nav
+    assert 'href="/backfields" aria-current="page">Farm Systems</a>' in nav
+    assert nav.count('aria-current="page"') == 1
 
 
-def test_prospect_neighbor_navigation_uses_primary_farm_systems():
+def test_research_pages_link_directly_to_farm_systems_and_the_prospect_board():
     for path in ("/buys", "/map"):
         response, html = _html(path)
         assert response.status_code in {200, 503}
@@ -100,9 +100,9 @@ def test_prospect_neighbor_navigation_uses_primary_farm_systems():
         horizon_nav = re.search(
             r'<nav class="horizon-tabs"[^>]*>(.*?)</nav>', html, re.S
         ).group(1)
-        assert 'href="/backfields" class="site-nav-link"' in site_nav
+        assert 'href="/backfields">Farm Systems</a>' in site_nav
         assert 'href="/backfields"' not in horizon_nav
-        assert 'href="/?mode=prospects" class="htab' in horizon_nav
+        assert 'href="/prospects" class="htab' in horizon_nav
 
 
 def test_primary_nav_uses_backfields_as_prospect_hub():

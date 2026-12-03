@@ -19,10 +19,10 @@ class TestLaunchPolish(unittest.TestCase):
         return self.client.get(path).data.decode("utf-8")
 
     def test_positioning_message_metadata_nav_board_and_footer_are_aligned(self):
-        html = self.html("/?mode=prospects")
+        html = self.html("/prospects")
 
         self.assertIn(
-            "<title>ValuCast | Independent Prospect Intelligence for Dynasty Baseball</title>",
+            "<title>Prospect Rankings | ValuCast</title>",
             html,
         )
         description = (
@@ -47,15 +47,17 @@ class TestLaunchPolish(unittest.TestCase):
 
         nav = re.search(r'<nav class="site-nav".*?</nav>', html, re.S).group(0)
         for marker in (
-            'href="/" class="site-nav-link" aria-current="page">Rankings</a>',
+            'href="/dynasty" class="site-nav-link">Dynasty</a>',
+            'href="/prospects" class="site-nav-link" aria-current="page">Prospects</a>',
+            'href="/redraft" class="site-nav-link">Redraft</a>',
             'href="/board">Archives</a>',
             'href="/gaps">Disagreements</a>',
             'href="/ledger">The Ledger</a>',
             'href="/glossary">Glossary</a>',
-            'href="/backfields" class="site-nav-link">Farm Systems</a>',
+            'href="/backfields">Farm Systems</a>',
         ):
             self.assertIn(marker, nav)
-        self.assertIn("<summary>Research</summary>", nav)
+        self.assertIn("<summary>More</summary>", nav)
         for old_label in (">Board</a>", ">The Archives</a>", ">Gaps</a>", ">Backfields</a>"):
             self.assertNotIn(old_label, nav)
 
@@ -93,24 +95,23 @@ class TestLaunchPolish(unittest.TestCase):
 
         self.assertGreaterEqual(gap, 8)
 
-    def test_welcome_strip_only_renders_on_customizable_boards(self):
-        for path in ("/", "/?mode=dd_dynasty"):
-            html = self.html(path)
-            self.assertIn('id="welcome-strip"', html)
-            self.assertIn("Values for your league — not someone else's.", html)
-            self.assertIn(
-                "Set your categories, weights, and roster rules — every number re-scores. "
-                "Our validation is public, including what didn't work.",
-                html,
-            )
-            self.assertIn("Customize your league", html)
-            self.assertIn("How ValuCast works →", html)
+    def test_welcome_strip_only_renders_on_redraft(self):
+        html = self.html("/redraft")
+        self.assertIn('id="welcome-strip"', html)
+        self.assertIn("Values for your league — not someone else's.", html)
+        self.assertIn(
+            "Set your categories, weights, and roster rules — every number re-scores. "
+            "Our validation is public, including what didn't work.",
+            html,
+        )
+        self.assertIn("Customize your league", html)
+        self.assertIn("How ValuCast works →", html)
 
-        for path in ("/?mode=prospects", "/methodology"):
+        for path in ("/", "/dynasty", "/prospects", "/methodology"):
             self.assertNotIn('id="welcome-strip"', self.html(path))
 
     def test_welcome_dismissal_uses_throw_safe_storage(self):
-        html = self.html("/")
+        html = self.html("/redraft")
         self.assertIn("vc_welcome_dismissed", html)
         self.assertIn("try { storage = window.localStorage; } catch (e) {}", html)
         self.assertIn("storage.setItem('vc_welcome_dismissed', '1')", html)
@@ -122,7 +123,7 @@ class TestLaunchPolish(unittest.TestCase):
     def test_redraft_mobile_disclosure_contains_secondary_controls(self):
         # The in-house source choice is paused between seasons; make it current explicitly.
         with patch.object(app_module, "_inhouse_source_current", return_value=True):
-            html = self.html("/")
+            html = self.html("/redraft")
         self.assertIn(
             '<button type="button" class="toolbar-filters-btn" aria-expanded="false" '
             'aria-controls="toolbar-secondary" onclick="toggleToolbarFilters(this)">'

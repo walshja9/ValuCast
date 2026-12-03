@@ -11235,6 +11235,11 @@ def player_detail(player_id):
     player_proj = active.get_by_id(player_id)
     if not player_proj:
         abort(404)
+    if ctx.get("source_paused") and request.headers.get("HX-Request") != "true":
+        # The board explains why this bookmarked source now shows Steamer.
+        params = request.args.to_dict(flat=False)
+        params["search"] = player_proj.name
+        return redirect(_board_url(mode, params))
 
     # Reuse the canonical universe (no on-demand force-keep) so the detail value matches
     # the board exactly. A below-floor player isn't in the canonical set -> result None,

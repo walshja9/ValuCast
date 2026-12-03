@@ -33,7 +33,7 @@ class TestToolbar(unittest.TestCase):
 
     def test_source_and_toggle_in_categories(self):
         with patch.object(app_module, "_inhouse_source_current", return_value=True):
-            html = self.client.get("/").data.decode("utf-8")
+            html = self.client.get("/redraft").data.decode("utf-8")
         self.assertIn('name="source"', html)
         self.assertIn('name="display"', html)
 

@@ -93,9 +93,9 @@ class TestCorrectnessFollowup(unittest.TestCase):
 
     # --- Finding 4: display toggle only in Categories/Roto ---
     def test_display_toggle_scope(self):
-        self.assertIn(b'name="display"', self.client.get("/").data)
-        self.assertIn(b'name="display"', self.client.get("/?mode=roto").data)
-        self.assertNotIn(b'name="display"', self.client.get("/?mode=points").data)
+        self.assertIn(b'name="display"', self.client.get("/redraft").data)
+        self.assertIn(b'name="display"', self.client.get("/redraft?mode=roto").data)
+        self.assertNotIn(b'name="display"', self.client.get("/redraft?mode=points").data)
         from app import dd_store
         if dd_store.is_available:
             self.assertNotIn(b'name="display"', self.client.get("/?mode=dd_dynasty").data)

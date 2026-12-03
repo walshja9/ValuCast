@@ -22,18 +22,19 @@ class TestTabMarkup(unittest.TestCase):
         self.client = app.test_client()
 
     def test_horizon_tabs_are_links(self):
-        html = self.client.get("/").data.decode("utf-8")
-        horizon_nav = re.search(r'<nav class="horizon-tabs"[^>]*>(.*?)</nav>', html, re.S).group(1)
-        # Horizons switch the board universe; Farm Systems remains a primary
-        # destination instead of being duplicated here.
-        self.assertIn('href="/?mode=dd_dynasty"', horizon_nav)
-        self.assertIn('href="/?mode=prospects"', horizon_nav)
-        self.assertNotIn('href="/backfields"', horizon_nav)
-        self.assertIn('class="horizon-tabs"', html)
-        self.assertIn('aria-current="page"', horizon_nav)
+        for path, active in (("/", "/dynasty"), ("/prospects", "/prospects"), ("/redraft", "/redraft")):
+            with self.subTest(path=path):
+                html = self.client.get(path).get_data(as_text=True)
+                nav = re.search(r'<nav class="site-nav"[^>]*>(.*?)</nav>', html, re.S).group(1)
+                board_links = nav.split("<details", 1)[0]
+                for href in ("/dynasty", "/prospects", "/redraft"):
+                    self.assertIn(f'href="{href}"', board_links)
+                self.assertRegex(board_links, rf'href="{active}"[^>]*aria-current="page"')
+                self.assertEqual(nav.count('aria-current="page"'), 1)
+                self.assertNotIn('<nav class="horizon-tabs"', html)
 
     def test_scoring_row_is_mode_radios_on_redraft(self):
-        html = self.client.get("/").data.decode("utf-8")
+        html = self.client.get("/redraft").data.decode("utf-8")
         self.assertIn('class="scoring-seg"', html)
         self.assertIn('name="mode"', html)
         self.assertIn('value="roto"', html)
@@ -44,7 +45,9 @@ class TestTabMarkup(unittest.TestCase):
 
     def test_redraft_tab_targets_categories(self):
         html = self.client.get("/?mode=dd_dynasty").data.decode("utf-8")
-        self.assertRegex(html, r'href="/(?:\?mode=categories)?"[^>]*>\s*Redraft')
+        self.assertRegex(html, r'href="/redraft"[^>]*>\s*Redraft')
+        redraft = self.client.get("/redraft").get_data(as_text=True)
+        self.assertRegex(redraft, r'<input[^>]*name="mode" value="categories"\s+checked')
 
 
 class TestModeCarriedByForm(unittest.TestCase):
@@ -64,7 +67,7 @@ class TestModeCarriedByForm(unittest.TestCase):
         self.assertIn('type="hidden" name="mode" value="prospects"', html)
 
     def test_redraft_form_has_no_hidden_mode(self):
-        html = self.client.get("/").data.decode("utf-8")
+        html = self.client.get("/redraft").data.decode("utf-8")
         self.assertNotIn('type="hidden" name="mode"', html)
 
     def test_rankings_with_mode_returns_dynasty_table(self):
