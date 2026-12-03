@@ -245,7 +245,7 @@ def test_ledger_page_renders_full_ledger():
     client = app.test_client()
     html = client.get("/methodology/historical-calls").data.decode("utf-8")
 
-    assert "TRACK RECORD" in html
+    assert "<h1>Historical calls</h1>" in html
     assert "We backed off" in html                      # misses are on the page
     assert "Our retreats" in html                       # ...and in the funnel tiles
     assert "/aotc-scorecard.json" in html               # raw artifact still linked
@@ -827,7 +827,7 @@ def test_track_record_explains_three_evidence_lanes_with_denominators(monkeypatc
 
     html = app_module.app.test_client().get("/methodology/historical-calls").data.decode("utf-8")
 
-    assert "TRACK RECORD" in html
+    assert "<h1>Historical calls</h1>" in html
     assert "Forward Calls" in html
     assert "39–31 across 70 scored calls (56%)" in html
     assert "86 clean retractions" in html and "102 open" in html

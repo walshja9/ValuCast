@@ -2143,9 +2143,6 @@ def preliminary_surface(monkeypatch):
     monkeypatch.setattr(app_module, "_dynasty_z_map", lambda: {})
     monkeypatch.setattr(app_module, "_dynasty_stats_map", lambda: {})
     monkeypatch.setattr(app_module, "_load_artifact", lambda *a, **kw: None)
-    monkeypatch.setattr(app_module, "_front_door_digest", lambda: {
-        "callup_count": 1, "callup_top": {"name": rows[1].name},
-    })
     buy_row = {"mlbam_id": 990002, "role": "hitter", "rank": 1,
                "player_id": rows[1].id, "name": rows[1].name,
                "team": "TST", "positions": ["SS"], "score": 60}
@@ -2183,7 +2180,8 @@ def test_preliminary_public_surfaces(preliminary_surface, gate, url):
     if gate is False:
         assert 'role="status"' in html
     if url == "/":
-        assert "top-ranked: " + rows[1].name in html
+        assert rows[1].name in html
+        assert "top-ranked: " + rows[1].name not in html
     elif url == "/prospects/buys":
         assert rows[1].name in html
 
@@ -3327,105 +3325,23 @@ class TestTradeAnalyzer(unittest.TestCase):
         env.get_template("trade.html")  # raises TemplateNotFound / syntax error on failure
 
 
-class TestTodayStrip(unittest.TestCase):
-    """Front-door "Latest on ValuCast" digest (7/3 landscape review, Batch 1)."""
+@pytest.mark.parametrize("url", ["/", "/dynasty", "/prospects", "/redraft"])
+def test_boards_never_promote_raw_buys_or_new_consensus_calls(monkeypatch, url):
+    real_load = app_module._load_artifact
 
-    def setUp(self):
-        self.client = app.test_client()
-        app.config["TESTING"] = True
+    def unapproved(path):
+        if Path(path).name == "valucast_prospect_buys.json":
+            return {"board": [{"name": "Unapproved recommendation", "score": 91}]}
+        return real_load(path)
 
-    def test_front_door_carries_daily_digest_and_ledger_counts(self):
-        html = self.client.get("/").data.decode("utf-8")
-        self.assertIn("Latest on ValuCast", html)
-        self.assertIn("calls tracked publicly", html)
-        self.assertIn("Receipts open", html)
-        # 7/14 declutter: the freshness badge is gone from the front door — the
-        # prov-line and toolbar "Updated" stamps carry freshness now.
-        self.assertNotIn("freshness-badge", html)
-        # The strip must never leak a pre-gate success RATE — counts only.
-        import re
-        strip = re.search(r'class="today-ledger".*?</a>', html, re.S)
-        self.assertIsNotNone(strip)
-        self.assertNotIn("%", strip.group(0))
-
-    def test_digest_renders_on_all_horizons(self):
-        for url in ("/?mode=dd_dynasty", "/?mode=prospects"):
-            html = self.client.get(url).data.decode("utf-8")
-            self.assertIn("Latest on ValuCast", html, url)
-
-    def test_digest_degrades_to_nothing_when_artifacts_missing(self):
-        import app as app_module
-        from unittest.mock import patch
-        with patch.object(app_module, "_load_movers_payload", return_value={}), \
-             patch.object(app_module, "_load_artifact", return_value=None):
-            self.assertEqual(app_module._front_door_digest(), {})
-            html = self.client.get("/").data.decode("utf-8")
-        self.assertEqual(html.count("today-strip"), 0)
-        # Page itself still healthy.
-        self.assertIn("rankings-table", html)
-
-    def test_digest_today_cells_render_when_present_and_fail_soft(self):
-        """Two "logged today" cells (receipts logged, gaps claims resolved) appear
-        only when their count is > 0, carry NO percent sign, and drop cleanly when
-        the artifact is absent."""
-        from datetime import date
-        today = date.today().isoformat()
-
-        receipts_artifact = {"receipts": [
-            {"logged_at": today + "T01:00:00+00:00"},
-            {"logged_at": today + "T02:00:00+00:00"},
-            {"logged_at": "2026-01-01T00:00:00+00:00"},  # a different day, excluded
-        ]}
-        gaps_ledger = {"claims": [
-            {"resolved_date": today}, {"resolved_date": today}, {"resolved_date": today},
-            {"resolved_date": "2026-01-01"},  # excluded
-            {"resolved_date": None},          # excluded
-        ]}
-
-        def fake_load(path):
-            p = str(path)
-            if "valucast_call_up_receipts.json" in p:
-                return receipts_artifact
-            return None
-
-        with patch.object(app_module, "_load_artifact", side_effect=fake_load), \
-             patch.object(app_module, "_load_gaps_ledger", return_value=gaps_ledger):
-            digest = app_module._front_door_digest()
-        self.assertEqual(digest.get("receipts_today"), 2)
-        self.assertEqual(digest.get("gaps_resolved_today"), 3)
-
-        # Render: cells present, no percent sign leaks in.
-        with patch.object(app_module, "_load_artifact", side_effect=fake_load), \
-             patch.object(app_module, "_load_gaps_ledger", return_value=gaps_ledger):
-            html = self.client.get("/").data.decode("utf-8")
-        self.assertIn("Receipts logged today", html)
-        self.assertIn("Claims resolved today", html)
-
-        # Fail-soft: absent artifacts -> no cells, no crash.
-        with patch.object(app_module, "_load_movers_payload", return_value={}), \
-             patch.object(app_module, "_load_artifact", return_value=None), \
-             patch.object(app_module, "_load_gaps_ledger", return_value={}):
-            digest = app_module._front_door_digest()
-        self.assertNotIn("receipts_today", digest)
-        self.assertNotIn("gaps_resolved_today", digest)
-
-    def test_top_buy_cell_hides_when_aotc_held(self):
-        # 7/17 nav audit P1: the today-strip's "Top buy" cell linked /buys
-        # unconditionally, while the primary nav + backfields.html both
-        # correctly gate the same destination on aotc_hold.
-        html = self.client.get("/").data.decode("utf-8")
-        self.assertIn('href="/buys"', html)
-        self.assertIn("Top buy", html)
-
-        original = app_module.AHEAD_OF_THE_CURVE_HOLD
-        app_module.AHEAD_OF_THE_CURVE_HOLD = True
-        try:
-            held_html = self.client.get("/").data.decode("utf-8")
-        finally:
-            app_module.AHEAD_OF_THE_CURVE_HOLD = original
-        self.assertNotIn("Top buy", held_html)
-        # The rest of the strip (movers/callups) still renders.
-        self.assertIn("Latest on ValuCast", held_html)
+    monkeypatch.setattr(app_module, "_load_artifact", unapproved)
+    monkeypatch.setattr(app_module, "AHEAD_OF_THE_CURVE_HOLD", False)
+    response = app.test_client().get(url)
+    assert response.status_code == 200
+    body = response.get_data(as_text=True)
+    for claim in ("Unapproved recommendation", "Newest call:", "Receipts logged today",
+                  "calls tracked publicly", "Top buy", "Check our record"):
+        assert claim not in body
 
 
 class TestFamiliarNameOnRamp(unittest.TestCase):
@@ -3589,8 +3505,8 @@ class TestTrustGrammarAndCards(unittest.TestCase):
     def test_provenance_line_on_every_board(self):
         for path in ("/", "/prospects/movers", "/methodology/historical-calls", "/cards"):
             html = self.client.get(path).data.decode("utf-8")
-            self.assertIn("publicly scored", html, path)
-            self.assertIn("free, no login", html, path)
+            self.assertIn('href="/methodology"', html, path)
+            self.assertNotIn("publicly scored</a>", html, path)
 
     def test_ledger_hero_carries_metadata_subtitle(self):
         html = self.client.get("/methodology/historical-calls").data.decode("utf-8")
@@ -4395,10 +4311,10 @@ class TestModelsRegistryPage(unittest.TestCase):
         ]
         self.assertNotIn('href="/receipts"', models_main)
         self.assertNotIn('href="/receipts"', methodology_main)
-        self.assertRegex(models_body, r'href="/receipts"[^>]*is-held')
+        self.assertNotIn('href="/receipts"', models_body)
         # The Ledger link is a separate, unheld surface and must stay.
-        self.assertIn("/ledger", models_body)
-        self.assertIn("/ledger", methodology_body)
+        self.assertIn("/ledger", models_main)
+        self.assertIn("/methodology/historical-calls", methodology_main)
 
 
 class TestModelRegistryValidator(unittest.TestCase):
@@ -4583,7 +4499,7 @@ class TestBoardTimeMachineRoute(unittest.TestCase):
         response, html = self._get(f"/prospects/archive/{self.post_date}")
         self.assertEqual(response.status_code, 200)
         self.assertIn("BOARD AS OF", html)
-        self.assertIn("View today's board", html)
+        self.assertIn('href="/prospects">Current prospect board', html)
         self.assertIn('href="/"', html)
         self.assertIn("9.9.9", html)            # the archive's own rank_version
         self.assertIn("Fixture Player 1", html)
@@ -4604,13 +4520,13 @@ class TestBoardTimeMachineRoute(unittest.TestCase):
         self.assertIn("No board was published", html)
         self.assertIn(self.pre_date, html)       # real archive range disclosed
         self.assertIn(self.post_date, html)
-        self.assertIn("today's board", html)
+        self.assertIn('href="/prospects">the current prospect board', html)
         # Never a fabricated board: no fixture rows render on the unavailable page.
         self.assertNotIn("Fixture Player", html)
 
     def test_nearest_date_offered_as_itself_not_substituted(self):
         _, html = self._get("/prospects/archive/2019-01-01")
-        self.assertIn(f'href="/board/{self.pre_date}"', html)
+        self.assertIn(f'href="/prospects/archive/{self.pre_date}"', html)
         self.assertNotIn("BOARD AS OF", html)
 
     def test_no_per_source_ranks_in_html(self):
@@ -4666,11 +4582,11 @@ class TestBoardTimeMachineRoute(unittest.TestCase):
     def test_prev_next_omitted_at_archive_ends_never_dead(self):
         # Oldest archived date: next only — no prev link exists at all.
         _, html = self._get(f"/prospects/archive/{self.pre_date}")
-        self.assertIn(f'rel="next" href="/board/{self.post_date}"', html)
+        self.assertIn(f'rel="next" href="/prospects/archive/{self.post_date}"', html)
         self.assertNotIn('rel="prev"', html)
         # Newest archived date: prev only — no next link exists at all.
         _, html = self._get(f"/prospects/archive/{self.post_date}")
-        self.assertIn(f'rel="prev" href="/board/{self.pre_date}"', html)
+        self.assertIn(f'rel="prev" href="/prospects/archive/{self.pre_date}"', html)
         self.assertNotIn('rel="next"', html)
 
     def test_prev_next_step_adjacent_entries_mid_archive(self):
@@ -4680,8 +4596,8 @@ class TestBoardTimeMachineRoute(unittest.TestCase):
         # step to adjacent archive ENTRIES, not calendar days.
         self._write_board(EPOCH_DATE)
         _, html = self._get(f"/prospects/archive/{EPOCH_DATE}")
-        self.assertIn(f'rel="prev" href="/board/{self.pre_date}"', html)
-        self.assertIn(f'rel="next" href="/board/{self.post_date}"', html)
+        self.assertIn(f'rel="prev" href="/prospects/archive/{self.pre_date}"', html)
+        self.assertIn(f'rel="next" href="/prospects/archive/{self.post_date}"', html)
 
     def test_era_chip_on_pre_baseline_heading_only(self):
         _, html = self._get(f"/prospects/archive/{self.pre_date}")
@@ -4714,13 +4630,13 @@ class TestBoardTimeMachineRoute(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn('id="board-time-machine"', html)
         self.assertIn("<h3>The Archives: committed boards, replayed</h3>", html)
-        self.assertIn('href="/board">Archives</a>', html)
+        self.assertIn('href="/prospects/archive">Prospect board archive</a>', html)
         self.assertNotIn("Board Time Machine", html)
         self.assertIn("re-baseline", html)
 
     def test_site_nav_links_time_machine(self):
         _, html = self._get("/prospects/archive")
-        self.assertIn('href="/board" aria-current="page">Archives</a>', html)
+        self.assertIn('href="/prospects" class="site-nav-link" aria-current="location"', html)
         self.assertIn("<title>The Archives | ValuCast</title>", html)
         self.assertIn("THE ARCHIVES", html)
         self.assertNotIn("Time Machine", html)

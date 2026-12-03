@@ -20,7 +20,8 @@
 <section class="buys-heading glass ledger-hero">
     <div class="buys-heading-copy">
         <span class="buys-heading-eyebrow">AHEAD OF THE CURVE</span>
-        <h1>TRACK RECORD</h1>
+        <h1>Historical calls</h1>
+        <p class="buys-fineprint">Each record carries its own date. Call-up timing and confirmed MLB appearances have their own evidence.</p>
         <p class="buys-heading-sub">Three separately scored evidence lanes show whether our
         published calls held up, whether consensus moved toward a different ValuCast view, and
         whether prospects reached MLB after we ranked them.</p>
@@ -38,6 +39,12 @@
     {% endif %}
 </section>
 
+<nav class="feature-links" aria-label="Historical records">
+    <a href="/methodology/historical-calls/receipts">Call-up receipts{% if receipts_hold %} (held){% endif %}</a>
+    <a href="/methodology/historical-calls/disagreements">Dated disagreements</a>
+    <a href="/methodology#aotc-rules">Scoring rules</a>
+</nav>
+
 <section class="track-record-grid" aria-label="Track record overview">
     <article class="ledger-tile glass">
         <h2 class="ledger-tile-label">Forward Calls</h2>
@@ -46,7 +53,7 @@
         <strong>{{ forward_sc.wins }}–{{ forward_sc.losses }} across {{ forward_sc.pool_size }} scored calls ({{ forward_sc.win_rate_pct }}%)</strong>
         <span class="ledger-tile-sub">{{ forward_sc.clean_retractions }} clean retractions · {{ forward_sc.open }} open</span>
         {% if forward_sc.provisional %}<span class="ledger-tile-sub">Provisional: the registered expiry window has not matured.</span>{% endif %}
-        <a href="/scoreboard">See every registered call</a>
+        <a href="/scoreboard">How call timing scored</a>
         {% else %}
         <span class="ledger-tile-sub">Held or collecting; no metrics published.</span>
         {% endif %}

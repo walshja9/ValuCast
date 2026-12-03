@@ -122,7 +122,7 @@ def test_methodology_footer_and_player_help_links_resolve():
     assert "2026-07-10" in methodology
     assert "max_tokens" not in methodology
     assert 'href="/glossary"' in methodology
-    assert b'href="/glossary"' in client.get("/ledger").data
+    assert b'href="/glossary"' in client.get("/methodology/historical-calls").data
 
     player = client.get(
         "/player/vc_prospect_806956_hitter?mode=prospects",

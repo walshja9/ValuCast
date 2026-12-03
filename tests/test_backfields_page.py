@@ -74,52 +74,19 @@ def test_backfields_route_returns_200():
     assert "Prospects, call-ups, risers, and minor-league signal in one place." in html
 
 
-def test_backfields_nav_link_and_active_state():
-    response, html = _html("/")
+def test_backfields_is_reached_from_the_prospects_tools():
+    response, html = _html("/prospects")
     assert response.status_code == 200
-    nav = _site_nav(html)
-    research = nav.split('<div class="site-nav-research-menu">', 1)[1]
-    assert 'href="/backfields">Farm Systems</a>' in research
-    assert 'href="/buys">Buys</a>' in research
+    tools = re.search(r'<nav class="feature-links" aria-label="Prospect tools">(.*?)</nav>', html, re.S).group(1)
+    assert 'href="/farms">Farm systems' in tools
+    assert 'href="/prospects/backfields#call-up-desk">Call-up desk' in tools
+    assert 'href="/prospects/movers"' in tools
+    assert 'href="/prospects/archive"' in tools
 
     response, html = _html("/prospects/backfields")
     assert response.status_code == 200
-    nav = _site_nav(html)
-    assert '<details class="site-nav-research has-current">' in nav
-    assert 'href="/backfields" aria-current="page">Farm Systems</a>' in nav
-    assert nav.count('aria-current="page"') == 1
-
-
-def test_research_pages_link_directly_to_farm_systems_and_the_prospect_board():
-    for path in ("/prospects/buys", "/dynasty/map"):
-        response, html = _html(path)
-        assert response.status_code in {200, 503}
-        if response.status_code == 503:
-            continue
-        site_nav = _site_nav(html)
-        horizon_nav = re.search(
-            r'<nav class="horizon-tabs"[^>]*>(.*?)</nav>', html, re.S
-        ).group(1)
-        assert 'href="/backfields">Farm Systems</a>' in site_nav
-        assert 'href="/backfields"' not in horizon_nav
-        assert 'href="/prospects" class="htab' in horizon_nav
-
-
-def test_primary_nav_uses_backfields_as_prospect_hub():
-    response, html = _html("/")
-    assert response.status_code == 200
-    nav_start = html.index('<nav class="site-nav"')
-    nav_end = html.index("</nav>", nav_start)
-    nav_html = html[nav_start:nav_end]
-
-    assert 'href="/backfields"' in nav_html
-    # Backfields stays the prospect/minors hub; the promoted intelligence surfaces
-    # (Buys/Movers/Receipts/Gaps) now sit alongside it. Scouting stays folded in.
-    assert 'href="/buys"' in nav_html
-    assert 'href="/movers"' in nav_html
-    assert 'href="/receipts"' in nav_html
-    assert 'href="/gaps"' in nav_html
-    assert 'href="/scouting"' not in nav_html
+    assert 'href="/prospects" class="site-nav-link" aria-current="location"' in _site_nav(html)
+    assert 'id="call-up-desk"' in html
 
 
 def test_backfields_hides_held_buys_but_keeps_scouting_deep_link():
@@ -134,7 +101,7 @@ def test_backfields_hides_held_buys_but_keeps_scouting_deep_link():
     assert response.status_code == 200
     main = html[html.index("<main>"):html.index("</main>")]
     assert 'href="/buys"' not in main
-    assert re.search(r'href="/buys"[^>]*is-held', _site_nav(html))
+    assert 'href="/buys"' not in _site_nav(html)
     assert 'href="/scouting' in html
 
 
