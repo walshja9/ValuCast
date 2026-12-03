@@ -598,6 +598,25 @@ def _established_players(
     return out
 
 
+def _starter_workload_drop(player: PlayerProjection, history: dict) -> dict | None:
+    """Display evidence for an ordinary starter meeting the workload-drop study thresholds."""
+    if not _is_starter(player) or _is_reliever_only(player):
+        return None
+    latest = history["latest_completed_season"]
+    roles = history["players"].get(str(player.metadata.get("mlbam_id")), {})
+    starters = roles.get("SP", {})
+    prior_regular = [ip for year, ip in starters.items() if int(year) < latest and ip >= 120]
+    if not prior_regular:
+        return None
+    # There are at most two reference seasons, so their mean is also their median.
+    reference = sum(prior_regular) / len(prior_regular)
+    last_ip = starters.get(str(latest), 0) + roles.get("RP", {}).get(str(latest), 0)
+    projected = player.stats.get("IP", 0)
+    if last_ip >= reference / 2 or not MIN_SP_IP <= projected < .75 * reference:
+        return None
+    return {"role": "SP", "latest_completed_season": latest, "history": starters, "workload": projected}
+
+
 def _established_true_talent_floor(
     player: PlayerProjection,
     ros_value: float | None,
@@ -1101,6 +1120,10 @@ def build_mlb_dynasty_layer(
         row["order_by_preset"] = {
             preset_id: preset_orders[preset_id][key] for preset_id in value_by_preset
         }
+        if ESTABLISHED_PLAYERS and "established_workload" not in row["components"]:
+            workload = _starter_workload_drop(result.player, established_history)
+            if workload:
+                row["components"]["starter_workload"] = workload
         board.append(row)
     age_coverage_count = sum(1 for row in board if row.get("age") is not None)
     seasonal_age_count = sum(
