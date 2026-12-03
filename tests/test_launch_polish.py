@@ -25,11 +25,7 @@ class TestLaunchPolish(unittest.TestCase):
             "<title>Prospect Rankings | ValuCast</title>",
             html,
         )
-        description = (
-            "Independent prospect evaluation for league-aware dynasty rankings, "
-            "values, trades, buys and call-up decisions, with public methodology "
-            "and receipts."
-        )
+        description = "Dynasty, prospect and redraft rankings with league settings, player values and the methods behind them."
         self.assertIn(f'<meta name="description" content="{description}">', html)
         self.assertIn(f'<meta property="og:description" content="{description}">', html)
         self.assertIn(f'<meta name="twitter:description" content="{description}">', html)
@@ -38,7 +34,7 @@ class TestLaunchPolish(unittest.TestCase):
         self.assertIn('<h1><span class="board-wide">Prospect rankings</span>', heading)
         self.assertIn('<span class="board-phone">Prospect board', heading)
         self.assertIn('id="secondary-board-date"', heading)
-        self.assertIn('aria-label="Prospect tools"', html)
+        self.assertNotIn('aria-label="Prospect tools"', html)
 
         nav = re.search(r'<nav class="site-nav".*?</nav>', html, re.S).group(0)
         for marker in (
@@ -66,12 +62,8 @@ class TestLaunchPolish(unittest.TestCase):
             html,
         )
         self.assertIn("Board source: ValuCast public snapshot", html)
-        self.assertIn(
-            "ValuCast independently evaluates prospects, translates that evidence "
-            "into league-specific fantasy decisions, and publishes the methodology "
-            "and receipts.",
-            html,
-        )
+        self.assertIn('href="/methodology">How ValuCast works</a>', html)
+        self.assertNotIn('href="/receipts"', html)
 
         css = self.html("/static/secondary-boards.css")
         heading_rules = re.findall(r"\.secondary-board-heading\s*\{([^}]*)\}", css)

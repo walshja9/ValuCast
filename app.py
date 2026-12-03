@@ -288,7 +288,7 @@ def _png_cache_key():
 
 @app.before_request
 def _serve_cached_png():
-    if app.config.get("TESTING"):
+    if request.url_rule is None or app.config.get("TESTING"):
         return None
     key = _png_cache_key()
     if key is None:
@@ -2008,13 +2008,7 @@ def _prospect_publication_status():
 def _prospect_publication_context():
     return {
         "prospect_preliminary": _prospect_publication_status() == "preliminary",
-        "prospect_surface": request.endpoint in {
-            "index", "board_time_machine", "front_office_report", "intelligence_hub",
-            "scouting_reports", "backfields", "backfields_team", "farms",
-            "backfields_team_share_card", "value_map", "trade", "movers", "gaps",
-            "discipline_leaders", "ledger", "receipts", "forward_scoreboard",
-            "cards_gallery", "buys",
-        },
+        "prospect_surface": request.endpoint == "index",
     }
 
 

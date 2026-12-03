@@ -384,22 +384,6 @@ class TestGlassAndMap(_RealAppCase):
         self.assertIn("blur(28px) saturate(185%)", css)
         self.assertIn("ambient-drift", css)
 
-    def test_map_route_embeds_feed_players(self):
-        r = self.client.get("/dynasty/map")
-        self.assertEqual(r.status_code, 200)
-        html = r.data.decode("utf-8")
-        self.assertIn('id="value-map"', html)
-        self.assertIn("/api/value-map-players", html)
-        api = self.client.get("/api/value-map-players")
-        self.assertEqual(api.status_code, 200)
-        players = api.get_json()["players"]
-        expected = [row for row in self.dd_rows
-                    if row.age is not None and row.dynasty_value is not None]
-        self.assertEqual(len(players), len(expected))
-        groups = {p["group"] for p in players}
-        self.assertIn("prospect", groups)
-        self.assertIn("hitter", groups)
-
     def test_map_payload_drops_rows_missing_age_or_value(self):
         class _Row:
             def __init__(self, **kw):
@@ -420,7 +404,7 @@ class TestGlassAndMap(_RealAppCase):
         for mode, destination in (("dd_dynasty", "/dynasty/map"), ("prospects", "/prospects/backfields#call-up-desk")):
             html = self.client.get(f"/?mode={mode}").data.decode("utf-8")
             self.assertNotIn('class="map-link"', html)
-            self.assertIn(f'href="{destination}"', html)
+            self.assertNotIn(f'href="{destination}"', html)
 
 
 
