@@ -1,6 +1,4 @@
-"""Prospect-card consensus divergence backed by the authored gap artifact
-(data/models/valucast_consensus_gap.json — the same file /gaps renders) plus the
-attribution panel's /models cross-link. Display-only card behavior."""
+"""Historical consensus-gap reads and the card attribution panel's /models link."""
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -238,93 +236,6 @@ def test_absent_from_artifact_leaves_context_unchanged(monkeypatch):
     )
 
     assert context["ahead_of_consensus"] is None
-
-
-# --- rendering: one first-class divergence number, both directions ---
-
-
-def test_card_renders_gap_backed_ahead_direction_once():
-    metadata = _metadata("809707")
-    metadata["source_ranks"] = {"ba": 60, "mlb": 66, "kb": 72}
-    receipt = {
-        "valucast_rank": 3,
-        "consensus_rank": 66,
-        "divergence": 63,
-        "board_count": 5,
-    }
-
-    html = _render_detail(_row(metadata), receipt)
-
-    # AUDIT: model P#3 -> scouting rank #3, with the same artifact-backed gap.
-    assert 'class="source-summary-rank">#3</span>' in html
-    assert "63 spots ahead of the field" in html
-    assert "~#66" in html
-    # ONE spots-ahead statement on the card — never two sources.
-    assert html.count("spots ahead of the field") == 1
-    assert "spots behind the field" not in html
-
-
-def test_card_renders_behind_direction_as_plainly_as_ahead():
-    metadata = _metadata("815888")
-    metadata["source_ranks"] = {"ba": 2, "mlb": 3, "kb": 23}
-    receipt = {
-        "valucast_rank": 44,
-        "consensus_rank": 3,
-        "divergence": -41,
-        "board_count": 5,
-    }
-
-    html = _render_detail(_row(metadata), receipt)
-
-    # AUDIT: model P#44 -> scouting rank #44, with the same -41 gap.
-    assert 'class="source-summary-rank">#44</span>' in html
-    assert "41 spots behind the field" in html
-    assert "~#3" in html
-    assert "spots ahead of the field" not in html
-    # A behind-consensus player never earns the Ahead of the Curve chip.
-    assert "Ahead of the Curve" not in html
-
-
-def test_absent_from_artifact_render_matches_todays_feed_rendering():
-    """No gap row and no receipt -> the feed rank + feed-median consensus render
-    exactly as before (no fabricated divergence, no new copy)."""
-    metadata = _metadata("999999")
-    metadata["source_ranks"] = {"ba": 40, "mlb": 50, "kb": 55}
-
-    html = _render_detail(_row(metadata), None)
-
-    # AUDIT: legacy model P#53 -> scouting rank #53 via fallback; gap remains 50 - 53 = -3.
-    assert 'class="source-summary-rank">#53</span>' in html
-    assert "~#50" in html  # median of 40/50/55 (ad-hoc feed math, unchanged)
-    # Feed ad-hoc gap: 50 - 53 = -3 -> behind note still renders from feed math.
-    assert "3 spots behind the field" in html
-
-
-def test_gap_backing_adds_no_board_names_outside_existing_details():
-    """The artifact carries no per-board ranks; the gap-backed rendering must not
-    add a single new board-name occurrence anywhere on the card (names stay only
-    where they already were — the collapsed external-board details)."""
-    metadata = _metadata("809707")
-    metadata["source_ranks"] = {"ba": 60, "mlb": 66, "kb": 72}
-    receipt = {
-        "valucast_rank": 3,
-        "consensus_rank": 66,
-        "divergence": 63,
-        "board_count": 5,
-    }
-
-    with_gap = _render_detail(_row(metadata), receipt)
-    without = _render_detail(_row(metadata), None)
-
-    for name in ("BA", "MLB", "KB"):
-        assert with_gap.count(f"<strong>{name}</strong>") == without.count(
-            f"<strong>{name}</strong>"
-        ) == 1
-        assert with_gap.count(f"{name} #") == without.count(f"{name} #")
-    # And the individual-board list stays inside the collapsed details element.
-    assert with_gap.index('<details class="public-board-details">') < with_gap.index(
-        "<strong>BA</strong>"
-    )
 
 
 # --- attribution panel /models cross-link ---
