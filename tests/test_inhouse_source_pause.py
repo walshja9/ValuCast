@@ -2,7 +2,7 @@
 import json
 import re
 from html import unescape
-from urllib.parse import quote
+from urllib.parse import parse_qs, quote, urlsplit
 
 import pytest
 
@@ -114,8 +114,17 @@ def test_paused_old_links_never_load_the_in_house_run(client, paused, monkeypatc
     )
     assert detail.status_code == 200
     # Opened in a browser (no HX header) the same address looks the name up and redirects.
-    page = client.get(f"/player/{player}?mode=categories&source=valucast")
+    page = client.get(f"/player/{player}?mode=categories&source=valucast&teams=10")
     assert page.status_code == 302
+    destination = urlsplit(page.location)
+    assert destination.path == "/redraft"
+    query = parse_qs(destination.query)
+    assert query["search"]
+    assert query["source"] == ["valucast"]
+    assert query["teams"] == ["10"]
+    landing = client.get(page.location)
+    assert landing.status_code == 200
+    assert PAUSED_LINE in landing.get_data(as_text=True)
 
 
 def test_paused_old_player_card_link_says_why_the_card_is_gone(client, monkeypatch):
@@ -164,7 +173,7 @@ def test_old_share_link_serves_the_in_house_run_again_when_the_pause_lifts(
 
 
 def test_paused_pages_do_not_offer_the_source_choice(client, paused):
-    for path in ("/", "/?source=valucast"):
+    for path in ("/redraft", "/?source=valucast"):
         html = client.get(path).get_data(as_text=True)
         assert 'name="source"' not in html
         assert 'value="valucast"' not in html
@@ -172,7 +181,7 @@ def test_paused_pages_do_not_offer_the_source_choice(client, paused):
         assert "Projection source" not in html
         assert 'name="pool"' in html  # the rest of the toolbar is still there
     assert PAUSED_LINE in client.get("/?source=valucast").get_data(as_text=True)
-    assert PAUSED_LINE not in client.get("/").get_data(as_text=True)
+    assert PAUSED_LINE not in client.get("/redraft").get_data(as_text=True)
 
 
 def test_paused_methodology_says_h_and_p_returns_when_the_run_is_built(client, paused):
@@ -217,7 +226,7 @@ def test_paused_hub_and_scouting_do_not_call_h_and_p_opt_in_or_available(client,
 
 
 def test_current_source_is_offered_and_honoured(client, current):
-    html = client.get("/").get_data(as_text=True)
+    html = client.get("/redraft").get_data(as_text=True)
     assert 'name="source"' in html
     assert 'value="valucast"' in html
     asked = client.get("/rankings?mode=categories&source=valucast")

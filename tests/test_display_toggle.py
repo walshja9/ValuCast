@@ -25,7 +25,7 @@ class TestDisplayToggle(unittest.TestCase):
         self.assertNotIn("HR value", html)
 
     def test_toggle_is_accessible_and_present(self):
-        html = self.client.get("/").data.decode("utf-8")
+        html = self.client.get("/redraft").data.decode("utf-8")
         self.assertIn('name="display"', html)
         self.assertIn('aria-label="Column display"', html)
 

@@ -47,16 +47,8 @@
 </section>{% endif %}
 {% if preset_value_enabled|default(false) %}
 {% set league_custom_preset_active = active_preset and active_preset != '5x5' %}
-<section class="category-fit-panel" id="preset-value-panel" aria-labelledby="preset-value-heading">
-    <div class="category-fit-intro">
-        <div>
-            <h3 id="preset-value-heading">League scoring</h3>
-            <p>Pick your league's scoring. Values and ranks below are scored for your league's categories.</p>
-            {% if league_custom_preset_active %}
-            <p class="profile-note">+ Prospect values use the ValuCast baseline -- not yet tuned to your league's W/SV categories.</p>
-            {% endif %}
-        </div>
-    </div>
+<details class="dynasty-formats" id="preset-value-panel">
+    <summary id="preset-value-heading">Browse formats</summary>
     <input type="hidden" name="preset" id="dynasty-preset-input" value="{{ active_preset or '5x5' }}">
     {% set preset_labels = {
         '5x5': '5x5',
@@ -81,5 +73,8 @@
                 onclick="setDynastyValuePreset('{{ preset_id }}', this)">{% if preset_id == '5x5' %}Default ({{ preset_labels[preset_id] }}){% else %}{{ preset_labels[preset_id] }}{% endif %}</button>
         {% endfor %}
     </div>
-</section>
+</details>
+{% if league_custom_preset_active %}
+<p class="profile-note">+ Prospect values use the ValuCast baseline -- not yet tuned to your league's W/SV categories.</p>
+{% endif %}
 {% endif %}

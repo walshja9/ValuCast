@@ -615,7 +615,7 @@ class TestDynastyRoutes(unittest.TestCase):
 
     def test_persistence_script_renders_on_dynasty_only(self):
         dyn = self.client.get("/?mode=dd_dynasty")
-        red = self.client.get("/")
+        red = self.client.get("/redraft")
         self.assertIn(b"vc-league-settings", dyn.data)
         # Script ships on all pages but self-disables off-dynasty via isDynasty flag
         self.assertIn(b"var isDynasty = false", red.data)
@@ -677,10 +677,8 @@ class TestDynastyPresetValueTemplates(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn('id="preset-value-panel"', body)
         self.assertIn("League scoring", body)
-        self.assertIn(
-            "Pick your league's scoring. Values and ranks below are scored for your league's categories.",
-            body,
-        )
+        self.assertIn('id="dynasty-scoring-label">SV+HLD</span>', body)
+        self.assertIn('<option value="sv_hld" selected>', body)
         self.assertIn('data-value-preset="sv_hld"', body)
         self.assertIn("active", self._button_fragment(body, "sv_hld"))
         self.assertNotIn('id="category-fit-panel"', body)
