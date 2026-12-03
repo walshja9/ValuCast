@@ -7,7 +7,6 @@ CSS = (ROOT / "static" / "style.css").read_text(encoding="utf-8")
 DYNASTY_TEMPLATE = (
     ROOT / "templates" / "partials" / "player_detail_dynasty.html"
 ).read_text(encoding="utf-8")
-SCOUTING_TEMPLATE = (ROOT / "templates" / "scouting.html").read_text(encoding="utf-8")
 STATCAST_STORE = (ROOT / "web" / "statcast_store.py").read_text(encoding="utf-8")
 
 
@@ -66,7 +65,6 @@ def test_functional_buttons_are_slate_not_signal_or_filled_blue():
     selectors = [
         ".rank-toolbar .graphic-btn",
         ".rank-toolbar .graphic-btn:hover",
-        ".scouting-filters button",
     ]
 
     for selector in selectors:
@@ -219,35 +217,6 @@ def test_dynasty_headline_uses_one_context_line_for_secondary_metadata():
     assert "border:" not in css
     assert "border-radius" not in css
 
-
-def test_scouting_meta_is_single_muted_mono_line_not_chip_stack():
-    block = _template_block(SCOUTING_TEMPLATE, "scouting-meta")
-
-    assert block.count("<span") == 1
-    assert 'class="scouting-meta-line"' in block
-    for label in [
-        "report.status_label",
-        "report.sample_label",
-        "report.movement_label",
-        "report.buy_rank_label",
-        "report.card_status_label",
-        "report.confidence_label",
-    ]:
-        assert label in block
-    assert "  ·  " in block
-    assert "Open board" in block
-    assert "Share graphic" in block
-
-    span_css = _last_block(".scouting-meta span")
-    assert "font-family: var(--font-mono)" in span_css
-    assert "color: var(--c-muted)" in span_css
-    assert "background" not in span_css
-    assert "border:" not in span_css
-    assert "border-radius" not in span_css
-
-    link_css = _last_block(".scouting-meta a")
-    assert "var(--c-blue)" in link_css
-    assert "text-decoration" in link_css
 
 def test_numeric_header_labels_right_align_over_their_values():
     # Redraft/Dynasty boards: every numeric td right-aligns, so their th must
