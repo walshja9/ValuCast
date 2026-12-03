@@ -684,6 +684,7 @@ def test_graduation_floor_uses_virtual_main_board_rank_for_unranked_graduate():
     rank["active_mlb_roster_board"][0]["context_only"] = {"graduation_context": {"ratio": 0.0}}
     mlb_layer = _mlb_payload(mlbam_id=3, value=3.0)
     mlb_layer["players"][0]["order_by_preset"] = {"5x5": -0.5}
+    mlb_layer["players"][0]["ten_year_value_by_preset"] = {"5x5": 0.4}
     payload = build_snapshot(
         rank, mlb_layer=mlb_layer,
         mlb_roster_status={"profiles": [{"mlbam_id": 3, "active_mlb_roster": True}]},
@@ -696,6 +697,7 @@ def test_graduation_floor_uses_virtual_main_board_rank_for_unranked_graduate():
     assert floor["floor_rank_source"] == "virtual_board_rank"
     assert floor["floor_t_at_debut"] == round(expected_t, 4)
     assert graduate["context"]["order_by_preset"]["5x5"] == pytest.approx(expected_t)
+    assert graduate["context"]["ten_year_value_by_preset"]["5x5"] == pytest.approx(expected_t)
     assert floor["applied"] is True
     assert graduate["value"] == table_score(cached_value_table(), "5x5", expected_t)
 

@@ -31,6 +31,7 @@ from league_values.post_processors import VolumeMultiplier
 from league_values.playing_time import filter_by_playing_time
 from league_values.models import PlayerPool, ValuationResult
 from mlb.dynasty import _percentile, _scale_value
+from mlb.value_table import cached_value_table
 from mlb.playing_time_role import TRACKER_VERSION as ROLE_TRACKER_VERSION
 from mlb.playing_time_role import role_watch_rows
 from projections.export.valucast_hp_run import in_house_season_context
@@ -51,6 +52,7 @@ from web.category_registry import (
 from web.config_builder import POINT_ABS_MAX, build_config, build_url_params, clamp_weight, parse_list
 from web.public_snapshot_models import sort_dynasty_preset_rows
 from web.public_snapshot_store import PublicSnapshotStore
+from web.trade_dollars import dollar_trade_totals, player_contribution
 from web.roster_event_display import qualified_appearance_display, qualified_roster_display, roster_event_badges
 from web.site_metrics import SiteMetricsStore
 from web.valucast_buy_store import ValuCastBuyStore
@@ -8196,13 +8198,10 @@ def value_map_players_api():
 
 
 # ---------------------------------------------------------------------------
-# Trade Analyzer v1 (plan 022): a free, no-login /trade page that renders the
-# board's verdict on any two-sided trade from the SAME 0-100 dynasty values the
-# board already serves. No new math, no cross-universe reconciliation, no data
-# written, no accounts. The honesty guards below are the whole point: never
-# claim precision the two separate 0-100 normalizations do not support.
+# Trade Analyzer: value supported MLB trades in discounted dollars. Keep board
+# scores on player cards and as an explicitly labeled fallback for other trades.
 # ---------------------------------------------------------------------------
-_TRADE_NOISE_PER_PLAYER = 9.0  # cap each piece's tolerance at its nonnegative value.
+_TRADE_NOISE_PER_PLAYER = 9.0  # display points, translated per asset for dollar verdicts.
 # MLB rows carry no per-row error bar (only prospect rows have uncertainty.lower/upper), so a uniform
 # heuristic band is the honest choice over a false per-row band. See plan 022 4a.
 _TRADE_SCOPE_NOTE = (
@@ -8232,31 +8231,31 @@ _TRADE_MAX_PER_SIDE = 6         # guard: cap each side (matches the URL param ca
 _TRADE_MOMENTUM_CACHE = (None, None)  # (generation_key, form_by_key) swapped atomically
 
 
-def _trade_verdict(give_rows, get_rows, value_of=None):
-    """Pure verdict: sums + margin over the served 0-100 dynasty values.
+def _trade_money(value, *, signed=False):
+    amount = round(value, 1)
+    sign = "-" if amount < 0 else ("+" if signed else "")
+    return f"{sign}${abs(amount):.1f}"
 
-    No I/O, no request access, no new math. The three honesty flags below
-    (inside_noise, crosses_universes, count_mismatch) are what keep the verdict
-    from claiming precision the two separate normalizations do not support.
-    """
-    value_of = value_of or (
-        lambda r: float(getattr(r, "dynasty_value", 0.0) or 0.0)
-    )
-    give_vals = [float(value_of(r) or 0.0) for r in give_rows]
-    get_vals = [float(value_of(r) or 0.0) for r in get_rows]
-    if not all(math.isfinite(value) for value in give_vals + get_vals):
-        return None
-    give_total, get_total = sum(give_vals), sum(get_vals)
-    if not (math.isfinite(give_total) and math.isfinite(get_total)):
-        return None
-    margin = get_total - give_total                     # + = you win, - = you lose
-    if not math.isfinite(margin):
-        return None
 
-    def _side_noise(values):
-        return sum(min(_TRADE_NOISE_PER_PLAYER, max(value, 0.0)) for value in values)
+def _trade_verdict(give_rows, get_rows, value_of=None, *, dollars=None):
+    """Build the same verdict for the page and share image."""
+    if dollars is None:
+        value_of = value_of or (lambda r: float(getattr(r, "dynasty_value", 0.0) or 0.0))
+        give_vals = [float(value_of(r) or 0.0) for r in give_rows]
+        get_vals = [float(value_of(r) or 0.0) for r in get_rows]
 
-    noise = max(_TRADE_NOISE_PER_PLAYER, _side_noise(give_vals), _side_noise(get_vals))
+        def _side_noise(values):
+            return sum(min(_TRADE_NOISE_PER_PLAYER, max(value, 0.0)) for value in values)
+
+        if not all(math.isfinite(value) for value in give_vals + get_vals):
+            return None
+        give_total, get_total = sum(give_vals), sum(get_vals)
+        noise = max(_TRADE_NOISE_PER_PLAYER, _side_noise(give_vals), _side_noise(get_vals))
+    else:
+        give_total, get_total, noise = dollars
+    margin = get_total - give_total
+    if not all(math.isfinite(value) for value in (give_total, get_total, noise, margin)):
+        return None
     inside_noise = abs(margin) <= noise
     all_rows = list(give_rows) + list(get_rows)
     crosses_universes = (
@@ -8270,12 +8269,23 @@ def _trade_verdict(give_rows, get_rows, value_of=None):
         headline = "You come out ahead"
     else:
         headline = "You give up more than you get"
+
+    def label(value, signed=False):
+        if dollars is None:
+            return f"{value:+.1f}" if signed else f"{value:.1f}"
+        return _trade_money(value, signed=signed)
+
     return {
         "give_total": round(give_total, 1),
         "get_total": round(get_total, 1),
         "margin": round(margin, 1),
         "abs_margin": round(abs(margin), 1),
         "noise": round(noise, 1),
+        "give_total_label": label(give_total),
+        "get_total_label": label(get_total),
+        "margin_label": label(margin, signed=True),
+        "noise_label": label(noise),
+        "in_dollars": dollars is not None,
         "inside_noise": inside_noise,
         "crosses_universes": crosses_universes,
         "count_mismatch": count_mismatch,
@@ -8437,6 +8447,7 @@ def _trade_league_context(args, trade_rows):
         "enabled": enabled,
         "teams": settings.teams,
         "roster": settings.roster,
+        "roster_cutoff": settings.roster_cutoff,
         "pslots": settings.pslots,
         "preset": preset,
         "preset_label": scoring_label,
@@ -8457,21 +8468,95 @@ def _trade_league_context(args, trade_rows):
     return context, value_of
 
 
+def _trade_dollar_input(row, preset):
+    if row.is_prospect or getattr(row, "role", None) == "two_way":
+        return None
+    if preset not in (getattr(row, "value_by_preset", None) or {}):
+        return None
+    context = getattr(row, "context", None) or {}
+    values, orders = context.get("ten_year_value_by_preset"), context.get("order_by_preset")
+    if isinstance(values, dict) and isinstance(orders, dict):
+        value, order = values.get(preset), orders.get(preset)
+        if all(type(number) in (float, int) and math.isfinite(number) for number in (value, order)):
+            return value, order
+    return None
+
+
+def _trade_context_and_verdict(args, give_rows, get_rows):
+    league, value_of = _trade_league_context(args, give_rows + get_rows)
+    if not (give_rows and get_rows):
+        return league, value_of, None
+
+    preset = league["preset"] or "5x5"
+    give = [_trade_dollar_input(row, preset) for row in give_rows]
+    get = [_trade_dollar_input(row, preset) for row in get_rows]
+    replacement = None
+    have_dollars = None not in give + get
+    if have_dollars and league["enabled"]:
+        cutoff = league["roster_cutoff"]
+        pool = sorted(
+            (pair for row in dd_store.get_all() if (pair := _trade_dollar_input(row, preset)) is not None),
+            reverse=True,
+        )
+        have_dollars = 0 < cutoff <= len(pool)
+        if have_dollars:
+            replacement = pool[cutoff - 1]
+
+    if have_dollars:
+        try:
+            knots = cached_value_table()["display_knots"][preset]
+            dollars = dollar_trade_totals(give, get, knots, replacement=replacement, points=_TRADE_NOISE_PER_PLAYER)
+        except (OSError, KeyError, ValueError, OverflowError):
+            dollars = None
+        if dollars is not None:
+            verdict = _trade_verdict(give_rows, get_rows, dollars=dollars)
+            if verdict is not None:
+                verdict["player_dollars"] = {}
+                verdict["rounding_notes"] = {}
+                for side, rows, inputs in (("give", give_rows, give), ("get", get_rows, get)):
+                    displayed = [round(player_contribution(amount, replacement), 1) for amount, _ in inputs]
+                    verdict["player_dollars"].update(
+                        (row.id, _trade_money(amount)) for row, amount in zip(rows, displayed, strict=True)
+                    )
+                    difference = round(verdict[f"{side}_total"] - math.fsum(displayed), 1)
+                    if difference:
+                        verdict["rounding_notes"][side] = f"Rounding {_trade_money(difference, signed=True)}"
+                if replacement is not None:
+                    league["replacement_value"] = round(replacement[0], 1)
+                    league["disclosures"].append(
+                        f"Replacement is ${replacement[0]:.1f} at your roster cutoff, using MLB players "
+                        "with dollar values in this format. Totals are value above that cutoff."
+                    )
+                    if replacement[0] < 0:
+                        league["disclosures"].append(
+                            f"In this league, a $0 player is ${-replacement[0]:.1f} above replacement."
+                        )
+                if verdict["count_mismatch"]:
+                    verdict["count_note"] = (
+                        "The sides have different player counts. League replacement cost is already included."
+                        if replacement is not None else
+                        "The sides have different player counts. Actual roster adds and cuts can change the margin."
+                    )
+                return league, lambda row: row.value_for(preset), verdict
+
+    verdict = _trade_verdict(give_rows, get_rows, value_of=value_of)
+    if verdict is not None:
+        if any(getattr(row, "role", None) == "two_way" for row in give_rows + get_rows):
+            verdict["basis_note"] = "This verdict uses board scores because merged two-way players do not have dollar values yet."
+        elif verdict["crosses_universes"] or any(row.is_prospect for row in give_rows + get_rows):
+            verdict["basis_note"] = "This verdict uses board scores. Dollar verdicts currently cover MLB players."
+        else:
+            verdict["basis_note"] = "This verdict uses board scores because this format lacks the dollar inputs it needs."
+    return league, value_of, verdict
+
+
 def _build_trade_page_context(args):
     give_ids = _parse_trade_ids(args.get("give"))
     get_ids = _parse_trade_ids(args.get("get"))
     give_rows = [row for pid in give_ids if (row := dd_store.get_by_id(pid))]
     get_rows = [row for pid in get_ids if (row := dd_store.get_by_id(pid))]
     give_rows, get_rows = _trade_cancel_cross_side_dupes(give_rows, get_rows)
-    league_context, value_of = _trade_league_context(
-        args, give_rows + get_rows
-    )
-    # A verdict needs BOTH sides: one-sided input renders the add-players empty
-    # state, never "you give up more than you get" against nobody.
-    verdict = (
-        _trade_verdict(give_rows, get_rows, value_of=value_of)
-        if (give_rows and get_rows) else None
-    )
+    league_context, value_of, verdict = _trade_context_and_verdict(args, give_rows, get_rows)
     # Canonical, resolved id lists (unknown ids dropped) so the shareable URL and
     # the share card key describe the exact trade that rendered.
     give_resolved = [r.id for r in give_rows]
@@ -8560,15 +8645,12 @@ def _trade_share_card_png(
     text = palette["text"]
     muted = palette["muted"]
 
-    give_rows = [row for pid in (give_ids or []) if (row := dd_store.get_by_id(pid))]
-    get_rows = [row for pid in (get_ids or []) if (row := dd_store.get_by_id(pid))]
+    give_rows = [row for pid in (give_ids or [])[:_TRADE_MAX_PER_SIDE] if (row := dd_store.get_by_id(pid))]
+    get_rows = [row for pid in (get_ids or [])[:_TRADE_MAX_PER_SIDE] if (row := dd_store.get_by_id(pid))]
     give_rows, get_rows = _trade_cancel_cross_side_dupes(give_rows, get_rows)
     if not (give_rows and get_rows):
         return None   # one-sided "trade": no verdict, no graphic (route 404s)
-    league_context, value_of = _trade_league_context(
-        league_args or {}, give_rows + get_rows
-    )
-    verdict = _trade_verdict(give_rows, get_rows, value_of=value_of)
+    league_context, value_of, verdict = _trade_context_and_verdict(league_args or {}, give_rows, get_rows)
     if verdict is None:
         return None
 
@@ -8583,10 +8665,14 @@ def _trade_share_card_png(
         notes.append((green, league_context["summary"].replace(" · ", " - ")))
         notes.extend((green, note) for note in league_context["disclosures"])
     notes.append((muted, league_context["scope_note"]))
-    if verdict["inside_noise"]:
+    if verdict.get("basis_note"):
+        notes.append((blue, verdict["basis_note"]))
+    if verdict["in_dollars"]:
+        notes.append((muted, f"Ten-year value. Even range: +/-{verdict['noise_label']} using the display curve."))
+    elif verdict["inside_noise"]:
         notes.append((muted, "Totals are within the value band (up to +/-9 per player, capped at each player's value; minimum band +/-9). That is a coin-flip on these numbers - call it even, not a win."))
     if verdict["count_mismatch"]:
-        notes.append((clay, "The sides have different player counts. Fewer, better players usually win dynasty trades - depth sums to a big number but you still start one lineup."))
+        notes.append((clay, verdict.get("count_note") or "The sides have different player counts. Fewer, better players usually win dynasty trades - depth sums to a big number but you still start one lineup."))
     if verdict["crosses_universes"]:
         notes.append((blue, "Mixes prospects and big-leaguers - their 0-100 values come from two separate normalizations aligned at the top. Comparable in ballpark, not to the decimal."))
     if len(notes) == 1:
@@ -8601,10 +8687,12 @@ def _trade_share_card_png(
         lines = _graphic_wrap_text(meas, note_text, f_note, w - 50, max_lines=4)
         wrapped_notes.append((accent, lines, note_pad * 2 + len(lines) * note_line_h))
 
-    def panel_height(rows):
-        return 50 + max(1, min(6, len(rows))) * row_h + 8
+    rounding_notes = verdict.get("rounding_notes", {})
 
-    panels_bottom = 242 + panel_height(give_rows) + 16 + panel_height(get_rows)
+    def panel_height(rows, side):
+        return 50 + max(1, len(rows)) * row_h + 8 + (28 if side in rounding_notes else 0)
+
+    panels_bottom = 242 + panel_height(give_rows, "give") + 16 + panel_height(get_rows, "get")
     notes_top = panels_bottom + 26 + 48
     notes_height = sum(h for _, _, h in wrapped_notes) + 12 * (len(wrapped_notes) - 1)
     height = max(1080, notes_top + notes_height + 96)
@@ -8613,19 +8701,19 @@ def _trade_share_card_png(
     _graphic_fill_background(img)
     draw = ImageDraw.Draw(img)
     date_label = _editorial_date(generated_at)
-    subtitle = f"You give {verdict['give_total']} - You get {verdict['get_total']} - Margin {verdict['margin']:+.1f}"
+    subtitle = f"You give {verdict['give_total_label']} - You get {verdict['get_total_label']} - Margin {verdict['margin_label']}"
     if date_label:
         subtitle = f"{subtitle} - {date_label}"
+    if verdict["in_dollars"]:
+        trade_label = "Ten-year dollars above replacement" if league_context["enabled"] else "Discounted ten-year dollars"
+    else:
+        trade_label = "League-adjusted board scores" if league_context["enabled"] else "ValuCast 0-100 board scores"
     _graphic_header(
         img,
         draw,
         headline="TRADE ANALYZER",
         subtitle=subtitle,
-        extra_line=(
-            "League-adjusted value above replacement"
-            if league_context["enabled"]
-            else "Free ValuCast trade verdict - same 0-100 values, no conversion"
-        ),
+        extra_line=trade_label,
         tagline="The Second Opinion",
     )
 
@@ -8634,12 +8722,12 @@ def _trade_share_card_png(
     f_meta = _graphic_font(14)
     f_val = _graphic_font(24, bold=True, mono=True)
 
-    def draw_section(title, rows, top_y, accent, total):
-        n = max(1, len(rows))
-        panel_h = 50 + n * row_h + 8
+    def draw_section(side, rows, top_y, accent):
+        title = "YOU " + side.upper()
+        total_text = verdict[f"{side}_total_label"]
+        panel_h = panel_height(rows, side)
         draw.rounded_rectangle((x, top_y, x + w, top_y + panel_h), radius=10, fill=card, outline=border, width=1)
         draw.text((x + 20, top_y + 14), title, fill=accent, font=f_section)
-        total_text = f"{total:.1f}"
         draw.text((x + w - 22 - _graphic_text_width(draw, total_text, f_section), top_y + 14), total_text, fill=accent, font=f_section)
         if not rows:
             draw.text((x + 20, top_y + 62), "No players on this side.", fill=muted, font=f_name)
@@ -8655,8 +8743,13 @@ def _trade_share_card_png(
             meta_parts = [piece["rank_label"], piece["team"], piece["pos"]]
             meta = " - ".join(str(part) for part in meta_parts if part)
             draw.text((x + 20, top + 34), _graphic_fit_text(draw, meta, f_meta, 560), fill=muted, font=f_meta)
-            val_text = f"{piece['value']:.1f}"
-            draw.text((x + w - 22 - _graphic_text_width(draw, val_text, f_val), top + 16), val_text, fill=blue, font=f_val)
+            if verdict["in_dollars"]:
+                draw.text((x + w - 22, top + 5), verdict["player_dollars"][row.id], anchor="rt", fill=blue, font=f_val)
+                draw.text((x + w - 22, top + 34), f"Score {piece['value']}", anchor="rt", fill=muted, font=f_meta)
+            else:
+                draw.text((x + w - 22, top + 16), str(piece["value"]), anchor="rt", fill=blue, font=f_val)
+        if side in rounding_notes:
+            draw.text((x + w - 22, top_y + panel_h - 24), rounding_notes[side], anchor="rt", fill=muted, font=f_note)
         return top_y + panel_h
 
     give_accent = clay if verdict["favored_side"] == "get" else green
@@ -8664,8 +8757,8 @@ def _trade_share_card_png(
     if verdict["inside_noise"]:
         give_accent = get_accent = muted
     y = 242
-    y = draw_section("YOU GIVE", give_rows[:6], y, give_accent, verdict["give_total"])
-    y = draw_section("YOU GET", get_rows[:6], y + 16, get_accent, verdict["get_total"])
+    y = draw_section("give", give_rows, y, give_accent)
+    y = draw_section("get", get_rows, y + 16, get_accent)
 
     headline_font = _graphic_font(30, bold=True)
     verdict_color = (
@@ -8718,10 +8811,11 @@ def trade_share_card():
         abort(404)
     query = urlencode(context["trade_query_pairs"])
     png_path = f"/trade/share-card.png?{query}"
-    description = (
-        f"{context['trade_scope_note']} The board's verdict on this dynasty "
-        "trade, from the same 0-100 values ValuCast serves."
-    )
+    verdict = context["verdict"]
+    basis = "discounted ten-year dollars" if verdict["in_dollars"] else "board points"
+    description = f"{verdict['headline']}. Margin {verdict['margin_label']} in {basis}. {context['trade_scope_note']}"
+    if verdict.get("basis_note"):
+        description += f" {verdict['basis_note']}"
     if context["league_context"]["enabled"]:
         description = f"{context['league_context']['summary']}. {description}"
     html = build_share_preview_html(
