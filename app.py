@@ -72,11 +72,6 @@ from web.statcast_store import StatcastStore
 from web.pitch_discipline_store import PitchDisciplineStore
 from web.aaa_statcast_store import AaaStatcastStore
 from web.rank_history_store import RankHistoryStore
-from web.board_time_machine_store import (
-    EPOCH_DATE as BOARD_TM_EPOCH_DATE,
-    BoardTimeMachineStore,
-    nearest_board_date,
-)
 from web.player_links import build_player_links
 from web.search_fold import fold as fold_search
 from web.prospect_league_ranks import format_ranks_for
@@ -697,11 +692,6 @@ aaa_statcast_store = AaaStatcastStore()
 # re-baselines), so the trend proves early calls even after a re-baseline. Missing
 # artifact -> no rank-trend section. NEVER a value/rank/buy/AOTC input.
 rank_history_store = RankHistoryStore()
-
-# Board Time Machine (plan 026): fail-soft reader over the committed daily
-# rank_v1 board archive. DISPLAY-ONLY replay of an archived artifact — never a
-# value input; consensus stays aggregate median + board count only (ToS).
-board_time_machine_store = BoardTimeMachineStore()
 
 # Committed FanGraphs FV + tool-grade snapshot (The Board) for player cards.
 # Display-only scouting reference; never feeds rank/value/score (independence).
@@ -5459,14 +5449,6 @@ def methodology():
         hit_n_reg=int(hp.n_reg), pit_n_reg=int(pp.n_reg), worked=worked,
         pct=lambda r: round((1 - r) * 100, 1),
     )
-
-
-_MODEL_REGISTRY_PATH = (
-    Path(__file__).parent / "data" / "models" / "valucast_model_registry.json"
-)
-
-
-_BOARD_TM_DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
 _ARTIFACT_CACHE: dict[Path, tuple[int, dict | None]] = {}
