@@ -668,11 +668,11 @@ def test_receipts_marquee_selects_max_lead_time_with_consensus_rank():
     receipts = [
         {"name": "No Field Read", "valucast_rank": 3, "consensus_rank": None,
          "flagged_days_early": 99},  # bigger lead, but no consensus rank -> excluded
-        {"name": "Small Lead", "valucast_rank": 10, "consensus_rank": 40,
+        {"name": "Small Lead", "valucast_rank": 10, "consensus_rank": 40, "board_count": 3,
          "flagged_days_early": 4},
-        {"name": "Big Lead", "valucast_rank": 8, "consensus_rank": 63,
+        {"name": "Big Lead", "valucast_rank": 8, "consensus_rank": 63, "board_count": 3,
          "flagged_days_early": 24},
-        {"name": "No Lead", "valucast_rank": 5, "consensus_rank": 50,
+        {"name": "No Lead", "valucast_rank": 5, "consensus_rank": 50, "board_count": 3,
          "flagged_days_early": 0},  # zero lead -> excluded
     ]
     marquee = app_mod._receipts_marquee(receipts)
@@ -704,7 +704,7 @@ def test_receipts_hero_renders_marquee_line_and_secondary_counts(monkeypatch):
     marquee_row = {
         "identity_key": "8_hitter", "mlbam_id": "8", "role": "hitter",
         "name": "Luis Lara", "team": "MIL", "pos": "CF", "level": "AA",
-        "valucast_rank": 8, "consensus_rank": 63, "divergence": 55,
+        "valucast_rank": 8, "consensus_rank": 63, "board_count": 3, "divergence": 55,
         "call_up_date": "2026-07-06", "flagged_days_early": 24,
     }
 
@@ -1314,13 +1314,18 @@ def test_receipts_page_renders_no_claim_details_block_with_near_note(monkeypatch
             "as_of": "2026-07-09",
         }
 
-    monkeypatch.setattr(app_mod, "_build_receipts_page_context", fake_context)
+    context = fake_context()
+    monkeypatch.setattr(app_mod, "_load_receipts_payload", lambda: {
+        **context, "summary": {"no_claim_call_up_count": context["no_claim_call_up_count"],
+                              "maturation": {"pending": 0, "confirmed": 0, "decayed": 0}},
+    })
     page = app_mod.app.test_client().get("/receipts").data.decode("utf-8")
     assert "the 1 no-claims" in page
     assert "These post-launch call-ups did not meet the fixed ahead or behind thresholds." in page
     assert "we had him #671" in page
-    assert "1 board, ~#215" in page
-    assert "a second board and this scores as a miss" in page
+    assert "One qualifying outside board" in page
+    assert "~#215" not in page
+    assert "a second board and this scores as a miss" not in page
 
 
 # --- Feature 2: field-unranked-behind mirror lane ------------------------------------
@@ -1522,10 +1527,15 @@ def test_receipts_page_renders_behind_row_null_safe(monkeypatch):
             "as_of": "2026-07-09",
         }
 
-    monkeypatch.setattr(app_mod, "_build_receipts_page_context", fake_context)
+    context = fake_context()
+    monkeypatch.setattr(app_mod, "_load_receipts_payload", lambda: {
+        **context, "summary": {"no_claim_call_up_count": context["no_claim_call_up_count"],
+                              "maturation": {"pending": 0, "confirmed": 0, "decayed": 0}},
+    })
     page = app_mod.app.test_client().get("/receipts").data.decode("utf-8")
     assert "BEHIND THE FIELD" in page
-    assert "1 board, ~#10" in page
+    assert "Field median unavailable" in page
+    assert "~#10" not in page
     assert ">BEHIND<" in page  # the BEHIND chip, not a numeric divergence
     # And the share PNG renders without crashing on the null-divergence miss row.
     png = app_mod._receipts_share_card_png([], fake_context()["misses"], generated_at="2026-07-09")
