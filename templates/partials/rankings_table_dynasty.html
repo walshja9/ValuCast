@@ -31,10 +31,7 @@
     <span class="vc-mobile-only" hidden title="Showing {{ dd_rows | length }} of {{ total_rows | default(dd_rows | length) }} players">{{ '{:,}'.format(total_rows | default(dd_rows | length)) }} players</span>
     {% if prospect_preliminary %}<details class="vc-mobile-only vc-prospect-status" hidden><summary>Prospect rankings preliminary</summary>{% include "partials/_prospect_notice.html" %}</details>{% endif %}
     {% endif %}
-    {# Preset swaps re-rank silently — say so, or "tuned to your league" reads
-       as an unproven claim (7/3 landscape review, Batch 1). #}
-    {% if mode == 'dd_dynasty' and custom_cats_active %}<span class="rerank-note vc-custom-basis">{{ 'Standard 5×5' if (_ap or '5x5') == '5x5' else dynasty_value_preset_labels[_ap]|replace('x','×') }} dynasty values · {{ target_season }} Now $ uses your league categories</span>
-    {% elif mode == 'dd_dynasty' and _ap %}<span class="rerank-note">re-ranked for {{ _ap }}</span>{% endif %}
+    {% if mode == 'dd_dynasty' and custom_cats_active %}<span class="rerank-note vc-custom-basis">{{ dynasty_scoring_label }} dynasty values · {{ target_season }} Now $ uses your league categories</span>{% endif %}
     {% if mode == 'dd_dynasty' and v11 %}<span id="fit-status" class="fit-status">Dynasty order</span>{% endif %}
 </div>
 

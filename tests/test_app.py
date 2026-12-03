@@ -1,5 +1,6 @@
 import csv
 import io
+import re
 import sys
 import unittest
 from contextlib import contextmanager
@@ -628,16 +629,21 @@ class TestDynastyMode(unittest.TestCase):
         self.assertNotIn('full-season line">OPS</th>', html)
         self.assertNotIn('full-season line">K/BB</th>', html)
 
-    def test_dynasty_preset_rerank_is_announced(self):
-        # 7/3 Batch 1: preset swaps re-rank silently — "tuned to your league"
-        # must be shown, not just claimed.
+    def test_dynasty_scoring_summary_matches_visible_ranking(self):
         from app import dd_store
         if not dd_store.is_available:
             self.skipTest("DD feed not available")
-        preset = self.client.get("/rankings?mode=dd_dynasty&preset=points").data.decode("utf-8")
-        default = self.client.get("/rankings?mode=dd_dynasty").data.decode("utf-8")
-        self.assertIn("re-ranked for points", preset)
-        self.assertNotIn("re-ranked for", default)
+        for preset, label in (("", "Standard 5×5"), ("points", "Points"), ("7x7_ops", "7×7 OPS")):
+            for endpoint in ("/dynasty", "/rankings?mode=dd_dynasty"):
+                sep = "&" if "?" in endpoint else "?"
+                response = self.client.get(endpoint + sep + "preset=" + preset)
+                self.assertEqual(response.status_code, 200)
+                html = response.get_data(as_text=True)
+                summary = re.search(r'<span class="config-summary"[^>]*>([^<]*)</span>', html)
+                self.assertIsNotNone(summary)
+                self.assertIn(label, summary.group(1))
+                self.assertNotIn("re-ranked for", html)
+                self.assertNotIn("Updated", summary.group(1))
 
     def test_dynasty_cutoff_divider_at_most_one_under_reordered_views(self):
         # 7/3 review: preset re-sorts make dynasty_rank non-monotonic down the

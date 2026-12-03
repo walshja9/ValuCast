@@ -242,13 +242,12 @@ main { max-width: 1510px; padding: 1rem clamp(1rem, 4vw, 4rem) 3rem; }
         left: 16px; top: 17px; width: 14px; height: 14px; border: 1.5px solid; border-radius: 50%; box-sizing: border-box;
     }
     html[data-vc-mobile-board] .rank-toolbar-dynasty::after { left: 28px; top: 31px; height: 2px; width: 7px; background: currentColor; transform: rotate(45deg); }
-    html[data-vc-mobile-board] .rank-toolbar-dynasty :is(#dynasty-compare-action, #dynasty-trade-action) {
+    html[data-vc-mobile-board] .rank-toolbar-dynasty #dynasty-compare-action {
         display: flex; justify-self: stretch; align-items: center; justify-content: center; gap: 8px;
         height: 46px; min-width: 0; padding: 0 .3rem; border: 1px solid var(--c-border); border-radius: 5px;
         background: var(--discovery-action, var(--surface)); color: var(--c-text); font: 600 14px/1.15 var(--font-body); text-decoration: none;
     }
-    html[data-vc-mobile-board] #dynasty-compare-action { grid-area: 2 / 1; }
-    html[data-vc-mobile-board] #dynasty-trade-action { grid-area: 2 / 2; }
+    html[data-vc-mobile-board] #dynasty-compare-action { grid-area: 2 / 1 / 3 / -1; }
     .discovery-icon { display: inline-block; flex: none; color: var(--c-signal); }
     .icon-compare { position: relative; width: 19px; height: 19px; }
     .icon-compare::before, .icon-compare::after {
@@ -257,7 +256,6 @@ main { max-width: 1510px; padding: 1rem clamp(1rem, 4vw, 4rem) 3rem; }
     }
     .icon-compare::before { top: 0; right: 0; }
     .icon-compare::after { bottom: 0; left: 0; }
-    .icon-trade { font: 24px/1 var(--font-body); }
     html[data-vc-mobile-board] .discovery-settings {
         display: flex; align-items: center; gap: 0 10px; flex-wrap: wrap; grid-column: 1 / -1; grid-row: 3;
         padding-top: 11px; margin-top: 15px; border-top: 1px solid var(--c-border);
