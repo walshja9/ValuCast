@@ -93,27 +93,17 @@ def test_coverage_gate_fails_hard_and_honors_visible_exemptions(tmp_path):
     assert "warn" not in coverage.main.__code__.co_varnames
 
 
-def test_glossary_route_is_fail_soft_and_cross_linked(monkeypatch):
+def test_retired_glossary_bookmarks_return_404():
     import app as app_module
 
     client = app_module.app.test_client()
-    response = client.get("/methodology/glossary")
-    body = response.data.decode()
-    assert response.status_code == 200
-    assert "ValuCast Glossary" in body
-    assert "Missing data stays missing" in body
-    assert 'href="/models"' in body
-    assert 'href="/methodology"' in body
-
-    monkeypatch.setattr(
-        app_module, "GLOSSARY_PATH", ROOT / "data" / "manual" / "__missing__.json"
-    )
-    response = client.get("/methodology/glossary")
-    assert response.status_code == 200
-    assert "Glossary unavailable" in response.data.decode()
+    for url in ("/methodology/glossary", "/glossary"):
+        response = client.get(url, follow_redirects=False)
+        assert response.status_code == 404
+        assert "Location" not in response.headers
 
 
-def test_methodology_footer_and_player_help_links_resolve():
+def test_methodology_and_player_help_links_resolve():
     import app as app_module
 
     client = app_module.app.test_client()
@@ -121,20 +111,20 @@ def test_methodology_footer_and_player_help_links_resolve():
     assert "methodology-principle" in methodology
     assert "2026-07-10" in methodology
     assert "max_tokens" not in methodology
-    assert 'href="/glossary"' in methodology
-    assert b'href="/glossary"' in client.get("/methodology/historical-calls").data
+    assert 'href="/glossary' not in methodology
+    assert 'href="/methodology/glossary' not in methodology
 
-    player = client.get(
+    response = client.get(
         "/player/vc_prospect_806956_hitter?mode=prospects",
-        follow_redirects=True,
-    ).data.decode()
-    anchors = set(re.findall(r'href="/glossary#([a-z0-9-]+)"', player))
-    terms = {
-        term["id"]
-        for term in json.loads(GLOSSARY.read_text(encoding="utf-8"))["terms"]
-    }
-    assert anchors
-    assert anchors <= terms
+        headers={"HX-Request": "true"},
+    )
+    assert response.status_code == 200
+    player = response.get_data(as_text=True)
+    assert 'href="/glossary' not in player
+    anchors = set(re.findall(r'href="/methodology#([a-z0-9-]+)"', player))
+    assert {"dynasty-value", "skill", "opportunity", "confidence"} <= anchors
+    for anchor in anchors:
+        assert methodology.count(f'id="{anchor}"') == 1, anchor
 
 
 def test_glossary_validators_are_daily_build_gates():

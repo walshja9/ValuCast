@@ -25,12 +25,15 @@ class TestTabMarkup(unittest.TestCase):
     def test_horizon_tabs_are_links(self):
         for path, active in (("/", "/dynasty"), ("/prospects", "/prospects"), ("/redraft", "/redraft")):
             with self.subTest(path=path):
-                html = self.client.get(path).get_data(as_text=True)
+                response = self.client.get(path)
+                self.assertEqual(response.status_code, 200)
+                html = response.get_data(as_text=True)
                 nav = re.search(r'<nav class="site-nav"[^>]*>(.*?)</nav>', html, re.S).group(1)
-                board_links = nav.split("<details", 1)[0]
                 for href in ("/dynasty", "/prospects", "/redraft"):
-                    self.assertIn(f'href="{href}"', board_links)
-                self.assertRegex(board_links, rf'href="{active}"[^>]*aria-current="page"')
+                    self.assertIn(f'href="{href}"', nav)
+                self.assertRegex(nav, rf'href="{active}"[^>]*aria-current="page"')
+                self.assertNotIn('href="/trade', nav)
+                self.assertNotIn('href="/methodology/historical-calls', nav)
                 self.assertEqual(nav.count('aria-current="page"'), 1)
                 self.assertNotIn('<nav class="horizon-tabs"', html)
 
