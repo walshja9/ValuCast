@@ -7,14 +7,63 @@
         <h1>How ValuCast Works</h1>
         <a href="/" class="back">&larr; Back to board</a>
     </div>
-    <p class="methodology-version">As of June 2026{% if scorecard %} · {{ scorecard.version }}{% endif %}</p>
+    {% if scorecard %}<p class="methodology-version">Scorecard version {{ scorecard.version }}</p>{% endif %}
 
     <nav class="feature-links" aria-label="Reference">
-        <a href="/methodology/glossary">Glossary</a>
-        <a href="/methodology/historical-calls">Historical calls</a>
-        <a href="/prospects/archive">Prospect board archive</a>
+        <a href="#card-definitions">Player card definitions</a>
+        <a href="#dynasty-value-scale">Dynasty value scale</a>
     </nav>
-    <p class="methodology-principle"><strong>Our display rule:</strong> Missing data stays missing; estimates are labeled. <a href="/glossary">Resolve a metric in the glossary</a>.</p>
+    <p class="methodology-principle"><strong>Our display rule:</strong> Missing data stays missing; estimates are labeled.</p>
+
+    <section id="card-definitions">
+        <h3>Reading a player card</h3>
+        <dl>
+            <dt id="skill">Skill</dt>
+            <dd>How well a player hits or pitches. A hitter's exit velocity, for example, describes
+            the contact he made. A projected rate estimates what he may do in future opportunities.</dd>
+            <dt id="percentile">Percentile</dt>
+            <dd>How a statistic compares with the qualified players in the group named on the card.
+            A 90th-percentile result ranks ahead of about nine in ten in that group. Check the
+            comparison group before comparing bars across levels.</dd>
+            <dt id="estimate">Estimate</dt>
+            <dd>A figure inferred from the information available. For example, an estimated chase
+            rate uses a different source from measured pitch locations. The
+            <a href="#plate-discipline">plate discipline definitions</a> explain what each level measures.</dd>
+            <dt id="opportunity">Opportunity</dt>
+            <dd>How often and in what role a player is expected to play. Look for projected plate
+            appearances or innings, starting or relief work, and availability. A roster listing alone
+            cannot tell you how much playing time a player will receive.</dd>
+            <dt id="eta">ETA</dt>
+            <dd>Estimated time of arrival in MLB. The card uses a player-specific estimate when one
+            is available. A window based only on the player's current level is shared by players
+            at that level.</dd>
+            <dt id="dynasty-value">ValuCast Value</dt>
+            <dd>The 0–100 score used to compare players on the Dynasty board. MLB scores can change
+            with the board's scoring format. Prospect values start from scouting rank and role.
+            <a href="#dynasty-value-scale">See how the display scale works.</a></dd>
+            <dt id="valucast-rank">Rank</dt>
+            <dd>A player's place in the selected board order. The prospect scouting rank on the
+            card records the order of ValuCast's scouting scores. Dynasty rank orders players by
+            fantasy value and can change when you switch scoring formats.</dd>
+            <dt id="public-consensus">Public consensus</dt>
+            <dd>The median rank across the contributing outside boards. The source count shows
+            how many boards ranked that player. It provides a comparison with ValuCast's rank.</dd>
+            <dt id="confidence">Confidence</dt>
+            <dd>How stable the card's assessment is given its evidence and uncertainty. A High label
+            does not promise a particular outcome. An unrated player has no confidence assessment.</dd>
+            <dt id="value-trend">Value trend</dt>
+            <dd>The change between published scores for the same player, scoring format and valuation
+            method. A flat line means those scores stayed the same. The card omits the chart when
+            matching history is unavailable. The line tracks fantasy value over time.</dd>
+            <dt id="league-context">League settings</dt>
+            <dd>The scoring format tells you which categories or points rules the board uses.
+            League size, budget and roster depth determine the auction dollars available and
+            which players are above replacement. Changing only the budget leaves the score intact.</dd>
+            <dt id="category-fit">Category Fit</dt>
+            <dd>A separate view of which players contribute to the categories you select. A change in
+            this order leaves the published prospect scouting rank intact.</dd>
+        </dl>
+    </section>
 
     {% if scorecard and scorecard.generated_at %}
     <p class="methodology-version">Scorecard generated {{ editorial_date(scorecard.generated_at) }}</p>
@@ -24,11 +73,11 @@
         <span class="label">At a glance — what's ours vs external</span>
         <table class="provenance-table">
             <tr><th>Component</th><th>Provenance</th></tr>
-            <tr><td>Hitting model</td><td>Built &amp; validated by ValuCast</td></tr>
-            <tr><td>Hitting inputs</td><td>Baseball Savant xBA/xSLG</td></tr>
-            <tr><td>Pitching model</td><td>Built &amp; validated by ValuCast — no third-party projections</td></tr>
-            <tr><td>Pitching inputs</td><td>Public MLB statistics</td></tr>
-            <tr><td>Steamer board</td><td>External comparison board; matching historical benchmark pending</td></tr>
+            <tr><td>Steamer projections</td><td>External. The default MLB board uses these projections as inputs.</td></tr>
+            <tr><td>ValuCast H+P hitting model</td><td>Built &amp; validated by ValuCast</td></tr>
+            <tr><td>H+P hitting inputs</td><td>Baseball Savant xBA/xSLG</td></tr>
+            <tr><td>ValuCast H+P pitching model</td><td>Built &amp; validated by ValuCast — no third-party projections</td></tr>
+            <tr><td>H+P pitching inputs</td><td>Public MLB statistics</td></tr>
         </table>
     </div>
 
@@ -37,10 +86,9 @@
         <p>ValuCast is an independent baseball model, not a public-ranking average.
         For prospects and ValuCast H+P, outside rankings, market values, and consensus
         lists are comparison context only; they do not generate the score.</p>
-        <p>ValuCast turns player projections into values tuned to <em>your</em> league's
-        categories, weights, and roster rules. You can value players from two sources:
-        <strong>Steamer</strong> (an external comparison board, and the default) or
-        <strong>ValuCast H+P</strong>, our own in-house projection.{% if hp_paused %} ValuCast H+P is paused until ValuCast's {{ hp_season_context.target_season }} projections are built, so the main board currently shows Steamer only.{% endif %}</p>
+        <p>The default MLB board uses <strong>Steamer</strong> projections. ValuCast converts those
+        projections into fantasy values. <strong>ValuCast H+P</strong> is our in-house projection
+        source.{% if hp_paused %} ValuCast H+P is paused until ValuCast's {{ hp_season_context.target_season }} projections are built, so the main board currently shows Steamer only.{% endif %}</p>
     </section>
 
     <section>
@@ -59,11 +107,14 @@
 
     <section id="dynasty-value-scale">
         <h3>What the Dynasty Value number means</h3>
-        <p><strong>Dynasty Value is a 0-100 score, not a real-world unit.</strong> 100
-        anchors to the top of the board &mdash; the single most valuable dynasty asset &mdash;
-        and every other player is placed relative to that top. A 95 is a near-elite asset;
-        a 72 is a solid regular; the gap between two numbers is the only thing that carries
-        meaning, not the digits themselves.</p>
+        <p>For MLB players, ValuCast uses position group, age and projected season dollars to
+        estimate ten seasons of value. Later seasons receive less weight. A format-specific
+        curve converts the dollar-based ranking input into a display score capped at 100.
+        On the standard 5×5 curve, $0 gives 4.7, $30 gives 52.5 and $80 gives 96.4.
+        The highest player on a given board can score below 100.</p>
+        <p>Equal differences in dollars can span different distances on that curve. Two $25
+        inputs score 47.4 each (94.8 together), while one $50 input scores 65.9.
+        Adding display scores would give different totals for equal dollars.</p>
         <ul>
             <li><strong>MLB vs. prospects.</strong> On the dynasty board, a prospect's value comes from
             what prospects at the same scouting rank and role went on to earn in MLB, in the same discounted-dollar unit as MLB
@@ -72,12 +123,12 @@
             Beyond the top 100, values follow the steeper slope measured on organization lists from 2010-2017, checked to about rank 900.
             Deeper ranks continue that slope.</li>
             <li><strong>Age on the dynasty board.</strong> Age shown is the player's age on the board date. MLB dynasty values use age on June 30, {{ target_season if preseason else served_season }}.</li>
-            <li><strong>The $ column.</strong> The dollar figure is a
-            replacement-adjusted auction price: total payout equals teams &times; budget,
-            spread across the pool by value, and driven by your roster / teams / budget
-            settings. Change those knobs and the dollars re-scale; the 0-100 score does
-            not. Redraft dollars use 14 hitter slots and 9 pitcher slots per team
-            by default.</li>
+            <li id="auction-value"><strong>The $ column.</strong> Dynasty auction dollars estimate
+            a bid in the league you set. Each player inside the roster cutoff gets $1, and the
+            remaining budget is allocated in proportion to value above the cutoff. Players outside
+            it get $0. These bid prices have a different meaning from the ten-year dollars used
+            to build the score. Redraft dollars price the season the board covers and use
+            14 hitter slots and 9 pitcher slots per team by default.</li>
         </ul>
     </section>
 
@@ -310,10 +361,8 @@
             <tr><td>Targets</td><td>pre-registered: <strong>50% decided-rate</strong> and
                 <strong>1.5x control lift</strong>. Consensus ranks are never a model input, though some calibration settings were reviewed with consensus boards in view.</td></tr>
         </table>
-        <p>These definitions are frozen ahead of the publish gate. The full ledger is
-        human-readable at <a href="/ledger">/ledger</a> — misses included —
-        and the raw artifact is public at <a href="/aotc-scorecard.json">/aotc-scorecard.json</a>
-        for anyone who wants to snapshot it themselves.</p>
+        <p>These definitions were fixed before grading. Both favorable and unfavorable
+        outcomes count under the same rules.</p>
 
         {# 7/14 declutter: dated audit narratives collapsed — every word kept, just
            behind a toggle. Pre-registration dates + forward-gate loss stay top-level. #}
@@ -426,9 +475,8 @@
         <p>Our validation is against internal baselines (persistence and classic Marcel),
         which it beats on held-out data. ValuCast has <strong>not yet proven</strong> it
         beats Steamer or ZiPS: we lack matching archived preseason projections for a fair,
-        apples-to-apples historical backtest. So Steamer is an <strong>external comparison
-        board, with a matching historical benchmark pending</strong> — not a benchmark we've
-        beaten.</p>
+        apples-to-apples historical backtest. Steamer supplies the default projections,
+        with a matching historical benchmark pending for ValuCast H+P.</p>
         {% if forward_gate and forward_gate.gate %}
             {% if forward_gate.comparison_basis.rate_actuals_method == "post_freeze_component_deltas" %}
                 {% set hitter_ratio = forward_gate.role_scores.get("hitters", {}).get("marcel_mean_ratio_vs_steamer") %}
@@ -508,12 +556,6 @@
         player who changed levels shows a separate row set per level; we never blend a
         percentile across two levels. These are observe-only card context: they never
         feed a player's value, rank, or projection.</p>
-        <p><a href="/discipline-leaders">Discipline Leaders</a> ranks only hitters
-        who clear that minimum pitches-seen floor, within their current level.
-        Only Chase%, Whiff%, SwStr%, and Z-Contact% receive leader framing; Swing%,
-        Zone%, and Z-Swing% remain descriptive context. Estimated labels follow the
-        underlying sample exactly as they do on player cards, and the cohort can
-        change as players are promoted.</p>
     </section>
 
     <section id="aaa-statcast">
@@ -548,17 +590,10 @@
     </section>
 
     <section id="model-verdicts">
-        <h3>Model verdicts: two layers of accountability</h3>
-        <p>We keep two accountability layers, not one. The <strong>call-level</strong>
-        layer is <a href="/ledger">The Ledger</a>{% if not receipts_hold %} and <a href="/receipts">Call-Up
-        Receipts</a>{% endif %} &mdash; every individual call we make, tracked to an outcome. The
-        <strong>model-level</strong> layer is the <a href="/models">Model Verdicts</a>
-        page: every ValuCast model and subsystem carries an honest four-way verdict
-        &mdash; VALIDATED, PROVISIONAL, DEPRECATED, or REJECTED &mdash; and every verdict
-        links the committed evidence behind it. The published failures (a forward
-        rate evaluator held for repair, a Wins target the labels can't train)
-        are first-class rows there, not hidden. We publish what we haven't proven rather
-        than wait for it to look better.</p>
+        <h3>What gets graded</h3>
+        <p>A dated call is judged against the outcome its rules specify. A model is
+        judged across its eligible players and seasons. A single correct call cannot
+        establish that the model improves on its baseline.</p>
     </section>
 
     <section id="methodology-changelog">
@@ -572,16 +607,9 @@
     </section>
 
     <section id="board-time-machine">
-        <h3>The Archives: committed boards, replayed</h3>
-        <p><a href="/board">The Archives</a> replays the ValuCast scouting-rank board as it stood each day.
-        These are the <strong>exact daily board
-        snapshots</strong> the build commits every morning &mdash; the page is a replay of
-        the committed artifact as published that day (&ldquo;as-shown&rdquo;), never a
-        current-model re-scoring of the past (&ldquo;as-reconstructed&rdquo;). The as-of
-        date on the page is the snapshot date, and the archive runs from ValuCast's first
-        committed day to today: we do not reconstruct dates before the archive begins, and
-        a date with no readable snapshot says so plainly rather than showing a neighboring
-        date in its place.</p>
+        <h3>Comparing historical prospect boards</h3>
+        <p>A saved prospect board records the scouting ranks under the method in use on its
+        publication date. That record preserves what a manager could see at the time.</p>
         <p><strong>Comparability.</strong> Dates before the
         {{ editorial_date(board_tm_epoch_date) }} scoring re-baseline are flagged
         <em>pre-baseline</em>: they were scored on an older scale, comparable among
