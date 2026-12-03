@@ -86,6 +86,8 @@ def test_public_player_card_shows_only_qualified_consensus(
             body = response.get_data(as_text=True)
             assert ('<article class="player-page"' in body) == (not headers)
             assert "Scouting rank" in body
+            if count:
+                assert "scouting reference only, never used in ValuCast rank or value" in body
             for text in (*prohibited, "Individual external boards", "public-board-details",
                          "spread-strip", "spread-dot", "spread-bounds", "source-spread",
                          "FanGraphs Scouting", "spots ahead of the field", "spots behind the field",
