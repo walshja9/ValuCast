@@ -115,15 +115,24 @@ def test_backfields_section_anchors_present():
     assert 'id="ahead-of-the-curve"' in html
 
 
-def test_backfields_warm_css_is_scoped():
+def test_backfields_palette_is_scoped_and_follows_the_site_theme():
     css = Path("static/style.css").read_text(encoding="utf-8")
+    theme = Path("static/site-theme.css").read_text(encoding="utf-8")
 
-    assert ".backfields-page" in css
-    assert "--bf-amber: #C8923F" in css
+    scope = re.search(r"^\.backfields-page\s*\{([^}]+)\}", css, re.M)
+    assert scope
+    # A Backfields role must inherit its site color, and its local names must not leak.
+    aliases = dict(re.findall(r"(--bf-[\w-]+)\s*:\s*var\((--[\w-]+)\)", scope.group(1)))
+    assert aliases["--bf-amber"] == aliases["--bf-signal"] == "--c-signal"
+    assert aliases["--bf-clay"] == "--c-clay"
+    assert not re.search(r"--bf-[\w-]+\s*:", css[:scope.start()] + css[scope.end():] + theme)
 
-    for line in css.splitlines():
-        if "#C8923F" in line:
-            assert ".backfields-page" in line
+    night = re.search(r"^:root\s*\{([^}]+)\}", theme, re.M)
+    day = re.search(r'^:root\[data-vc-theme="day"\]\s*\{([^}]+)\}', theme, re.M)
+    assert night and day
+    for token in ("--c-signal", "--c-clay"):
+        colors = [re.search(rf"{token}\s*:\s*([^;]+);", palette.group(1)) for palette in (night, day)]
+        assert all(colors) and colors[0].group(1).strip() != colors[1].group(1).strip()
 
 
 def test_backfields_visual_contract_uses_semantic_signals():

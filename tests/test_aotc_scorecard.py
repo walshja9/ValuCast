@@ -1,6 +1,7 @@
 """Ahead-of-the-Curve scorecard v2: exit-accounted funnel, noise floor,
 matched controls, decided-rate, pre-registered targets, gate."""
 import json
+import re
 
 from scripts.build_ahead_of_consensus_scorecard import build_scorecard
 
@@ -679,7 +680,17 @@ def test_track_record_umbrella_copy_metadata_and_heading_semantics(monkeypatch):
     assert "three separately scored evidence lanes" in preview.lower()
     assert "Back to Track Record" in preview
     assert "Back to The Ledger" not in preview
-    assert 'aria-label="Track Record navigation"' in html
+    assert re.findall(r"<h1\b[^>]*>(.*?)</h1>", html) == ["Historical calls"]
+    assert "Each record carries its own date." in html
+    records = re.search(r'<nav\b[^>]*aria-label="Historical records"[^>]*>(.*?)</nav>', html, re.S)
+    assert records
+    assert set(re.findall(r'<a\b[^>]*href="([^"]+)"', records.group(1))) == {
+        "/methodology/historical-calls/receipts",
+        "/methodology/historical-calls/disagreements",
+        "/methodology#aotc-rules",
+    }
+    assert html.count('aria-label="Primary navigation"') == 1
+    assert 'aria-label="Track Record navigation"' not in html
     assert 'aria-label="Ledger navigation"' not in html
 
 
