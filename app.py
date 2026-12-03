@@ -8493,7 +8493,7 @@ def _build_trade_page_context(args):
         "trade_preset_options": list(_TRADE_PRESET_LABELS.items()),
         "trade_window_options": list(_TRADE_WINDOW_LABELS.items()),
         "map_data_url": "/api/value-map-players",   # the search payload the JS loads
-        "as_of": dd_store.generated_at or store.as_of,
+        "as_of": dd_store.generated_at if dd_store.is_available else None,
         "dd_generated_at": dd_store.generated_at,
         "dd_available": dd_store.is_available,
         "trade_page": True,

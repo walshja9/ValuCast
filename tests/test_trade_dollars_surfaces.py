@@ -39,6 +39,25 @@ def players(monkeypatch):
     return rows
 
 
+@pytest.mark.parametrize("available,vintage,has_date", [
+    (True, "2027-04-09T00:00:00+00:00", True),
+    (True, None, False),
+    (False, None, False),
+    (False, "2027-04-09T00:00:00+00:00", False),
+])
+def test_trade_update_uses_only_the_available_dynasty_snapshot(players, monkeypatch, available, vintage, has_date):
+    monkeypatch.setattr(app.dd_store, "is_available", available)
+    monkeypatch.setattr(app.dd_store, "generated_at", vintage)
+    monkeypatch.setattr(type(app.store), "as_of", property(lambda store: "2027-04-22"))
+    response = app.app.test_client().get("/trade")
+    assert response.status_code == 200
+    body = response.get_data(as_text=True)
+    assert ("Board unavailable" in body) is (not available)
+    assert ('<time datetime="2027-04-09">' in body) is has_date
+    assert ('class="trade-asof"' in body) is has_date
+    assert "2027-04-22" not in body and "APRIL 22, 2027" not in body
+
+
 def test_dollar_margin_and_card_scores_match_on_page_and_png(players, monkeypatch):
     args = {"give": "a,b", "get": "better,throw"}
     page = app._build_trade_page_context(args)
