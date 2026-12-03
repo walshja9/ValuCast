@@ -83,6 +83,7 @@ from web.prospect_league_ranks import format_ranks_for
 from web.value_spark import build_spark, chart_value_history, movement_value_history
 from web import buy_score
 from web import prospect_percentiles
+from web.field_comparison import public_comparison_rows, public_field_comparison
 from web.share_pages import build_share_preview_html
 from prospects.availability import LEVEL_ORDER
 from prospects.availability import eta_window as prospect_eta_window
@@ -167,6 +168,7 @@ _CSP_POLICY = (
     "form-action 'self'"
 )
 _PROSPECT_CARD_VERSION = "aggregate-1"
+_RECEIPTS_CARD_VERSION = "aggregate-1"
 _PNG_CACHE_MAX = 32  # ~32 x ~0.5MB PNGs: bound worst-case RAM on the 512MB Render box
 _PNG_CACHE: OrderedDict[tuple, tuple[bytes, dict[str, str]]] = OrderedDict()
 # gunicorn runs --threads 4: every _PNG_CACHE mutation must be atomic. Without
@@ -275,6 +277,8 @@ def _png_cache_key():
         params.append(("league", "1"))
     if request.endpoint == "prospect_player_card_png":
         params.append(("card_version", _PROSPECT_CARD_VERSION))
+    if request.endpoint == "receipts_share_card_png":
+        params.append(("card_version", _RECEIPTS_CARD_VERSION))
     return (
         _png_cache_generation(),
         request.path,
@@ -7478,11 +7482,10 @@ def _build_backfields_page_context():
             if not isinstance(row, dict):
                 continue
             valucast_rank = as_float(row.get("valucast_rank"))
-            consensus_rank = as_float(row.get("consensus_rank"))
-            divergence = as_float(row.get("divergence"))
-            if valucast_rank is None or consensus_rank is None or divergence is None:
+            if valucast_rank is None or as_float(row.get("consensus_rank")) is None or as_float(row.get("divergence")) is None:
                 continue
-            board_count = as_float(row.get("board_count"))
+            public = public_field_comparison(row)
+            board_count = row.get("board_count")
             name = row.get("name") or "Unknown"
             resolved_id = prospect_id_by_key.get(
                 (str(row.get("mlbam_id")), str(row.get("role")))
@@ -7491,9 +7494,9 @@ def _build_backfields_page_context():
                 "name": name,
                 **player_link_fields(name, resolved_id or row.get("mlbam_id")),
                 "valucast_rank": int(valucast_rank),
-                "consensus_rank": int(consensus_rank),
-                "divergence": int(divergence),
-                "board_count": int(board_count) if board_count is not None else 0,
+                "consensus_rank": public["consensus_rank"],
+                "divergence": public["divergence"],
+                "board_count": board_count if type(board_count) is int and board_count >= 0 else None,
                 "ahead_since": row.get("ahead_since"),
                 "ahead_since_is_archive_start": bool(row.get("ahead_since_is_archive_start")),
                 "days_ahead": int(row.get("days_ahead") or 0),
@@ -9321,6 +9324,7 @@ def _receipts_marquee(receipts):
         for r in (receipts or [])
         if isinstance(r, dict)
         and r.get("consensus_rank") is not None
+        and public_field_comparison(r)["consensus_rank"] is not None
         and isinstance(r.get("flagged_days_early"), int)
         and r.get("flagged_days_early") > 0
         and r.get("valucast_rank") is not None
@@ -9343,9 +9347,9 @@ def _build_receipts_page_context():
         and isinstance(maturation, dict)
         and all(type(maturation.get(key)) is int for key in ("pending", "confirmed", "decayed"))
     )
-    receipts = list(payload["receipts"]) if receipts_available else []
-    misses = list(payload["misses"]) if receipts_available else []
-    no_claim_rows = list(payload["no_claim_rows"]) if receipts_available else []
+    receipts = public_comparison_rows(payload["receipts"]) if receipts_available else []
+    misses = public_comparison_rows(payload["misses"]) if receipts_available else []
+    no_claim_rows = public_comparison_rows(payload["no_claim_rows"]) if receipts_available else []
     generated_at = payload.get("generated_at")
     no_claim_count = summary["no_claim_call_up_count"] if receipts_available else 0
     maturation = maturation if receipts_available else {"pending": 0, "confirmed": 0, "decayed": 0}
@@ -9631,8 +9635,8 @@ def gaps():
     the AOTC ledger's input; the fade side is published-but-not-scored and the
     page says so."""
     payload = _load_artifact(CONSENSUS_GAP_PATH) or {}
-    higher = payload.get("higher") or []
-    lower = payload.get("lower") or []
+    higher = public_comparison_rows(payload.get("higher"))
+    lower = public_comparison_rows(payload.get("lower"))
     # 7/9 audit (gap b): /gaps rode the DD `snapshot_stale` flag, so it could never
     # warn that its OWN field consensus had gone stale. Gate the page on the oldest
     # board vintage against the site's single 7-day bar (_within_stale_window).
@@ -9866,8 +9870,8 @@ def _receipts_share_card_png(receipts, misses=None, *, generated_at=None, no_cla
     text = palette["text"]
     muted = palette["muted"]
 
-    receipts = list(receipts or [])
-    misses = list(misses or [])
+    receipts = public_comparison_rows(receipts)
+    misses = public_comparison_rows(misses)
 
     img = Image.new("RGB", (width, height), bg)
     _graphic_fill_background(img)
@@ -9999,9 +10003,9 @@ def receipts_share_card():
     html = build_share_preview_html(
         title="Call-Up Receipts",
         subtitle="Prospects ValuCast ranked above consensus before MLB call-up",
-        png_url="/receipts/share-card.png",
+        png_url=f"/receipts/share-card.png?v={_RECEIPTS_CARD_VERSION}",
         filename="valucast-call-up-receipts.png",
-        public_png_url=_public_url("/receipts/share-card.png"),
+        public_png_url=_public_url(f"/receipts/share-card.png?v={_RECEIPTS_CARD_VERSION}"),
         public_page_url=_public_url("/receipts/share-card"),
         description="Permanent receipts for prospects ValuCast ranked above consensus before MLB call-up.",
         image_alt="ValuCast Call-Up Receipts board",
@@ -10585,7 +10589,7 @@ def cards_gallery():
             "title": "Call-Up Receipts",
             "caption": "Every call-up vs the public consensus — both directions.",
             "page_url": "/receipts/share-card",
-            "png_url": "/receipts/share-card.png",
+            "png_url": f"/receipts/share-card.png?v={_RECEIPTS_CARD_VERSION}",
             "board_url": "/receipts",
             "generated_at": _load_receipts_payload().get("generated_at"),
         })
