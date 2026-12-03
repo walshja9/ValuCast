@@ -65,8 +65,8 @@
                     {% endif %}
                     <a href="/movers"{% if request.path == '/movers' %} aria-current="page"{% endif %}>Movers</a>
                     <a href="/backfields"{% if backfields_page %} aria-current="page"{% endif %}>Farm Systems</a>
-                    <a href="/buys"{% if request.path == '/buys' %} aria-current="page"{% endif %}>Buys{% if aotc_hold %} <span class="site-nav-held">Held</span>{% endif %}</a>
-                    <a href="/receipts"{% if request.path == '/receipts' %} aria-current="page"{% endif %}>Receipts{% if receipts_hold %} <span class="site-nav-held">Held</span>{% endif %}</a>
+                    <a href="/buys"{% if aotc_hold %} class="is-held" aria-label="Buys, temporarily held"{% endif %}{% if request.path == '/buys' %} aria-current="page"{% endif %}>Buys{% if aotc_hold %} <span class="site-nav-held" aria-hidden="true">Held</span>{% endif %}</a>
+                    <a href="/receipts"{% if receipts_hold %} class="is-held" aria-label="Receipts, temporarily held"{% endif %}{% if request.path == '/receipts' %} aria-current="page"{% endif %}>Receipts{% if receipts_hold %} <span class="site-nav-held" aria-hidden="true">Held</span>{% endif %}</a>
                     <a href="/gaps"{% if request.path == '/gaps' %} aria-current="page"{% endif %}>Disagreements</a>
                     <a href="/ledger"{% if request.path == '/ledger' %} aria-current="page"{% endif %}>The Ledger</a>
                     <a href="/glossary"{% if request.path == '/glossary' %} aria-current="page"{% endif %}>Glossary</a>
