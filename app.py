@@ -17,6 +17,7 @@ from datetime import date
 from functools import lru_cache
 from html import escape
 from pathlib import Path
+from statistics import median
 from types import SimpleNamespace
 import secrets
 from urllib.parse import quote, urlencode, urlparse
@@ -74,7 +75,6 @@ from web.board_time_machine_store import (
     BoardTimeMachineStore,
     nearest_board_date,
 )
-from web.fg_fv_store import FgFvStore
 from web.player_links import build_player_links
 from web.search_fold import fold as fold_search
 from web.prospect_league_ranks import format_ranks_for
@@ -164,6 +164,7 @@ _CSP_POLICY = (
     "connect-src 'self'; "
     "form-action 'self'"
 )
+_PROSPECT_CARD_VERSION = "aggregate-1"
 _PNG_CACHE_MAX = 32  # ~32 x ~0.5MB PNGs: bound worst-case RAM on the 512MB Render box
 _PNG_CACHE: OrderedDict[tuple, tuple[bytes, dict[str, str]]] = OrderedDict()
 # gunicorn runs --threads 4: every _PNG_CACHE mutation must be atomic. Without
@@ -270,6 +271,8 @@ def _png_cache_key():
     ]
     if request.args.get("league") == "1":
         params.append(("league", "1"))
+    if request.endpoint == "prospect_player_card_png":
+        params.append(("card_version", _PROSPECT_CARD_VERSION))
     return (
         _png_cache_generation(),
         request.path,
@@ -704,7 +707,6 @@ board_time_machine_store = BoardTimeMachineStore()
 
 # Committed FanGraphs FV + tool-grade snapshot (The Board) for player cards.
 # Display-only scouting reference; never feeds rank/value/score (independence).
-fg_fv = FgFvStore()
 
 _PITCHER_POOLS = (PlayerPool.PITCHER, PlayerPool.STARTER, PlayerPool.RELIEVER)
 REDRAFT_PITCHER_ANCHOR = 0.92  # demote the pitcher tier on the redraft board, mirroring dynasty's PITCHER_PRODUCTION_ANCHOR
@@ -3492,7 +3494,6 @@ def _prospect_player_card_png(row):
     shape_items = peak_shape or skill_grades
     shape_title = "PROJECTED PEAK SHAPE" if peak_shape else "CURRENT SKILL SHAPE"
     pool_label = prospect_percentiles.pool_label(row)
-    fg_scouting = fg_fv.get(getattr(row, "mlbam_id", None))
     comps_payload = _load_artifact(PROSPECT_COMPS_PATH) or {}
     comp_key = str(getattr(row, "mlbam_id", "") or "")
     comp_map = (
@@ -3523,9 +3524,6 @@ def _prospect_player_card_png(row):
     if not isinstance(context, dict):
         context = {}
     artifact_context = _artifact_context_for_row(row)
-    if artifact_context.get("ahead_of_consensus"):
-        context = dict(context)
-        context["ahead_of_consensus"] = artifact_context["ahead_of_consensus"]
     scouting_report = artifact_context.get("scouting_report")
     identity = _prospect_player_card_read(
         row, stat_percentiles, context, scouting_report=scouting_report
@@ -3657,9 +3655,10 @@ def _prospect_player_card_png(row):
 
     read_body_bottom = 1120 + len(read_lines) * 31
     peak_label_y = read_body_bottom + 6
-    read_extra = peak_label_y - 1250  # delta applied to the shape/FG/footer below
+    read_extra = peak_label_y - 1250  # delta applied to the shape and footer below
 
-    content_height = 1350 + STATS_BLOCK_H + read_extra + comps_extra + discipline_extra
+    # The final panel ends at 1342 plus the dynamic sections; leave 14px before the footer.
+    content_height = 1342 + read_extra + comps_extra + discipline_extra + 14 + 68
     width, height = 1080, content_height
     bg = _GRAPHIC_PALETTE["bg"]
     card = _GRAPHIC_PALETTE["card"]
@@ -3713,50 +3712,39 @@ def _prospect_player_card_png(row):
     if score_range:
         draw.text((736, 350), score_range, fill=muted, font=_graphic_font(12))
 
-    receipt = context.get("ahead_of_consensus")
-    receipt_text = _ahead_of_consensus_receipt_text(receipt)
+    consensus_rank, board_count = _card_consensus(row, artifact_context.get("ahead_of_consensus"))
+    consensus_value = None
+    if consensus_rank is not None:
+        consensus_value = f"~#{consensus_rank} ({board_count} boards)"
+    elif board_count == 1:
+        consensus_value = "1 board"
     receipt_box = (300, 376, 984, 404)
     receipt_font = _graphic_font(15, bold=True)
-    if receipt_text:
-        # Ahead of consensus: the green receipt already carries "vs field ~#Y".
-        draw.rounded_rectangle(receipt_box, radius=7, fill=(14, 29, 30), outline=(20, 59, 55), width=1)
-        draw.text(
-            (receipt_box[0] + 14, receipt_box[1] + 7),
-            _graphic_fit_text(draw, receipt_text, receipt_font, receipt_box[2] - receipt_box[0] - 28),
-            fill=green,
-            font=receipt_font,
-        )
-    else:
-        # No ahead receipt: still show the field's read so the divergence is the story,
-        # plus the dated rank receipt ("Best #1 (Jun 18) - now #7") when the archive
-        # has one — the share graphic is the surface people actually post, so the
-        # early-call proof has to ride it, not just the card page.
-        consensus_value = _card_consensus_value(receipt, fg_scouting, row)
-        trend_text = _graphic_rank_trend_text(
-            rank_history_store.trend_for(getattr(row, "mlbam_id", None))
-        )
-        chips = []
-        if consensus_value:
-            chips.append(("CONSENSUS  ", consensus_value, text))
-        if trend_text:
-            chips.append(("RANK  ", trend_text, green))
-        if chips:
-            span = receipt_box[2] - receipt_box[0]
-            gap = 16 if len(chips) == 2 else 0
-            slot_w = (span - gap) // len(chips)
-            cx = receipt_box[0]
-            for label, value, value_fill in chips:
-                box = (cx, receipt_box[1], cx + slot_w, receipt_box[3])
-                draw.rounded_rectangle(box, radius=7, fill=card_2, outline=(44, 46, 54), width=1)
-                draw.text((box[0] + 14, box[1] + 7), label, fill=muted, font=receipt_font)
-                lx = box[0] + 14 + draw.textbbox((0, 0), label, font=receipt_font)[2]
-                draw.text(
-                    (lx, box[1] + 7),
-                    _graphic_fit_text(draw, value, receipt_font, box[2] - lx - 14),
-                    fill=value_fill,
-                    font=receipt_font,
-                )
-                cx = box[2] + gap
+    trend_text = _graphic_rank_trend_text(
+        rank_history_store.trend_for(getattr(row, "mlbam_id", None))
+    )
+    chips = []
+    if consensus_value:
+        chips.append(("CONSENSUS  ", consensus_value, text))
+    if trend_text:
+        chips.append(("RANK  ", trend_text, green))
+    if chips:
+        span = receipt_box[2] - receipt_box[0]
+        gap = 16 if len(chips) == 2 else 0
+        slot_w = (span - gap) // len(chips)
+        cx = receipt_box[0]
+        for label, value, value_fill in chips:
+            box = (cx, receipt_box[1], cx + slot_w, receipt_box[3])
+            draw.rounded_rectangle(box, radius=7, fill=card_2, outline=(44, 46, 54), width=1)
+            draw.text((box[0] + 14, box[1] + 7), label, fill=muted, font=receipt_font)
+            lx = box[0] + 14 + draw.textbbox((0, 0), label, font=receipt_font)[2]
+            draw.text(
+                (lx, box[1] + 7),
+                _graphic_fit_text(draw, value, receipt_font, box[2] - lx - 14),
+                fill=value_fill,
+                font=receipt_font,
+            )
+            cx = box[2] + gap
 
     avail_badge = _graphic_availability_badge(row)
     if avail_badge:
@@ -3979,9 +3967,7 @@ def _prospect_player_card_png(row):
         draw.text((x + 150, 1285 + body_shift), str(grade), fill=color, font=_graphic_font(25, bold=True))
         draw.text((x + 14, 1306 + body_shift), _graphic_fit_text(draw, skill["metrics"], _graphic_font(12), 132), fill=muted, font=_graphic_font(12))
 
-    # Measured shape comps -- twins + how the shape aged, display-only. Sits
-    # between the skill shape and the FG reference; everything below shifts by
-    # comps_extra so non-comped players stay pixel-identical.
+    # Measured shape comps sit between the skill shape and the footer.
     if comp_lines:
         comps_y = 1356 + body_shift
         _graphic_glass_panel(
@@ -4003,36 +3989,6 @@ def _prospect_player_card_png(row):
                 fill=text if index == 0 else muted,
                 font=line_font,
             )
-
-    # FanGraphs scouting reference -- FV + key tool grades, display-only (never in
-    # ValuCast value/rank). Neutral color marks it as the scouts' read, not ours.
-    # Skipped when the player has no FG board entry.
-    fg_y = body_shift + comps_extra
-    if fg_scouting and fg_scouting.get("fv"):
-        _graphic_glass_panel(img, draw, (48, 1356 + fg_y, 1032, 1482 + fg_y), radius=12)
-        draw.text((74, 1370 + fg_y), "FANGRAPHS SCOUTING - FV 20-80 - scouting reference, not in ValuCast value",
-                  fill=muted, font=_graphic_font(14, bold=True))
-        draw.text((74, 1396 + fg_y), f"FV {fg_scouting['fv']}", fill=text, font=_graphic_font(40, bold=True))
-        org = fg_scouting.get("org")
-        org_rk = fg_scouting.get("fg_org_rank")
-        if org:
-            org_label = f"{org}" + (f" - org #{int(org_rk)}" if org_rk else "")
-            draw.text((74, 1448 + fg_y), org_label, fill=muted, font=_graphic_font(16, mono=True))
-        hit_g = fg_scouting.get("hit_grades") or {}
-        pit_g = fg_scouting.get("pitch_grades") or {}
-        if hit_g:
-            tools = [("HIT", hit_g.get("Hit")), ("GAME PWR", hit_g.get("Game Pwr")),
-                     ("RAW PWR", hit_g.get("Raw Pwr")), ("SPD", hit_g.get("Spd")), ("FLD", hit_g.get("Fld"))]
-        else:
-            tools = [("FB", pit_g.get("FB")), ("SL", pit_g.get("SL")), ("CB", pit_g.get("CB")),
-                     ("CH", pit_g.get("CH")), ("CMD", pit_g.get("CMD"))]
-        tx = 290
-        for label, val in tools:
-            if not val:
-                continue
-            draw.text((tx, 1394 + fg_y), label, fill=muted, font=_graphic_font(13, bold=True))
-            draw.text((tx, 1414 + fg_y), str(val), fill=text, font=_graphic_font(19, bold=True, mono=True))
-            tx += 150
 
     source = (
         "Current bars use ValuCast-owned MiLB stats. Peak shape is role context, not public scouting grades."
@@ -6119,58 +6075,18 @@ def _consensus_gap_for_key(key) -> dict | None:
     return None
 
 
-def _ahead_of_consensus_receipt_text(receipt) -> str | None:
-    if not isinstance(receipt, dict):
-        return None
-    try:
-        divergence = int(receipt.get("divergence"))
-    except (TypeError, ValueError):
-        return None
-    if divergence <= 0:
-        return None
-    try:
-        valucast_rank = int(receipt.get("valucast_rank"))
-        consensus_rank = int(receipt.get("consensus_rank"))
-    except (TypeError, ValueError):
-        return None
+def _card_consensus(row, receipt) -> tuple[int | None, int]:
+    """Keep each field median bound to its own eligible board count."""
+    if isinstance(receipt, dict) and not getattr(row, "active_mlb_callup", False):
+        rank = receipt.get("consensus_rank")
+        count = receipt.get("board_count")
+        if type(rank) is int and rank > 0 and type(count) is int and count >= 2:
+            return rank, count
 
-    text = (
-        f"AHEAD OF THE CURVE \u2014 Scouting rank #{valucast_rank} "
-        f"vs field ~#{consensus_rank} \u00b7 +{divergence}"
-    )
-    try:
-        days_ahead = int(receipt.get("days_ahead"))
-    except (TypeError, ValueError):
-        days_ahead = 0
-    if days_ahead > 0 and receipt.get("ahead_since"):
-        # "+" when the streak reaches the archive's first day: the true streak may
-        # predate our records, so the number is a floor, not an origin.
-        suffix = "+" if receipt.get("ahead_since_is_archive_start") else ""
-        text = f"{text} \u00b7 {days_ahead}d{suffix} early"
-    return text
-
-
-def _card_consensus_value(receipt, fg_scouting, row=None) -> str | None:
-    """Consensus-rank value for the share card: the ahead-receipt's multi-board
-    number when ValuCast has one, else the row's public-board median (~#N — deep
-    boards rank past 100, so the divergence stays quantified instead of hiding
-    behind 'outside top 100'), else the honest fallbacks: silent if FanGraphs
-    ranks him (we'd mislabel a listed player), 'outside top 100' when no public
-    board has him at all."""
-    if isinstance(receipt, dict):
-        try:
-            return f"#{int(receipt.get('consensus_rank'))}"
-        except (TypeError, ValueError):
-            pass
-    consensus = getattr(row, "public_source_consensus", None)
-    if consensus:
-        # Board count keeps the claim honest — "~#512" from one deep board reads
-        # very differently from a 4-board median, and says so on the card.
-        n = len(getattr(row, "public_source_ranks", None) or {})
-        return f"~#{int(consensus)} ({n} board{'s' if n != 1 else ''})"
-    if (fg_scouting or {}).get("fg_top100"):
-        return None
-    return "outside top 100"
+    # public_source_ranks already excludes internal signals and out-of-pool ranks.
+    ranks = [rank for rank in (getattr(row, "public_source_ranks", None) or {}).values()
+             if type(rank) in (int, float) and rank > 0 and math.isfinite(rank)]
+    return (round(median(ranks)) if len(ranks) >= 2 else None), len(ranks)
 
 
 def _graphic_rank_trend_text(trend) -> str | None:
@@ -11176,6 +11092,7 @@ def _build_dynasty_player_detail_context(player_id, args, *, prospect_score_mode
         not prospect_score_mode and has_preset_values and active_preset
         and dd_row.value_is_league_tuned(active_preset)
     )
+    consensus_rank, board_count = _card_consensus(dd_row, artifact_context.get("ahead_of_consensus"))
     context = {
         "row": dd_row,
         "prospect_score_mode": prospect_score_mode,
@@ -11199,7 +11116,8 @@ def _build_dynasty_player_detail_context(player_id, args, *, prospect_score_mode
         "mlb_stats_split": mlb_stats_split,
         "mlb_stats_actual_split": mlb_stats_actual_split,
         "mlb_stats_ros_split": mlb_stats_ros_split,
-        "fangraphs": fg_fv.get(getattr(dd_row, "mlbam_id", None)),
+        "card_consensus_rank": consensus_rank,
+        "card_consensus_count": board_count,
         "format_ranks": (
             format_ranks_for(getattr(dd_row, "mlbam_id", None))
             if dd_row.is_prospect else []
@@ -11567,7 +11485,7 @@ def prospect_player_card_preview(player_id):
         ).split("-") if piece
     )
     filename = f"valucast-{filename_slug or 'prospect'}-card.png"
-    png_url = f"/prospects/player-card/{escape(player_id)}.png"
+    png_url = f"/prospects/player-card/{escape(player_id)}.png?v={_PROSPECT_CARD_VERSION}"
     title = f"{row.name} | Ahead of the Curve"
     html = build_share_preview_html(
         title=title,

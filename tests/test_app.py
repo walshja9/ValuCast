@@ -3677,25 +3677,6 @@ class TestConsensusLabelsAndYoungBadge(unittest.TestCase):
         html = self.client.get("/?mode=prospects").data.decode("utf-8")
         self.assertIn("Young for", html)
 
-    def test_player_detail_keeps_source_initials_and_shows_gap(self):
-        """Alex ruling 7/3: external boards stay initials-only ("HKB", never
-        the full name) — but the gap vs the field renders on every card."""
-        import app as app_module
-        row = next(
-            r for r in app_module.dd_store.get_all()
-            if r.prospect_rank is not None
-            and r.public_source_consensus is not None
-            and "hkb" in (r.public_source_ranks or {})
-            and not r.active_mlb_callup
-        )
-        html = self.client.get(
-            f"/player/{row.id}?mode=prospects",
-            headers={"HX-Request": "true"},       # direct hits redirect to the board
-        ).data.decode("utf-8")
-        self.assertIn("HKB", html)                # initials only
-        self.assertNotIn("Harry Knows Ball", html)
-        self.assertIn("the field", html)          # gap note vs consensus
-
 
 class TestServingCaches(unittest.TestCase):
     """Generation-keyed caches across the serving layer (plan 005): the caches

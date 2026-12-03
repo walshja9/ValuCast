@@ -42,12 +42,111 @@ def prospect_card(monkeypatch):
     monkeypatch.setattr(app_module, "_pitcher_strike_pct", lambda _: None)
     monkeypatch.setattr(app_module, "_forward_ledger_badge", lambda _: None)
     monkeypatch.setattr(app_module, "_prospect_publication_status", lambda: "ready")
-    monkeypatch.setattr(app_module.fg_fv, "get", lambda _: None)
     monkeypatch.setattr(app_module.pitch_discipline_store, "groups_for", lambda _: [])
     monkeypatch.setattr(app_module.aaa_statcast_store, "pitch_shape_for", lambda _: {})
     monkeypatch.setattr(app_module.aaa_statcast_store, "contact_quality_for", lambda _: {})
     monkeypatch.setattr(app_module.rank_history_store, "trend_for", lambda _: {})
     return row
+
+
+@pytest.mark.parametrize("sources,receipt,median,count", [
+    ({}, {}, None, 0),
+    ({"hkb": 531, "pipeline": 721, "cfr": 572, "pl": -1, "sts": True},
+     {"consensus_rank": 584, "board_count": 1}, None, 1),
+    ({"hkb": 531, "pipeline": 583}, {"consensus_rank": 584}, 557, 2),
+    ({"hkb": 531, "pipeline": 583},
+     {"consensus_rank": 445, "board_count": 3, "divergence": -434}, 445, 3),
+])
+def test_public_player_card_shows_only_qualified_consensus(
+    prospect_card, monkeypatch, sources, receipt, median, count,
+):
+    from PIL import ImageDraw
+
+    monkeypatch.setitem(app_module.app.config, "TESTING", True)
+    archived_call = dict(valucast_rank=11, divergence=434, days_ahead=73, ahead_since="2026-02-01")
+    archived_call.update(receipt)
+    row = replace(prospect_card, source_ranks=sources, source_divergence=137,
+                  context={**prospect_card.context, "ahead_of_consensus": archived_call})
+    monkeypatch.setattr(app_module.dd_store, "get_by_id", lambda _: row)
+    monkeypatch.setattr(app_module.dd_store, "get_all", lambda: [row])
+    monkeypatch.setattr(app_module, "_artifact_context_for_row",
+                        lambda _: {"ahead_of_consensus": archived_call})
+    fangraphs = {"fv": "PRIVATE-FV", "fv_num": 40, "fg_top100": 91, "org": "TEST-ORG",
+                 "fg_org_rank": 28, "hit_grades": {"Hit": "PRIVATE-TOOL"}}
+    monkeypatch.setattr(app_module, "fg_fv", SimpleNamespace(get=lambda _: fangraphs), raising=False)
+    client = app_module.app.test_client()
+    prohibited = ("PRIVATE-FV", "PRIVATE-TOOL", "TEST-ORG", "FG #91", "org #28",
+                  "#531", "#583", "#721", "#584", "outside top 100",
+                  "Ahead of the field for", "days early")
+    label = f"{count} board" if count == 1 else f"{count} boards"
+    for mode in ("prospects", "dd_dynasty"):
+        for headers in ({}, {"HX-Request": "true"}):
+            response = client.get(f"/player/{row.id}?mode={mode}", headers=headers)
+            assert response.status_code == 200
+            body = response.get_data(as_text=True)
+            assert ('<article class="player-page"' in body) == (not headers)
+            assert "Scouting rank" in body
+            for text in (*prohibited, "Individual external boards", "public-board-details",
+                         "spread-strip", "spread-dot", "spread-bounds", "source-spread",
+                         "FanGraphs Scouting", "spots ahead of the field", "spots behind the field",
+                         "source-ahead-chip"):
+                assert text not in body
+            if median is None:
+                assert "~#" not in body
+            else:
+                assert f"~#{median}" in body
+            if count:
+                assert label in body
+                assert 'class="source-summary-rank">#12</span>' in body
+
+    words = []
+    draw_text = ImageDraw.ImageDraw.text
+
+    def capture_text(draw, xy, text, *args, **kwargs):
+        words.append(str(text))
+        return draw_text(draw, xy, text, *args, **kwargs)
+
+    monkeypatch.setattr(ImageDraw.ImageDraw, "text", capture_text)
+    response = client.get(f"/prospects/player-card/{row.id}.png")
+    assert response.status_code == 200
+    assert response.data.startswith(b"\x89PNG\r\n\x1a\n")
+    painted = "\n".join(words)
+    for text in (*prohibited, "FANGRAPHS", "ahead of field", "vs field"):
+        assert text.casefold() not in painted.casefold()
+    if count:
+        assert label in painted
+    else:
+        assert "CONSENSUS  " not in words
+    if median is None:
+        assert "~#" not in painted
+    else:
+        assert f"#{median}" in painted
+
+
+def test_prospect_card_preview_bypasses_legacy_png_cache(prospect_card, monkeypatch):
+    from collections import OrderedDict
+    from unittest.mock import Mock
+
+    monkeypatch.setitem(app_module.app.config, "TESTING", False)
+    monkeypatch.setattr(app_module, "_png_cache_generation", lambda: "unchanged-snapshot")
+    path = f"/prospects/player-card/{prospect_card.id}.png"
+    client = app_module.app.test_client()
+    preview = client.get(path.removesuffix(".png"))
+    assert preview.status_code == 200
+    versioned = f"{path}?v={app_module._PROSPECT_CARD_VERSION}"
+    assert versioned in preview.get_data(as_text=True)
+    legacy_key = ("unchanged-snapshot", path, ())
+    cached = OrderedDict({legacy_key: (b"private legacy image", {"Content-Type": "image/png"})})
+    monkeypatch.setattr(app_module, "_PNG_CACHE", cached)
+    render = Mock(wraps=app_module._prospect_player_card_png)
+    monkeypatch.setattr(app_module, "_prospect_player_card_png", render)
+    cold = client.get(path)
+    warm = client.get(versioned)
+    assert cold.status_code == warm.status_code == 200
+    assert cold.mimetype == warm.mimetype == "image/png"
+    assert cold.data.startswith(b"\x89PNG\r\n\x1a\n")
+    assert cold.data == warm.data
+    render.assert_called_once_with(prospect_card)
 
 
 @pytest.mark.parametrize("mode, expected_value, expected_rank, expected_preset", [
@@ -186,7 +285,7 @@ def test_prospect_png_keeps_full_dated_rank_receipt_with_consensus_chip(
 ):
     from PIL import ImageDraw
 
-    row = replace(prospect_card, prospect_rank=scouting_rank, context={
+    row = replace(prospect_card, prospect_rank=scouting_rank, source_ranks={"hkb": 30, "pipeline": 40}, context={
         **prospect_card.context, "prospect_model_rank": scouting_rank,
     })
     caption = "Best #12 (Jun 18) - now #34"
@@ -206,7 +305,7 @@ def test_prospect_png_keeps_full_dated_rank_receipt_with_consensus_chip(
 
     assert png[:8] == b"\x89PNG\r\n\x1a\n"
     assert "CONSENSUS  " in rendered
-    assert "outside top 100" in rendered
+    assert any("#35" in label and "2 boards" in label for label in rendered)
     assert "RANK  " in rendered
     assert caption in rendered
     assert rank_text in rendered
