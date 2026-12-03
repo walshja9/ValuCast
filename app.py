@@ -4296,7 +4296,7 @@ def _snapshot_availability_status_sentence(row):
 def _card_value_fields(mode, row, context):
     """Mode-switched values for the shared player card renderer."""
     if mode == "dynasty":
-        subtitle = f"{context.get('preset_label') or 'Standard 5×5'} dynasty value"
+        subtitle = "Dynasty value"
         generated = _editorial_date(dd_store.generated_at)
         if generated:
             subtitle = f"{subtitle} - {generated}"

@@ -5,6 +5,7 @@ from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
+from PIL import ImageDraw
 
 import app
 from web.public_snapshot_models import PublicSnapshotRow
@@ -60,11 +61,22 @@ def test_expanded_card_and_share_use_same_score_and_history(card, preset, score,
     preview = card.get(preview_url)
     assert preview.status_code == 200
     share = preview.get_data(as_text=True)
+    score_label = "5x5" if chart else "7x7 OPS"
+    assert f"{score_label} dynasty value" in share
+    assert f"dynasty value card for {score_label}" in share
     png = urlsplit(unescape(re.search(r'<meta property="og:image" content="([^"]+)"', share)[1]))
     assert parse_qs(png.query) == {"preset": [preset], "fit_cats": ["OPS"]}
     canonical = urlsplit(unescape(re.search(r'<meta property="og:url" content="([^"]+)"', share)[1]))
     assert parse_qs(canonical.query) == parse_qs(png.query)
-    with patch.object(app, "_graphic_header", wraps=app._graphic_header) as header, \
+    painted = []
+    draw_text = ImageDraw.ImageDraw.text
+
+    def record_text(draw, xy, text, *args, **kwargs):
+        painted.append(str(text))
+        return draw_text(draw, xy, text, *args, **kwargs)
+
+    with patch.object(ImageDraw.ImageDraw, "text", record_text), \
+         patch.object(app, "_graphic_header", wraps=app._graphic_header) as header, \
          patch.object(app, "_graphic_brand_curve", wraps=app._graphic_brand_curve) as line, \
          patch.object(app, "_card_value_fields", wraps=app._card_value_fields) as fields:
         image = card.get(f"{png.path}?{png.query}")
@@ -77,4 +89,5 @@ def test_expanded_card_and_share_use_same_score_and_history(card, preset, score,
     assert values["value"] == float(score)
     assert f"at {score}" in values["read_text"]
     assert values["momentum_label"] == ("UP +2.0 OVER 1D" if chart else "")
-    assert ("7x7 OPS" in values["subtitle"]) is (not chart)
+    assert score in painted
+    assert not any(re.search(r"\b[57][x×][57]\b", text, re.I) for text in painted)

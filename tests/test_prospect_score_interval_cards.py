@@ -253,7 +253,7 @@ def test_dynasty_share_notes_omit_prospect_interval_bounds(prospect_card, monkey
 
     assert fields["value"] == prospect_card.dynasty_value
     assert fields["value_notes"] == ["Medium confidence"]
-    assert "Standard 5×5" in fields["subtitle"]
+    assert "5×5" not in fields["subtitle"]
     assert app_module._dynasty_confidence_lines(replace(prospect_card, player_type="mlb")) == [
         "Medium confidence", "Range 69-83",
     ]
