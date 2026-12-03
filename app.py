@@ -167,7 +167,7 @@ _CSP_POLICY = (
     "connect-src 'self'; "
     "form-action 'self'"
 )
-_PROSPECT_CARD_VERSION = "aggregate-1"
+_PROSPECT_CARD_VERSION = "current-skills-1"
 _RECEIPTS_CARD_VERSION = "aggregate-1"
 _PNG_CACHE_MAX = 32  # ~32 x ~0.5MB PNGs: bound worst-case RAM on the 512MB Render box
 _PNG_CACHE: OrderedDict[tuple, tuple[bytes, dict[str, str]]] = OrderedDict()
@@ -3082,7 +3082,12 @@ def _graphic_combined_sample_phrase(line):
         return ""
     unit = line.get("sample_unit") or ("IP" if pitcher else "PA")
     number = str(int(sample)) if float(sample).is_integer() else f"{float(sample):.1f}"
-    return f" over {number} {unit}"
+    levels = prospect_percentiles.named_sample_levels(line.get("levels"))
+    sample_text = f" over {number} {unit}"
+    if not levels:
+        return sample_text
+    preposition = "across" if len(levels) > 1 else "in"
+    return f"{sample_text} {preposition} {_graphic_join(levels)}"
 
 
 def _graphic_sample_context_label(row, context):
@@ -3159,8 +3164,11 @@ def _graphic_stale_stat_context(row, context):
     )
 
 
-def _graphic_read_intro(row, last, core, sample, context):
-    level_phrase = _graphic_level_phrase(row)
+def _graphic_read_intro(row, last, core, sample, context, *, combined=False):
+    if combined and row.level != "MLB":
+        level_phrase = f"At {row.age}" if row.age is not None else "In the combined sample"
+    else:
+        level_phrase = _graphic_level_phrase(row)
     sample_season = _graphic_context_sample_season(context)
     sample_label = f"{sample_season} MiLB sample" if sample_season else "latest MiLB sample"
     stale = _graphic_stale_stat_context(row, context)
@@ -3288,13 +3296,13 @@ def _prospect_player_card_read(row, stat_percentiles, context, scouting_report=N
     scouting_text = _scouting_display_report_text(scouting_report)
     if scouting_text:
         return scouting_text
-    line = row.stat_line or {}
+    card_selection = prospect_percentiles.card_line(row)
+    card_stat_line, best_level, is_best = card_selection
+    line = card_stat_line or row.stat_line or {}
     if not line:
         return prospect_percentiles.identity_line(row, stat_percentiles) or ""
 
     last = _graphic_last_name(row.name)
-    card_selection = prospect_percentiles.card_line(row)
-    card_stat_line, best_level, is_best = card_selection
     exposure = _prospect_exposure_history().get(str(getattr(row, "mlbam_id", "")))
     note = prospect_percentiles.value_suppressor_note(row, stat_percentiles, exposure=exposure)
     if is_best and card_stat_line:
@@ -3324,6 +3332,7 @@ def _prospect_player_card_read(row, stat_percentiles, context, scouting_report=N
             core or "a current arm shape",
             sample,
             context,
+            combined=card_selection.is_combined,
         )
         strength_keys = ("k_per_9", "bb_per_9", "k_bb_pct", "era", "whip")
         strengths = [
@@ -3353,7 +3362,7 @@ def _prospect_player_card_read(row, stat_percentiles, context, scouting_report=N
     else:
         ops = _graphic_prose_stat(line.get("ops"), "ops")
         core = f"a {ops} OPS" if ops else "a current bat shape"
-    intro = _graphic_read_intro(row, last, core, sample, context)
+    intro = _graphic_read_intro(row, last, core, sample, context, combined=card_selection.is_combined)
     strength_keys = ("ops", "iso", "k_pct", "avg", "obp", "slg", "bb_pct")
     strengths = [
         _graphic_hitter_callout(key, line, stat_percentiles.get(key))
@@ -3496,9 +3505,6 @@ def _prospect_player_card_png(row):
     stat_percentiles = prospect_percentiles.card_percentiles(prospect_pool, row)
     profile_bars = prospect_percentiles.profile_bars(row, stat_percentiles)
     skill_grades = prospect_percentiles.skill_grades(row, stat_percentiles)
-    peak_shape = tuple(getattr(row, "peak_shape_items", ()) or ())
-    shape_items = peak_shape or skill_grades
-    shape_title = "PROJECTED PEAK SHAPE" if peak_shape else "CURRENT SKILL SHAPE"
     pool_label = prospect_percentiles.pool_label(row)
     comps_payload = _load_artifact(PROSPECT_COMPS_PATH) or {}
     comp_key = str(getattr(row, "mlbam_id", "") or "")
@@ -3544,29 +3550,6 @@ def _prospect_player_card_png(row):
             return None
         return numeric if math.isfinite(numeric) else None
 
-    def _season_sum(rows, key):
-        return sum(_season_number(stats_row.get(key)) or 0.0 for stats_row in rows)
-
-    def _season_ratio(numerator, denominator, *, scale=1.0):
-        if not denominator:
-            return None
-        return scale * numerator / denominator
-
-    def _season_wavg(rows, key, weight_key="plate_appearances"):
-        """PA/IP-weighted mean of the official per-level rate. Recomputing rates
-        from summed counting omits HBP (absent in the feed) and can push the OBP/OPS
-        total below every per-level value; weighting the official rate avoids that
-        and matches the combined-line percentile bars."""
-        num = den = 0.0
-        for stats_row in rows:
-            value = _season_number(stats_row.get(key))
-            weight = _season_number(stats_row.get(weight_key))
-            if value is None or weight is None or weight <= 0:
-                continue
-            num += value * weight
-            den += weight
-        return round(num / den, 3) if den else None
-
     def _season_role_for_card(card_row):
         role = str(getattr(card_row, "role", "") or "").strip().lower()
         if role in {"hitter", "pitcher"}:
@@ -3605,39 +3588,40 @@ def _prospect_player_card_png(row):
         )
         return season_rows, role
 
-    def _hitter_total_row(rows):
-        # Counting stats sum; rate stats are PA-weighted from the official per-level
-        # rates (so the Total matches the combined-line bars and stays between the
-        # per-level values). See _season_wavg for why rates are not recomputed.
-        return {
-            "level": "Total",
-            "plate_appearances": _season_sum(rows, "plate_appearances"),
-            "avg": _season_wavg(rows, "avg"),
-            "obp": _season_wavg(rows, "obp"),
-            "slg": _season_wavg(rows, "slg"),
-            "ops": _season_wavg(rows, "ops"),
-            "home_runs": _season_sum(rows, "home_runs"),
-            "stolen_bases": _season_sum(rows, "stolen_bases"),
-            "bb_pct": _season_wavg(rows, "bb_pct"),
-            "k_pct": _season_wavg(rows, "k_pct"),
-        }
+    def _combined_total(rows, role):
+        # Rate totals and skill bars share the snapshot's combined line. Show rates
+        # only when the table covers that role, season, level set and workload.
+        if role == "pitcher":
+            sample_key, unit = "innings_pitched", "ip"
+            rate_keys = ("era", "whip", "k_bb_pct")
+            counting_keys = ("strikeouts", "walks")
+        else:
+            sample_key, unit = "plate_appearances", "pa"
+            rate_keys = ("avg", "obp", "slg", "ops", "bb_pct", "k_pct")
+            counting_keys = ("home_runs", "stolen_bases")
 
-    def _pitcher_total_row(rows):
-        ip = _season_sum(rows, "innings_pitched")
-        hits = _season_sum(rows, "hits")
-        walks = _season_sum(rows, "walks")
-        strikeouts = _season_sum(rows, "strikeouts")
-        earned_runs = _season_sum(rows, "earned_runs")
-        batters_faced = _season_sum(rows, "batters_faced")
-        return {
-            "level": "Total",
-            "innings_pitched": ip,
-            "era": _season_ratio(9 * earned_runs, ip),
-            "whip": _season_ratio(walks + hits, ip),
-            "strikeouts": strikeouts,
-            "walks": walks,
-            "k_bb_pct": _season_ratio(strikeouts - walks, batters_faced, scale=100.0),
-        }
+        line = getattr(row, "combined_season_stat_line", None) or {}
+        workload = [_season_number(item.get(sample_key)) for item in rows]
+        total_sample = None
+        if all(n is not None and n >= 0 for n in workload):
+            total_sample = round(sum(workload), 1)
+        levels = {str(item.get("level") or "").strip().upper().replace("HIGH-A", "A+")
+                  for item, n in zip(rows, workload) if n and n > 0}
+        seasons = {str(item.get("season") or "") for item in rows}
+        same_sample = (
+            line.get("role") == role and line.get("season") is not None
+            and seasons == {str(line["season"])}
+            and isinstance(line.get("levels"), (list, tuple))
+            and levels == set(line["levels"]) and total_sample is not None
+            and total_sample == _season_number(line.get(unit, line.get("sample")))
+        )
+        total = {"level": "Total", sample_key: total_sample}
+        for key in rate_keys:
+            total[key] = line.get(key) if same_sample else None
+        for key in counting_keys:
+            counts = [_season_number(item.get(key)) for item in rows]
+            total[key] = sum(counts) if all(n is not None for n in counts) else None
+        return total
 
     season_rows, season_role = _season_rows_for_card(row)
     season_levels = {
@@ -3647,11 +3631,7 @@ def _prospect_player_card_png(row):
     }
     season_table_rows = list(season_rows)
     if len(season_levels) >= 2:
-        season_table_rows.append(
-            _pitcher_total_row(season_rows)
-            if season_role == "pitcher"
-            else _hitter_total_row(season_rows)
-        )
+        season_table_rows.append(_combined_total(season_rows, season_role))
 
     # The scouting read is the in-depth report when present. Uncalibrated Peak
     # Outlook fields stay in the shadow artifact and off public card surfaces.
@@ -3683,7 +3663,7 @@ def _prospect_player_card_png(row):
     _graphic_fill_background(img)
     draw = ImageDraw.Draw(img)
 
-    subtitle = "player skill percentiles + peak projection context"
+    subtitle = "Current skills and MiLB production"
     generated = _editorial_date(dd_store.generated_at)
     if generated:
         subtitle = f"{subtitle} - {generated}"
@@ -3963,8 +3943,10 @@ def _prospect_player_card_png(row):
     draw.text((74, 1080 + discipline_extra), "THE VALUCAST READ", fill=muted, font=_graphic_font(20, bold=True))
     for idx, line in enumerate(read_lines):
         draw.text((74, 1120 + discipline_extra + idx * 31), line, fill=text, font=read_font)
-    draw.text((74, 1250 + body_shift), shape_title, fill=muted, font=_graphic_font(18, bold=True))
-    for idx, skill in enumerate(shape_items[:4]):
+    if skill_grades:
+        draw.text((74, 1250 + body_shift), prospect_percentiles.CURRENT_SKILLS_LABEL,
+                  fill=muted, font=_graphic_font(18, bold=True))
+    for idx, skill in enumerate(skill_grades[:4]):
         x = 74 + idx * 235
         draw.rounded_rectangle((x, 1278 + body_shift, x + 205, 1324 + body_shift), radius=10, fill=card_2, outline=(44, 46, 54), width=1)
         grade = int(skill["grade"])
@@ -3996,11 +3978,7 @@ def _prospect_player_card_png(row):
                 font=line_font,
             )
 
-    source = (
-        "Current bars use ValuCast-owned MiLB stats. Peak shape is role context, not public scouting grades."
-        if peak_shape
-        else "Stats from ValuCast-owned MiLB context. Skill shape is percentile-derived, not sourced scouting grades."
-    )
+    source = "Current skill grades use ValuCast-owned MiLB stats on a 20-80 scale."
     _graphic_footer(draw, right_note=source, card_height=content_height, prospects=True)
 
     output = io.BytesIO()
@@ -5771,6 +5749,8 @@ def _index_milb_season_stats(payload: dict | None) -> dict[str, list[dict]]:
             mlbam_id = row.get("mlbam_id")
             if mlbam_id in (None, ""):
                 continue
+            if "season" not in row and payload.get("season") is not None:
+                row = {**row, "season": payload["season"]}
             indexed.setdefault(str(mlbam_id), []).append(row)
     return indexed
 
@@ -11085,9 +11065,6 @@ def _build_dynasty_player_detail_context(player_id, args, *, prospect_score_mode
         }
         profile_bars = prospect_percentiles.profile_bars(dd_row, stat_percentiles)
         skill_grades = prospect_percentiles.skill_grades(dd_row, stat_percentiles)
-        skill_shape = prospect_percentiles.skill_shape_compare(
-            skill_grades, getattr(dd_row, "peak_shape_items", ()) or ()
-        )
         profile_stat_context = getattr(dd_row, "context", None)
         if not isinstance(profile_stat_context, dict):
             profile_stat_context = (
@@ -11113,7 +11090,7 @@ def _build_dynasty_player_detail_context(player_id, args, *, prospect_score_mode
             "identity": identity,
             "profile_bars": profile_bars,
             "skill_grades": skill_grades,
-            "skill_shape": skill_shape,
+            "current_skills_label": prospect_percentiles.CURRENT_SKILLS_LABEL,
             "profile_pool_label": prospect_percentiles.pool_label(dd_row),
             "profile_stat_context": profile_stat_context,
             "shape_comps": shape_comps,
@@ -11587,12 +11564,12 @@ def prospect_player_card_preview(player_id):
     title = f"{row.name} | Ahead of the Curve"
     html = build_share_preview_html(
         title=title,
-        subtitle=f"{row.name} - current skill percentiles + peak context",
+        subtitle=f"{row.name} - current skills and MiLB production",
         png_url=png_url,
         filename=filename,
         public_png_url=_public_url(png_url),
         public_page_url=_public_url(f"/prospects/player-card/{player_id}"),
-        description=f"{row.name} ValuCast prospect card with current skill percentiles and peak context.",
+        description=f"{row.name} ValuCast prospect card with current skills and MiLB production.",
         image_alt=f"{row.name} ValuCast player card",
         back_url="/?mode=prospects",
         back_label="Back to prospects",
