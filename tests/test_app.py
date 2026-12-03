@@ -2713,7 +2713,6 @@ class TestTradeAnalyzer(unittest.TestCase):
         self.assertFalse(league["preset_applied"])
         self.assertEqual(league["window"], "balanced")
 
-    # --- Step 2/5: the route -------------------------------------------
     def test_trade_search_display_matches_pieces_without_rounding_raw_totals(self):
         players = [("give", 35.65, 60), ("other", 35.65, 60), ("get", 46.65, 80)]
         for dollars in (False, True):

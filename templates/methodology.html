@@ -91,7 +91,7 @@
     </section>
 
     <section>
-        <h3>The two boards</h3>
+        <h3>Redraft projection sources</h3>
         <p class="profile-note">{{ hp_season_context.season_note }}</p>
         <p>{% if preseason %}Before the season starts, the default board values Steamer full-season projections for {{ target_season }}; adjustments that depend on current-season results are not applied.{% else %}The <strong>default board</strong> values current-season actuals + Steamer
         rest-of-season.{% endif %} The <strong>ValuCast board</strong> values our own full-season
@@ -336,94 +336,6 @@
     </section>
 
     <section>
-        <h3 id="aotc-rules">Ahead of the Curve — track-record rules (pre-registered 2026-07-02)</h3>
-        <p>Every prospect we flag as ranked meaningfully ahead of the public field is
-        tracked to one of exactly seven outcomes — including the ones where <strong>we
-        backed off our own call</strong>, which count against us. No call ever leaves
-        the ledger silently.</p>
-        <table class="provenance-table ledger">
-            <tr><th>Rule</th><th>Definition</th></tr>
-            <tr><td>Success rate</td><td>wins (field moved to us, or fully caught up) over
-                every <em>decided</em> call — field-moved-away and our own retreats sit in
-                the denominator; undecided calls are excluded, never hidden.</td></tr>
-            <tr><td>Noise floor</td><td>a board move only counts past <strong>10 spots or
-                15% of the call's initial gap</strong> — small jitter hits flagged and
-                unflagged players at identical rates, so it counts for nobody.</td></tr>
-            <tr><td>Matched controls</td><td>every call is compared against never-flagged
-                players at the same rank range, role, and date — the published lift is how
-                much more often the field comes toward our calls than toward theirs.</td></tr>
-            <tr><td>Maturity</td><td>headline cohort = calls at least 14 days old (one full
-                deep-board refresh cycle); the aggregate publishes only past a 30-day horizon
-                with 25+ decided calls.</td></tr>
-            <tr><td>Retreat attribution</td><td>when a divergence closes, whichever side
-                moved more gets the credit — <strong>ties count against ValuCast</strong>.</td></tr>
-            <tr><td>Targets</td><td>pre-registered: <strong>50% decided-rate</strong> and
-                <strong>1.5x control lift</strong>. Consensus ranks are never a model input, though some calibration settings were reviewed with consensus boards in view.</td></tr>
-        </table>
-        <p>These definitions were fixed before grading. Both favorable and unfavorable
-        outcomes count under the same rules.</p>
-
-        {# 7/14 declutter: dated audit narratives collapsed — every word kept, just
-           behind a toggle. Pre-registration dates + forward-gate loss stay top-level. #}
-        <details>
-            <summary>Adversarial audit log — dated</summary>
-        <h4 id="aotc-scoring-notes">Scoring notes — 2026-07-12, the night before first publish</h4>
-        <p>Before the gate matured we ran an independent adversarial audit of the
-        scorecard math (a different AI model family from the ones that built and
-        reviewed it, then every finding re-verified against the raw archive).
-        Everything it found is disclosed here, dated, before the first number
-        published — including what cuts against us.</p>
-        <ul>
-            <li><strong>Compliance fix, disclosed:</strong> the headline decided-rate and
-            control lift had been computed on the <em>all-calls</em> cohort, contradicting
-            the registered maturity rule above ("headline cohort = calls at least 14 days
-            old"). Pinned to the matured cohort before first publish. On that day's data
-            the decided rate moved <strong>up</strong> (24.6% &rarr; 28.7%) and the lift
-            moved <strong>down</strong> (1.36x &rarr; 1.31x); both still miss our
-            pre-registered targets. Artifact version 0.2.0 &rarr; 0.2.1; decided calls
-            younger than 14 days now publish alongside as <code>immature_decided</code>,
-            never hidden.</li>
-            <li><strong>Known contaminant, published as registered:</strong> "we backed
-            off" is attributed mechanically — our rank moved more than the field's.
-            Model retraining nights move our whole board at once, and 50 of the current
-            65 retreats happened without the field moving away (in 20 of them the field
-            actually moved <em>toward</em> us). The registered rule counts every one
-            against us, so that is how we publish it. A re-baseline-aware retreat rule
-            will be pre-registered as a dated v0.3 and applied forward only — rewriting
-            the rule after seeing the score is exactly what pre-registration exists to
-            prevent.</li>
-            <li><strong>Statuses recompute; nothing is hand-frozen:</strong> every build
-            re-derives every call from the full archive, so a "caught up" call whose gap
-            re-opens later re-opens with it and the headline moves both ways. Ledger copy
-            that previously described those outcomes as "final" has been corrected.</li>
-            <li><strong>Conservative choices we are keeping:</strong> controls are drawn
-            from players never flagged as of the latest build (an as-of-call-date pool
-            would read ~1.40x on all calls instead of 1.36x), and controls are matched on
-            rank band, role, and date but <em>not</em> development level (a same-level-only
-            sensitivity reads ~1.65x matured instead of 1.31x — above target). Both
-            alternatives would raise our self-grade, so neither ships as a post-hoc
-            change; they live here as published sensitivities.</li>
-        </ul>
-
-        <h4 id="aotc-stabilized">Stabilized read — added 2026-07-13 (the day after first publish)</h4>
-        <p>The first day the headline went live it read one thing; the next build
-        it read another, off a single day of new board data. That is the metric
-        working as designed — it re-scores every open call against the newest
-        field snapshot each night — but it means a single build is a noisy
-        reading, not a track record. Trumpeting one good day would be
-        cherry-picking; trumpeting one bad day would be its own kind of
-        dishonesty. So from 2026-07-13 forward we also publish a <strong>trailing
-        14-build average</strong> of the exact same daily numbers, replayed from
-        the committed archive so anyone can reproduce it, alongside the min and
-        max so the day-to-day noise is visible rather than hidden. <strong>The
-        pre-registered daily number is unchanged</strong> — this is a summary laid
-        on top of it, not a rewrite of it. We report the average, we show the
-        range, and we let the number be as modest and as noisy as it honestly
-        is.</p>
-        </details>
-    </section>
-
-    <section>
         <h3 id="sensitivity">Sensitivity Analysis — how much do our assumptions matter?</h3>
         {% if sensitivity %}
         {# 7/14 declutter: long-form study collapsed — no copy removed. #}
@@ -588,12 +500,6 @@
         feeds a player's value, rank, or projection.</p>
     </section>
 
-    <section id="model-verdicts">
-        <h3>What gets graded</h3>
-        <p>A dated call is judged against the outcome its rules specify. A model is
-        judged across its eligible players and seasons. A single correct call cannot
-        establish that the model improves on its baseline.</p>
-    </section>
 
     <section id="methodology-changelog">
         <h3>Methodology changelog</h3>
@@ -605,18 +511,5 @@
         </ul>
     </section>
 
-    <section id="board-time-machine">
-        <h3>Comparing historical prospect boards</h3>
-        <p>A saved prospect board records the scouting ranks under the method in use on its
-        publication date. That record preserves what a manager could see at the time.</p>
-        <p><strong>Comparability.</strong> Dates before the
-        {{ editorial_date(board_tm_epoch_date) }} scoring re-baseline are flagged
-        <em>pre-baseline</em>: they were scored on an older scale, comparable among
-        themselves but not directly to current numbers. The boundary follows the model's
-        re-baseline epoch, so it moves automatically whenever the scale is re-baselined.</p>
-        <p><strong>Consensus.</strong> The consensus column on a historical board is the
-        aggregate median rank + board count across outside boards (minimum 2 boards)
-        &mdash; never individual board ranks, the same rule the live board follows.</p>
-    </section>
 </article>
 {% endblock %}

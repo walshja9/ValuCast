@@ -5458,9 +5458,6 @@ def methodology():
         hit_weights=",".join(str(w) for w in hp.season_weights),
         hit_n_reg=int(hp.n_reg), pit_n_reg=int(pp.n_reg), worked=worked,
         pct=lambda r: round((1 - r) * 100, 1),
-        # Board Time Machine comparability boundary — imported epoch, never a
-        # hardcoded date (plan 026: a future re-baseline moves the copy too).
-        board_tm_epoch_date=BOARD_TM_EPOCH_DATE,
     )
 
 
@@ -9883,12 +9880,6 @@ def _build_dynasty_player_detail_context(player_id, args, *, prospect_score_mode
             # rank/buy input. None (feed lacks counts / hitter / corrupt) ->
             # the template renders no line.
             "pitcher_strike_pct": _pitcher_strike_pct(dd_row),
-            # Forward Ledger claim badge (display-only; committed claim-ledger
-            # artifact). Hold-gated with /scoreboard via SCOREBOARD_HOLD; None
-            # (held / no registered claim) -> the template renders no section.
-            "forward_ledger": _forward_ledger_badge(
-                getattr(dd_row, "mlbam_id", None)
-            ),
         }
 
     # Same-engine category z's as the active dynasty category configuration.
