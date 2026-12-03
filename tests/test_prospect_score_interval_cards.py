@@ -18,6 +18,7 @@ def prospect_card(monkeypatch):
         confidence={"level": "medium", "range": {"low": 68.88, "high": 82.88}},
         updated_at="2026-11-29", mlbam_id=None, prospect_rank=7, level="A",
         value_by_preset={"sv_hld": 64.0},
+        value_history=(("2026-11-28", 61.0), ("2026-11-29", 68.55)),
         context={
             "prospect_model_score": 75.88,
             "prospect_model_rank": 12,
@@ -209,7 +210,10 @@ def test_rendered_player_detail_keeps_interval_only_with_prospect_score(
     assert "This medium scouting score range shows confidence in the prospect model" in body
     if mode == "prospects":
         assert "Scouting score range 68.9-82.9" in body
+        assert f'href="/prospects/player-card/{prospect_card.id}"' in body
+        assert 'class="detail-section form-curve-section"' not in body
     else:
+        assert f'href="/dynasty/player-card/{prospect_card.id}?preset=sv_hld"' in body
         for interval_text in ("68.9", "82.9", "68.88", "82.88", "Range 69", "14.0", "plus/minus", "±"):
             assert interval_text not in body
 
@@ -248,7 +252,8 @@ def test_dynasty_share_notes_omit_prospect_interval_bounds(prospect_card, monkey
     fields = app_module._card_value_fields("dynasty", prospect_card, {})
 
     assert fields["value"] == prospect_card.dynasty_value
-    assert fields["value_notes"] == ["Medium confidence", "SV+HLD 64.0"]
+    assert fields["value_notes"] == ["Medium confidence"]
+    assert "Standard 5×5" in fields["subtitle"]
     assert app_module._dynasty_confidence_lines(replace(prospect_card, player_type="mlb")) == [
         "Medium confidence", "Range 69-83",
     ]
@@ -274,6 +279,7 @@ def test_prospect_png_labels_its_model_score_and_range(prospect_card, monkeypatc
     assert png[:8] == b"\x89PNG\r\n\x1a\n"
     # AUDIT: model score and rank get scouting labels, rather than value-order P#7.
     assert "SCOUTING SCORE" in rendered
+    assert not any(text.startswith(("FORM  ", "VALUE  ")) for text in rendered)
     assert "Scouting rank #12" in rendered
     assert "75.9" in rendered
     assert f"{prospect_card.dynasty_value:.1f}" not in rendered

@@ -9,7 +9,11 @@ from __future__ import annotations
 W, H, PAD = 280, 56, 4
 
 
-def chart_value_history(row):
+def chart_value_history(row, preset=None):
+    # The snapshot archives the standard dynasty value. A current score for a
+    # different preset contains no evidence of how that score moved over time.
+    if preset not in (None, "5x5"):
+        return ()
     history = getattr(row, "chart_value_history", None)
     return history if history is not None else getattr(row, "value_history", None)
 

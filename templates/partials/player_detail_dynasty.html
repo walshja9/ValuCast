@@ -1,13 +1,4 @@
 {% set HIDDEN_STATS = ['TB','NSB','G','GDP','IBB','SH','SF','HBP','GS'] %}
-{% set GLOSSARY_METRICS = {
-    'avg': 'avg', 'obp': 'obp', 'slg': 'slg', 'ops': 'ops', 'iso': 'iso',
-    'k_pct': 'k-percent', 'bb_pct': 'bb-percent', 'era': 'era', 'whip': 'whip',
-    'k_per_9': 'k-per-nine', 'bb_per_9': 'bb-per-nine',
-    'k_bb_pct': 'k-minus-bb-percent', 'swing_pct': 'swing-percent',
-    'whiff_pct': 'whiff-percent', 'swstr_pct': 'swstr-percent',
-    'chase_pct': 'chase-percent', 'z_swing_pct': 'z-swing-percent',
-    'z_contact_pct': 'z-contact-percent', 'zone_pct': 'zone-percent'
-} %}
 
 {% macro stat_value(value, key='') -%}
     {% if value is number %}
@@ -53,14 +44,11 @@
             {% if row.dna %}<p class="dna-subtitle">{{ row.dna }}</p>{% endif %}
         </div>
         <div class="dynasty-headline">
-            <span class="headline-value"><span>{% if prospect_score_mode %}Scouting score{% else %}ValuCast Value <a href="/glossary#dynasty-value" class="value-explainer-link" title="The format-specific 0-100 fantasy decision score.">(?)</a>{% endif %}</span>{{ "%.1f" | format(headline_value if headline_value is defined else row.dynasty_value) }}</span>
+            <span class="headline-value"><span>{% if prospect_score_mode %}Scouting score{% else %}ValuCast Value <a href="/methodology#dynasty-value" class="value-explainer-link" title="The format-specific 0-100 fantasy decision score.">(?)</a>{% endif %}</span>{{ "%.1f" | format(headline_value if headline_value is defined else row.dynasty_value) }}</span>
             {% set headline_context = namespace(parts=["Prospect" if prospect_score_mode else "Dynasty"]) %}
-            {% if preset_label %}
-            {% set headline_context.parts = headline_context.parts + [preset_label] %}
-            {% endif %}
             {% if prospect_score_mode and row.prospect_score_range_label %}
             {% set headline_context.parts = headline_context.parts + [row.prospect_score_range_label] %}
-            {% elif not row.is_prospect and confidence_range.get('low') is not none and confidence_range.get('high') is not none %}
+            {% elif not row.is_prospect and (not active_preset or active_preset == '5x5') and confidence_range.get('low') is not none and confidence_range.get('high') is not none %}
             {% set headline_context.parts = headline_context.parts + ["Range " ~ ("%.0f" | format(confidence_range.get('low'))) ~ "–" ~ ("%.0f" | format(confidence_range.get('high')))] %}
             {% endif %}
             {% if row.tier is not none %}
@@ -77,10 +65,10 @@
             {% endif %}
             {% if row.is_prospect %}<p class="profile-note">{% if scouting_rank is not none %}Scouting rank #{{ scouting_rank }}{% endif %}{% if not prospect_score_mode %}{% if scouting_rank is not none %} &middot; {% endif %}Scouting score {{ "%.1f" | format(row.prospect_score if row.prospect_score is defined else row.dynasty_value) }}{% endif %}</p>{% endif %}
             <div class="profile-card-badges">
-            {% if row.is_prospect %}
+            {% if prospect_score_mode %}
                 <a class="player-share-link" data-metric="share_card" href="/prospects/player-card/{{ row.id }}" target="_blank" rel="noopener">Share graphic</a>
             {% else %}
-                <a class="player-share-link" data-metric="share_card" href="/dynasty/player-card/{{ row.id }}{% if active_preset %}?preset={{ active_preset }}{% endif %}" target="_blank" rel="noopener">Share graphic</a>
+                <a class="player-share-link" data-metric="share_card" href="/dynasty/player-card/{{ row.id }}{% if player_share_query %}?{{ player_share_query }}{% endif %}" target="_blank" rel="noopener">Share graphic</a>
             {% endif %}
             </div>
         </div>
@@ -103,7 +91,7 @@
         {% endif %}
         <section class="detail-section card-reading-guide" aria-label="How to read this card">
             <p><strong>Skill</strong> is what the performance evidence supports. <strong>Opportunity</strong> is projected playing time, role, and availability. <strong>ValuCast Value</strong> turns both into the fantasy decision for this format. <strong>Confidence</strong> shows how stable that read is; if it is absent, ValuCast has not rated it.</p>
-            <p class="profile-note">Definitions: <a href="/glossary#skill">Skill</a> · <a href="/glossary#opportunity">Opportunity</a> · <a href="/glossary#dynasty-value">ValuCast Value</a> · <a href="/glossary#confidence">Confidence</a></p>
+            <p class="profile-note">Definitions: <a href="/methodology#skill">Skill</a> · <a href="/methodology#opportunity">Opportunity</a> · <a href="/methodology#dynasty-value">ValuCast Value</a> · <a href="/methodology#confidence">Confidence</a></p>
         </section>
         {# Attribution panel — "How ValuCast graded him". Placed HIGH on the card,
            3-tier disclosure. Prospect-only and limited to fields that explain the
@@ -151,10 +139,6 @@
                 {% endif %}
             </details>
             {% endif %}
-            {# Cross-link to the model-level accountability page: this panel explains
-               the grade; /models carries the public verdict on the model behind it
-               (same unobtrusive idiom as the methodology links, no new CSS). #}
-            <p class="market-context-note">The model behind this grade carries a public verdict &mdash; see <a href="/models">Model Verdicts</a>.</p>
         </div>
         {% endif %}
         {% if not row.is_prospect %}
@@ -179,7 +163,7 @@
         {%- if forward_ledger is defined and forward_ledger and forward_ledger.claims %}
         <div class="detail-section format-ranks-section forward-ledger-claims">
             <div class="format-ranks" aria-label="Forward Ledger claims for this player">
-                <span class="format-ranks-label"><a href="/scoreboard">Forward Ledger</a></span>
+                <span class="format-ranks-label">Forward Ledger</span>
                 {% for chip in forward_ledger.claims %}
                 <span class="sample-risk-badge rank-context neutral" title="{{ chip.title }}">{{ chip.label }}</span>
                 {% endfor %}
@@ -193,7 +177,7 @@
         <div class="detail-section prospect-profile-card">
             <div class="prospect-profile-top">
                 <div>
-                    <span class="profile-card-kicker">Skill</span> <a href="/glossary#skill" title="What the expected or projected rate evidence supports.">(?)</a>
+                    <span class="profile-card-kicker">Skill</span> <a href="/methodology#skill" title="What the expected or projected rate evidence supports.">(?)</a>
                     <h4>What his performance supports</h4>
                     <p class="profile-note">
                         {{ profile_pool_label if profile_pool_label is defined else 'vs ValuCast prospect pool' }}
@@ -208,7 +192,7 @@
                 {% for item in profile_bars %}
                 {% set pct = item.percentile %}
                 <div class="prospect-profile-bar">
-                    <span class="profile-bar-label"><a href="/glossary#{{ GLOSSARY_METRICS.get(item.key, 'percentile') }}" title="Plain-language definition">{{ item.label }}</a></span>
+                    <span class="profile-bar-label">{{ item.label }}</span>
                     <div class="profile-bar-track" role="img" aria-label="{{ item.label }}: {{ ordinal(pct) }} percentile in the ValuCast prospect pool">
                         <span class="profile-bar-fill {{ 'elite' if pct >= 90 else ('good' if pct >= 75 else ('risk' if pct <= 25 else 'neutral')) }}" style="width: {{ pct }}%"></span>
                         <span class="profile-bar-num" style="left: {{ pct }}%">{{ pct }}</span>
@@ -271,7 +255,7 @@
                 <div class="prospect-profile-bars">
                     {% for metric in group.metrics %}
                     <div class="prospect-profile-bar">
-                        <span class="profile-bar-label"><a href="/glossary#{{ GLOSSARY_METRICS.get(metric.key, 'percentile') }}" title="Plain-language definition">{{ metric.label }}</a>{% if metric.estimated %} <a class="pd-est-tag" href="/glossary#estimate" title="Estimated from a pixel-coordinate calibration">est.</a>{% endif %}</span>
+                        <span class="profile-bar-label">{{ metric.label }}{% if metric.estimated %} <a class="pd-est-tag" href="/methodology#estimate" title="Estimated from a pixel-coordinate calibration">est.</a>{% endif %}</span>
                         {% if metric.pct is not none and metric.positional %}
                         {# Swing%, Z-Swing%, Zone% have no good/bad direction (Zone% is
                            the pitcher's choice, not his skill), so they render a NEUTRAL
@@ -475,16 +459,16 @@
 
         {% if scouting_report or role_profile or recent_signal or recent_form or call_up or card_data_status %}
         <div class="detail-section scouting-context-card">
-            <div class="scouting-context-head">
-                <div>
-                    <span class="profile-card-kicker">Opportunity</span> <a href="/glossary#opportunity" title="Projected playing time, role, and availability.">(?)</a>
-                    <h4>Role, playing time &amp; availability</h4>
-                </div>
-                <a href="/scouting?q={{ row.name | urlencode }}" class="mini-link">Open report</a>
-            </div>
             {% if scouting_report and (scouting_report.display_report or scouting_report.report) %}
+            <h4>Scouting read</h4>
             <p class="scouting-card-read">{{ scouting_report.display_report or scouting_report.report }}</p>
             {% endif %}
+            <div class="scouting-context-head">
+                <div>
+                    <span class="profile-card-kicker">Opportunity</span> <a href="/methodology#opportunity" title="Projected playing time, role, and availability.">(?)</a>
+                    <h4>Role, playing time &amp; availability</h4>
+                </div>
+            </div>
             <div class="stat-grid">
                 {% if role_profile and role_profile.projected_role_label %}
                 <div class="stat-item"><span class="stat-label">Projected Role</span><span class="stat-value">{{ role_profile.projected_role_label }}</span></div>
@@ -542,7 +526,7 @@
         {% if row.availability_context or row.bucket_calibration_context or row.factual_current_context %}
         <div class="detail-section prospect-sample-context">
             <h4>Confidence</h4>
-            <a href="/glossary#confidence" title="How stable the read is given sample and coverage.">What this means</a>
+            <a href="/methodology#confidence" title="How stable the read is given sample and coverage.">What this means</a>
             <div class="stat-grid">
                 {% if row.factual_skill_label and not has_skill_card %}
                 <div class="stat-item"><span class="stat-label">Skill Read</span><span class="stat-value">{{ row.factual_skill_label }}</span></div>
@@ -703,7 +687,7 @@
                 {% endif %}
                 {% if card_consensus_count %}
                 <div class="source-summary-item public-consensus">
-                    <span class="stat-label"><a href="/glossary#public-consensus">Public Consensus</a></span>
+                    <span class="stat-label"><a href="/methodology#public-consensus">Public Consensus</a></span>
                     {% if card_consensus_rank is not none %}
                     <span class="source-summary-rank">~#{{ card_consensus_rank }}</span>
                     {% endif %}
@@ -730,16 +714,13 @@
         {% endif %}
 
         {% else %}
-        {% if row.proj_pa is not none or row.proj_ip is not none or row.market_value is not none or row.trend_delta is not none %}
+        {% if row.proj_pa is not none or row.proj_ip is not none or row.market_value is not none %}
         <div class="detail-section">
             <h4>Dynasty Snapshot</h4>
             <div class="stat-grid">
                 {% if row.proj_pa is not none %}<div class="stat-item"><span class="stat-label">Projected PA</span><span class="stat-value">{{ row.proj_pa | round | int }}</span></div>{% endif %}
                 {% if row.proj_ip is not none %}<div class="stat-item"><span class="stat-label">Projected IP</span><span class="stat-value">{{ "%.1f" | format(row.proj_ip) }}</span></div>{% endif %}
                 {% if row.market_value is not none %}<div class="stat-item"><span class="stat-label">Market Comp</span><span class="stat-value">{{ "%.1f" | format(row.market_value) }}</span></div>{% endif %}
-                {% if row.trend_delta is not none %}
-                <div class="stat-item"><span class="stat-label">Trend</span><span class="trend-chip trend-{{ row.trend_direction or ('up' if row.trend_delta >= 0 else 'down') }}">{{ '+' if (row.trend_direction == 'up' or (not row.trend_direction and row.trend_delta >= 0)) else '-' }}{{ "%.1f" | format(row.trend_delta | abs) }}</span></div>
-                {% endif %}
             </div>
         </div>
         {% endif %}
@@ -748,20 +729,23 @@
            (one section header), matching how the prospect path unifies narrative + role. #}
         {% if (scouting_report and (scouting_report.display_report or scouting_report.report)) or role_profile %}
         <div class="detail-section scouting-context-card">
-            <div class="scouting-context-head">
-                <div>
-                    <span class="profile-card-kicker">Opportunity</span> <a href="/glossary#opportunity" title="Projected playing time, role, and availability.">(?)</a>
-                    <h4>Role, playing time &amp; availability</h4>
-                </div>
-                {# role-profile-only players have no report behind /scouting?q= #}
-                {% if scouting_report %}
-                <a href="/scouting?q={{ row.name | urlencode }}" class="mini-link">Open report</a>
-                {% endif %}
-            </div>
             {% if scouting_report and (scouting_report.display_report or scouting_report.report) %}
+            <h4>Scouting read</h4>
             <p class="scouting-card-read">{{ scouting_report.display_report or scouting_report.report }}</p>
+            <p class="sample-context-note">
+                Source:
+                {{ "guarded LLM read" if scouting_report.display_report_source == "llm" else "deterministic ValuCast read" }}
+                from projection stats{% if scouting_report.statcast_groups %} and MLB Statcast percentiles{% endif %}.
+                Reads are refreshed on a schedule and can lag the latest stat line.
+            </p>
             {% endif %}
             {% if role_profile %}
+            <div class="scouting-context-head">
+                <div>
+                    <span class="profile-card-kicker">Opportunity</span> <a href="/methodology#opportunity" title="Projected playing time, role, and availability.">(?)</a>
+                    <h4>Role, playing time &amp; availability</h4>
+                </div>
+            </div>
             <div class="stat-grid">
                 {% if role_profile.projected_role_label %}
                 <div class="stat-item"><span class="stat-label">Projected Role</span><span class="stat-value">{{ role_profile.projected_role_label }}</span></div>
@@ -774,14 +758,6 @@
                 {% endif %}
             </div>
             {% endif %}
-            {% if scouting_report and (scouting_report.display_report or scouting_report.report) %}
-            <p class="sample-context-note">
-                Source:
-                {{ "guarded LLM read" if scouting_report.display_report_source == "llm" else "deterministic ValuCast read" }}
-                from projection stats{% if scouting_report.statcast_groups %} and MLB Statcast percentiles{% endif %}.
-                Reads are refreshed on a schedule and can lag the latest stat line.
-            </p>
-            {% endif %}
             {% if role_profile and role_profile.role_basis %}
             <p class="sample-context-note">{{ role_profile.role_basis | replace("_", " ") | capitalize }}.</p>
             {% endif %}
@@ -793,7 +769,7 @@
            field has never been produced. Same table as the categories card. #}
         {% if dyn_result %}
         <div class="detail-section">
-            <h4>Category Breakdown <span class="profile-note">Projected production (Steamer) &middot; {{ dyn_category_summary }} categories</span></h4>
+            <h4>Category Breakdown <span class="profile-note">Projected production (Steamer)</span></h4>
             <table class="detail-table">
                 <thead>
                     <tr><th>Category</th><th>Raw</th><th>Z-Score</th><th></th><th>Value</th></tr>
@@ -831,7 +807,7 @@
         {% if stats %}
         {% if loop.first %}
         <div class="detail-section">
-            <span class="profile-card-kicker">Skill</span> <a href="/glossary#skill" title="What the expected or projected rate evidence supports.">(?)</a>
+            <span class="profile-card-kicker">Skill</span> <a href="/methodology#skill" title="What the expected or projected rate evidence supports.">(?)</a>
             <h4>{% if target_season %}{{ target_season }} projection{% else %}Projected performance{% endif %}</h4>
             <p class="profile-note"><strong>Opportunity:</strong> PA/IP show projected playing time. If role or availability is absent, ValuCast has not rated it.</p>
             {% if split and split.hitting and split.pitching %}

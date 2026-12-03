@@ -167,7 +167,7 @@ _CSP_POLICY = (
     "connect-src 'self'; "
     "form-action 'self'"
 )
-_PROSPECT_CARD_VERSION = "current-skills-2"
+_PROSPECT_CARD_VERSION = "current-skills-3"
 _RECEIPTS_CARD_VERSION = "aggregate-1"
 _PNG_CACHE_MAX = 32  # ~32 x ~0.5MB PNGs: bound worst-case RAM on the 512MB Render box
 _PNG_CACHE: OrderedDict[tuple, tuple[bytes, dict[str, str]]] = OrderedDict()
@@ -1100,8 +1100,8 @@ def _buy_spark_label(spark: dict | None) -> str:
     return f"{direction} {delta:+.1f}{suffix}"
 
 
-def _value_momentum_label(row, *, for_chart=False) -> str:
-    history = chart_value_history(row) if for_chart else movement_value_history(row)
+def _value_momentum_label(row, *, for_chart=False, preset=None) -> str:
+    history = chart_value_history(row, preset) if for_chart else movement_value_history(row)
     return _buy_spark_label(build_spark(history))
 
 
@@ -2740,6 +2740,7 @@ def _graphic_header(
     extra_line=None,
     tagline="Independent prospect intelligence",
     value_history=None,
+    decorative_curve=True,
 ):
     text = _GRAPHIC_PALETTE["text"]
     muted = _GRAPHIC_PALETTE["muted"]
@@ -2748,15 +2749,16 @@ def _graphic_header(
     # Compact brand lockup, not a billboard. Prospect and player graphics use
     # the company positioning by default; named products override it explicitly.
     # (headline arg kept for call-site compatibility.)
-    _graphic_brand_curve(img, draw, value_history=value_history)
+    spark = build_spark(value_history) if value_history else None
+    if spark or decorative_curve:
+        _graphic_brand_curve(img, draw, value_history=value_history)
     _paste_brand_mark(img, 48, 42, size=52)
     _draw_glass_text(img, draw, (116, 48), "VALUCAST", _graphic_font(28, bold=True))
     draw.text((118, 86), tagline, fill=muted, font=_graphic_font(18, bold=True))
     # When the brand curve is a real form curve, caption its movement.
-    spark = build_spark(value_history) if value_history else None
     if spark:
         accent = green if spark.get("direction") == "up" else _GRAPHIC_PALETTE.get("clay", (208, 116, 92)) if spark.get("direction") == "down" else muted
-        draw.text((560, 132), f'FORM  {spark["delta"]:+.1f} over {spark["window_days"]}d', fill=accent, font=_graphic_font(14, bold=True))
+        draw.text((560, 132), f'VALUE  {spark["delta"]:+.1f} over {spark["window_days"]}d', fill=accent, font=_graphic_font(14, bold=True))
     sub_font = _graphic_font(22)
     draw.text((48, 152), _graphic_fit_text(draw, subtitle, sub_font, 940), fill=text, font=sub_font)
     if extra_line:
@@ -3656,7 +3658,9 @@ def _prospect_player_card_png(row):
     generated = _editorial_date(dd_store.generated_at)
     if generated:
         subtitle = f"{subtitle} - {generated}"
-    _graphic_header(img, draw, headline="AHEAD OF THE CURVE", subtitle=subtitle, value_history=getattr(row, "value_history", None))
+    # The recorded history is a dynasty value. The dated scouting rank below is
+    # the available series for this scouting card.
+    _graphic_header(img, draw, headline="AHEAD OF THE CURVE", subtitle=subtitle, decorative_curve=False)
 
     # Identity row — flat panel, name leads (no monogram). Value folds into an
     # app-style faint-teal chip (label over number), not a separate boxed module.
@@ -4002,26 +4006,7 @@ def _dynasty_statcast_card_items(context):
     return items
 
 
-def _dynasty_value_preset_items(row):
-    value_by_preset = getattr(row, "value_by_preset", None)
-    if not isinstance(value_by_preset, dict) or not value_by_preset:
-        return []
-    labels = {
-        "5x5": "5x5",
-        "sv_hld": "SV+HLD",
-        "7x7": "7x7",
-        "7x7_ops": "7x7 OPS",
-        "points": "PTS",
-    }
-    items = []
-    for preset_id in ("5x5", "sv_hld", "7x7", "7x7_ops", "points"):
-        value = value_by_preset.get(preset_id)
-        if isinstance(value, (int, float)):
-            items.append((labels.get(preset_id, preset_id.upper()), f"{float(value):.1f}"))
-    return items
-
-
-def _dynasty_confidence_lines(row):
+def _dynasty_confidence_lines(row, *, include_range=True):
     confidence = getattr(row, "confidence", None)
     if not isinstance(confidence, dict):
         return []
@@ -4029,7 +4014,7 @@ def _dynasty_confidence_lines(row):
     level = _format_context_label(confidence.get("level"))
     if level:
         lines.append(f"{level} confidence")
-    if not getattr(row, "is_prospect", False):
+    if include_range and not getattr(row, "is_prospect", False):
         value_range = confidence.get("range") or {}
         low = value_range.get("low")
         high = value_range.get("high")
@@ -4171,8 +4156,8 @@ def _dynasty_card_read(row, context):
         return scouting
 
     sentences = []
-    rank = getattr(row, "dynasty_rank", None)
-    value = getattr(row, "dynasty_value", None)
+    rank = context.get("headline_rank", getattr(row, "dynasty_rank", None))
+    value = context.get("headline_value", getattr(row, "dynasty_value", None))
     role_profile = context.get("role_profile")
     if not isinstance(role_profile, dict):
         role_profile = {}
@@ -4321,7 +4306,7 @@ def _snapshot_availability_status_sentence(row):
 def _card_value_fields(mode, row, context):
     """Mode-switched values for the shared player card renderer."""
     if mode == "dynasty":
-        subtitle = "dynasty value + MLB Statcast context"
+        subtitle = f"{context.get('preset_label') or 'Standard 5×5'} dynasty value"
         generated = _editorial_date(dd_store.generated_at)
         if generated:
             subtitle = f"{subtitle} - {generated}"
@@ -4334,11 +4319,9 @@ def _card_value_fields(mode, row, context):
             ]
             if piece
         )
-        value_notes = _dynasty_confidence_lines(row)
-        preset_items = _dynasty_value_preset_items(row)
-        if preset_items:
-            value_notes.append(" / ".join(f"{label} {val}" for label, val in preset_items[:2]))
-        momentum_label = _value_momentum_label(row, for_chart=True)
+        preset = context.get("active_preset")
+        value_notes = _dynasty_confidence_lines(row, include_range=preset in (None, "5x5"))
+        momentum_label = _value_momentum_label(row, for_chart=True, preset=preset)
         return {
             "headline": "DYNASTY VALUE CARD",
             "subtitle": subtitle,
@@ -4349,7 +4332,7 @@ def _card_value_fields(mode, row, context):
             "value_notes": value_notes,
             "read_label": "THE DYNASTY READ",
             "read_text": _dynasty_card_read(row, context),
-            "category_summary": context.get("dyn_category_summary"),
+            "category_summary": None,
             "footer_note": "Dynasty value context. Statcast bars are vs MLB league percentiles.",
         }
     if mode == "redraft":
@@ -4422,12 +4405,14 @@ def _player_value_card_png(row, context, mode):
     fields = _card_value_fields(mode, row, context)
     statcast_items = _dynasty_statcast_card_items(context)
 
+    history = chart_value_history(row, context.get("active_preset")) if mode == "dynasty" else movement_value_history(row)
     _graphic_header(
         img,
         draw,
         headline=fields["headline"],
         subtitle=fields["subtitle"],
-        value_history=chart_value_history(row) if mode == "dynasty" else movement_value_history(row),
+        value_history=history,
+        decorative_curve=mode != "dynasty",
     )
 
     _graphic_glass_panel(img, draw, (48, 218, 1032, 410), radius=12)
@@ -9911,7 +9896,6 @@ def _build_dynasty_player_detail_context(player_id, args, *, prospect_score_mode
     # so the card scores the safely matched projection app-side.
     dyn_result = None
     dyn_categories = []
-    dyn_category_summary = None
     if matches:
         dyn_cats, dyn_pcats, fit_active = _dynasty_detail_category_state(args)
         # build_config treats an empty side as "use default"; use one
@@ -9933,7 +9917,6 @@ def _build_dynasty_player_detail_context(player_id, args, *, prospect_score_mode
                 category for category in dyn_categories
                 if category.id in requested
             ]
-        dyn_category_summary = _dynasty_category_summary(dyn_cats, dyn_pcats)
 
     prospect_score_mode = prospect_score_mode and dd_row.is_prospect
     active_preset = _active_value_preset(args)
@@ -9943,6 +9926,9 @@ def _build_dynasty_player_detail_context(player_id, args, *, prospect_score_mode
         and dd_row.value_is_league_tuned(active_preset)
     )
     consensus_rank, board_count = _card_consensus(dd_row, artifact_context.get("ahead_of_consensus"))
+    share_params = {key: args.getlist(key) for key in ("cats", "pcats", "fit_cats") if args.getlist(key)}
+    if active_preset:
+        share_params["preset"] = active_preset
     context = {
         "row": dd_row,
         "prospect_score_mode": prospect_score_mode,
@@ -9958,8 +9944,8 @@ def _build_dynasty_player_detail_context(player_id, args, *, prospect_score_mode
         "preset_label": _TRADE_PRESET_LABELS.get(active_preset) if tuned else None,
         "dyn_result": dyn_result,
         "dyn_categories": dyn_categories,
-        "dyn_category_summary": dyn_category_summary,
-        "spark": build_spark(chart_value_history(dd_row)),
+        "player_share_query": urlencode(share_params, doseq=True),
+        "spark": None if prospect_score_mode else build_spark(chart_value_history(dd_row, active_preset)),
         "mlb_stats": mlb_stats,
         "mlb_stats_actual": mlb_stats_actual,
         "mlb_stats_ros": mlb_stats_ros,
@@ -9970,7 +9956,7 @@ def _build_dynasty_player_detail_context(player_id, args, *, prospect_score_mode
         "card_consensus_count": board_count,
         "format_ranks": (
             format_ranks_for(getattr(dd_row, "mlbam_id", None))
-            if dd_row.is_prospect else []
+            if prospect_score_mode else []
         ),
     }
     context.update(prospect_context)
@@ -10489,16 +10475,17 @@ def dynasty_player_card_preview(player_id):
     suffix = f"?{query}" if query else ""
     png_url = f"/dynasty/player-card/{escape(player_id)}.png{suffix}"
     page_url = f"/dynasty/player-card/{player_id}{suffix}"
+    score_label = context.get("preset_label") or "Standard 5×5"
     html = build_share_preview_html(
         title=f"{row.name} | Dynasty Value Card",
-        subtitle=f"{row.name} - dynasty value + MLB Statcast context",
+        subtitle=f"{row.name} · {score_label} dynasty value",
         png_url=png_url,
         filename=filename,
         public_png_url=_public_url(png_url),
         public_page_url=_public_url(page_url),
-        description=f"{row.name} ValuCast dynasty card with value, MLB Statcast context, and category fit.",
-        image_alt=f"{row.name} ValuCast dynasty player card",
-        back_url="/?mode=dd_dynasty",
+        description=f"{row.name}'s dynasty value and rank for {score_label}.",
+        image_alt=f"{row.name} dynasty value card for {score_label}",
+        back_url=_board_url("dd_dynasty", request.args),
         back_label="Back to dynasty",
         preliminary=row.is_prospect and _prospect_publication_status() == "preliminary",
     )
