@@ -276,6 +276,27 @@ _UNCALIBRATED_PROJECTION_CLAIM_RE = re.compile(
 )
 
 
+_SPIN_METRIC = r"\b(?:(?:fb|fastball|curve|curveball) )?(?:spin(?:[ -]rate)?|rpm)\b"
+_SPIN_GRADE = re.compile(
+    rf"\b(?:elite|fringe|solid|soft|well below[ -]average) {_SPIN_METRIC}"
+    rf"|\bplus {_SPIN_METRIC} at the \d+(?:st|nd|rd|th) percentile"
+    rf"|\b(?:points (?:first )?to|loudest Statcast mark is|balanced, led by) "
+    rf"(?:(?:above|below)[ -])?average {_SPIN_METRIC} \(\d+(?:st|nd|rd|th) pct\)"
+    rf"|{_SPIN_METRIC}(?: at the \d+(?:st|nd|rd|th) (?:pct|percentile))? "
+    r"(?:(?:is|as) )?(?:(?:a|the|his|its) )?(?:clearest )?"
+    r"(?:drag|weapon|separator|strength|weakness|elite|fringe|carries|pulls (?:it|down))\b",
+    re.IGNORECASE,
+)
+
+
+def supported_scouting_sentences(text: str, player_type: str | None) -> str:
+    """Remove old MLB spin-as-performance claims while keeping measured RPM and other observations."""
+    if player_type != "mlb" or not _SPIN_GRADE.search(text):
+        return text
+    sentences = re.split(r"(?<=[.!?])\s+", text)
+    return " ".join(sentence for sentence in sentences if not _SPIN_GRADE.search(sentence))
+
+
 def uncalibrated_projection_claims(text: str) -> list[str]:
     """Outcome language that turns qualitative prospect scenarios into probabilities."""
     return [

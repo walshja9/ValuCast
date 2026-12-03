@@ -144,7 +144,9 @@ class StatcastStore:
                     "pct": p,
                     "raw": raw if isinstance(raw, (int, float)) else None,
                     "display": format_raw(key, raw),
-                    "color": percentile_color(p),
+                    "positional": key in _SPINS,
+                    "sample_unavailable": key == "chase_percent" and raw is not None,
+                    "color": percentile_color(50 if key in _SPINS else p),
                 })
         return rows
 

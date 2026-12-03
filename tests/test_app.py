@@ -3727,6 +3727,13 @@ class TestPlateDisciplineCardRows(unittest.TestCase):
         self.assertIsNone(by_key["swing_pct"]["pct"])   # renderer draws no chip
         self.assertEqual(by_key["swstr_pct"]["pct"], 83)
 
+    def test_chase_opportunities_carry_through_to_png_rows(self):
+        group = self._group()
+        chase = next(m for m in group["metrics"] if m["key"] == "chase_pct")
+        chase["sample"] = "3/19 out-of-zone pitches"
+        metrics = app_module._prospect_discipline_card_rows([group])[0]["metrics"]
+        self.assertEqual(next(m["sample"] for m in metrics if m["key"] == "chase_pct"), chase["sample"])
+
     def test_positional_flag_carries_through_to_png_rows(self):
         # Audit F2: the store marks contextual metrics positional (a cohort
         # position, not a grade) and the web card renders them neutral. The PNG

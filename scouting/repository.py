@@ -12,8 +12,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from scouting import report_generator
-from scouting.mlb_read import build_mlb_scouting_read, stat_line_stats
-from scouting.voice import handedness_problems, sample_context_stale, validate_report_text
+from scouting.mlb_read import build_mlb_scouting_read, is_scouting_performance_metric, stat_line_stats
+from scouting.voice import handedness_problems, sample_context_stale, supported_scouting_sentences, validate_report_text
 from web.statcast_store import StatcastStore
 from web.public_snapshot_store import PublicSnapshotStore
 from web import prospect_percentiles
@@ -106,7 +106,7 @@ def _valid_llm_text(report: dict) -> str | None:
         else:
             llm["problems"] = {"handedness_problems": handedness}
         return None
-    return text or None
+    return supported_scouting_sentences(text, report.get("player_type")) or None
 
 
 def _publish_report_fields(reports: list[dict]) -> dict:
@@ -120,7 +120,9 @@ def _publish_report_fields(reports: list[dict]) -> dict:
             report["published_report_source"] = "llm"
             llm_count += 1
         else:
-            report["published_report"] = str(report.get("report") or "").strip()
+            report["published_report"] = supported_scouting_sentences(
+                str(report.get("report") or "").strip(), report.get("player_type")
+            )
             report["published_report_source"] = "deterministic"
             deterministic_count += 1
     return {
@@ -180,7 +182,7 @@ def _statcast_grounding_groups(display_groups) -> list[dict]:
             continue
         metrics = []
         for metric in group.get("metrics") or ():
-            if not isinstance(metric, dict):
+            if not isinstance(metric, dict) or not is_scouting_performance_metric(metric):
                 continue
             pct = metric.get("pct")
             if not isinstance(pct, (int, float)):

@@ -295,6 +295,7 @@
                         </div>
                         {% endif %}
                         <span class="profile-bar-value">{{ metric.display }}</span>
+                        {% if metric.sample %}<small class="profile-bar-caption">{{ metric.sample }}</small>{% endif %}
                     </div>
                     {% endfor %}
                 </div>
@@ -346,7 +347,7 @@
                 {% if aaa_pitch_shape.outcomes %}
                 <div class="aaa-statcast-outcomes">
                     {% for o in aaa_pitch_shape.outcomes %}
-                    <span class="aaa-statcast-outcome"><b>{{ o.label }}</b> {{ o.value }}</span>
+                    <span class="aaa-statcast-outcome"><b>{{ o.label }}</b> {{ o.value }}{% if o.opportunities %} <small>({{ o.opportunities }})</small>{% endif %}</span>
                     {% endfor %}
                 </div>
                 {% endif %}
@@ -358,7 +359,7 @@
                 {% if has_aaa_pitch_shape %}<h5>Contact Quality</h5>{% endif %}
                 <div class="aaa-statcast-outcomes">
                     {% for r in aaa_contact_quality.rows %}
-                    <span class="aaa-statcast-outcome"><b>{{ r.label }}</b> {{ r.value }}</span>
+                    <span class="aaa-statcast-outcome"><b>{{ r.label }}</b> {{ r.value }}{% if r.opportunities %} <small>({{ r.opportunities }})</small>{% endif %}</span>
                     {% endfor %}
                 </div>
                 {# n_bip counts ALL balls in play (the old "tracked balls in play" label

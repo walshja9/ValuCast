@@ -171,3 +171,20 @@ def test_empty_record_yields_no_section(tmp_path):
     path = _write_artifact(tmp_path, pitchers={"1": {"n_pitches": 300}})
     store = AaaStatcastStore(path=path)
     assert store.pitch_shape_for("1") == {}
+
+
+def test_chase_opportunities_are_source_specific_and_optional(tmp_path):
+    pitcher, hitter = _pitcher(), _hitter()
+    pitcher["overall"].update(chase_pct=25, out_swings=3, out_pitches=12)
+    hitter.update(chase_pct=0, out_swings=0, out_pitches=11)
+    invalid = {**hitter, "out_swings": 12}
+    path = _write_artifact(tmp_path, pitchers={"1": pitcher}, hitters={"1": hitter, "2": _hitter(), "3": invalid})
+    store = AaaStatcastStore(path=path)
+
+    def chase(rows):
+        return next(r for r in rows if r["key"] == "chase_pct")
+
+    assert chase(store.pitch_shape_for("1")["outcomes"])["opportunities"] == "3 swings / 12 out-of-zone pitches"
+    assert chase(store.contact_quality_for("1")["rows"])["opportunities"] == "0 swings / 11 out-of-zone pitches"
+    for player in ("2", "3"):
+        assert chase(store.contact_quality_for(player)["rows"])["opportunities"] == "Opportunity counts unavailable"
