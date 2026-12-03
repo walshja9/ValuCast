@@ -204,13 +204,17 @@ def test_htmx_fragment_requests_are_not_pageviews(metrics_client):
     assert store.summary(days=1)["pageviews"]["total"] == 0
 
 
-def test_pageview_stores_route_pattern_not_raw_path(metrics_client):
+def test_pageview_stores_route_pattern_not_raw_path(metrics_client, monkeypatch):
     client, store = metrics_client
-    resp = client.get("/prospects/archive/2019-01-01")   # full page even for unknown dates
-    assert resp.status_code == 200
+    # Exercise the real Flask URL rule and metrics hook with an invented private
+    # identifier. Rendering a valuation card is unrelated to this privacy check.
+    monkeypatch.setitem(client.application.view_functions, "player_detail",
+                        lambda player_id: "<html>Player</html>")
+    response = client.get("/player/example-private-id?mode=dd_dynasty")
+    assert response.status_code == 200
     routes = [r["route"] for r in store.summary(days=1)["pageviews"]["by_route"]]
-    assert "/prospects/archive/<date>" in routes
-    assert all("2019-01-01" not in r for r in routes)
+    assert "/player/<player_id>" in routes
+    assert all("example-private-id" not in route for route in routes)
 
 
 def test_static_health_bots_and_404s_not_recorded(metrics_client):
@@ -324,40 +328,12 @@ def test_metrics_js_recognizes_share_surfaces_centrally(metrics_client):
         assert marker in js
 
 
-def test_buys_export_button_is_tagged():
-    # Review F4: the Buys graphic is generated client-side (html2canvas), so
-    # the export button itself must carry the share_card tag.
-    text = (Path(__file__).resolve().parents[1] / "templates" / "buys.html"
-            ).read_text(encoding="utf-8")
-    assert 'id="buys-export-btn"' in text
-    assert 'data-metric="share_card"' in text
-
-
-def test_trade_template_controls_are_untagged():
-    # Review F5: no per-control trade tags — form tweaks and one-sided adds
-    # are not "trade analyzer used". The server records the event only when a
-    # verdict is produced.
-    text = (Path(__file__).resolve().parents[1] / "templates" / "trade.html"
-            ).read_text(encoding="utf-8")
-    assert "data-metric" not in text
-
-
-def test_trade_verdict_records_trade_analyzer(metrics_client):
+def test_retired_trade_links_record_no_usage(metrics_client):
     client, store = metrics_client
-    from app import dd_store
-    rows = dd_store.get_all()
-    resp = client.get(f"/trade?give={rows[0].id}&get={rows[1].id}")
-    assert resp.status_code == 200
-    assert store.summary(days=1)["clicks"].get("trade_analyzer") == 1
-
-
-def test_trade_without_verdict_records_no_usage(metrics_client):
-    client, store = metrics_client
-    from app import dd_store
-    rows = dd_store.get_all()
-    assert client.get("/trade").status_code == 200
-    assert client.get(f"/trade?give={rows[0].id}").status_code == 200
-    assert store.summary(days=1)["clicks"] == {}
+    assert client.get("/trade?give=example&get=other").status_code == 404
+    summary = store.summary(days=1)
+    assert summary["clicks"] == {}
+    assert summary["pageviews"]["total"] == 0
 
 
 def test_disabled_store_sets_no_cookie(tmp_path, monkeypatch):

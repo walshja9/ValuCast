@@ -193,7 +193,7 @@ class TestSourceSelection(unittest.TestCase):
         self.assertIn(b'Public MLB statistics', body)            # provenance table row
         self.assertIn(b'Savant xBA/xSLG', body)
         self.assertIn(b'ValuCast H+P v1', body)
-        self.assertIn(b'June 2026', body)
+        self.assertIn(b'Scorecard generated ', body)
         self.assertIn(b'not an apples-to-apples', body)
         self.assertNotIn(b'0.87', body)                          # no internal corr leak
 

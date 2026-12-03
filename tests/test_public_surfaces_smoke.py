@@ -14,17 +14,16 @@ from app import app
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 
 PNG_ROUTES = (
-    "/buys/share-card.png",
-    "/farms/share-card.png",
-    "/map/share-card.png",
+    "/dynasty/share-card.png?limit=20",
+    "/redraft/share-card.png?limit=20",
     "/prospects/share-card.png?limit=20",
 )
 
 HTML_ROUTES = (
-    "/prospects/buys",
-    "/dynasty/map",
-    "/prospects/backfields",
-    "/farms",
+    "/dynasty",
+    "/prospects",
+    "/redraft",
+    "/methodology",
     "/?mode=prospects&preset=dd_7x7&rank_by=league",
     "/?mode=prospects&preset=roto_5x5&rank_by=league",
     "/?mode=prospects&preset=zzz&rank_by=league",
@@ -50,8 +49,7 @@ class TestPublicSurfacesSmoke(unittest.TestCase):
                 self.assertEqual(self.client.get(route).status_code, 200)
 
     def test_prospect_player_detail_renders(self):
-        """A prospect /player/<id> must stay 200 with the Ahead of the Curve
-        badge surface live — guards the divergence chip + backfields wiring."""
+        """The embedded player card must still render with a real prospect row."""
         if not self._dd_ready():
             self.skipTest("DD feed not available")
         from app import _prospect_rows
@@ -61,7 +59,7 @@ class TestPublicSurfacesSmoke(unittest.TestCase):
             self.skipTest("no prospect rows available in this checkout")
         player_id = rows[0].id
         # The full-page request redirects to search by design; the card itself
-        # renders on the HTMX partial request, which is what carries the chip.
+        # renders on the HTMX partial request.
         response = self.client.get(
             f"/player/{player_id}?mode=prospects",
             headers={"HX-Request": "true"},
@@ -74,17 +72,18 @@ class TestPublicSurfacesSmoke(unittest.TestCase):
         for route in PNG_ROUTES:
             with self.subTest(route=route):
                 response = self.client.get(route)
-                # Buys can be a clean 503 when the governor hasn't approved the
-                # board — a legitimate temporary state, not a build failure. It
-                # must still never crash, and any 200 must be a real PNG.
-                if route.startswith("/buys/") and response.status_code == 503:
-                    continue
                 self.assertEqual(response.status_code, 200)
                 self.assertEqual(response.data[:8], PNG_MAGIC)
                 self.assertIn("image/png", response.content_type)
 
+    def test_retired_public_surfaces_stay_unavailable(self):
+        for path in ("/prospects/buys", "/dynasty/map", "/prospects/backfields", "/farms",
+                     "/buys/share-card.png", "/farms/share-card.png", "/map/share-card.png"):
+            with self.subTest(path=path):
+                self.assertEqual(self.client.get(path, follow_redirects=False).status_code, 404)
+
     def test_health_ready_ignores_buys_block(self):
-        """A governor block on Buys must NOT fail readiness: Board/Map/Scouting
+        """A governor block on Buys must NOT fail readiness: the surviving boards
         still serve, so Render keeps the deploy healthy. Guards the decoupling."""
         import app as app_module
 

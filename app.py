@@ -72,11 +72,6 @@ from web.statcast_store import StatcastStore
 from web.pitch_discipline_store import PitchDisciplineStore
 from web.aaa_statcast_store import AaaStatcastStore
 from web.rank_history_store import RankHistoryStore
-from web.board_time_machine_store import (
-    EPOCH_DATE as BOARD_TM_EPOCH_DATE,
-    BoardTimeMachineStore,
-    nearest_board_date,
-)
 from web.player_links import build_player_links
 from web.search_fold import fold as fold_search
 from web.prospect_league_ranks import format_ranks_for
@@ -167,7 +162,7 @@ _CSP_POLICY = (
     "connect-src 'self'; "
     "form-action 'self'"
 )
-_PROSPECT_CARD_VERSION = "current-skills-2"
+_PROSPECT_CARD_VERSION = "current-skills-3"
 _RECEIPTS_CARD_VERSION = "aggregate-1"
 _PNG_CACHE_MAX = 32  # ~32 x ~0.5MB PNGs: bound worst-case RAM on the 512MB Render box
 _PNG_CACHE: OrderedDict[tuple, tuple[bytes, dict[str, str]]] = OrderedDict()
@@ -288,7 +283,7 @@ def _png_cache_key():
 
 @app.before_request
 def _serve_cached_png():
-    if app.config.get("TESTING"):
+    if request.url_rule is None or app.config.get("TESTING"):
         return None
     key = _png_cache_key()
     if key is None:
@@ -586,14 +581,6 @@ def _home_board_mode(args):
     return "dd_dynasty"
 
 
-def _trade_nav_url(args, preset):
-    if not any(k in args for k in ("preset", "cats", "pcats", *_BOUNDS)):
-        return "/trade"
-    settings = parse_league_settings(args)
-    return "/trade?" + urlencode({"league": 1, "preset": preset or "5x5",
-                                  "teams": settings.teams, "roster": settings.roster, "pslots": settings.pslots})
-
-
 # Per-category projected-stat formatting for the rankings columns.
 _RATE_3DP = {"AVG", "OBP", "SLG", "OPS"}            # .280
 _RATE_2DP = {"ERA", "WHIP", "K_BB", "K_9", "BB_9"}  # 3.24
@@ -705,11 +692,6 @@ aaa_statcast_store = AaaStatcastStore()
 # re-baselines), so the trend proves early calls even after a re-baseline. Missing
 # artifact -> no rank-trend section. NEVER a value/rank/buy/AOTC input.
 rank_history_store = RankHistoryStore()
-
-# Board Time Machine (plan 026): fail-soft reader over the committed daily
-# rank_v1 board archive. DISPLAY-ONLY replay of an archived artifact — never a
-# value input; consensus stays aggregate median + board count only (ToS).
-board_time_machine_store = BoardTimeMachineStore()
 
 # Committed FanGraphs FV + tool-grade snapshot (The Board) for player cards.
 # Display-only scouting reference; never feeds rank/value/score (independence).
@@ -1108,8 +1090,8 @@ def _buy_spark_label(spark: dict | None) -> str:
     return f"{direction} {delta:+.1f}{suffix}"
 
 
-def _value_momentum_label(row, *, for_chart=False) -> str:
-    history = chart_value_history(row) if for_chart else movement_value_history(row)
+def _value_momentum_label(row, *, for_chart=False, preset=None) -> str:
+    history = chart_value_history(row, preset) if for_chart else movement_value_history(row)
     return _buy_spark_label(build_spark(history))
 
 
@@ -2016,13 +1998,7 @@ def _prospect_publication_status():
 def _prospect_publication_context():
     return {
         "prospect_preliminary": _prospect_publication_status() == "preliminary",
-        "prospect_surface": request.endpoint in {
-            "index", "board_time_machine", "front_office_report", "intelligence_hub",
-            "scouting_reports", "backfields", "backfields_team", "farms",
-            "backfields_team_share_card", "value_map", "trade", "movers", "gaps",
-            "discipline_leaders", "ledger", "receipts", "forward_scoreboard",
-            "cards_gallery", "buys",
-        },
+        "prospect_surface": request.endpoint == "index",
     }
 
 
@@ -2754,6 +2730,7 @@ def _graphic_header(
     extra_line=None,
     tagline="Independent prospect intelligence",
     value_history=None,
+    decorative_curve=True,
 ):
     text = _GRAPHIC_PALETTE["text"]
     muted = _GRAPHIC_PALETTE["muted"]
@@ -2762,15 +2739,16 @@ def _graphic_header(
     # Compact brand lockup, not a billboard. Prospect and player graphics use
     # the company positioning by default; named products override it explicitly.
     # (headline arg kept for call-site compatibility.)
-    _graphic_brand_curve(img, draw, value_history=value_history)
+    spark = build_spark(value_history) if value_history else None
+    if spark or decorative_curve:
+        _graphic_brand_curve(img, draw, value_history=value_history)
     _paste_brand_mark(img, 48, 42, size=52)
     _draw_glass_text(img, draw, (116, 48), "VALUCAST", _graphic_font(28, bold=True))
     draw.text((118, 86), tagline, fill=muted, font=_graphic_font(18, bold=True))
     # When the brand curve is a real form curve, caption its movement.
-    spark = build_spark(value_history) if value_history else None
     if spark:
         accent = green if spark.get("direction") == "up" else _GRAPHIC_PALETTE.get("clay", (208, 116, 92)) if spark.get("direction") == "down" else muted
-        draw.text((560, 132), f'FORM  {spark["delta"]:+.1f} over {spark["window_days"]}d', fill=accent, font=_graphic_font(14, bold=True))
+        draw.text((560, 132), f'VALUE  {spark["delta"]:+.1f} over {spark["window_days"]}d', fill=accent, font=_graphic_font(14, bold=True))
     sub_font = _graphic_font(22)
     draw.text((48, 152), _graphic_fit_text(draw, subtitle, sub_font, 940), fill=text, font=sub_font)
     if extra_line:
@@ -3670,7 +3648,9 @@ def _prospect_player_card_png(row):
     generated = _editorial_date(dd_store.generated_at)
     if generated:
         subtitle = f"{subtitle} - {generated}"
-    _graphic_header(img, draw, headline="AHEAD OF THE CURVE", subtitle=subtitle, value_history=getattr(row, "value_history", None))
+    # The recorded history is a dynasty value. The dated scouting rank below is
+    # the available series for this scouting card.
+    _graphic_header(img, draw, headline="AHEAD OF THE CURVE", subtitle=subtitle, decorative_curve=False)
 
     # Identity row — flat panel, name leads (no monogram). Value folds into an
     # app-style faint-teal chip (label over number), not a separate boxed module.
@@ -4016,26 +3996,7 @@ def _dynasty_statcast_card_items(context):
     return items
 
 
-def _dynasty_value_preset_items(row):
-    value_by_preset = getattr(row, "value_by_preset", None)
-    if not isinstance(value_by_preset, dict) or not value_by_preset:
-        return []
-    labels = {
-        "5x5": "5x5",
-        "sv_hld": "SV+HLD",
-        "7x7": "7x7",
-        "7x7_ops": "7x7 OPS",
-        "points": "PTS",
-    }
-    items = []
-    for preset_id in ("5x5", "sv_hld", "7x7", "7x7_ops", "points"):
-        value = value_by_preset.get(preset_id)
-        if isinstance(value, (int, float)):
-            items.append((labels.get(preset_id, preset_id.upper()), f"{float(value):.1f}"))
-    return items
-
-
-def _dynasty_confidence_lines(row):
+def _dynasty_confidence_lines(row, *, include_range=True):
     confidence = getattr(row, "confidence", None)
     if not isinstance(confidence, dict):
         return []
@@ -4043,7 +4004,7 @@ def _dynasty_confidence_lines(row):
     level = _format_context_label(confidence.get("level"))
     if level:
         lines.append(f"{level} confidence")
-    if not getattr(row, "is_prospect", False):
+    if include_range and not getattr(row, "is_prospect", False):
         value_range = confidence.get("range") or {}
         low = value_range.get("low")
         high = value_range.get("high")
@@ -4185,8 +4146,8 @@ def _dynasty_card_read(row, context):
         return scouting
 
     sentences = []
-    rank = getattr(row, "dynasty_rank", None)
-    value = getattr(row, "dynasty_value", None)
+    rank = context.get("headline_rank", getattr(row, "dynasty_rank", None))
+    value = context.get("headline_value", getattr(row, "dynasty_value", None))
     role_profile = context.get("role_profile")
     if not isinstance(role_profile, dict):
         role_profile = {}
@@ -4335,7 +4296,7 @@ def _snapshot_availability_status_sentence(row):
 def _card_value_fields(mode, row, context):
     """Mode-switched values for the shared player card renderer."""
     if mode == "dynasty":
-        subtitle = "dynasty value + MLB Statcast context"
+        subtitle = "Dynasty value"
         generated = _editorial_date(dd_store.generated_at)
         if generated:
             subtitle = f"{subtitle} - {generated}"
@@ -4348,11 +4309,9 @@ def _card_value_fields(mode, row, context):
             ]
             if piece
         )
-        value_notes = _dynasty_confidence_lines(row)
-        preset_items = _dynasty_value_preset_items(row)
-        if preset_items:
-            value_notes.append(" / ".join(f"{label} {val}" for label, val in preset_items[:2]))
-        momentum_label = _value_momentum_label(row, for_chart=True)
+        preset = context.get("active_preset")
+        value_notes = _dynasty_confidence_lines(row, include_range=preset in (None, "5x5"))
+        momentum_label = _value_momentum_label(row, for_chart=True, preset=preset)
         return {
             "headline": "DYNASTY VALUE CARD",
             "subtitle": subtitle,
@@ -4363,7 +4322,7 @@ def _card_value_fields(mode, row, context):
             "value_notes": value_notes,
             "read_label": "THE DYNASTY READ",
             "read_text": _dynasty_card_read(row, context),
-            "category_summary": context.get("dyn_category_summary"),
+            "category_summary": None,
             "footer_note": "Dynasty value context. Statcast bars are vs MLB league percentiles.",
         }
     if mode == "redraft":
@@ -4436,12 +4395,14 @@ def _player_value_card_png(row, context, mode):
     fields = _card_value_fields(mode, row, context)
     statcast_items = _dynasty_statcast_card_items(context)
 
+    history = chart_value_history(row, context.get("active_preset")) if mode == "dynasty" else movement_value_history(row)
     _graphic_header(
         img,
         draw,
         headline=fields["headline"],
         subtitle=fields["subtitle"],
-        value_history=chart_value_history(row) if mode == "dynasty" else movement_value_history(row),
+        value_history=history,
+        decorative_curve=mode != "dynasty",
     )
 
     _graphic_glass_panel(img, draw, (48, 218, 1032, 410), radius=12)
@@ -4593,12 +4554,15 @@ def _build_dynasty_context(args, *, full_export=False):
     row_limit = None if full_export or args.get("limit") == "all" else 200
     rows = rows[:row_limit]
     dynasty_dollars, tiers = _dynasty_metadata(settings, preset=active_preset)
-    summary = f"{settings.summary()} · {_dynasty_category_summary(cats, pcats)}"
+    scoring_label = "Standard 5×5" if active_preset in (None, "5x5") else _TRADE_PRESET_LABELS[active_preset].replace("x", "×")
+    summary = f"{settings.summary()} · {scoring_label}"
+    if custom_cats_active:
+        summary += f" · {_dynasty_category_summary(cats, pcats)} season categories"
     return {
         "mode": "dd_dynasty",
         "player_link_query": urlencode({"mode": "dd_dynasty", **_board_link_params(args)}, doseq=True),
         "dynasty_value_preset_labels": _TRADE_PRESET_LABELS,
-        "trade_nav_url": _trade_nav_url(args, active_preset),
+        "dynasty_scoring_label": scoring_label,
         "pool": pool,
         "position": position,
         "search": search,
@@ -5484,139 +5448,6 @@ def methodology():
         hit_weights=",".join(str(w) for w in hp.season_weights),
         hit_n_reg=int(hp.n_reg), pit_n_reg=int(pp.n_reg), worked=worked,
         pct=lambda r: round((1 - r) * 100, 1),
-        # Board Time Machine comparability boundary — imported epoch, never a
-        # hardcoded date (plan 026: a future re-baseline moves the copy too).
-        board_tm_epoch_date=BOARD_TM_EPOCH_DATE,
-    )
-
-
-@app.route("/glossary", alias=True)
-@app.route("/methodology/glossary")
-def glossary():
-    """Plain-language metric definitions. Missing/corrupt copy fails soft."""
-    registry = _load_artifact(GLOSSARY_PATH) or {}
-    return render_template(
-        "glossary.html",
-        glossary_page=True,
-        terms=registry.get("terms") or [],
-        principle=registry.get("principle"),
-        as_of=registry.get("generated_at"),
-        models_page_available=any(
-            str(rule) == "/models" for rule in app.url_map.iter_rules()
-        ),
-    )
-
-
-@app.route("/front-office")
-def front_office_report():
-    path = Path(__file__).parent / "data" / "models" / "valucast_front_office_report.json"
-    try:
-        report = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        report = None
-    return render_template("front_office.html", report=report)
-
-
-_MODEL_REGISTRY_PATH = (
-    Path(__file__).parent / "data" / "models" / "valucast_model_registry.json"
-)
-
-
-@app.route("/models")
-def models_registry():
-    """Public Model Verdicts registry (plan 024): every ValuCast model/subsystem
-    with an honest four-way verdict, each row citing a committed evidence
-    artifact. The model-level accountability layer next to the call-level ledgers
-    (/ledger, /receipts). Fail-soft: a missing/corrupt registry renders an
-    unavailable state, never a 500.
-
-    Per-row EVIDENCE UNAVAILABLE distinction (plan 024 STOP condition): a row
-    whose declared evidence artifact fails to load at request time is flagged
-    ``evidence_unavailable`` so the page can render a broken-link error state
-    (clay token + distinct glyph), never a benign "no data yet" message.
-    """
-    reg = _load_artifact(_MODEL_REGISTRY_PATH) or {}
-    entries = []
-    for entry in reg.get("entries") or ():
-        evidence = entry.get("evidence")
-        art = _load_artifact(Path(__file__).parent / evidence) if evidence else None
-        entries.append({
-            **entry,
-            "as_of": (art or {}).get("generated_at"),
-            # Declared an evidence path but it did not load -> broken link, not
-            # "pending". A row with no evidence path at all is malformed and also
-            # flagged (the validator forbids it, but the page must never lie).
-            "evidence_unavailable": bool(evidence) and art is None,
-        })
-    counts: dict[str, int] = {}
-    for entry in entries:
-        counts[entry.get("verdict")] = counts.get(entry.get("verdict"), 0) + 1
-    return render_template(
-        "models.html",
-        models_page=True,
-        entries=entries,
-        verdict_counts=counts,
-        verdict_definitions=reg.get("verdict_definitions") or {},
-        as_of=reg.get("generated_at"),
-    )
-
-
-_BOARD_TM_DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
-
-
-@app.route("/board", alias=True)
-@app.route("/board/<date>", alias=True)
-@app.route("/prospects/archive")
-@app.route("/prospects/archive/<date>")
-def board_time_machine(date=None):
-    """Public Board Time Machine (plan 026): replay the prospect board exactly as
-    it stood on any committed archive date. Server-rendered from the daily
-    rank_v1 snapshots; reads ONE archive file per request.
-
-    Honesty edges: the as-of date is stated prominently; pre-epoch dates carry a
-    pre-baseline disclosure; an unknown/unreadable date renders an explicit
-    unavailable state listing the real archive range (200 honest body, never a
-    500, never a silently substituted neighbor). The <date> param is shape-checked
-    AND allowlisted against the actual archive listing before any file read.
-    """
-    dates = board_time_machine_store.available_dates()
-    picked = request.args.get("date")
-    if date is None and picked:
-        if picked in dates:
-            # The plain form GET (?date=...) canonicalizes to the dated archive.
-            query = urlencode([(k, v) for k, v in request.args.items(multi=True) if k != "date"])
-            return redirect(f"/prospects/archive/{picked}" + (f"?{query}" if query else ""))
-        date = picked
-    if date is None and dates:
-        date = dates[-1]  # /board -> latest committed board
-    board = None
-    if date and _BOARD_TM_DATE_RE.fullmatch(date) and date in dates:
-        board = board_time_machine_store.board_for(date)
-    if board is None:
-        return render_template(
-            "board_time_machine.html",
-            unavailable=True,
-            requested=date,
-            available_dates=dates,
-            nearest=nearest_board_date(date, dates),
-            board=None,
-            date=None,
-            quality="unavailable",
-            epoch_date=BOARD_TM_EPOCH_DATE,
-        )
-    # Prev/next step through available_dates (adjacent archive ENTRIES, not
-    # calendar days) so the links are never dead; omitted at either end.
-    idx = dates.index(date)
-    return render_template(
-        "board_time_machine.html",
-        unavailable=False,
-        board=board,
-        date=board["date"],
-        quality=board["quality"],
-        available_dates=dates,
-        epoch_date=BOARD_TM_EPOCH_DATE,
-        prev_date=dates[idx - 1] if idx > 0 else None,
-        next_date=dates[idx + 1] if idx + 1 < len(dates) else None,
     )
 
 
@@ -5639,32 +5470,6 @@ def _load_artifact(path: Path) -> dict | None:
     payload = payload if isinstance(payload, dict) else None
     _ARTIFACT_CACHE[path] = (stamp, payload)
     return payload
-
-
-@app.route("/role-watch")
-def role_watch():
-    if ROLE_WATCH_HOLD:
-        abort(404)
-    payload, problems = validate_playing_time_role_tracker(_ROLE_WATCH_ARTIFACT_PATH)
-    if problems:
-        abort(404)
-    policy = (payload or {}).get("source_policy") or {}
-    validation = (payload or {}).get("validation") or {}
-    profiles = (payload or {}).get("profiles")
-    if (
-        (payload or {}).get("tracker_version") != ROLE_TRACKER_VERSION
-        or validation.get("ready_for_role_context") is not True
-        or policy.get("feeds_live_rank") is not False
-        or policy.get("feeds_live_value") is not False
-        or not isinstance(profiles, list)
-    ):
-        abort(404)
-    rows = role_watch_rows(profiles)
-    return render_template(
-        "role_watch.html",
-        rows=rows,
-        generated_at=payload.get("generated_at"),
-    )
 
 
 def _index_milb_season_stats(payload: dict | None) -> dict[str, list[dict]]:
@@ -5750,177 +5555,6 @@ def _artifact_ready(payload: dict | None, *keys: str) -> bool:
 def _artifact_date(payload: dict | None) -> str | None:
     raw = (payload or {}).get("generated_at") or (payload or {}).get("as_of")
     return str(raw)[:10] if raw else None
-
-
-@app.route("/intelligence")
-def intelligence_hub():
-    root = Path(__file__).parent
-    models = root / "data" / "models"
-    quality = _load_artifact(models / "valucast_quality_governor.json")
-    repository = _load_artifact(models / "valucast_scouting_reports.json")
-    recent_signal = _load_artifact(models / "valucast_recent_signal_report.json")
-    card_audit = _load_artifact(models / "valucast_prospect_card_data_audit.json")
-    role_tracker = _load_artifact(models / "valucast_playing_time_role_tracker.json")
-    hp_sanity = _load_artifact(models / "valucast_hp_promotion_sanity_report.json")
-    hp_paused = not _inhouse_source_current()
-    peak_calibration = _load_artifact(
-        models / "valucast_prospect_peak_projection_calibration.json"
-    )
-    front_office = _load_artifact(models / "valucast_front_office_report.json")
-    pipeline = (
-        (front_office or {}).get("operations_watchlist", {}).get("pipeline_observability")
-        if isinstance((front_office or {}).get("operations_watchlist"), dict)
-        else {}
-    )
-
-    lanes = [
-        {
-            "name": "Scouting Reports",
-            "status": "Ready" if _artifact_ready(repository, "validation", "ready_for_repository") else "Next build",
-            "kicker": "player intelligence",
-            "copy": (
-                "Searchable stat-grounded prospect reads, peak notes, confidence labels, "
-                "and player-card links in one scouting surface."
-            ),
-            "metric": f"{((repository or {}).get('summary') or {}).get('report_count', 0)} reports",
-            "href": "/scouting",
-            "cta": "Open reports",
-        },
-        {
-            "name": "Player Card V2 Visuals",
-            "status": "Live" if _artifact_ready(repository) else "Next build",
-            "kicker": "cards and share graphics",
-            "copy": (
-                "Cards now center the ValuCast read, current percentiles, peak outlook, "
-                "confidence context, and shareable visual summaries."
-            ),
-            "metric": "card v2",
-            "href": "/?mode=prospects",
-            "cta": "Open cards",
-        },
-        {
-            "name": "Recent Signals",
-            "status": "Ready" if _artifact_ready(recent_signal, "validation", "ready_for_recent_signal") else "Collecting",
-            "kicker": "why now",
-            "copy": (
-                "ValuCast archives now publish score and rank movement context, "
-                "so buy graphics and reports can show who is actually moving."
-            ),
-            "metric": (
-                f"{((recent_signal or {}).get('summary') or {}).get('top_mover_count', 0)} movers"
-            ),
-            "href": "/scouting",
-            "cta": "See signals",
-        },
-        {
-            "name": "Prospect Peak Projection V2",
-            "status": "Display only" if _artifact_ready(peak_calibration, "validation", "ready_for_review") else "Collecting",
-            "kicker": "role and ceiling context",
-            "copy": (
-                "Current skill shape is paired with peak role, floor, risk, confidence, "
-                "and bucket watch items. This context does not move live rank or value."
-            ),
-            "metric": (
-                f"{((peak_calibration or {}).get('summary') or {}).get('bucket_count', 0)} buckets"
-            ),
-            "href": "/?mode=prospects",
-            "cta": "View prospects",
-        },
-        {
-            "name": "League Tools",
-            "status": "Live",
-            "kicker": "custom values",
-            "copy": (
-                "Dynasty customization, league import, Category Fit, Value Map, Buys, "
-                "and CSV export are the bridge from model output to league decisions."
-            ),
-            "metric": "custom league settings",
-            "href": "/?mode=dd_dynasty",
-            "cta": "Customize values",
-        },
-        {
-            "name": "Launch Stability",
-            "status": "Ready" if _artifact_ready(quality, "ready_for_public_snapshot") else "Next build",
-            "kicker": "publish checks",
-            "copy": (
-                "Daily publish checks watch freshness, identity coverage, board shape, "
-                "Buys readiness, and stale stat context before the public surfaces move."
-            ),
-            "metric": (quality or {}).get("status", "unavailable").replace("_", " ").title(),
-            "href": "/front-office",
-            "cta": "View front-office track",
-        },
-        {
-            "name": "Player Card Health",
-            "status": "Ready" if _artifact_ready(card_audit, "validation", "ready_for_cards") else "Needs review",
-            "kicker": "card coverage",
-            "copy": (
-                "Prospect cards get a daily identity, level, stat-context, "
-                "graduation, and peak-projection audit before they publish."
-            ),
-            "metric": (
-                f"{((card_audit or {}).get('metrics') or {}).get('top200_count', 0)} top-200 checked"
-            ),
-            "href": "/scouting",
-            "cta": "Review card health",
-        },
-        {
-            "name": "Playing-Time / Role Tracker",
-            "status": "Ready" if _artifact_ready(role_tracker, "validation", "ready_for_role_context") else "Next build",
-            "kicker": "MLB role context",
-            "copy": (
-                "Official MLB ID role profiles separate active roster status, injury risk, "
-                "projected volume, and role basis from the value score. "
-                + in_house_season_context()["season_note"]
-            ),
-            "metric": (
-                f"{((role_tracker or {}).get('summary') or {}).get('profile_count', 0)} profiles"
-            ),
-            "href": "/scouting",
-            "cta": "See role mix",
-        },
-        {
-            "name": "MLB Projection Track",
-            "status": "Paused" if hp_paused else (
-                "Opt-in" if _artifact_ready(hp_sanity, "validation", "ready_for_opt_in_source") else "Building"
-            ),
-            "kicker": "projection evidence",
-            "copy": (
-                "The ValuCast Hitter + Pitcher source is paused until ValuCast's "
-                f"{in_house_season_context()['target_season']} projections are built, and "
-                "returns as an option when the new run is ready. The pause does not depend on "
-                "the held-out scorecard, which the methodology page publishes along with what "
-                "has not been proven yet."
-                if hp_paused else
-                "The ValuCast Hitter + Pitcher source stays opt-in while the methodology page "
-                "publishes the held-out scorecard and what has not been proven yet."
-            ),
-            "metric": "ValuCast Hitter + Pitcher v1",
-            "href": "/methodology",
-            "cta": "Read methodology",
-        },
-    ]
-    readiness = {
-        "quality_date": _artifact_date(quality),
-        "repository_date": _artifact_date(repository),
-        "recent_signal_date": _artifact_date(recent_signal),
-        "card_audit_date": _artifact_date(card_audit),
-        "role_tracker_date": _artifact_date(role_tracker),
-        "pipeline_ready": bool(pipeline.get("ready_for_daily_publication")),
-        "pipeline_expected_date": pipeline.get("expected_date"),
-        "front_office_grade": ((front_office or {}).get("overall") or {}).get("grade"),
-        "front_office_score": ((front_office or {}).get("overall") or {}).get("score"),
-        "default_projection_source": ((hp_sanity or {}).get("promotion") or {}).get(
-            "default_source", "steamer"
-        ),
-    }
-    return render_template(
-        "intelligence.html",
-        intelligence_page=True,
-        lanes=lanes,
-        readiness=readiness,
-        as_of=readiness["quality_date"] or readiness["repository_date"],
-    )
 
 
 def _row_identity_key(row) -> str | None:
@@ -6208,120 +5842,6 @@ def _artifact_context_for_row(row) -> dict:
         "role_profile": role_profile,
         "ahead_of_consensus": ahead_of_consensus,
     }
-
-
-@app.route("/scouting")
-def scouting_reports():
-    repository = _load_artifact(
-        Path(__file__).parent / "data" / "models" / "valucast_scouting_reports.json"
-    )
-    role_tracker = _load_artifact(
-        Path(__file__).parent / "data" / "models" / "valucast_playing_time_role_tracker.json"
-    )
-    hp_sanity = _load_artifact(
-        Path(__file__).parent / "data" / "models" / "valucast_hp_promotion_sanity_report.json"
-    )
-    peak_calibration = _load_artifact(
-        Path(__file__).parent / "data" / "models" / "valucast_prospect_peak_projection_calibration.json"
-    )
-    recent_signal = _load_artifact(
-        Path(__file__).parent / "data" / "models" / "valucast_recent_signal_report.json"
-    )
-    card_audit = _load_artifact(
-        Path(__file__).parent / "data" / "models" / "valucast_prospect_card_data_audit.json"
-    )
-    reports = list((repository or {}).get("reports") or [])
-    reports.sort(
-        key=lambda row: (
-            int(row.get("prospect_rank") or 999999),
-            str(row.get("name") or ""),
-        )
-    )
-    filters = {
-        "q": (request.args.get("q") or "").strip(),
-        "team": (request.args.get("team") or "").strip().upper(),
-        "role": (request.args.get("role") or "").strip().lower(),
-        "status": (request.args.get("status") or "").strip().lower(),
-    }
-    teams = sorted({str(row.get("team") or "") for row in reports if row.get("team")})
-    roles = sorted({str(row.get("role") or "") for row in reports if row.get("role")})
-    statuses = sorted(
-        {str(row.get("report_status") or "") for row in reports if row.get("report_status")}
-    )
-    if filters["q"]:
-        needle = fold_search(filters["q"])
-        reports = [
-            row for row in reports
-            if needle in fold_search(row.get("name"))
-            or needle in fold_search(row.get("team"))
-            or needle in fold_search(" ".join(str(p) for p in row.get("positions") or ()))
-        ]
-    if filters["team"]:
-        reports = [row for row in reports if str(row.get("team") or "").upper() == filters["team"]]
-    if filters["role"]:
-        reports = [row for row in reports if str(row.get("role") or "").lower() == filters["role"]]
-    if filters["status"]:
-        reports = [
-            row for row in reports
-            if str(row.get("report_status") or "").lower() == filters["status"]
-        ]
-    report_rows = []
-    for row in reports[:60]:
-        item = _scouting_display_report(row) or {}
-        confidence = item.get("confidence")
-        if isinstance(confidence, dict):
-            item["confidence_label"] = _format_context_label(confidence.get("level"))
-        else:
-            item["confidence_label"] = _format_context_label(confidence)
-        source_fields = item.get("source_fields")
-        if not isinstance(source_fields, dict):
-            source_fields = {}
-        sample = source_fields.get("stat_line_sample")
-        sample_unit = source_fields.get("stat_line_sample_unit")
-        if isinstance(sample, float) and sample.is_integer():
-            sample = int(sample)
-        item["sample_label"] = (
-            f"{sample} {sample_unit}" if sample not in (None, "") and sample_unit else None
-        )
-        item["player_url"] = "/?" + urlencode(
-            {"mode": "prospects", "search": item.get("name") or ""}
-        )
-        item["status_label"] = _format_context_label(item.get("report_status"))
-        recent_context = item.get("recent_signal")
-        if isinstance(recent_context, dict):
-            item["movement_label"] = recent_context.get("movement_label")
-            item["buy_rank_label"] = (
-                f"B#{recent_context.get('buy_rank')}"
-                if recent_context.get("buy_rank") not in (None, "")
-                else None
-            )
-        card_context = item.get("card_data_status")
-        if isinstance(card_context, dict):
-            item["card_status_label"] = _format_context_label(card_context.get("status"))
-        report_rows.append(item)
-    role_counts = ((role_tracker or {}).get("summary") or {}).get("role_counts") or {}
-    role_rows = [
-        {"role": str(role).replace("_", " ").title(), "count": count}
-        for role, count in sorted(role_counts.items(), key=lambda item: (-item[1], item[0]))
-    ][:10]
-    return render_template(
-        "scouting.html",
-        scouting_page=True,
-        repository=repository,
-        role_tracker=role_tracker,
-        hp_sanity=hp_sanity,
-        peak_calibration=peak_calibration,
-        recent_signal=recent_signal,
-        card_audit=card_audit,
-        reports=report_rows,
-        filters=filters,
-        teams=teams,
-        roles=roles,
-        statuses=statuses,
-        filtered_count=len(reports),
-        role_rows=role_rows,
-        as_of=(repository or {}).get("generated_at"),
-    )
 
 
 _TEAM_BOARD_ORG_ALIASES = {
@@ -7449,22 +6969,6 @@ def _build_backfields_page_context():
     }
 
 
-@app.route("/backfields", alias=True)
-@app.route("/prospects/backfields")
-def backfields():
-    return render_template("backfields.html", **_build_backfields_page_context())
-
-
-@app.route("/farms")
-def farms():
-    return render_template(
-        "farms.html",
-        backfields_page=True,
-        mode="prospects",
-        **_build_farm_rankings_context(),
-    )
-
-
 def _farm_rankings_share_card_png(context):
     from PIL import Image, ImageDraw
 
@@ -7528,65 +7032,6 @@ def _farm_rankings_share_card_png(context):
     output = io.BytesIO()
     img.save(output, format="PNG", optimize=True)
     return output.getvalue()
-
-
-@app.route("/farms/share-card.png")
-def farms_share_card_png():
-    context = _build_farm_rankings_context()
-    if not context.get("systems"):
-        return "", 503
-    response = make_response(_farm_rankings_share_card_png(context))
-    response.headers["Content-Type"] = "image/png"
-    response.headers["Content-Disposition"] = 'inline; filename="valucast-farm-system-rankings.png"'
-    return response
-
-
-@app.route("/farms/share-card")
-def farms_share_card():
-    context = _build_farm_rankings_context()
-    if not context.get("systems"):
-        return "<!doctype html><title>Farm-system graphic unavailable</title>", 503
-    html = build_share_preview_html(
-        title="ValuCast Farm-System Rankings",
-        subtitle="All MLB systems ranked by current top-20 ValuCast prospect value",
-        png_url="/farms/share-card.png",
-        filename="valucast-farm-system-rankings.png",
-        public_png_url=_public_url("/farms/share-card.png"),
-        public_page_url=_public_url("/farms/share-card"),
-        description="All MLB farm systems ranked by the sum of their top 20 current ValuCast prospect values.",
-        image_alt="ValuCast farm-system rankings graphic",
-        back_url="/farms",
-        back_label="Back to farm-system rankings",
-        preliminary=_prospect_publication_status() == "preliminary",
-    )
-    response = make_response(html)
-    response.headers["Content-Type"] = "text/html; charset=utf-8"
-    return response
-
-
-@app.route("/backfields/team/<org>")
-def backfields_team(org):
-    try:
-        context = _build_backfields_page_context()
-        context["team_boards"] = _build_team_board_context(org, limit=20)
-    except KeyError:
-        abort(404)
-    return render_template("backfields.html", **context)
-
-
-@app.route("/backfields/team/<org>/share-card")
-def backfields_team_share_card(org):
-    try:
-        board = _build_team_board_context(org, limit=20)
-    except KeyError:
-        abort(404)
-    return render_template(
-        "backfields_team_share.html",
-        backfields_page=True,
-        mode="prospects",
-        as_of=dd_store.generated_at,
-        board=board,
-    )
 
 
 def _team_board_share_limit():
@@ -7887,20 +7332,6 @@ def _team_board_share_card_png(board, *, limit):
     return output.getvalue()
 
 
-@app.route("/backfields/team/<org>/share-card.png")
-def backfields_team_share_card_png(org):
-    limit = _team_board_share_limit()
-    try:
-        board = _build_team_board_context(org, limit=limit)
-    except KeyError:
-        abort(404)
-    response = make_response(_team_board_share_card_png(board, limit=limit))
-    response.headers["Content-Type"] = "image/png"
-    filename = f"valucast-{board['selected']['org'].lower()}-top-{limit}-prospects.png"
-    response.headers["Content-Disposition"] = f'inline; filename="{filename}"'
-    return response
-
-
 # Positional share cards: (label, role, position codes). Hitter groups match on
 # eligibility (a 1B/OF shows on both). Prospect pitchers carry no SP/RP split in
 # the feed (all tagged "P"), so there is one combined Pitcher group.
@@ -8090,33 +7521,6 @@ def _value_map_players(rows):
             "prospect_rank": row.prospect_rank,
         })
     return payload
-
-
-@app.route("/map", alias=True)
-@app.route("/dynasty/map")
-def value_map():
-    players = _value_map_payload()
-    return render_template(
-        "value_map.html",
-        player_count=len(players),
-        map_data_url="/api/value-map-players",
-        dd_generated_at=dd_store.generated_at,
-        dd_available=dd_store.is_available,
-        map_page=True,
-        mode="dd_dynasty",
-        as_of=dd_store.generated_at or store.as_of,
-    )
-
-
-@app.route("/api/value-map-players")
-def value_map_players_api():
-    players = _value_map_payload()
-    return jsonify({
-        "players": players,
-        "count": len(players),
-        "generated_at": dd_store.generated_at,
-        "publication_status": _prospect_publication_status(),
-    })
 
 
 # ---------------------------------------------------------------------------
@@ -8519,30 +7923,6 @@ def _build_trade_page_context(args):
     }
 
 
-@app.route("/trade")
-def trade():
-    context = _build_trade_page_context(request.args)
-    # Trade-analyzer usage metric: ONLY a produced verdict counts (verdict
-    # requires both sides resolved to >=1 player) — form tweaks and one-sided
-    # adds are not "trade analyzer used" (review F5).
-    try:
-        if site_metrics.enabled and context.get("verdict") and not _metrics_is_bot():
-            vid = request.cookies.get(_METRICS_COOKIE)
-            if not (vid and _METRICS_VID_RE.match(vid)):
-                vid = None
-            site_metrics.record_click(metric="trade_analyzer", vid=vid)
-    except Exception:
-        pass   # metrics must never break a page
-    # og:image unfurls the share card ONLY when the trade actually resolved to a
-    # verdict; a bare /trade (no players) keeps the default site card.
-    if context.get("verdict") and (context["give_param"] or context["get_param"]):
-        query = urlencode(context["trade_query_pairs"])
-        context["og_share_image"] = _public_url(f"/trade/share-card.png?{query}")
-        context["trade_share_png_url"] = f"/trade/share-card.png?{query}"
-        context["trade_share_preview_url"] = f"/trade/share-card?{query}"
-    return render_template("trade.html", **context)
-
-
 def _trade_share_card_png(
     give_ids, get_ids, *, generated_at=None, league_args=None
 ):
@@ -8706,56 +8086,6 @@ def _trade_share_card_png(
     out = _io.BytesIO()
     img.save(out, format="PNG", optimize=True)
     return out.getvalue()
-
-
-@app.route("/trade/share-card.png")
-def trade_share_card_png():
-    give_ids = _parse_trade_ids(request.args.get("give"))
-    get_ids = _parse_trade_ids(request.args.get("get"))
-    png = _trade_share_card_png(
-        give_ids,
-        get_ids,
-        generated_at=dd_store.generated_at,
-        league_args=request.args,
-    )
-    if png is None:
-        abort(404)
-    response = make_response(png)
-    response.headers["Content-Type"] = "image/png"
-    response.headers["Content-Disposition"] = 'inline; filename="valucast-trade.png"'
-    return response
-
-
-@app.route("/trade/share-card")
-def trade_share_card():
-    context = _build_trade_page_context(request.args)
-    if not context.get("verdict"):
-        abort(404)
-    query = urlencode(context["trade_query_pairs"])
-    png_path = f"/trade/share-card.png?{query}"
-    verdict = context["verdict"]
-    basis = "discounted ten-year dollars" if verdict["in_dollars"] else "board points"
-    description = f"{verdict['headline']}. Margin {verdict['margin_label']} in {basis}. {context['trade_scope_note']}"
-    if verdict.get("basis_note"):
-        description += f" {verdict['basis_note']}"
-    if context["league_context"]["enabled"]:
-        description = f"{context['league_context']['summary']}. {description}"
-    html = build_share_preview_html(
-        title="The Second Opinion",
-        subtitle="The board's verdict on this dynasty trade",
-        png_url=png_path,
-        filename="valucast-trade.png",
-        public_png_url=_public_url(png_path),
-        public_page_url=_public_url(f"/trade/share-card?{query}"),
-        description=description,
-        image_alt="ValuCast Trade Analyzer verdict card",
-        back_url=f"/trade?{query}",
-        back_label="Back to the Trade Analyzer",
-        preliminary=(_prospect_publication_status() == "preliminary" and any(
-            piece["is_prospect"] for piece in context["give_pieces"] + context["get_pieces"]
-        )),
-    )
-    return html
 
 
 def _value_map_share_card_png(players, *, pool="all", position=None):
@@ -8945,48 +8275,6 @@ def _value_map_share_query(pool, position):
     return ("?" + "&".join(parts)) if parts else ""
 
 
-@app.route("/map/share-card.png")
-def value_map_share_card_png():
-    if not dd_store.is_available:
-        return "", 503
-    pool = request.args.get("pool") or "all"
-    position = request.args.get("position") or None
-    players = _value_map_payload()
-    png = _value_map_share_card_png(players, pool=pool, position=position)
-    response = make_response(png)
-    response.headers["Content-Type"] = "image/png"
-    response.headers["Content-Disposition"] = 'inline; filename="valucast-value-map.png"'
-    return response
-
-
-@app.route("/map/share-card")
-def value_map_share_card():
-    pool = request.args.get("pool") or "all"
-    position = request.args.get("position") or None
-    png_url = "/map/share-card.png" + _value_map_share_query(pool, position)
-    html = build_share_preview_html(
-        title="Ahead of the Curve - Value Map",
-        subtitle="Dynasty value vs age across the ValuCast player universe",
-        png_url=png_url,
-        filename="valucast-value-map.png",
-        public_png_url=_public_url(png_url),
-        public_page_url=_public_url("/map/share-card" + _value_map_share_query(pool, position)),
-        description="Dynasty value vs age across the ValuCast player universe.",
-        image_alt="ValuCast value map",
-        back_url="/map",
-        back_label="Back to the map",
-        preliminary=(_prospect_publication_status() == "preliminary" and any(
-            player.get("group") == "prospect"
-            and (pool == "all" or player.get("player_type") == pool)
-            and (not position or player.get("position") == position)
-            for player in _value_map_payload()
-        )),
-    )
-    response = make_response(html)
-    response.headers["Content-Type"] = "text/html; charset=utf-8"
-    return response
-
-
 def _load_movers_payload(path=VALUCAST_MOVERS_PATH):
     payload = _load_artifact(Path(path))
     return payload if isinstance(payload, dict) else {}
@@ -9076,15 +8364,6 @@ def _build_movers_page_context(window=None):
         "movers_epoch_label": _movers_epoch_label(),
         "as_of": generated_at or store.as_of,
     }
-
-
-@app.route("/movers", alias=True)
-@app.route("/prospects/movers")
-def movers():
-    context = _build_movers_page_context(
-        window=_parse_spark_window(request.args.get("window")) or DEFAULT_MOVER_WINDOW
-    )
-    return render_template("movers.html", **context)
 
 
 def _movers_share_card_png(rising, cooling, *, generated_at=None):
@@ -9182,51 +8461,6 @@ def _movers_share_card_png(rising, cooling, *, generated_at=None):
     out = _io.BytesIO()
     img.save(out, format="PNG", optimize=True)
     return out.getvalue()
-
-
-@app.route("/movers/share-card.png")
-def movers_share_card_png():
-    # Honors ?window= so the graphic matches the board view it was exported
-    # from; the bare og:image URL serves the same default window as the page.
-    # The renderer derives its "N-day" subtitle/footer from the rows, so the
-    # windowed variant labels itself correctly for free.
-    context = _build_movers_page_context(
-        window=_parse_spark_window(request.args.get("window")) or DEFAULT_MOVER_WINDOW
-    )
-    png = _movers_share_card_png(
-        context["rising"],
-        context["cooling"],
-        generated_at=context["movers_generated_at"],
-    )
-    response = make_response(png)
-    response.headers["Content-Type"] = "image/png"
-    response.headers["Content-Disposition"] = 'inline; filename="valucast-prospect-movers.png"'
-    return response
-
-
-@app.route("/movers/share-card")
-def movers_share_card():
-    window = _parse_spark_window(request.args.get("window"))
-    png_path = f"/movers/share-card.png?window={window}" if window else "/movers/share-card.png"
-    html = build_share_preview_html(
-        title="Prospect Movers",
-        subtitle=(
-            f"Biggest {window}-day risers & fallers on the prospect board"
-            if window else "Biggest risers & fallers on the prospect board"
-        ),
-        png_url=png_path,
-        filename="valucast-prospect-movers.png",
-        public_png_url=_public_url(png_path),
-        public_page_url=_public_url("/movers/share-card"),
-        description="The biggest recent risers and fallers on the ValuCast prospect board.",
-        image_alt="ValuCast Prospect Movers board",
-        back_url="/movers",
-        back_label="Back to Prospect Movers",
-        preliminary=_prospect_publication_status() == "preliminary",
-    )
-    response = make_response(html)
-    response.headers["Content-Type"] = "text/html; charset=utf-8"
-    return response
 
 
 def _load_receipts_payload(path=VALUCAST_RECEIPTS_PATH):
@@ -9548,44 +8782,6 @@ def _forward_ledger_badge(mlbam_id):
     return {"claims": chips, "provisional_note": provisional_note}
 
 
-@app.route("/gaps", alias=True)
-@app.route("/methodology/historical-calls/disagreements")
-def gaps():
-    """Two-sided consensus-gap board — where the ValuCast board diverges most
-    from the public consensus, published as testable claims. The higher side is
-    the AOTC ledger's input; the fade side is published-but-not-scored and the
-    page says so."""
-    payload = _load_artifact(CONSENSUS_GAP_PATH) or {}
-    higher = public_comparison_rows(payload.get("higher"))
-    lower = public_comparison_rows(payload.get("lower"))
-    # 7/9 audit (gap b): /gaps rode the DD `snapshot_stale` flag, so it could never
-    # warn that its OWN field consensus had gone stale. Gate the page on the oldest
-    # board vintage against the site's single 7-day bar (_within_stale_window).
-    board_min_date = payload.get("board_min_date")
-    gap_boards_stale = bool(board_min_date) and not _within_stale_window(board_min_date)
-    # Claim lifecycle ledger (plan 017): every gap row is a dated claim that must
-    # resolve or expire. Fail-soft — an absent artifact keeps today's fineprint.
-    ledger = _load_gaps_ledger()
-    ledger_summary = ledger.get("summary") or {}
-    return render_template(
-        "gaps.html",
-        gaps_available=bool(higher or lower),
-        gaps_generated_at=payload.get("generated_at"),
-        gaps_method=payload.get("method") or {},
-        gaps_summary=payload.get("summary") or {},
-        gaps_higher=higher,
-        gaps_lower=lower,
-        gap_count=len(higher) + len(lower),
-        gaps_board_min_date=board_min_date,
-        gaps_board_source_dates=payload.get("board_source_dates") or {},
-        gap_boards_stale=gap_boards_stale,
-        gaps_ledger_available=bool(ledger_summary),
-        gaps_ledger_summary=ledger_summary,
-        gaps_ledger_resolved=_gaps_ledger_resolved(ledger),
-        as_of=payload.get("generated_at") or store.as_of,
-    )
-
-
 def _discipline_leaders_share_card_png(level: str, metric: str) -> bytes | None:
     """Deterministic top-10 graphic over the same display-only board query."""
     import io as _io
@@ -9661,118 +8857,6 @@ def _discipline_leaders_share_card_png(level: str, metric: str) -> bytes | None:
     output = _io.BytesIO()
     img.save(output, format="PNG", optimize=True)
     return output.getvalue()
-
-
-@app.route("/discipline-leaders")
-def discipline_leaders():
-    return render_template(
-        "discipline_leaders.html",
-        **_discipline_leaders_context(request.args),
-    )
-
-
-@app.route("/discipline-leaders/share-card.png")
-def discipline_leaders_share_card_png():
-    level_slug = _parse_leader_level(request.args.get("level")) or _LEADER_DEFAULT_LEVEL
-    metric_slug = _parse_leader_metric(request.args.get("metric")) or _LEADER_DEFAULT_METRIC
-    png = _discipline_leaders_share_card_png(
-        _LEADER_LEVEL_SLUGS[level_slug],
-        _LEADER_METRIC_SLUGS[metric_slug],
-    )
-    if png is None:
-        abort(404)
-    response = make_response(png)
-    response.headers["Content-Type"] = "image/png"
-    response.headers["Content-Disposition"] = (
-        'inline; filename="valucast-discipline-leaders.png"'
-    )
-    return response
-
-
-@app.route("/discipline-leaders/share-card")
-def discipline_leaders_share_card():
-    level_slug = _parse_leader_level(request.args.get("level")) or _LEADER_DEFAULT_LEVEL
-    metric_slug = _parse_leader_metric(request.args.get("metric")) or _LEADER_DEFAULT_METRIC
-    query = urlencode({"level": level_slug, "metric": metric_slug})
-    png_path = f"/discipline-leaders/share-card.png?{query}"
-    html = build_share_preview_html(
-        title="Plate-Discipline Leaders",
-        subtitle="Same-level leaders from MLB play-by-play",
-        png_url=png_path,
-        filename="valucast-discipline-leaders.png",
-        public_png_url=_public_url(png_path),
-        public_page_url=_public_url(f"/discipline-leaders/share-card?{query}"),
-        description="ValuCast plate-discipline leaders by minor-league level.",
-        image_alt="ValuCast plate-discipline leaders",
-        back_url=f"/discipline-leaders?{query}",
-        back_label="Back to Discipline Leaders",
-        preliminary=(_prospect_publication_status() == "preliminary" and any(
-            row["is_prospect"] for row in _discipline_leaders_context(request.args)["rows"][:10]
-        )),
-    )
-    response = make_response(html)
-    response.headers["Content-Type"] = "text/html; charset=utf-8"
-    return response
-
-
-@app.route("/track-record", alias=True)
-@app.route("/ledger", alias=True)
-@app.route("/methodology/historical-calls")
-def ledger():
-    """Human-readable Ahead-of-the-Curve ledger — the JSON artifact rendered for
-    people (7/2: "no one could see the ledger hidden behind a json file"). The
-    aggregate headline still honors the 30-day publish gate; the full funnel and
-    per-call ledger are live immediately, misses included. "It's on the ledger"
-    is the brand phrase — the URL matches it."""
-    # 7/12 audit F6/F9: the scorecard restamps daily while its consensus inputs age,
-    # so the ledger must disclose that the field side is slow-moving. A PRECISE
-    # "last refreshed" date is NOT trustworthy yet — the per-board vintage is derived
-    # from file mtime, which is checkout-time on a fresh Render/CI build (git drops
-    # mtimes), so a stale board reads as fresh. Until that derivation uses a real
-    # content date (git log / committed sidecar — queued), the disclosure stays
-    # qualitative rather than shipping a false date on the honesty page.
-    return render_template("track_record.html", **_track_record_context())
-
-
-@app.route("/aotc-scorecard.json")
-def aotc_scorecard_json():
-    """Public ledger: the raw Ahead-of-the-Curve scorecard artifact — definitions,
-    targets, funnel, and every call including the retreats. Third parties can
-    snapshot it themselves; that's the point."""
-    path = _LEDGER_SCORECARD_PATH
-    if not path.exists():
-        abort(404)
-    payload = json.loads(path.read_text(encoding="utf-8"))
-    payload["publication_status"] = _prospect_publication_status()
-    response = make_response(json.dumps(payload))
-    response.headers["Content-Type"] = "application/json"
-    # 10 min, matching the PNG cards: a 1h edge cache held yesterday's ledger
-    # after the daily refresh.
-    response.headers.setdefault("Cache-Control", "public, max-age=600")
-    return response
-
-
-@app.route("/gaps-ledger.json")
-def gaps_ledger_json():
-    """Public gaps claim lifecycle ledger — every gap claim, both sides, with its
-    terminal outcome (or open) and lead-time on call-up resolutions. Third parties
-    can snapshot it themselves (plan 017)."""
-    path = GAPS_CLAIM_LEDGER_PATH
-    if not path.exists():
-        abort(404)
-    payload = json.loads(path.read_text(encoding="utf-8"))
-    payload["publication_status"] = _prospect_publication_status()
-    response = make_response(json.dumps(payload))
-    response.headers["Content-Type"] = "application/json"
-    response.headers.setdefault("Cache-Control", "public, max-age=600")
-    return response
-
-
-@app.route("/receipts", alias=True)
-@app.route("/methodology/historical-calls/receipts")
-def receipts():
-    context = _build_receipts_page_context()
-    return render_template("receipts.html", **context)
 
 
 def _receipts_share_card_png(receipts, misses=None, *, generated_at=None, no_claim_count=None):
@@ -9899,45 +8983,6 @@ def _receipts_share_card_png(receipts, misses=None, *, generated_at=None, no_cla
     out = _io.BytesIO()
     img.save(out, format="PNG", optimize=True)
     return out.getvalue()
-
-
-@app.route("/receipts/share-card.png")
-def receipts_share_card_png():
-    if RECEIPTS_HOLD:
-        abort(404)
-    context = _build_receipts_page_context()
-    png = _receipts_share_card_png(
-        context["receipts"],
-        context["misses"],
-        generated_at=context["receipts_generated_at"],
-        no_claim_count=context.get("no_claim_call_up_count"),
-    )
-    response = make_response(png)
-    response.headers["Content-Type"] = "image/png"
-    response.headers["Content-Disposition"] = 'inline; filename="valucast-call-up-receipts.png"'
-    return response
-
-
-@app.route("/receipts/share-card")
-def receipts_share_card():
-    if RECEIPTS_HOLD:
-        abort(404)
-    html = build_share_preview_html(
-        title="Call-Up Receipts",
-        subtitle="Prospects ValuCast ranked above consensus before MLB call-up",
-        png_url=f"/receipts/share-card.png?v={_RECEIPTS_CARD_VERSION}",
-        filename="valucast-call-up-receipts.png",
-        public_png_url=_public_url(f"/receipts/share-card.png?v={_RECEIPTS_CARD_VERSION}"),
-        public_page_url=_public_url("/receipts/share-card"),
-        description="Permanent receipts for prospects ValuCast ranked above consensus before MLB call-up.",
-        image_alt="ValuCast Call-Up Receipts board",
-        back_url="/receipts",
-        back_label="Back to Call-Up Receipts",
-        preliminary=_prospect_publication_status() == "preliminary",
-    )
-    response = make_response(html)
-    response.headers["Content-Type"] = "text/html; charset=utf-8"
-    return response
 
 
 def _ledger_share_card_png(sc, forward_sc=None, receipts_context=None):
@@ -10083,42 +9128,6 @@ def _ledger_share_card_png(sc, forward_sc=None, receipts_context=None):
     return out.getvalue()
 
 
-@app.route("/ledger/share-card.png")
-def ledger_share_card_png():
-    context = _track_record_context()
-    if not (context["sc"] or context["forward_sc"] or context["receipts_available"]):
-        abort(404)
-    png = _ledger_share_card_png(
-        context["sc"],
-        context["forward_sc"],
-        context,
-    )
-    response = make_response(png)
-    response.headers["Content-Type"] = "image/png"
-    response.headers["Content-Disposition"] = 'inline; filename="valucast-track-record.png"'
-    return response
-
-
-@app.route("/ledger/share-card")
-def ledger_share_card():
-    html = build_share_preview_html(
-        title="Track Record",
-        subtitle="Three public evidence lanes - separate cohorts and denominators",
-        png_url="/ledger/share-card.png",
-        filename="valucast-track-record.png",
-        public_png_url=_public_url("/ledger/share-card.png"),
-        public_page_url=_public_url("/ledger/share-card"),
-        description="Three separately scored evidence lanes with their own cohorts and denominators.",
-        image_alt="ValuCast Track Record scorecard",
-        back_url="/ledger",
-        back_label="Back to Track Record",
-        preliminary=_prospect_publication_status() == "preliminary",
-    )
-    response = make_response(html)
-    response.headers["Content-Type"] = "text/html; charset=utf-8"
-    return response
-
-
 # --- Forward-ledger scoreboard (plan 030 S4) --------------------------------------
 
 def _scoreboard_ci_label(headline: dict) -> str:
@@ -10192,19 +9201,6 @@ def _scoreboard_view(sc: dict) -> dict:
         ),
         "independence_attestation": sc.get("independence_attestation"),
     }
-
-
-@app.route("/scoreboard")
-def forward_scoreboard():
-    """Public forward-ledger standings — the Anticipation Score (plan 030 S4).
-    Held dark behind SCOREBOARD_HOLD until two clean nightlies land the artifact.
-    Every number renders from the committed scoreboard artifact at request time; a
-    missing artifact renders an honest 'collecting' state rather than a fake zero."""
-    if SCOREBOARD_HOLD:
-        abort(404)
-    sc = _load_forward_scoreboard_payload()
-    view = _scoreboard_view(sc) if sc else None
-    return render_template("forward_scoreboard.html", sc=view)
 
 
 def _forward_scoreboard_share_card_png(view):
@@ -10357,42 +9353,6 @@ def _forward_scoreboard_share_card_png(view):
     return out.getvalue()
 
 
-@app.route("/scoreboard/share-card.png")
-def forward_scoreboard_share_card_png():
-    if SCOREBOARD_HOLD:
-        abort(404)
-    sc = _load_forward_scoreboard_payload()
-    if not sc:
-        abort(404)
-    png = _forward_scoreboard_share_card_png(_scoreboard_view(sc))
-    response = make_response(png)
-    response.headers["Content-Type"] = "image/png"
-    response.headers["Content-Disposition"] = 'inline; filename="valucast-forward-ledger.png"'
-    return response
-
-
-@app.route("/scoreboard/share-card")
-def forward_scoreboard_share_card():
-    if SCOREBOARD_HOLD:
-        abort(404)
-    html = build_share_preview_html(
-        title="Forward Ledger",
-        subtitle="The Anticipation Score — our own scoreboard, planted",
-        png_url="/scoreboard/share-card.png",
-        filename="valucast-forward-ledger.png",
-        public_png_url=_public_url("/scoreboard/share-card.png"),
-        public_page_url=_public_url("/scoreboard/share-card"),
-        description="ValuCast's forward-ledger Anticipation Score — median signed lead-days over the public consensus, with its bootstrap CI, losses, and self-retraction rate.",
-        image_alt="ValuCast Forward Ledger scoreboard",
-        back_url="/scoreboard",
-        back_label="Back to the Forward Ledger",
-        preliminary=_prospect_publication_status() == "preliminary",
-    )
-    response = make_response(html)
-    response.headers["Content-Type"] = "text/html; charset=utf-8"
-    return response
-
-
 def _artifact_is_fresh(generated_at, hours=36):
     """FRESH badge honesty: computed from the artifact's own stamp, never assumed."""
     if not generated_at:
@@ -10413,114 +9373,6 @@ def llms_txt():
     return app.send_static_file("llms.txt")
 
 
-@app.route("/cards")
-def cards_gallery():
-    """Every share graphic in one place — the destination gallery for social
-    posts (7/3 landscape review: rankings-as-images is the growth loop; the
-    missing piece was a place to send people)."""
-    dd_gen = dd_store.generated_at if dd_store.is_available else None
-    movers_gen = _load_movers_payload().get("generated_at")
-    sc = _load_scorecard_payload()
-    entries = [
-        {
-            "title": "Top Prospects",
-            "caption": "The top of the prospect board — the whole 300 is free behind it.",
-            "page_url": "/prospects/share-card",
-            "png_url": "/prospects/share-card.png",
-            "board_url": "/?mode=prospects",
-            "generated_at": dd_gen,
-        },
-        {
-            "title": "Dynasty Rankings",
-            "caption": "The default dynasty board - value, age, position, and role.",
-            "page_url": "/dynasty/share-card",
-            "png_url": "/dynasty/share-card.png",
-            "board_url": "/?mode=dd_dynasty",
-            "generated_at": dd_gen,
-        },
-        {
-            "title": "Redraft Rankings",
-            "caption": "The default redraft board in the current scoring format.",
-            "page_url": "/redraft/share-card",
-            "png_url": "/redraft/share-card.png",
-            "board_url": "/",
-            "generated_at": getattr(store, "as_of", None),
-        },
-        {
-            "title": "Farm-System Rankings",
-            "caption": "Every MLB system ranked by its top-20 ValuCast prospect value.",
-            "page_url": "/farms/share-card",
-            "png_url": "/farms/share-card.png",
-            "board_url": "/farms",
-            "generated_at": dd_gen,
-        },
-        {
-            "title": "Prospect Movers",
-            "caption": "Real risers and fallers — nightly re-baselines filtered out.",
-            "page_url": "/movers/share-card",
-            "png_url": "/movers/share-card.png",
-            "board_url": "/movers",
-            "generated_at": movers_gen,
-        },
-        {
-            "title": "Plate-Discipline Leaders",
-            "caption": "Same-level leaders from MLB play-by-play - minimum 300 pitches.",
-            "page_url": "/discipline-leaders/share-card?level=aa&metric=chase",
-            "png_url": "/discipline-leaders/share-card.png?level=aa&metric=chase",
-            "board_url": "/discipline-leaders",
-            "generated_at": pitch_discipline_store.as_of,
-        },
-        {
-            "title": "The Ledger",
-            "caption": "Every ahead-of-consensus call tracked to an outcome — misses included.",
-            "page_url": "/ledger/share-card",
-            "png_url": "/ledger/share-card.png",
-            "board_url": "/ledger",
-            "generated_at": (sc or {}).get("generated_at"),
-        },
-        {
-            "title": "Value Map",
-            "caption": "Dynasty value vs age — the whole market on one chart.",
-            "page_url": "/map/share-card",
-            "png_url": "/map/share-card.png",
-            "board_url": "/map",
-            "generated_at": dd_gen,
-        },
-    ]
-    if not SCOREBOARD_HOLD:
-        forward_scoreboard = _load_forward_scoreboard_payload() or {}
-        entries.append({
-            "title": "Forward Ledger",
-            "caption": "Registered prospect calls scored forward - wins, losses, and uncertainty shown.",
-            "page_url": "/scoreboard/share-card",
-            "png_url": "/scoreboard/share-card.png",
-            "board_url": "/scoreboard",
-            "generated_at": forward_scoreboard.get("generated_at") or forward_scoreboard.get("as_of"),
-        })
-    if not AHEAD_OF_THE_CURVE_HOLD:
-        entries.insert(2, {
-            "title": "Ahead of the Curve",
-            "caption": "The 40 best prospect buys by signal, not reputation.",
-            "page_url": "/buys/share-card",
-            "png_url": "/buys/share-card.png",
-            "board_url": "/buys",
-            "generated_at": valucast_buy_store.generated_at,
-        })
-    if not RECEIPTS_HOLD:
-        entries.append({
-            "title": "Call-Up Receipts",
-            "caption": "Every call-up vs the public consensus — both directions.",
-            "page_url": "/receipts/share-card",
-            "png_url": f"/receipts/share-card.png?v={_RECEIPTS_CARD_VERSION}",
-            "board_url": "/receipts",
-            "generated_at": _load_receipts_payload().get("generated_at"),
-        })
-    for entry in entries:
-        entry["fresh"] = _artifact_is_fresh(entry["generated_at"])
-        entry["date_label"] = _editorial_date(entry["generated_at"])
-    return render_template("cards.html", entries=entries)
-
-
 # Form-curve window presets. None = the full (epoch-masked) tracked history;
 # the spark label renders the actual span, so oversized windows self-clamp.
 SPARK_WINDOW_CHOICES = (7, 14, 21, 30)
@@ -10535,17 +9387,6 @@ def _parse_spark_window(raw) -> int | None:
     except (TypeError, ValueError):
         return None
     return value if value in SPARK_WINDOW_CHOICES else None
-
-
-@app.route("/buys", alias=True)
-@app.route("/prospects/buys")
-def buys():
-    """Top-40 prospect buys + the shareable 1080x1350 graphic node."""
-    context = _build_buys_page_context(
-        request.args.get("n", buy_score.BOARD_SIZE),
-        spark_window=_parse_spark_window(request.args.get("window")),
-    )
-    return render_template("buys.html", **context)
 
 
 def _build_buys_page_context(raw_n=None, spark_window=None):
@@ -10863,53 +9704,6 @@ def _buys_hold_share_card_png():
     return out.getvalue()
 
 
-@app.route("/buys/share-card.png")
-def buys_share_card_png():
-    context = _build_buys_page_context()
-    if context.get("aotc_hold"):
-        png = _buys_hold_share_card_png()
-        response = make_response(png)
-        response.headers["Content-Type"] = "image/png"
-        response.headers["Content-Disposition"] = 'inline; filename="valucast-aotc-hold.png"'
-        return response
-    if not context["dd_available"]:
-        return "", 503
-    png = _buys_share_card_png(
-        context["graphic_rows"],
-        generated_at=context["dd_generated_at"],
-        source_label=context["buy_source_label"],
-        formula_note=context["buy_formula_note"],
-    )
-    response = make_response(png)
-    response.headers["Content-Type"] = "image/png"
-    response.headers["Content-Disposition"] = 'inline; filename="valucast-buys.png"'
-    return response
-
-
-@app.route("/buys/share-card")
-def buys_share_card():
-    held = AHEAD_OF_THE_CURVE_HOLD
-    html = build_share_preview_html(
-        title="Ahead of the Curve",
-        subtitle=("Returns later this week" if held
-                  else "Top prospect buys by signal, not reputation"),
-        png_url="/buys/share-card.png",
-        filename=("valucast-aotc-hold.png" if held else "valucast-buys.png"),
-        public_png_url=_public_url("/buys/share-card.png"),
-        public_page_url=_public_url("/buys/share-card"),
-        description=("Ahead of the Curve returns later this week."
-                     if held else "The top prospect buys by ValuCast signal, not reputation."),
-        image_alt=("ValuCast Ahead of the Curve hold card" if held
-                   else "ValuCast top prospect buys"),
-        back_url="/buys",
-        back_label="Back to Ahead of the Curve",
-        preliminary=not held and _prospect_publication_status() == "preliminary",
-    )
-    response = make_response(html)
-    response.headers["Content-Type"] = "text/html; charset=utf-8"
-    return response
-
-
 @app.route("/health/ready")
 def health_ready():
     """Readiness probe (Render healthCheckPath). 200 only when the core public
@@ -11068,12 +9862,6 @@ def _build_dynasty_player_detail_context(player_id, args, *, prospect_score_mode
             # rank/buy input. None (feed lacks counts / hitter / corrupt) ->
             # the template renders no line.
             "pitcher_strike_pct": _pitcher_strike_pct(dd_row),
-            # Forward Ledger claim badge (display-only; committed claim-ledger
-            # artifact). Hold-gated with /scoreboard via SCOREBOARD_HOLD; None
-            # (held / no registered claim) -> the template renders no section.
-            "forward_ledger": _forward_ledger_badge(
-                getattr(dd_row, "mlbam_id", None)
-            ),
         }
 
     # Same-engine category z's as the active dynasty category configuration.
@@ -11081,7 +9869,6 @@ def _build_dynasty_player_detail_context(player_id, args, *, prospect_score_mode
     # so the card scores the safely matched projection app-side.
     dyn_result = None
     dyn_categories = []
-    dyn_category_summary = None
     if matches:
         dyn_cats, dyn_pcats, fit_active = _dynasty_detail_category_state(args)
         # build_config treats an empty side as "use default"; use one
@@ -11103,7 +9890,6 @@ def _build_dynasty_player_detail_context(player_id, args, *, prospect_score_mode
                 category for category in dyn_categories
                 if category.id in requested
             ]
-        dyn_category_summary = _dynasty_category_summary(dyn_cats, dyn_pcats)
 
     prospect_score_mode = prospect_score_mode and dd_row.is_prospect
     active_preset = _active_value_preset(args)
@@ -11113,6 +9899,9 @@ def _build_dynasty_player_detail_context(player_id, args, *, prospect_score_mode
         and dd_row.value_is_league_tuned(active_preset)
     )
     consensus_rank, board_count = _card_consensus(dd_row, artifact_context.get("ahead_of_consensus"))
+    share_params = {key: args.getlist(key) for key in ("cats", "pcats", "fit_cats") if args.getlist(key)}
+    if active_preset:
+        share_params["preset"] = active_preset
     context = {
         "row": dd_row,
         "prospect_score_mode": prospect_score_mode,
@@ -11128,8 +9917,8 @@ def _build_dynasty_player_detail_context(player_id, args, *, prospect_score_mode
         "preset_label": _TRADE_PRESET_LABELS.get(active_preset) if tuned else None,
         "dyn_result": dyn_result,
         "dyn_categories": dyn_categories,
-        "dyn_category_summary": dyn_category_summary,
-        "spark": build_spark(chart_value_history(dd_row)),
+        "player_share_query": urlencode(share_params, doseq=True),
+        "spark": None if prospect_score_mode else build_spark(chart_value_history(dd_row, active_preset)),
         "mlb_stats": mlb_stats,
         "mlb_stats_actual": mlb_stats_actual,
         "mlb_stats_ros": mlb_stats_ros,
@@ -11140,7 +9929,7 @@ def _build_dynasty_player_detail_context(player_id, args, *, prospect_score_mode
         "card_consensus_count": board_count,
         "format_ranks": (
             format_ranks_for(getattr(dd_row, "mlbam_id", None))
-            if dd_row.is_prospect else []
+            if prospect_score_mode else []
         ),
     }
     context.update(prospect_context)
@@ -11163,8 +9952,6 @@ def player_detail(player_id):
         )
         if context is None:
             abort(404)
-        if mode == "dd_dynasty":
-            context["trade_nav_url"] = _trade_nav_url(request.args, context.get("active_preset"))
         return _render_player_detail("partials/player_detail_dynasty.html", mode, context["row"].name, context)
     # _build_context resolves + guards the source first (SourceError -> 400), then we
     # look the player up in the ACTIVE store so detail honors ?source=.
@@ -11661,16 +10448,17 @@ def dynasty_player_card_preview(player_id):
     suffix = f"?{query}" if query else ""
     png_url = f"/dynasty/player-card/{escape(player_id)}.png{suffix}"
     page_url = f"/dynasty/player-card/{player_id}{suffix}"
+    score_label = context.get("preset_label") or "Standard 5×5"
     html = build_share_preview_html(
         title=f"{row.name} | Dynasty Value Card",
-        subtitle=f"{row.name} - dynasty value + MLB Statcast context",
+        subtitle=f"{row.name} · {score_label} dynasty value",
         png_url=png_url,
         filename=filename,
         public_png_url=_public_url(png_url),
         public_page_url=_public_url(page_url),
-        description=f"{row.name} ValuCast dynasty card with value, MLB Statcast context, and category fit.",
-        image_alt=f"{row.name} ValuCast dynasty player card",
-        back_url="/?mode=dd_dynasty",
+        description=f"{row.name}'s dynasty value and rank for {score_label}.",
+        image_alt=f"{row.name} dynasty value card for {score_label}",
+        back_url=_board_url("dd_dynasty", request.args),
         back_label="Back to dynasty",
         preliminary=row.is_prospect and _prospect_publication_status() == "preliminary",
     )

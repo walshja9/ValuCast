@@ -1,5 +1,6 @@
 import csv
 import io
+import re
 import sys
 import unittest
 from contextlib import contextmanager
@@ -628,16 +629,21 @@ class TestDynastyMode(unittest.TestCase):
         self.assertNotIn('full-season line">OPS</th>', html)
         self.assertNotIn('full-season line">K/BB</th>', html)
 
-    def test_dynasty_preset_rerank_is_announced(self):
-        # 7/3 Batch 1: preset swaps re-rank silently — "tuned to your league"
-        # must be shown, not just claimed.
+    def test_dynasty_scoring_summary_matches_visible_ranking(self):
         from app import dd_store
         if not dd_store.is_available:
             self.skipTest("DD feed not available")
-        preset = self.client.get("/rankings?mode=dd_dynasty&preset=points").data.decode("utf-8")
-        default = self.client.get("/rankings?mode=dd_dynasty").data.decode("utf-8")
-        self.assertIn("re-ranked for points", preset)
-        self.assertNotIn("re-ranked for", default)
+        for preset, label in (("", "Standard 5×5"), ("points", "Points"), ("7x7_ops", "7×7 OPS")):
+            for endpoint in ("/dynasty", "/rankings?mode=dd_dynasty"):
+                sep = "&" if "?" in endpoint else "?"
+                response = self.client.get(endpoint + sep + "preset=" + preset)
+                self.assertEqual(response.status_code, 200)
+                html = response.get_data(as_text=True)
+                summary = re.search(r'<span class="config-summary"[^>]*>([^<]*)</span>', html)
+                self.assertIsNotNone(summary)
+                self.assertIn(label, summary.group(1))
+                self.assertNotIn("re-ranked for", html)
+                self.assertNotIn("Updated", summary.group(1))
 
     def test_dynasty_cutoff_divider_at_most_one_under_reordered_views(self):
         # 7/3 review: preset re-sorts make dynasty_rank non-monotonic down the
@@ -900,99 +906,6 @@ class TestDynastyMode(unittest.TestCase):
             response.headers.get("Content-Disposition", ""),
         )
 
-    def test_value_map_share_card_png(self):
-        from app import dd_store
-        if not dd_store.is_available:
-            self.skipTest("DD feed not available")
-        response = self.client.get("/map/share-card.png")
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data[:8], b"\x89PNG\r\n\x1a\n")
-        self.assertIn("image/png", response.content_type)
-        self.assertIn(
-            'filename="valucast-value-map.png"',
-            response.headers.get("Content-Disposition", ""),
-        )
-
-    def test_value_map_share_card_png_filtered(self):
-        from app import dd_store
-        if not dd_store.is_available:
-            self.skipTest("DD feed not available")
-        response = self.client.get("/map/share-card.png?pool=prospect&position=SS")
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data[:8], b"\x89PNG\r\n\x1a\n")
-
-    def test_value_map_share_card_preview(self):
-        response = self.client.get("/map/share-card")
-        self.assertEqual(response.status_code, 200)
-        self.assertIn("text/html", response.content_type)
-        self.assertIn(b"Ahead of the Curve", response.data)
-        self.assertIn(b'property="og:image"', response.data)
-        self.assertIn(b"Download PNG", response.data)
-        self.assertIn(b"/map/share-card.png", response.data)
-        map_html = self.client.get("/dynasty/map").data
-        self.assertIn(b"/map/share-card", map_html)
-        self.assertIn(b"/map/share-card.png", map_html)
-        self.assertIn(b"/api/value-map-players", map_html)
-
-    def test_value_map_players_api(self):
-        response = self.client.get("/api/value-map-players")
-        self.assertEqual(response.status_code, 200)
-        payload = response.get_json()
-        self.assertIn("players", payload)
-        self.assertEqual(payload["count"], len(payload["players"]))
-        if payload["players"]:
-            self.assertIn("name", payload["players"][0])
-            self.assertIn("value", payload["players"][0])
-
-    def test_value_map_tooltip_uses_text_nodes(self):
-        source = Path("templates/value_map.html").read_text(encoding="utf-8")
-
-        self.assertNotIn("tooltip.innerHTML", source)
-        self.assertIn("tooltip.replaceChildren", source)
-        self.assertIn("nameEl.textContent = player.name", source)
-        self.assertIn("metaEl.textContent =", source)
-
-    def test_value_map_caption_states_the_age_basis(self):
-        # V9: MLB dynasty values use the June 30 seasonal age.
-        for label, phase, target, year in valued_age_years():
-            with self.subTest(phase=label), published_phase(phase, target):
-                html = self.client.get("/dynasty/map").data.decode("utf-8")
-                self.assertIn(
-                    f"<p>Age on the board date. MLB values use age on June 30, {year}.</p>",
-                    html,
-                )
-                # The axis label stays a plain 'Age' set through textContent.
-                self.assertIn("'text-anchor': 'middle' }, 'Age')", html)
-
-    def test_buys_share_card_png_and_preview(self):
-        # Held-path coverage: the "returns later this week" share card + placeholder
-        # render when the AOTC hold is ON (the live default is now hold off).
-        import app as _app
-        original = _app.AHEAD_OF_THE_CURVE_HOLD
-        _app.AHEAD_OF_THE_CURVE_HOLD = True
-        try:
-            png = self.client.get("/buys/share-card.png")
-            self.assertEqual(png.status_code, 200)
-            self.assertEqual(png.data[:8], b"\x89PNG\r\n\x1a\n")
-            self.assertIn("image/png", png.content_type)
-            self.assertIn(
-                'filename="valucast-aotc-hold.png"',
-                png.headers.get("Content-Disposition", ""),
-            )
-
-            preview = self.client.get("/buys/share-card")
-            self.assertEqual(preview.status_code, 200)
-            self.assertIn(b"Ahead of the Curve", preview.data)
-            self.assertIn(b"returns later this week", preview.data)
-            self.assertIn(b'property="og:image"', preview.data)
-            self.assertIn(b"/buys/share-card.png", preview.data)
-
-            buys_html = self.client.get("/prospects/buys").data
-            self.assertIn(b"/buys/share-card.png", buys_html)
-            self.assertIn(b"Ahead of the Curve returns later this week", buys_html)
-            self.assertNotIn(b'class="buys-row"', buys_html)
-        finally:
-            _app.AHEAD_OF_THE_CURVE_HOLD = original
 
     def test_prospects_graphic_limit_20_filename(self):
         from app import dd_store
@@ -2173,7 +2086,7 @@ def _set_publication_gate(fake, gate):
 
 
 @pytest.mark.parametrize("gate", [False, True, "missing_key", "missing_attribute"])
-@pytest.mark.parametrize("url", ["/?mode=dd_dynasty", "/", "/prospects/buys", "/prospects/share-card"])
+@pytest.mark.parametrize("url", ["/?mode=dd_dynasty", "/", "/prospects", "/prospects/share-card"])
 def test_preliminary_public_surfaces(preliminary_surface, gate, url):
     from html import unescape
 
@@ -2190,7 +2103,7 @@ def test_preliminary_public_surfaces(preliminary_surface, gate, url):
     if url == "/":
         assert rows[1].name in html
         assert "top-ranked: " + rows[1].name not in html
-    elif url == "/prospects/buys":
+    elif url == "/prospects":
         assert rows[1].name in html
 
 
@@ -2259,51 +2172,6 @@ def test_preliminary_player_card_previews_follow_player_type(preliminary_surface
         assert ('class="preliminary-tag"' in response.get_data(as_text=True)) is (gate is False and has_prospect)
 
 
-def test_preliminary_discipline_leaders_preserve_mixed_rows(preliminary_surface, monkeypatch):
-    import re
-    from types import SimpleNamespace
-
-    fake, players = preliminary_surface
-    leader_rows = [
-        {"mlbam_id": players[0].mlbam_id, "display": "15.8%", "pct": 81,
-         "pitches": 600, "estimated": False},
-        {"mlbam_id": players[1].mlbam_id, "display": "18.2%", "pct": 73,
-         "pitches": 500, "estimated": False},
-    ]
-    board = {"rows": leader_rows, "level": "AA", "label": "Chase%",
-             "total_qualifying": 2, "min_pitches": 300, "as_of": "2026-11-03"}
-    discipline = SimpleNamespace(
-        cohort_meta=lambda: {"lower_is_better": ["chase_pct"]},
-        leaders=lambda level, metric, limit: board,
-    )
-    monkeypatch.setattr(app_module, "pitch_discipline_store", discipline)
-    monkeypatch.setattr(app_module, "_DISCIPLINE_NAME_CACHE", (None, None))
-    rendered = []
-    for gate in (True, False):
-        fake.surface_readiness = {"prospects": gate}
-        response = app.test_client().get("/discipline-leaders")
-        assert response.status_code == 200
-        table_rows = re.findall(r'<tr class="player-row">.*?</tr>', response.get_data(as_text=True), re.S)
-        assert len(table_rows) == 2
-        assert 'class="preliminary-tag"' not in table_rows[0]
-        assert ('class="preliminary-tag"' in table_rows[1]) is (gate is False)
-        rendered.append([
-            re.sub(r'<[^>]+>', '', re.sub(r'<span class="preliminary-tag">.*?</span>', '', row)).split()
-            for row in table_rows
-        ])
-    assert rendered[0] == rendered[1]
-    assert rendered[0] == [
-        ["1", "Publication", "MLB", "TST", "15.8%", "81", "600"],
-        ["2", "Publication", "Prospect", "TST", "18.2%", "73", "500"],
-    ]
-    for visible_rows, expected in ((leader_rows, True), (leader_rows[:1], False),
-                                   ([leader_rows[0]] * 10 + [leader_rows[1]], False)):
-        board["rows"] = visible_rows
-        response = app.test_client().get("/discipline-leaders/share-card")
-        assert response.status_code == 200
-        assert ('class="preliminary-tag"' in response.get_data(as_text=True)) is expected
-
-
 @pytest.mark.parametrize("gate, expected", [
     (False, "preliminary"), (True, "qualified"), (0, "unknown"),
     (None, "unknown"), ("missing_key", "unknown"), ("missing_attribute", "unknown"),
@@ -2312,45 +2180,6 @@ def test_prospect_publication_status_is_exact(preliminary_surface, gate, expecte
     fake, _ = preliminary_surface
     _set_publication_gate(fake, gate)
     assert app_module._prospect_publication_status() == expected
-
-
-@pytest.mark.parametrize("gate, expected", [
-    (False, "preliminary"), (True, "qualified"),
-    ("missing_key", "unknown"), ("missing_attribute", "unknown"),
-])
-def test_preliminary_value_map_json_preserves_values(preliminary_surface, gate, expected):
-    fake, rows = preliminary_surface
-    _set_publication_gate(fake, gate)
-    response = app.test_client().get("/api/value-map-players")
-    assert response.status_code == 200
-    payload = response.get_json()
-    assert payload["publication_status"] == expected
-    assert payload["count"] == 2
-    assert payload["generated_at"] == fake.generated_at
-    assert [(p["id"], p["name"], p["value"], p["prospect_rank"]) for p in payload["players"]] == [
-        (row.id, row.name, row.dynasty_value, row.prospect_rank) for row in rows
-    ]
-
-
-@pytest.mark.parametrize("path_attr, url", [
-    ("_LEDGER_SCORECARD_PATH", "/aotc-scorecard.json"),
-    ("GAPS_CLAIM_LEDGER_PATH", "/gaps-ledger.json"),
-])
-def test_preliminary_ledger_json_preserves_artifact(preliminary_surface, monkeypatch, tmp_path, path_attr, url):
-    import json
-
-    fake, _ = preliminary_surface
-    original = {"generated_at": "2026-11-03", "calls": [{"name": "Publication Prospect", "valucast_now": 7}]}
-    path = tmp_path / "publication.json"
-    path.write_text(json.dumps(original), encoding="utf-8")
-    monkeypatch.setattr(app_module, path_attr, path)
-    for gate, expected in ((False, "preliminary"), (True, "qualified"), ("missing_attribute", "unknown")):
-        fake.surface_readiness = {}
-        _set_publication_gate(fake, gate)
-        response = app.test_client().get(url)
-        assert response.status_code == 200
-        assert response.get_json() == dict(original, publication_status=expected)
-        assert json.loads(path.read_text(encoding="utf-8")) == original
 
 
 class TestBulletproofing(unittest.TestCase):
@@ -2506,14 +2335,6 @@ class TestBulletproofing(unittest.TestCase):
         _, source = _select_dynasty_store(_Candidate(), use_public_snapshot=True)
         self.assertEqual(source, "valucast_public_snapshot")
 
-    def test_buys_graphic_empty_rows_degrade_not_500(self):
-        from flask import render_template
-        with app.test_request_context("/prospects/buys"):
-            html = render_template(
-                "partials/_buys_graphic.html",
-                graphic_rows=[], buy_source_label="ValuCast", dd_generated_at=None,
-            )
-        self.assertIn("No buy signals", html)
 
 
 
@@ -2537,8 +2358,7 @@ class TestIneligiblePlayers(unittest.TestCase):
         body = self.client.get("/rankings?mode=categories&search=Clase").data.decode()
         self.assertNotIn("Emmanuel", body)
         self.assertIn("Jonatan", body)   # same-surname ACTIVE player must survive
-        payload = self.client.get("/api/value-map-players").data.decode()
-        self.assertNotIn("Emmanuel Clase", payload)
+
 
 
 class TestTradeAnalyzer(unittest.TestCase):
@@ -2655,17 +2475,6 @@ class TestTradeAnalyzer(unittest.TestCase):
              patch.object(app_module, "_trade_verdict", return_value=None):
             self.assertIsNone(app_module._trade_share_card_png(["give"], ["get"]))
 
-    def test_trade_unusable_value_message_replaces_one_sided_prompt(self):
-        from flask import render_template
-
-        piece = {"id": "test", "name": "Test", "value": "-", "is_prospect": False}
-        with app.test_request_context("/"):
-            body = render_template(
-                "partials/_trade_result.html", verdict=None,
-                give_pieces=[piece], get_pieces=[piece],
-            )
-        self.assertIn("One of these players has no usable value right now.", body)
-        self.assertNotIn("Add at least one player to each side", body)
 
     def test_trade_league_context_preserves_non_finite_values(self):
         from types import SimpleNamespace
@@ -2904,13 +2713,11 @@ class TestTradeAnalyzer(unittest.TestCase):
         self.assertFalse(league["preset_applied"])
         self.assertEqual(league["window"], "balanced")
 
-    # --- Step 2/5: the route -------------------------------------------
     def test_trade_search_display_matches_pieces_without_rounding_raw_totals(self):
         players = [("give", 35.65, 60), ("other", 35.65, 60), ("get", 46.65, 80)]
         for dollars in (False, True):
             with self.subTest(dollars=dollars), self._mlb_trade_board(players, dollars=dollars) as rows:
-                payload = self.client.get("/api/value-map-players").get_json()
-                player = next(p for p in payload["players"] if p["id"] == "give")
+                player = next(p for p in app_module._value_map_players(rows.values()) if p["id"] == "give")
                 self.assertEqual((player["value"], player["display_value"]), (35.65, 35.6))
                 for league in ("0", "1"):
                     with self.subTest(league=league):
@@ -2929,184 +2736,7 @@ class TestTradeAnalyzer(unittest.TestCase):
                             self.assertEqual(ctx["give_pieces"][0]["value"], 35.6 if league == "0" else 25.6)
                             self.assertEqual(verdict["give_total"], 71.3 if league == "0" else 51.3)
                         self.assertEqual(rows["give"].dynasty_value, 35.65)
-                body = self.client.get("/trade?league=1").data.decode()
-                self.assertIn("searchValuePrefix + p.display_value.toFixed(1)", body)
-                self.assertIn('var searchValuePrefix = "Base value ";', body)
-                self.assertNotIn("Math.round(p.value * 10)", body)
 
-    def test_trade_empty_state_renders_search(self):
-        r = self.client.get("/trade")
-        self.assertEqual(r.status_code, 200)
-        body = r.data.decode()
-        self.assertIn("/api/value-map-players", body)
-        self.assertIn("search", body.lower())
-        # free-forever framing is on the page copy
-        self.assertIn("free, like every ValuCast number", body)
-
-    def test_trade_scope_note_on_empty_result_and_preview(self):
-        from app import dd_store
-        scope = (
-            "Player-only verdict: draft picks, FAAB, roster spots, and league "
-            "context are not included."
-        )
-        self.assertIn(scope, self.client.get("/trade").data.decode())
-
-        give, get = dd_store.get_all()[:2]
-        query = f"give={give.id}&get={get.id}"
-        result = self.client.get(f"/trade?{query}").data.decode()
-        self.assertGreaterEqual(result.count(scope), 2)
-        preview = self.client.get(f"/trade/share-card?{query}").data.decode()
-        self.assertIn(scope, preview)
-
-    def test_trade_v2_form_renders_canonical_clamped_state(self):
-        body = self.client.get(
-            "/trade?league=1&teams=99&roster=2&pslots=999"
-            "&preset=invented&window=tomorrow"
-        ).data.decode()
-
-        self.assertIn('name="league" value="1"', body)
-        self.assertRegex(body, r'name="teams"[^>]*max="30"[^>]*value="30"')
-        self.assertRegex(body, r'name="roster"[^>]*value="10"')
-        self.assertRegex(body, r'name="pslots"[^>]*value="20"')
-        self.assertRegex(body, r'<option value="balanced"[^>]*selected')
-        self.assertNotRegex(body, r'<option value="invented"[^>]*selected')
-        self.assertNotIn("League-aware version coming", body)
-
-    def test_trade_v2_result_shows_summary_and_applied_preset_disclosures(self):
-        from dataclasses import replace
-        from app import dd_store
-
-        rows = dd_store.get_all()
-        # AUDIT: curve prospects apply the requested preset instead of disclosing fallback.
-        mlb = replace(next(row for row in rows if not row.is_prospect),
-                      value_by_preset={"7x7_ops": 100.0})
-        prospect = replace(next(row for row in rows if row.is_prospect),
-                           value_by_preset={"7x7_ops": 35.0})
-        by_id = {row.id: row for row in rows}
-        by_id.update({mlb.id: mlb, prospect.id: prospect})
-        with patch.object(dd_store, "get_all", return_value=list(by_id.values())), \
-             patch.object(dd_store, "get_by_id", side_effect=by_id.get):
-            body = self.client.get(
-                f"/trade?league=1&teams=12&roster=26&pslots=5"
-                f"&preset=7x7_ops&window=contend&give={mlb.id}&get={prospect.id}"
-            ).data.decode()
-
-        self.assertIn(
-            "12 teams · 26 roster spots · 5 prospect slots · "
-            "7x7 OPS · Contending",
-            body,
-        )
-        self.assertIn("Scoring preset applied to every player.", body)
-        self.assertNotIn("Scoring preset not applied:", body)
-        self.assertIn(
-            "Prospect slots are roster-depth context only and do not change "
-            "the totals.",
-            body,
-        )
-        self.assertIn(
-            "Competitive window is context only and does not change the totals.",
-            body,
-        )
-
-    def test_trade_v2_mlb_result_labels_applied_preset(self):
-        from app import dd_store
-
-        mlb = [row for row in dd_store.get_all() if not row.is_prospect][:2]
-        body = self.client.get(
-            f"/trade?league=1&preset=5x5&give={mlb[0].id}&get={mlb[1].id}"
-        ).data.decode()
-
-        self.assertIn("Scoring preset applied to every player.", body)
-        self.assertNotIn("Scoring preset not applied:", body)
-
-    def test_trade_v2_share_links_preserve_canonical_state(self):
-        import html
-        import re
-        from urllib.parse import parse_qs, urlparse
-        from app import dd_store
-
-        give, get = dd_store.get_all()[:2]
-        body = self.client.get(
-            f"/trade?league=1&teams=12&roster=26&pslots=5"
-            f"&preset=7x7_ops&window=contend&give={give.id}&get={get.id}"
-        ).data.decode()
-        href = html.unescape(re.search(
-            r'href="([^"]*/trade/share-card\.png\?[^"]+)"',
-            body,
-        ).group(1))
-
-        self.assertEqual(
-            parse_qs(urlparse(href).query, keep_blank_values=True),
-            {
-                "league": ["1"],
-                "teams": ["12"],
-                "roster": ["26"],
-                "pslots": ["5"],
-                "preset": ["7x7_ops"],
-                "window": ["contend"],
-                "give": [give.id],
-                "get": [get.id],
-            },
-        )
-
-    def test_trade_v2_js_preserves_context_when_players_change(self):
-        body = self.client.get(
-            "/trade?league=1&teams=16&roster=30&pslots=8"
-            "&preset=5x5&window=rebuild"
-        ).data.decode()
-
-        self.assertIn("var tradeParams =", body)
-        self.assertIn('"league": "1"', body)
-        self.assertIn('"teams": "16"', body)
-        self.assertIn("new URLSearchParams(tradeParams)", body)
-
-    def test_trade_v2_search_labels_picker_numbers_as_base_values(self):
-        body = self.client.get("/trade?league=1").data.decode()
-        self.assertIn('var searchValuePrefix = "Base value ";', body)
-
-    def test_trade_from_params_renders_verdict(self):
-        from app import dd_store
-        rows = dd_store.get_all()
-        mlb = next(x for x in rows if not x.is_prospect)
-        pros = next(x for x in rows if x.is_prospect)
-        r = self.client.get(f"/trade?give={mlb.id}&get={pros.id}")
-        self.assertEqual(r.status_code, 200)
-        body = r.data.decode()
-        # 4c cross-universe disclosure + methodology link (mlb + prospect mix)
-        self.assertIn("comparable in ballpark, not to the decimal", body)
-        self.assertIn("/methodology#dynasty-value-scale", body)
-
-    def test_trade_inside_noise_shows_no_false_winner(self):
-        # Two near-identical MLB values -> "call it even", never a winner headline.
-        from app import dd_store
-        mlbs = sorted(
-            (x for x in dd_store.get_all() if not x.is_prospect and x.dynasty_value),
-            key=lambda x: -x.dynasty_value,
-        )
-        pair = next(
-            (mlbs[i], mlbs[i + 1]) for i in range(len(mlbs) - 1)
-            if abs(mlbs[i].dynasty_value - mlbs[i + 1].dynasty_value) <= 3
-        )
-        r = self.client.get(f"/trade?give={pair[0].id}&get={pair[1].id}")
-        body = r.data.decode()
-        self.assertIn("call it even", body)
-        self.assertNotIn("You come out ahead", body)
-        self.assertNotIn("You give up more than you get", body)
-
-    def test_trade_count_mismatch_note(self):
-        from app import dd_store
-        mlbs = [x for x in dd_store.get_all() if not x.is_prospect and x.dynasty_value]
-        give = f"{mlbs[30].id},{mlbs[42].id}"
-        get = mlbs[4].id
-        r = self.client.get(f"/trade?give={give}&get={get}")
-        self.assertEqual(r.status_code, 200)
-        self.assertIn("different player counts", r.data.decode())
-
-    def test_trade_junk_ids_dropped_not_fatal(self):
-        from app import dd_store
-        real = dd_store.get_all()[0].id
-        r = self.client.get(f"/trade?give=nonsense123,{real}")
-        self.assertEqual(r.status_code, 200)
 
     def test_trade_side_cap_at_six(self):
         from werkzeug.datastructures import MultiDict
@@ -3114,21 +2744,6 @@ class TestTradeAnalyzer(unittest.TestCase):
         ids = ",".join(r.id for r in dd_store.get_all()[:8])
         ctx = _build_trade_page_context(MultiDict([("give", ids), ("get", "")]))
         self.assertEqual(len(ctx["give_pieces"]), 6)
-
-    def test_trade_one_sided_never_renders_a_verdict(self):
-        # 7/12 audit F7: give-only input renders the add-players empty state,
-        # never "You give up more than you get" against an empty side.
-        from app import dd_store
-        real = dd_store.get_all()[0].id
-        r = self.client.get(f"/trade?give={real}")
-        self.assertEqual(r.status_code, 200)
-        body = r.data.decode()
-        self.assertIn("Add at least one player to each side", body)
-        self.assertNotIn("You give up more than you get", body)
-        self.assertNotRegex(body, r"YOU GIVE\s*&middot;\s*</h2>")
-        # ...and the directly-fetchable PNG refuses to draw the same non-trade.
-        png = self.client.get(f"/trade/share-card.png?give={real}")
-        self.assertEqual(png.status_code, 404)
 
     def test_trade_same_player_both_sides_cancels_to_empty(self):
         # 7/12 audit F8 (degenerate case): give A / get A is no trade at all
@@ -3156,15 +2771,6 @@ class TestTradeAnalyzer(unittest.TestCase):
                 # A 5x5 band of 9 display points converts to $3.60 at 2.5 points per dollar.
                 self.assertEqual(ctx["verdict"]["noise"], 3.6 if dollars else 9.0)
                 self.assertEqual(ctx["verdict"]["favored_side"], "give")
-
-    def test_trade_no_per_source_ranks_leak(self):
-        # ToS: the page shows ValuCast value/rank ONLY -- no outside-board source.
-        from app import dd_store
-        mlb = next(x for x in dd_store.get_all() if not x.is_prospect)
-        pros = next(x for x in dd_store.get_all() if x.is_prospect)
-        body = self.client.get(f"/trade?give={mlb.id}&get={pros.id}").data.decode().lower()
-        for token in ("hkb", "pipeline", "fg_ord", "source_ranks"):
-            self.assertNotIn(token, body)
 
     # --- Step 6: the share card + the poisoning guard ------------------
     def test_trade_share_png_renders(self):
@@ -3236,29 +2842,6 @@ class TestTradeAnalyzer(unittest.TestCase):
         self.assertTrue(
             any("Competitive window is context only" in text for text in wrapped)
         )
-
-    def test_trade_v2_preview_preserves_canonical_state(self):
-        from app import dd_store
-
-        give, get = dd_store.get_all()[:2]
-        query = (
-            f"league=1&teams=12&roster=26&pslots=5&preset=5x5"
-            f"&window=balanced&give={give.id}&get={get.id}"
-        )
-        body = self.client.get(f"/trade/share-card?{query}").data.decode()
-
-        for token in (
-            "league=1",
-            "teams=12",
-            "roster=26",
-            "pslots=5",
-            "preset=5x5",
-            "window=balanced",
-            f"give={give.id}",
-            f"get={get.id}",
-        ):
-            self.assertIn(token, body)
-        self.assertIn("12 teams", body)
 
     def test_trade_v2_png_cache_key_distinguishes_league_mode(self):
         from app import _png_cache_key
@@ -3338,12 +2921,6 @@ class TestTradeAnalyzer(unittest.TestCase):
             k21 = _png_cache_key()
         self.assertNotEqual(k7, k21)
 
-    def test_trade_template_renders(self):
-        import jinja2
-        env = jinja2.Environment(loader=jinja2.FileSystemLoader("templates"))
-        env.get_template("trade.html")  # raises TemplateNotFound / syntax error on failure
-
-
 @pytest.mark.parametrize("url", ["/", "/dynasty", "/prospects", "/redraft"])
 def test_boards_never_promote_raw_buys_or_new_consensus_calls(monkeypatch, url):
     real_load = app_module._load_artifact
@@ -3387,33 +2964,6 @@ class TestFamiliarNameOnRamp(unittest.TestCase):
         for p in picks:
             self.assertEqual(set(p.keys()), {"name", "valucast_now", "consensus_now"})
 
-    def test_onramp_renders_rows_and_carries_no_per_source_rank(self):
-        scorecard = {"calls": [
-            {"name": "Alpha Guy", "valucast_now": 20, "consensus_now": 45, "days_tracked": 30},
-            {"name": "Beta Guy", "valucast_now": 30, "consensus_now": 60, "days_tracked": 20},
-            {"name": "Gamma Guy", "valucast_now": 40, "consensus_now": 80, "days_tracked": 15},
-        ]}
-        # 7/14 declutter: the on-ramp strip no longer renders on the front door —
-        # render the partial directly (it stays available for other surfaces).
-        from flask import render_template
-        with patch.object(app_module, "_load_scorecard_payload", return_value=scorecard):
-            front = self.client.get("/").data.decode("utf-8")
-            with app.test_request_context("/"):
-                html = render_template(
-                    "partials/_onramp_strip.html",
-                    onramp_names=app_module._front_door_onramp(),
-                )
-        self.assertEqual(front.count("onramp-strip"), 0)
-        self.assertIn("Where we differ from the field", html)
-        self.assertIn("Alpha Guy", html)
-        self.assertIn("#20 here", html)
-        self.assertIn("~#45 field median", html)
-        # No per-source board attribution anywhere in the on-ramp markup.
-        import re
-        strip = re.search(r'class="onramp-strip[^"]*".*?</section>', html, re.S)
-        self.assertIsNotNone(strip)
-        for banned in ("consensus_rank", "source_rank", "board_rank", "per_source", "third_party"):
-            self.assertNotIn(banned, strip.group(0))
 
     def test_onramp_hides_when_scorecard_missing(self):
         with patch.object(app_module, "_load_scorecard_payload", return_value=None):
@@ -3441,121 +2991,17 @@ class TestTrustGrammarAndCards(unittest.TestCase):
         self.client = app.test_client()
         app.config["TESTING"] = True
 
-    def test_buys_shows_qualification_funnel_and_why_lines(self):
-        from types import SimpleNamespace
-
-        row = {"mlbam_id": 123, "role": "hitter", "rank": 1,
-               "player_id": "vc_prospect_123_hitter", "name": "Synthetic Prospect",
-               "team": "BOS", "positions": ["SS"], "score": 60}
-        buy_store = SimpleNamespace(
-            is_available=True, get_all=lambda: [row], generated_at="2026-09-06",
-            validation={"candidate_count": 100, "row_count": 20,
-                        "active_mlb_roster_excluded_count": 5},
-        )
-        reports = {app_module._identity_key(123, "hitter"):
-                   {"report": "A patient hitter. Another sentence."}}
-        # A rendering contract must exercise ready data even when the saved
-        # real snapshot has aged out of the public buy-signal gate.
-        with patch.object(app_module, "AHEAD_OF_THE_CURVE_HOLD", False), patch.object(
-            app_module, "_select_buy_source", return_value=(buy_store, "valucast_buys")
-        ), patch.object(app_module, "_indexed_artifact_rows", return_value=reports):
-            html = self.client.get("/prospects/buys").data.decode("utf-8")
-        # Scarcity + funnel disclosure at point of use.
-        self.assertIn("of the pool by design", html)
-        self.assertIn("active-MLB call-ups excluded", html)
-        # Why-line: joined from the existing deterministic scouting reads.
-        self.assertIn("buys-why", html)
-        self.assertIn("A patient hitter.", html)
-        self.assertNotIn("Another sentence.", html)
-        # Form-curve window presets render with All active by default.
-        self.assertIn("buys-window-pills", html)
-        self.assertIn(">7d</a>", html)
-
-        with patch.object(app_module, "AHEAD_OF_THE_CURVE_HOLD", False), patch.object(
-            app_module, "_select_buy_source", return_value=(buy_store, "unavailable")
-        ):
-            unavailable = self.client.get("/prospects/buys").data.decode("utf-8")
-        self.assertIn("buys board will return", unavailable)
-        self.assertNotIn("of the pool by design", unavailable)
-        self.assertNotIn('class="buys-row"', unavailable)
-
-    def test_buys_window_param_trims_form_curves(self):
-        import re as _re
-
-        def spans(html):
-            return [int(m) for m in _re.findall(r'aria-label="(\d+)-day value trend', html)]
-
-        default_spans = spans(self.client.get("/prospects/buys").data.decode("utf-8"))
-        windowed = self.client.get("/prospects/buys?window=7")
-        self.assertEqual(windowed.status_code, 200)
-        seven_spans = spans(windowed.data.decode("utf-8"))
-        if seven_spans:
-            self.assertLessEqual(max(seven_spans), 7)
-        # Junk window falls back to the default view, never a 500.
-        junk = self.client.get("/prospects/buys?window=999").data.decode("utf-8")
-        self.assertEqual(spans(junk), default_spans)
-
-    def test_movers_shows_qualification_thresholds(self):
-        # 7/14 declutter: the qualification fineprint describes rows on the board,
-        # so it renders only when movers exist; empty states carry their own honest
-        # drought/sparse copy instead of caveats about rows that don't exist. The
-        # expectation reads the committed artifact so the lock holds in both states,
-        # counting the window the page serves by default.
-        import json
-        from pathlib import Path as _Path
-        from app import DEFAULT_MOVER_WINDOW
-
-        payload = json.loads(
-            _Path("data/models/valucast_prospect_movers.json").read_text(encoding="utf-8")
-        )
-        sides = (payload.get("windows") or {}).get(f"{DEFAULT_MOVER_WINDOW}d") or payload
-        mover_count = len(sides.get("rising") or []) + len(sides.get("cooling") or [])
-        html = self.client.get("/prospects/movers").data.decode("utf-8")
-        if mover_count:
-            # Plan 013: the cap fineprint is two-sided — Rising capped at the current
-            # top-N, Cooling qualified at the window start (a faller can drop past it).
-            self.assertIn("Rank cap", html)
-            self.assertIn("at the window start", html)
-            self.assertIn("tracked prospects", html)
-        else:
-            self.assertNotIn("Rank cap", html)
-            self.assertIn("0 movers", html)
-
     def test_provenance_line_on_every_board(self):
-        for path in ("/", "/prospects/movers", "/methodology/historical-calls", "/cards"):
+        for path in ("/", "/dynasty", "/prospects", "/redraft"):
             html = self.client.get(path).data.decode("utf-8")
             self.assertIn('href="/methodology"', html, path)
             self.assertNotIn("publicly scored</a>", html, path)
-
-    def test_ledger_hero_carries_metadata_subtitle(self):
-        html = self.client.get("/methodology/historical-calls").data.decode("utf-8")
-        self.assertIn("calls tracked since", html)
 
     def test_new_chip_on_opt_in_valucast_source(self):
         # The in-house source is paused between seasons; make it current explicitly.
         with patch.object(app_module, "_inhouse_source_current", return_value=True):
             html = self.client.get("/?source=valucast").data.decode("utf-8")
         self.assertIn("new-chip", html)
-
-    def test_cards_gallery_indexes_share_cards(self):
-        import app as app_module
-        html = self.client.get("/cards").data.decode("utf-8")
-        self.assertIn("THE CARD SHOP", html)
-        self.assertIn("The Ledger", html)
-        self.assertIn("Prospect Movers", html)
-        self.assertIn("/ledger/share-card.png", html)
-        # Held boards stay out of the gallery while held.
-        if app_module.RECEIPTS_HOLD:
-            self.assertNotIn("/receipts/share-card", html)
-        if not app_module.AHEAD_OF_THE_CURVE_HOLD:
-            self.assertIn("/buys/share-card.png", html)
-
-    def test_ledger_share_card_renders_png_counts_only(self):
-        r = self.client.get("/ledger/share-card.png")
-        self.assertEqual(r.status_code, 200)
-        self.assertEqual(r.data[:8], b"\x89PNG\r\n\x1a\n")
-        self.assertEqual(self.client.get("/ledger/share-card").status_code, 200)
-
 
 class TestLlmsTxt(unittest.TestCase):
     """LLM-citation discoverability file (dynatyze review, 7/3)."""
@@ -3571,25 +3017,11 @@ class TestLlmsTxt(unittest.TestCase):
         self.assertIn("text/plain", r.headers["Content-Type"])
         body = r.data.decode("utf-8")
         self.assertIn("# ValuCast", body)
-        # The pre-gate honesty rule travels with the citation guidance.
-        self.assertIn("Do not state or estimate a success rate", body)
-        self.assertIn("https://valucast.app/ledger", body)
-        # Static wording that stays true in every phase, so it names no season.
-        self.assertIn(
-            "[Redraft rankings](https://valucast.app/): single-season auction values, "
-            "scored against your league's categories",
-            body,
-        )
-        self.assertNotIn("season being projected", body)
-        self.assertNotIn("auction values for the current season", body)
-        self.assertIn(
-            "On the dynasty and prospect boards and the value map, the age shown is the "
-            "player's age on the board date; MLB dynasty values use the player's age on "
-            "June 30 of the season those values are based on, and each of those pages "
-            "names the year.",
-            body,
-        )
-        self.assertNotIn("season being valued", body)
+        for page in ("/dynasty", "/prospects", "/redraft", "/methodology"):
+            self.assertIn(f"(https://valucast.app{page})", body)
+        self.assertIn("scoring format and board date", body)
+        self.assertNotIn("valucast.app/ledger", body)
+
 
 
 class TestConsensusLabelsAndYoungBadge(unittest.TestCase):
@@ -3626,13 +3058,6 @@ class TestServingCaches(unittest.TestCase):
         second = self.client.get("/")
         self.assertEqual(first.status_code, 200)
         self.assertEqual(first.status_code, second.status_code)
-        self.assertEqual(first.data, second.data)
-
-    def test_value_map_api_stable_across_calls(self):
-        first = self.client.get("/api/value-map-players")
-        second = self.client.get("/api/value-map-players")
-        self.assertEqual(first.status_code, 200)
-        self.assertEqual(second.status_code, 200)
         self.assertEqual(first.data, second.data)
 
     def test_redraft_bundle_cache_hits_then_misses_on_new_generation(self):
@@ -3941,224 +3366,6 @@ class TestPlateDisciplineCard(unittest.TestCase):
         self.assertGreater(data_height, base_height)
 
 
-class TestPlateDisciplineLeaders(unittest.TestCase):
-    """Public leaders board stays per-level, display-only, and fail-soft."""
-
-    def setUp(self):
-        self.client = app.test_client()
-        app.config["TESTING"] = True
-        if not app_module.dd_store.is_available:
-            self.skipTest("dd snapshot not available")
-        row = next(
-            (r for r in app_module.dd_store.get_all()
-             if getattr(r, "is_prospect", False) and getattr(r, "mlbam_id", None)),
-            None,
-        )
-        if row is None:
-            self.skipTest("No prospect rows with an mlbam id available")
-        self.player_id = row.id
-        self.mlbam = str(row.mlbam_id)
-
-    def _fixture_store(self, tmp):
-        import json
-        from web.pitch_discipline_store import PitchDisciplineStore
-        payload = {
-            "artifact": "valucast_pitch_discipline",
-            "as_of": "2026-07-10",
-            "metric_labels": {
-                "swing_pct": "Swing%", "whiff_pct": "Whiff%",
-                "swstr_pct": "SwStr%", "chase_pct": "Chase%",
-                "z_swing_pct": "Z-Swing%", "z_contact_pct": "Z-Contact%",
-                "zone_pct": "Zone%",
-            },
-            "estimated_metrics": [
-                "chase_pct", "z_swing_pct", "z_contact_pct", "zone_pct",
-            ],
-            "cohorts": {
-                "min_pitches": 300,
-                "cohort_sizes": {"AA": 1, "A+": 1, "A": 1, "AAA": 1},
-                "lower_is_better": ["chase_pct", "whiff_pct", "swstr_pct"],
-                "higher_is_better": ["z_contact_pct"],
-            },
-            "players": {
-                self.mlbam: {
-                    level: {
-                        "pitches": 450,
-                        "qualifies": True,
-                        "zone_estimated": level != "AAA",
-                        "rates": {
-                            "swing_pct": 39.0, "whiff_pct": 18.0,
-                            "swstr_pct": 7.0, "chase_pct": 20.0,
-                            "z_swing_pct": 62.0, "z_contact_pct": 90.0,
-                            "zone_pct": 45.0,
-                        },
-                        "percentiles": {
-                            "whiff_pct": 92, "swstr_pct": 94,
-                            "chase_pct": 96, "z_contact_pct": 91,
-                        },
-                    }
-                    for level in ("AA", "A+", "A", "AAA")
-                }
-            },
-        }
-        path = tmp / "discipline.json"
-        path.write_text(json.dumps(payload), encoding="utf-8")
-        return PitchDisciplineStore(path=path)
-
-    def _get(self, store, query=""):
-        with patch.object(app_module, "pitch_discipline_store", store):
-            return self.client.get(f"/discipline-leaders{query}")
-
-    def test_default_board_renders_contract_and_player_link(self):
-        import tempfile
-        with tempfile.TemporaryDirectory() as td:
-            response = self._get(self._fixture_store(Path(td)))
-        self.assertEqual(response.status_code, 200)
-        html = response.data.decode("utf-8", "replace")
-        self.assertIn("minimum 300 pitches", html)
-        self.assertIn("1 qualifying AA hitter", html)
-        self.assertIn("2026-07-10", html)
-        self.assertIn("Computed from MLB play-by-play feeds", html)
-        self.assertIn(f"/player/{self.player_id}?mode=prospects", html)
-        self.assertIn("rankings-table", html)
-
-    def test_slug_validation_and_a_plus_contract(self):
-        import tempfile
-        with tempfile.TemporaryDirectory() as td:
-            store = self._fixture_store(Path(td))
-            a_plus = self._get(store, "?level=a-plus&metric=whiff")
-            junk = self._get(store, "?level=../etc&metric=%2BDROP")
-            plus_trap = self._get(store, "?level=A+&metric=chase")
-        self.assertEqual(a_plus.status_code, 200)
-        self.assertIn('data-level="A+"', a_plus.data.decode("utf-8", "replace"))
-        for response in (junk, plus_trap):
-            html = response.data.decode("utf-8", "replace")
-            self.assertEqual(response.status_code, 200)
-            self.assertIn('data-level="AA"', html)
-            self.assertNotIn("../etc", html)
-            self.assertNotIn("+DROP", html)
-
-    def test_estimated_split_matches_level(self):
-        import tempfile
-        with tempfile.TemporaryDirectory() as td:
-            store = self._fixture_store(Path(td))
-            aa = self._get(store, "?level=aa&metric=chase").data
-            aaa = self._get(store, "?level=aaa&metric=chase").data
-        self.assertIn(b'class="pd-est-tag"', aa)
-        self.assertIn(b"/methodology#plate-discipline", aa)
-        self.assertNotIn(b'class="pd-est-tag"', aaa)
-
-    def test_mixed_level_marks_only_estimated_rows(self):
-        import json
-        import tempfile
-        from web.pitch_discipline_store import PitchDisciplineStore
-
-        with tempfile.TemporaryDirectory() as td:
-            store = self._fixture_store(Path(td))
-            payload = json.loads(store._path.read_text(encoding="utf-8"))
-            payload["players"]["999999999"] = {
-                "AAA": {
-                    "pitches": 500,
-                    "qualifies": True,
-                    "zone_estimated": True,
-                    "rates": {"chase_pct": 11.0},
-                    "percentiles": {"chase_pct": 99},
-                }
-            }
-            store._path.write_text(json.dumps(payload), encoding="utf-8")
-            mixed = PitchDisciplineStore(path=store._path)
-            html = self._get(
-                mixed, "?level=aaa&metric=chase"
-            ).data.decode("utf-8", "replace")
-
-        self.assertIn(
-            '11.0% <span class="pd-est-tag">est.</span>',
-            html,
-        )
-        self.assertNotIn(
-            '20.0% <span class="pd-est-tag">est.</span>',
-            html,
-        )
-        self.assertIn("Rows marked", html)
-
-    def test_contextual_metrics_and_valuation_columns_are_absent(self):
-        import tempfile
-        with tempfile.TemporaryDirectory() as td:
-            html = self._get(
-                self._fixture_store(Path(td))
-            ).data.decode("utf-8", "replace")
-        self.assertNotIn("Z-Swing%", html)
-        self.assertNotIn(">Swing%<", html)
-        self.assertNotIn(">Zone%<", html)
-        self.assertNotIn("Dynasty Value", html)
-        self.assertNotIn('class="col-value"', html)
-
-    def test_missing_artifact_is_honest_empty_state(self):
-        from web.pitch_discipline_store import PitchDisciplineStore
-        empty = PitchDisciplineStore(path=Path("definitely-missing") / "no.json")
-        response = self._get(empty)
-        self.assertEqual(response.status_code, 200)
-        html = response.data.decode("utf-8", "replace")
-        self.assertIn("Leaders unavailable", html)
-        self.assertNotIn("rankings-table", html)
-
-    def test_footer_and_methodology_explain_the_board(self):
-        footer = (
-            Path(app_module.app.template_folder)
-            / "partials" / "_footer_provenance.html"
-        ).read_text(encoding="utf-8")
-        self.assertGreaterEqual(footer.count('href="/discipline-leaders"'), 4)
-        methodology = self.client.get("/methodology")
-        self.assertEqual(methodology.status_code, 200)
-        html = methodology.data.decode("utf-8", "replace")
-        self.assertIn('href="/discipline-leaders">Discipline Leaders</a>', html)
-        self.assertIn("ranks only hitters", html)
-        self.assertIn("Chase%, Whiff%, SwStr%, and Z-Contact%", html)
-
-    def test_share_card_params_are_cache_safe(self):
-        self.assertIn("level", app_module._PNG_CACHE_PARAMS)
-        self.assertIn("metric", app_module._PNG_CACHE_PARAMS)
-        with app.test_request_context(
-            "/discipline-leaders/share-card.png?level=aa&metric=chase"
-        ):
-            first = app_module._png_cache_key()
-        with app.test_request_context(
-            "/discipline-leaders/share-card.png?level=aaa&metric=whiff"
-        ):
-            second = app_module._png_cache_key()
-        with app.test_request_context(
-            "/discipline-leaders/share-card.png?metric=chase&level=aa"
-        ):
-            same = app_module._png_cache_key()
-        self.assertNotEqual(first, second)
-        self.assertEqual(first, same)
-
-    def test_share_card_png_and_page_use_the_same_defaults(self):
-        import tempfile
-        with tempfile.TemporaryDirectory() as td:
-            store = self._fixture_store(Path(td))
-            with patch.object(app_module, "pitch_discipline_store", store):
-                default = self.client.get("/discipline-leaders/share-card.png")
-                junk = self.client.get(
-                    "/discipline-leaders/share-card.png?level=bad&metric=bad"
-                )
-                preview = self.client.get("/discipline-leaders/share-card")
-        self.assertEqual(default.status_code, 200)
-        self.assertEqual(default.data[:8], b"\x89PNG\r\n\x1a\n")
-        self.assertEqual(junk.data, default.data)
-        self.assertEqual(preview.status_code, 200)
-        self.assertIn(
-            b"/discipline-leaders/share-card.png?level=aa&amp;metric=chase",
-            preview.data,
-        )
-
-    def test_cards_gallery_lists_discipline_leaders(self):
-        response = self.client.get("/cards")
-        self.assertEqual(response.status_code, 200)
-        self.assertIn(b"Plate-Discipline Leaders", response.data)
-        self.assertIn(b"/discipline-leaders", response.data)
-
-
 class TestAttributionPanel(unittest.TestCase):
     """Lane B stage 2: the 'How ValuCast graded him' attribution panel on the
     prospect card, and the no-per-feature-weight-percent rule."""
@@ -4285,107 +3492,6 @@ class TestOutcomeMixHelper(unittest.TestCase):
         self.assertTrue(by_label["Sample sufficiency"]["context_only"])
 
 
-class TestModelsRegistryPage(unittest.TestCase):
-    """Plan 024 /models page: renders, mobile-stacked structure, fail-soft, and the
-    per-row EVIDENCE UNAVAILABLE broken-link state (never a benign empty state)."""
-
-    def setUp(self):
-        self.client = app.test_client()
-        app.config["TESTING"] = True
-
-    def test_models_page_renders_with_verdicts(self):
-        resp = self.client.get("/models")
-        self.assertEqual(resp.status_code, 200)
-        body = resp.data.decode()
-        self.assertIn("Model Verdicts", body)
-        self.assertIn("VALIDATED", body)
-        self.assertIn("REJECTED", body)
-        self.assertIn("/ledger", body)
-        self.assertIn("/receipts", body)
-
-    def test_peak_projection_does_not_claim_to_feed_value(self):
-        body = self.client.get("/models").data.decode()
-        peak_row = body[body.index("Peak Projection v1"):]
-        peak_row = peak_row[:peak_row.index("</tr>")]
-        self.assertNotIn("feeds value", peak_row)
-
-    def test_models_table_is_mobile_stacked_not_scroll(self):
-        body = self.client.get("/models").data.decode()
-        for label in ("Model", "Verdict", "Why", "Evidence", "As of"):
-            self.assertIn('data-label="' + label + '"', body)
-
-    def test_models_page_fail_soft_on_missing_registry(self):
-        import app as app_mod
-        orig = app_mod._MODEL_REGISTRY_PATH
-        app_mod._MODEL_REGISTRY_PATH = Path("data/models/__does_not_exist__.json")
-        app_mod._ARTIFACT_CACHE.clear()
-        try:
-            resp = self.client.get("/models")
-            self.assertEqual(resp.status_code, 200)
-            self.assertIn(b"not available right now", resp.data)
-        finally:
-            app_mod._MODEL_REGISTRY_PATH = orig
-            app_mod._ARTIFACT_CACHE.clear()
-
-    def test_models_evidence_unavailable_is_distinct_broken_state(self):
-        import app as app_mod
-        import json
-        import tempfile
-        tmp = Path(tempfile.mkdtemp()) / "reg.json"
-        tmp.write_text(json.dumps({
-            "generated_at": "2026-07-16",
-            "entries": [{
-                "id": "x", "name": "Broken Model", "verdict": "PROVISIONAL",
-                "verdict_reason": "reason", "evidence": "data/models/__missing__.json",
-                "evidence_label": "ev", "source_module": "prospects/rank_v1.py",
-            }],
-        }), encoding="utf-8")
-        orig = app_mod._MODEL_REGISTRY_PATH
-        app_mod._MODEL_REGISTRY_PATH = tmp
-        app_mod._ARTIFACT_CACHE.clear()
-        try:
-            body = self.client.get("/models").data.decode()
-            self.assertIn("models-evidence-broken", body)
-            self.assertIn("Evidence unavailable", body)
-            self.assertNotIn(">ev</a>", body)
-        finally:
-            app_mod._MODEL_REGISTRY_PATH = orig
-            app_mod._ARTIFACT_CACHE.clear()
-
-    def test_footer_links_models_on_board_page(self):
-        self.assertIn(b"/models", self.client.get("/methodology/historical-calls").data)
-
-    def test_methodology_cross_links_models(self):
-        body = self.client.get("/methodology").data.decode()
-        self.assertIn('id="model-verdicts"', body)
-        self.assertIn("/models", body)
-
-    def test_receipts_link_hidden_on_models_and_methodology_when_held(self):
-        # Contextual proof links hide with the surface, while the stable primary
-        # anchor remains visible and honestly marked held.
-        import app as app_mod
-        self.assertIn('href="/receipts"', self.client.get("/models").data.decode())
-        self.assertIn('href="/receipts"', self.client.get("/methodology").data.decode())
-
-        original = app_mod.RECEIPTS_HOLD
-        app_mod.RECEIPTS_HOLD = True
-        try:
-            models_body = self.client.get("/models").data.decode()
-            methodology_body = self.client.get("/methodology").data.decode()
-        finally:
-            app_mod.RECEIPTS_HOLD = original
-        models_main = models_body[models_body.index("<main>"):models_body.index("</main>")]
-        methodology_main = methodology_body[
-            methodology_body.index("<main>"):methodology_body.index("</main>")
-        ]
-        self.assertNotIn('href="/receipts"', models_main)
-        self.assertNotIn('href="/receipts"', methodology_main)
-        self.assertNotIn('href="/receipts"', models_body)
-        # The Ledger link is a separate, unheld surface and must stay.
-        self.assertIn("/ledger", models_main)
-        self.assertIn("/methodology/historical-calls", methodology_main)
-
-
 class TestModelRegistryValidator(unittest.TestCase):
     def test_real_registry_validates_clean(self):
         from scripts.validate_model_registry import validate
@@ -4476,239 +3582,6 @@ class TestModelRegistryValidator(unittest.TestCase):
         }]}), encoding="utf-8")
         errs = validate(tmp)
         self.assertTrue(any("feeds_value contradicts display-only evidence" in e for e in errs))
-
-
-class TestBoardTimeMachineRoute(unittest.TestCase):
-    """Board Time Machine route (plan 026): as-of banner + today link, quality
-    disclosure, honest unavailable state, aggregate-only consensus (no
-    per-source leak), and the path-traversal belt. Uses a fixture archive dir
-    swapped into the app's store so the tests stay date-stable as the real
-    archive grows, and derives its dates from the imported epoch so a future
-    re-baseline does not break them."""
-
-    def setUp(self):
-        import tempfile
-        from datetime import date, timedelta
-
-        from web.board_time_machine_store import EPOCH_DATE, BoardTimeMachineStore
-
-        self.client = app.test_client()
-        app.config["TESTING"] = True
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.fixture_dir = Path(tmp.name)
-
-        def shift(days):
-            return (date.fromisoformat(EPOCH_DATE) + timedelta(days=days)).isoformat()
-
-        self.pre_date = shift(-1)
-        self.post_date = shift(1)
-        for day in (self.pre_date, self.post_date):
-            self._write_board(day)
-        self._orig_store = app_module.board_time_machine_store
-        app_module.board_time_machine_store = BoardTimeMachineStore(self.fixture_dir)
-        self.addCleanup(self._restore_store)
-
-    def _write_board(self, day):
-        import json
-
-        source_ranks = {"fg_ord": 15, "hkb": 8, "pipeline": 3, "pl": 17, "sts": 3}
-        rows = [
-            {
-                "rank": rank,
-                "name": f"Fixture Player {rank}",
-                "role": "hitter",
-                "mlbam_id": str(700000 + rank),
-                "mlb_team": "SEA",
-                "level": "AA",
-                "age": 20,
-                "positions": ["SS"],
-                "score": 60.0 - rank,
-                "confidence": "medium",
-                "eta": None,
-                "eta_window": "one_to_two_years",
-                "context_only": {"source_ranks": source_ranks},
-            }
-            for rank in (1, 2)
-        ]
-        (self.fixture_dir / f"{day}.json").write_text(
-            json.dumps({
-                "board": rows,
-                "candidate_count": len(rows),
-                "date": day,
-                "generated_at": f"{day}T08:00:00",
-                "rank_version": "9.9.9",
-                "ranked_count": len(rows),
-                "validation": {},
-            }),
-            encoding="utf-8",
-        )
-
-    @staticmethod
-    def _editorial(iso):
-        # Mirrors the editorial_date macro ("JULY 15, 2026") without strftime's
-        # locale dependence or zero-padded days.
-        from datetime import date
-
-        months = [
-            "JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE", "JULY",
-            "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER",
-        ]
-        d = date.fromisoformat(iso)
-        return f"{months[d.month - 1]} {d.day}, {d.year}"
-
-    def _restore_store(self):
-        app_module.board_time_machine_store = self._orig_store
-
-    def _get(self, path):
-        response = self.client.get(path)
-        return response, response.data.decode("utf-8")
-
-    def test_clean_date_renders_as_of_banner_and_today_link(self):
-        response, html = self._get(f"/prospects/archive/{self.post_date}")
-        self.assertEqual(response.status_code, 200)
-        self.assertIn("BOARD AS OF", html)
-        self.assertIn('href="/prospects">Current prospect board', html)
-        self.assertIn('href="/"', html)
-        self.assertIn("9.9.9", html)            # the archive's own rank_version
-        self.assertIn("Fixture Player 1", html)
-
-    def test_pre_baseline_date_shows_disclosure_flag(self):
-        response, html = self._get(f"/prospects/archive/{self.pre_date}")
-        self.assertEqual(response.status_code, 200)
-        self.assertIn("Pre-baseline date", html)
-        self.assertIn("/methodology#board-time-machine", html)
-
-    def test_clean_date_has_no_pre_baseline_notice(self):
-        _, html = self._get(f"/prospects/archive/{self.post_date}")
-        self.assertNotIn("Pre-baseline date", html)
-
-    def test_unknown_date_renders_honest_unavailable_state(self):
-        response, html = self._get("/prospects/archive/2019-01-01")
-        self.assertEqual(response.status_code, 200)
-        self.assertIn("No board was published", html)
-        self.assertIn(self.pre_date, html)       # real archive range disclosed
-        self.assertIn(self.post_date, html)
-        self.assertIn('href="/prospects">the current prospect board', html)
-        # Never a fabricated board: no fixture rows render on the unavailable page.
-        self.assertNotIn("Fixture Player", html)
-
-    def test_nearest_date_offered_as_itself_not_substituted(self):
-        _, html = self._get("/prospects/archive/2019-01-01")
-        self.assertIn(f'href="/prospects/archive/{self.pre_date}"', html)
-        self.assertNotIn("BOARD AS OF", html)
-
-    def test_no_per_source_ranks_in_html(self):
-        _, html = self._get(f"/prospects/archive/{self.post_date}")
-        self.assertIn("~P#8", html)              # aggregate median renders
-        self.assertIn("5 boards", html)          # with the board count
-        for token in ("fg_ord", "hkb", "source_ranks"):
-            self.assertNotIn(token, html)
-
-    def test_path_traversal_and_junk_dates_fail_soft(self):
-        for path in (
-            "/prospects/archive/..%2f..%2fetc",
-            "/prospects/archive/....",
-            "/prospects/archive/not-a-date",
-            f"/prospects/archive/{self.post_date}%2F..%2Fx",
-            "/prospects/archive/%2e%2e%2f%2e%2e",
-        ):
-            response = self.client.get(path)
-            self.assertIn(response.status_code, (200, 404), path)
-            if response.status_code == 200:
-                html = response.data.decode("utf-8")
-                self.assertIn("No board was published", html, path)
-                self.assertNotIn("Fixture Player", html, path)
-
-    def test_board_landing_shows_latest_available_date(self):
-        response, html = self._get("/prospects/archive")
-        self.assertEqual(response.status_code, 200)
-        self.assertIn("BOARD AS OF", html)
-        self.assertIn("Fixture Player 1", html)
-
-    def test_date_form_get_redirects_to_canonical_path(self):
-        response = self.client.get(f"/prospects/archive?date={self.post_date}")
-        self.assertEqual(response.status_code, 302)
-        self.assertTrue(response.headers["Location"].endswith(f"/prospects/archive/{self.post_date}"))
-
-    def test_invalid_form_date_is_honest_not_500(self):
-        response, html = self._get("/prospects/archive?date=not-a-date")
-        self.assertEqual(response.status_code, 200)
-        self.assertIn("No board was published", html)
-
-    def test_empty_archive_renders_honest_empty_state(self):
-        import tempfile
-
-        from web.board_time_machine_store import BoardTimeMachineStore
-
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        app_module.board_time_machine_store = BoardTimeMachineStore(Path(tmp.name))
-        response, html = self._get("/prospects/archive")
-        self.assertEqual(response.status_code, 200)
-        self.assertIn("archive is empty", html)
-
-    def test_prev_next_omitted_at_archive_ends_never_dead(self):
-        # Oldest archived date: next only — no prev link exists at all.
-        _, html = self._get(f"/prospects/archive/{self.pre_date}")
-        self.assertIn(f'rel="next" href="/prospects/archive/{self.post_date}"', html)
-        self.assertNotIn('rel="prev"', html)
-        # Newest archived date: prev only — no next link exists at all.
-        _, html = self._get(f"/prospects/archive/{self.post_date}")
-        self.assertIn(f'rel="prev" href="/prospects/archive/{self.pre_date}"', html)
-        self.assertNotIn('rel="next"', html)
-
-    def test_prev_next_step_adjacent_entries_mid_archive(self):
-        from web.board_time_machine_store import EPOCH_DATE
-
-        # EPOCH_DATE sits between the pre (-1) / post (+1) fixtures; links must
-        # step to adjacent archive ENTRIES, not calendar days.
-        self._write_board(EPOCH_DATE)
-        _, html = self._get(f"/prospects/archive/{EPOCH_DATE}")
-        self.assertIn(f'rel="prev" href="/prospects/archive/{self.pre_date}"', html)
-        self.assertIn(f'rel="next" href="/prospects/archive/{self.post_date}"', html)
-
-    def test_era_chip_on_pre_baseline_heading_only(self):
-        _, html = self._get(f"/prospects/archive/{self.pre_date}")
-        self.assertIn("PRE-BASELINE ERA", html)
-        self.assertIn("Pre-baseline date", html)   # chip points, notice remains
-        _, html = self._get(f"/prospects/archive/{self.post_date}")
-        self.assertNotIn("PRE-BASELINE ERA", html)
-
-    def test_picker_options_human_text_iso_values(self):
-        _, html = self._get(f"/prospects/archive/{self.post_date}")
-        self.assertIn(
-            f'<option value="{self.post_date}" selected>'
-            f"{self._editorial(self.post_date)}</option>",
-            html,
-        )
-        self.assertIn(
-            f'<option value="{self.pre_date}">{self._editorial(self.pre_date)}</option>',
-            html,
-        )
-
-    def test_archive_span_fineprint(self):
-        _, html = self._get("/prospects/archive")
-        self.assertIn("2 boards archived", html)
-        self.assertIn(
-            f"{self._editorial(self.pre_date)} &rarr; {self._editorial(self.post_date)}", html
-        )
-
-    def test_methodology_has_board_time_machine_section(self):
-        response, html = self._get("/methodology")
-        self.assertEqual(response.status_code, 200)
-        self.assertIn('id="board-time-machine"', html)
-        self.assertIn("<h3>The Archives: committed boards, replayed</h3>", html)
-        self.assertIn('href="/prospects/archive">Prospect board archive</a>', html)
-        self.assertNotIn("Board Time Machine", html)
-        self.assertIn("re-baseline", html)
-
-    def test_site_nav_links_time_machine(self):
-        _, html = self._get("/prospects/archive")
-        self.assertIn('href="/prospects" class="site-nav-link" aria-current="location"', html)
-        self.assertIn("<title>The Archives | ValuCast</title>", html)
-        self.assertIn("THE ARCHIVES", html)
-        self.assertNotIn("Time Machine", html)
 
 
 @pytest.mark.parametrize("scenario", ("matching", "different_rates", "other_sample", "other_year", "missing_pa", "different_levels", "missing_hr"))

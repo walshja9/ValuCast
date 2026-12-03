@@ -31,7 +31,8 @@ class TestMethodologyValidation(unittest.TestCase):
 
     # E3: layout + progressive disclosure
     def test_layout_and_disclosure(self):
-        self.assertIn("Back to board", self.html)
+        self.assertIn('href="/dynasty" class="site-nav-link"', self.html)
+        self.assertIn(f"Scorecard generated {app_module._editorial_date(self.art['generated_at'])}", self.html)
         self.assertIn("At a glance", self.html)
         self.assertIn("Prospect Rank v1", self.html)
         self.assertIn("<details", self.html)
@@ -77,7 +78,7 @@ class TestMethodologyValidation(unittest.TestCase):
         self.assertIn("AVG/OBP/SLG/OPS", self.html)
         self.assertIn("not shipped", self.html.lower())
 
-    # E5: honesty reframe — Steamer is a comparison board, benchmark pending
+    # E5: honesty reframe — Steamer supplies the default projections, benchmark pending
     def test_honesty_reframe(self):
         low = self.html.lower().replace("’", "'")
         self.assertIn("not yet proven", low)
@@ -305,7 +306,9 @@ class TestReframeRipples(unittest.TestCase):
         # The in-house source is paused between seasons; make it current explicitly.
         with patch.object(app_module, "_inhouse_source_current", return_value=True):
             html = self.client.get("/rankings?source=valucast").data.decode("utf-8")
-        self.assertIn("comparison board", html.lower())
+        self.assertIn("Steamer is the default MLB projection source.", html)
+        self.assertIn("H+P stays opt-in.", html)
+        self.assertNotIn("default comparison board", html.lower())
         self.assertNotIn("external benchmark", html.lower())
 
     def test_footer_reframed(self):

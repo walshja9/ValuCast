@@ -1,11 +1,6 @@
-from collections import OrderedDict
-from html import unescape
-import re
 from types import SimpleNamespace
-from unittest.mock import Mock
 
 import pytest
-from flask import render_template
 
 import app
 from mlb.value_table import score
@@ -49,32 +44,19 @@ def test_trade_update_uses_only_the_available_dynasty_snapshot(players, monkeypa
     monkeypatch.setattr(app.dd_store, "is_available", available)
     monkeypatch.setattr(app.dd_store, "generated_at", vintage)
     monkeypatch.setattr(type(app.store), "as_of", property(lambda store: "2027-04-22"))
-    response = app.app.test_client().get("/trade")
-    assert response.status_code == 200
-    body = response.get_data(as_text=True)
-    assert ("Board unavailable" in body) is (not available)
-    assert ('<time datetime="2027-04-09">' in body) is has_date
-    assert ('class="trade-asof"' in body) is has_date
-    assert "2027-04-22" not in body and "APRIL 22, 2027" not in body
+    ctx = app._build_trade_page_context({})
+    assert ctx["dd_available"] is available
+    assert ctx["as_of"] == (vintage if has_date else None)
 
 
-def test_dollar_margin_and_card_scores_match_on_page_and_png(players, monkeypatch):
+def test_trade_margin_and_display_scores_use_their_own_units(players):
     args = {"give": "a,b", "get": "better,throw"}
     page = app._build_trade_page_context(args)
     assert page["verdict"]["margin_label"] == "+$5.0"
     assert page["verdict"]["inside_noise"]
     assert page["give_pieces"][0]["value"] == 47.4
-    with app.app.test_request_context("/trade"):
-        html = render_template("partials/_trade_result.html", **page)
-    assert "+$5.0" in html and "Score 47.4" in html
-    assert "Even range" in html
-
-    header = {}
-    monkeypatch.setattr(app, "_graphic_header", lambda *args, **kwargs: header.update(kwargs))
-    png = app._trade_share_card_png(["a", "b"], ["better", "throw"], league_args=args)
-    assert png.startswith(b"\x89PNG\r\n\x1a\n")
-    assert "Margin +$5.0" in header["subtitle"]
-    assert header["extra_line"] == "Discounted ten-year dollars"
+    assert page["verdict"]["give_total"] == 50
+    assert page["verdict"]["get_total"] == 55
 
 
 def test_negative_cutoff_discloses_zero_dollar_surplus(players, monkeypatch):
@@ -125,53 +107,10 @@ def test_old_snapshot_with_only_the_order_key_falls_back_for_both_sides(players)
     assert "lacks the dollar inputs" in page["verdict"]["basis_note"]
 
 
-def test_trade_page_and_share_preview_publish_the_same_dollar_verdict(players):
-    client = app.app.test_client()
-    for path in ("/trade", "/trade/share-card"):
-        response = client.get(path + "?give=a,b&get=better,throw")
-        assert response.status_code == 200
-        assert "+$5.0" in response.get_data(as_text=True)
-
-
-@pytest.mark.parametrize("league,preset,mlb_query", [
-    ("1", "points", "?mode=dd_dynasty&preset=points"),
-    ("1", "7x7_ops", "?mode=dd_dynasty&preset=7x7_ops"),
-    ("1", "unknown", "?mode=dd_dynasty"),
-    ("0", "points", "?mode=dd_dynasty"),
-])
-def test_trade_player_links_keep_canonical_mlb_scoring_and_prospect_mode(players, league, preset, mlb_query):
-    prospect = players["b"]
-    prospect.is_prospect, prospect.prospect_rank, prospect.level = True, 2, "AA"
-    response = app.app.test_client().get("/trade", query_string={
-        "give": "a", "get": "b", "league": league, "preset": preset,
-    })
-    assert response.status_code == 200
-    html = unescape(response.get_data(as_text=True))
-    assert f'<a href="/player/a{mlb_query}">a</a>' in html
-    assert '<a href="/player/b?mode=prospects">b</a>' in html
-
-
 def test_missing_selected_preset_dollars_do_not_use_default_dollars(players):
     page = app._build_trade_page_context({"league": "1", "preset": "points", "give": "a", "get": "stud"})
     assert not page["verdict"]["in_dollars"]
     assert "lacks the dollar inputs" in page["verdict"]["basis_note"]
-
-
-def test_png_cache_keeps_dollar_and_score_verdicts_separate(players, monkeypatch):
-    monkeypatch.setitem(app.app.config, "TESTING", False)
-    monkeypatch.setattr(app, "_PNG_CACHE", OrderedDict())
-    render = Mock(wraps=app._trade_share_card_png)
-    monkeypatch.setattr(app, "_trade_share_card_png", render)
-    client = app.app.test_client()
-    dollars_url = "/trade/share-card.png?give=a,b&get=better,throw"
-    scores_url = "/trade/share-card.png?give=a,b&get=two_way"
-    dollars = client.get(dollars_url)
-    scores = client.get(scores_url)
-    assert dollars.status_code == scores.status_code == 200
-    assert dollars.data != scores.data
-    assert client.get(dollars_url).data == dollars.data
-    assert client.get(scores_url).data == scores.data
-    assert render.call_count == 2
 
 
 @pytest.mark.parametrize("trade,overrides,cutoff,amounts,totals,rounding", [
@@ -183,10 +122,8 @@ def test_png_cache_keeps_dollar_and_score_verdicts_separate(players, monkeypatch
      ["$10.0", "$10.0", "$10.1", "$10.1"], ["$20.1", "$20.1"], ["+$0.1", "-$0.1"]),
     ("a/two_way", {}, None, [None, None], ["47.4", "96.4"], []),
 ], ids=["raw", "negative", "league", "negative-cutoff", "rounding-both-directions", "fallback"])
-def test_player_contributions_on_trade_page_and_png(players, monkeypatch, trade, overrides, cutoff,
+def test_player_contributions_and_rounding_reconcile_to_trade_totals(players, monkeypatch, trade, overrides, cutoff,
                                                      amounts, totals, rounding):
-    from PIL import ImageDraw
-
     give, get = trade.split("/")
     args = {"give": give, "get": get}
     for name, value in overrides.items():
@@ -196,43 +133,11 @@ def test_player_contributions_on_trade_page_and_png(players, monkeypatch, trade,
         settings = SimpleNamespace(teams=1, roster=cutoff, roster_cutoff=cutoff, pslots=0)
         monkeypatch.setattr(app, "parse_league_settings", lambda args: settings)
 
-    # Inspect the text actually drawn into each PNG row as well as the HTML a manager sees.
-    ink = []
-    draw_text = ImageDraw.ImageDraw.text
-
-    def record_text(draw, xy, text, *args, **kwargs):
-        ink.append((xy[1], text))
-        return draw_text(draw, xy, text, *args, **kwargs)
-
-    monkeypatch.setattr(ImageDraw.ImageDraw, "text", record_text)
-    monkeypatch.setattr(app, "_PNG_CACHE", OrderedDict())
-    client = app.app.test_client()
-    page = client.get("/trade", query_string=args)
-    png = client.get("/trade/share-card.png", query_string=args)
-    assert page.status_code == png.status_code == 200 and png.data.startswith(b"\x89PNG\r\n\x1a\n")
-
-    html = page.get_data(as_text=True)
-    sections = re.findall(r'<section[^>]*aria-label="Players you (?:give|get)"[^>]*>(.*?)</section>', html, re.S)
-    assert len(sections) == 2
-    ink_words = [word for _, word in ink]
-    for side, section, total in zip(("YOU GIVE", "YOU GET"), sections, totals, strict=True):
-        heading = re.search(r"<h2[^>]*>(.*?)</h2>", section, re.S)
-        assert heading is not None
-        assert unescape(re.sub(r"<[^>]+>", "", heading[1])).strip() == f"{side} · {total}"
-        assert ink_words[ink_words.index(side) + 1] == total
-    rows = re.findall(r"<article[^>]*>(.*?)</article>", "".join(sections), re.S)
-    names = give.split(",") + get.split(",")
-    for name, amount, row in zip(names, amounts, rows, strict=True):
-        assert f">{name}</a>" in row
-        name_y = next(y for y, word in ink if word == name)
-        png_row = " ".join(word for y, word in ink if name_y - 6 <= y <= name_y + 39)
-        html_row = unescape(re.sub(r"<[^>]+>", " ", row))
-        for visible in (html_row, png_row):
-            assert re.findall(r"-?\$\d+\.\d+", visible) == ([amount] if amount is not None else [])
-            score_label = f"{players[name].dynasty_value:.1f}"
-            assert (f"Score {score_label}" if amount is not None else score_label) in visible
-    for visible in (unescape(re.sub(r"<[^>]+>", " ", " ".join(sections))), " ".join(ink_words)):
-        assert re.findall(r"Rounding\s+([+-]\$\d+\.\d+)", visible) == rounding
+    verdict = app._build_trade_page_context(args)["verdict"]
+    assert [verdict["give_total_label"], verdict["get_total_label"]] == totals
+    by_player = verdict.get("player_dollars", {})
+    assert [by_player.get(name) for name in give.split(",") + get.split(",")] == amounts
+    assert list(verdict.get("rounding_notes", {}).values()) == [f"Rounding {n}" for n in rounding]
 
 
 @pytest.fixture

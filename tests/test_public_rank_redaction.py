@@ -47,7 +47,7 @@ def test_coverage_stays_with_its_vintage_for_the_same_player():
     assert [r["consensus_rank"] for r in public_comparison_rows([first, current, older_auto])] == [None, 87, None]
 
 
-def test_gaps_page_omits_raw_extremes_and_keeps_both_sides(monkeypatch):
+def test_retired_gaps_page_cannot_disclose_either_side(monkeypatch):
     import app as app_mod
 
     common = {"valucast_rank": 30, "consensus_rank": 155, "divergence": 125,
@@ -55,13 +55,11 @@ def test_gaps_page_omits_raw_extremes_and_keeps_both_sides(monkeypatch):
     payload = {"higher": [dict(common, name="Single source", board_count=1)],
                "lower": [dict(common, name="Three sources", board_count=3)]}
     monkeypatch.setattr(app_mod, "_load_artifact", lambda path: payload if path == app_mod.CONSENSUS_GAP_PATH else {})
-    monkeypatch.setattr(app_mod, "_load_gaps_ledger", lambda: {})
-    with app_mod.app.test_request_context("/methodology/historical-calls/disagreements"):
-        html = app_mod.gaps()
-    assert "Single source" in html and "Three sources" in html
-    assert "Field median ~#155 across 3 boards" in html
-    assert "One qualifying outside board" in html
-    assert "#144" not in html and "#166" not in html and "+125" not in html
+    response = app_mod.app.test_client().get("/methodology/historical-calls/disagreements")
+    assert response.status_code == 404
+    body = response.get_data(as_text=True)
+    for value in ("Single source", "Three sources", "#144", "#155", "#166", "+125"):
+        assert value not in body
 
 
 def test_receipts_png_masks_rank_and_delta_before_drawing(monkeypatch):
@@ -111,23 +109,16 @@ def test_receipts_png_both_urls_bypass_a_prepolicy_cache_entry(monkeypatch, vers
         urls.reverse()
     client = app_mod.app.test_client()
     cold, warm = (client.get(url) for url in urls)
-    assert cold.status_code == warm.status_code == 200
-    assert cold.data == warm.data and cold.data.startswith(b"\x89PNG\r\n\x1a\n")
-    assert len(rendered) == 1
+    assert cold.status_code == warm.status_code == 404
+    assert all(old_image not in response.data for response in (cold, warm))
+    assert rendered == []
     assert cache[(generation, path, ())][0] == old_image
 
 
-def test_backfields_displays_coverage_without_a_numerical_streak_for_unqualified_rows():
+def test_backfields_cannot_publish_a_single_source_streak_after_retirement():
     import app as app_mod
-    from flask import render_template
 
-    row = {"name": "Held Count", "valucast_rank": 33, "board_count": 1, "consensus_rank": None,
-           "divergence": None, "days_ahead": 77, "ahead_since": "2026-03-01"}
-    eligible = dict(row, name="Verified Coverage", board_count=2, consensus_rank=82, divergence=49, days_ahead=41)
-    with app_mod.app.test_request_context("/prospects/backfields"):
-        html = render_template("backfields.html", ahead_of_consensus=[row], stats={}, team_boards={},
-                               ahead_of_consensus_thin=[row, eligible], aotc_hold=False)
-    assert "Held Count" in html and "Verified Coverage" in html
-    assert "1 board" in html and "field median unavailable" in html
-    assert "Ahead of the field 77" not in html
-    assert "Ahead of the field 41" in html and "field ~#82" in html
+    for path in ("/backfields", "/prospects/backfields"):
+        response = app_mod.app.test_client().get(path, follow_redirects=False)
+        assert response.status_code == 404
+        assert "Ahead of the field" not in response.get_data(as_text=True)
