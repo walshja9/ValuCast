@@ -1135,16 +1135,13 @@ table th, table td, .stat-value { font-variant-numeric: tabular-nums; }
 .compare-bar button:first-of-type:disabled { background: #3a3d47; cursor: not-allowed; }
 .btn-clear { background: transparent; color: var(--c-muted); border: 1px solid var(--c-border-strong) !important; }
 
-.compare-overlay {
-    position: fixed; top: 0; left: 0; right: 0; bottom: 0;
-    background: rgba(0,0,0,.7); z-index: 200;
-    display: flex; align-items: center; justify-content: center;
-}
 .compare-modal {
-    background: var(--surface); border: 1px solid var(--c-border-strong); border-radius: 12px; padding: 1.5rem;
-    max-width: 700px; width: 90%; max-height: 80vh; overflow-y: auto;
+    margin: auto; color: var(--c-text); background: var(--surface);
+    border: 1px solid var(--c-border-strong); border-radius: 12px; padding: 1.5rem;
+    max-width: 700px; width: 90%; max-height: 80vh; overflow: auto;
     box-shadow: 0 8px 32px rgba(0,0,0,.5);
 }
+.compare-modal::backdrop { background: rgb(0 0 0 / 70%); }
 .compare-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
 .compare-header h2 { font-size: 1.1rem; }
 .close-btn { background: none; border: none; font-size: 1.5rem; cursor: pointer; color: var(--c-muted); padding: 0.25rem; }
