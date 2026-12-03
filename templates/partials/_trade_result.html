@@ -1,6 +1,7 @@
 {# Trade Analyzer result: two sides + verdict + honesty notes. Included by
    trade.html; rendered entirely server-side so the verdict and its honesty
    copy are the single source of truth (a JS-off shared URL still renders). #}
+{% set card_preset = league_context.preset if league_context else none %}
 {% macro row_value(p) -%}
     <span class="trade-val">{% if verdict and verdict.in_dollars %}{{ verdict.player_dollars[p.id] }}<br><small>Score {{ p.value }}</small>{% else %}{{ p.value }}{% endif %}</span>
 {%- endmacro %}
@@ -21,7 +22,7 @@
         {% for p in give_pieces %}
         <article class="movers-row trade-row">
             <div class="buys-main trade-main">
-                <a href="/player/{{ p.id }}?mode={{ 'prospects' if p.is_prospect else 'dd_dynasty' }}">{{ p.name }}</a>{% if p.is_prospect %}{% include "partials/_prospect_tag.html" %}{% endif %}
+                <a href="{{ url_for('player_detail', player_id=p.id, mode='prospects' if p.is_prospect else 'dd_dynasty', preset=none if p.is_prospect else card_preset) }}">{{ p.name }}</a>{% if p.is_prospect %}{% include "partials/_prospect_tag.html" %}{% endif %}
                 <span class="buys-tag">{% if p.rank_label %}{{ p.rank_label }} &middot; {% endif %}{{ p.team }}{% if p.pos %} &middot; {{ p.pos }}{% endif %}{% if p.level %} &middot; {{ p.level }}{% endif %}{% if p.confidence %} &middot; {{ p.confidence }} confidence{% endif %}{% if p.momentum %} &middot; {{ p.momentum }}{% endif %}</span>
             </div>
             {{ row_value(p) }}
@@ -39,7 +40,7 @@
         {% for p in get_pieces %}
         <article class="movers-row trade-row">
             <div class="buys-main trade-main">
-                <a href="/player/{{ p.id }}?mode={{ 'prospects' if p.is_prospect else 'dd_dynasty' }}">{{ p.name }}</a>{% if p.is_prospect %}{% include "partials/_prospect_tag.html" %}{% endif %}
+                <a href="{{ url_for('player_detail', player_id=p.id, mode='prospects' if p.is_prospect else 'dd_dynasty', preset=none if p.is_prospect else card_preset) }}">{{ p.name }}</a>{% if p.is_prospect %}{% include "partials/_prospect_tag.html" %}{% endif %}
                 <span class="buys-tag">{% if p.rank_label %}{{ p.rank_label }} &middot; {% endif %}{{ p.team }}{% if p.pos %} &middot; {{ p.pos }}{% endif %}{% if p.level %} &middot; {{ p.level }}{% endif %}{% if p.confidence %} &middot; {{ p.confidence }} confidence{% endif %}{% if p.momentum %} &middot; {{ p.momentum }}{% endif %}</span>
             </div>
             {{ row_value(p) }}

@@ -50,7 +50,7 @@ def test_unchanged_links_to_reference_teams_and_exports(url, endpoint):
     assert app.url_map.bind("localhost").match(url, method="GET")[0] == endpoint
 
 @pytest.mark.parametrize(("url", "heading"), [
-    ("/trade?give=A&give=B&get=C", "THE SECOND OPINION"),
+    pytest.param("/trade?give=A&give=B&get=C", "<h1>Trade calculator", id="saved-trade"),
     ("/movers?window=7", "PROSPECT MOVERS"),
     ("/backfields", 'id="call-up-desk"'),
     ("/buys", "Ahead of the Curve"),

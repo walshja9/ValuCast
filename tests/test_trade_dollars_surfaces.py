@@ -114,6 +114,24 @@ def test_trade_page_and_share_preview_publish_the_same_dollar_verdict(players):
         assert "+$5.0" in response.get_data(as_text=True)
 
 
+@pytest.mark.parametrize("league,preset,mlb_query", [
+    ("1", "points", "?mode=dd_dynasty&preset=points"),
+    ("1", "7x7_ops", "?mode=dd_dynasty&preset=7x7_ops"),
+    ("1", "unknown", "?mode=dd_dynasty"),
+    ("0", "points", "?mode=dd_dynasty"),
+])
+def test_trade_player_links_keep_canonical_mlb_scoring_and_prospect_mode(players, league, preset, mlb_query):
+    prospect = players["b"]
+    prospect.is_prospect, prospect.prospect_rank, prospect.level = True, 2, "AA"
+    response = app.app.test_client().get("/trade", query_string={
+        "give": "a", "get": "b", "league": league, "preset": preset,
+    })
+    assert response.status_code == 200
+    html = unescape(response.get_data(as_text=True))
+    assert f'<a href="/player/a{mlb_query}">a</a>' in html
+    assert '<a href="/player/b?mode=prospects">b</a>' in html
+
+
 def test_missing_selected_preset_dollars_do_not_use_default_dollars(players):
     page = app._build_trade_page_context({"league": "1", "preset": "points", "give": "a", "get": "stud"})
     assert not page["verdict"]["in_dollars"]
@@ -179,7 +197,9 @@ def test_player_contributions_on_trade_page_and_png(players, monkeypatch, trade,
     assert len(sections) == 2
     ink_words = [word for _, word in ink]
     for side, section, total in zip(("YOU GIVE", "YOU GET"), sections, totals, strict=True):
-        assert re.search(r"<h2[^>]*>[^<]*" + re.escape(total) + r"</h2>", section)
+        heading = re.search(r"<h2[^>]*>(.*?)</h2>", section, re.S)
+        assert heading is not None
+        assert unescape(re.sub(r"<[^>]+>", "", heading[1])).strip() == f"{side} · {total}"
         assert ink_words[ink_words.index(side) + 1] == total
     rows = re.findall(r"<article[^>]*>(.*?)</article>", "".join(sections), re.S)
     names = give.split(",") + get.split(",")
