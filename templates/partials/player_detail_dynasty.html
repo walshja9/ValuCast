@@ -91,6 +91,15 @@
         {% set hold_note = offseason_hold_note(row) %}
         {% if hold_note %}<p class="sample-context-note">{{ hold_note }} This dynasty value includes an injury discount.</p>{% endif %}
         {% if row.valued_age %}<p class="sample-context-note">Valued at age {{ row.valued_age }} (age on June 30, {{ target_season if preseason else served_season }}).</p>{% endif %}
+        {% set workload = row.starter_workload %}
+        {% if workload %}
+        <section class="detail-section" aria-label="Innings behind this value">
+            <h4>Innings behind this value</h4>
+            <p><strong>{{ "%.1f" | format(workload.projected) }} projected innings</strong> used for the season price.</p>
+            <p>In MLB seasons when he started at least half his appearances, he pitched {% for year, innings in workload.seasons %}{{ innings }} IP in {{ year }}{{ ", " if not loop.last else "." }}{% endfor %}</p>
+            <p class="profile-note">The ten-year estimate starts from that season price, so a lighter workload can also lower the value projected for later seasons.</p>
+        </section>
+        {% endif %}
         {% endif %}
         <section class="detail-section card-reading-guide" aria-label="How to read this card">
             <p><strong>Skill</strong> is what the performance evidence supports. <strong>Opportunity</strong> is projected playing time, role, and availability. <strong>ValuCast Value</strong> turns both into the fantasy decision for this format. <strong>Confidence</strong> shows how stable that read is; if it is absent, ValuCast has not rated it.</p>

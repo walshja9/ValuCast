@@ -53,6 +53,26 @@ def _render_detail(row, **context):
         return render_template("partials/player_detail_dynasty.html", row=row, **context)
 
 
+@pytest.mark.parametrize("evidence_key", ["established_workload", "starter_workload"])
+def test_workload_card_uses_the_priced_innings_and_present_starter_seasons(evidence_key):
+    from web.public_snapshot_models import PublicSnapshotRow
+
+    record = dict(id="test", name="Starter", rank=1, value=10, value_scale="0-100", value_source="mlb",
+                  player_type="mlb", updated_at="2026-12-02", stat_line={"stats": {"IP": 1}})
+    evidence = dict(role="SP", workload=45.698, latest_completed_season=2026,
+                    history={"2026": 35 + 1/3, "2024": 186 + 2/3})
+    record["context"] = {"components": {evidence_key: evidence}}
+    html = _render_detail(PublicSnapshotRow.from_snapshot(record))
+    assert "45.7 projected innings" in html
+    assert "started at least half his appearances" in html
+    assert "35⅓ IP in 2026, 186⅔ IP in 2024" in html
+    assert "ten-year estimate starts from that season price" in html
+    for invalid in ({}, dict(evidence, role="RP"), dict(evidence, role="H"), dict(evidence, workload=None),
+                    dict(evidence, workload=float("nan")), dict(evidence, history={})):
+        record["context"] = {"components": {evidence_key: invalid}}
+        assert "Innings behind this value" not in _render_detail(PublicSnapshotRow.from_snapshot(record))
+
+
 def _receipt(**overrides):
     receipt = {
         "valucast_rank": 3,

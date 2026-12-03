@@ -170,6 +170,25 @@ class PublicSnapshotRow:
         return self.player_type == "prospect"
 
     @property
+    def starter_workload(self) -> dict | None:
+        """Innings used to price a workload-affected starter, as recorded in this snapshot."""
+        components = self.prospect_components
+        workload = components.get("established_workload") or components.get("starter_workload")
+        if self.player_type != "mlb" or not isinstance(workload, dict) or workload.get("role") != "SP":
+            return None
+        latest, projected, history = (workload.get(k) for k in ("latest_completed_season", "workload", "history"))
+        if (type(latest) is not int or type(projected) not in (int, float)
+                or not isfinite(projected) or projected < 0 or not isinstance(history, dict)):
+            return None
+        seasons = []
+        for year in range(latest, latest - 3, -1):
+            innings = history.get(str(year))
+            if type(innings) in (int, float) and isfinite(innings) and innings >= 0:
+                whole, outs = divmod(round(innings * 3), 3)
+                seasons.append((year, f"{whole}{('', '⅓', '⅔')[outs]}"))
+        return {"projected": projected, "seasons": seasons} if seasons else None
+
+    @property
     def valued_age(self) -> int | None:
         """MLB chain age on June 30 of the valued season, with legacy model-age fallback.
 
