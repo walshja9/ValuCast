@@ -264,7 +264,10 @@
     {% endif %}
 </div>
 </form>
-{% if horizon == 'dynasty' %}{% include "partials/_today_strip.html" %}{% endif %}
+{% if horizon == 'dynasty' %}
+{{ board_nav(active=horizon, dd_available=dd_available, aria='Board horizon') }}
+{% include "partials/_today_strip.html" %}
+{% endif %}
 {% if dynasty_editor %}{% include "partials/dynasty_mobile_settings.html" %}{% endif %}
 
 <div id="compare-bar" class="compare-bar glass" style="display:none;">
