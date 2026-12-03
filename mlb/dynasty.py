@@ -844,6 +844,7 @@ def _scores_for_config(
     *,
     preset_id,
     order_by_key: dict[tuple[str, str], float] | None = None,
+    ten_year_by_key: dict[tuple[str, str], float] | None = None,
 ) -> dict[tuple[str, str], float]:
     players = list(eligible)
     track_record_by_key = track_record_by_key or {}
@@ -930,6 +931,8 @@ def _scores_for_config(
                 score_by_key[key] = score
                 if order_by_key is not None:
                     order_by_key[key] = order
+                if ten_year_by_key is not None:
+                    ten_year_by_key[key] = T
             rows.append({
                 "result": result,
                 "stability": stability_by_player_id.get(player.id, {}),
@@ -1075,9 +1078,11 @@ def build_mlb_dynasty_layer(
     }
     preset_scores: dict[str, dict[tuple[str, str], float]] = {}
     preset_orders: dict[str, dict[tuple[str, str], float]] = {}
+    preset_ten_year: dict[str, dict[tuple[str, str], float]] = {}
     default_details: dict[str, Any] = {}
     for preset_id in preset_ids:
         orders = preset_orders[preset_id] = {}
+        ten_year = preset_ten_year[preset_id] = {}
         preset_scores[preset_id] = _scores_for_config(
             engine,
             eligible,
@@ -1088,6 +1093,7 @@ def build_mlb_dynasty_layer(
             default_details if preset_id == "5x5" else None,
             preset_id=preset_id,
             order_by_key=orders,
+            ten_year_by_key=ten_year,
         )
 
     rows = default_details.get("rows", [])
@@ -1119,6 +1125,9 @@ def build_mlb_dynasty_layer(
         row["value_by_preset"] = value_by_preset
         row["order_by_preset"] = {
             preset_id: preset_orders[preset_id][key] for preset_id in value_by_preset
+        }
+        row["ten_year_value_by_preset"] = {
+            preset_id: preset_ten_year[preset_id][key] for preset_id in value_by_preset
         }
         if ESTABLISHED_PLAYERS and "established_workload" not in row["components"]:
             workload = _starter_workload_drop(result.player, established_history)

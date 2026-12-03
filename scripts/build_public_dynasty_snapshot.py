@@ -574,10 +574,15 @@ def _apply_graduation_transition_floor(
         value_by_preset = dict(row.get("value_by_preset") or {})
         context = row.get("context") or {}
         orders = dict(context.get("order_by_preset") or {})
+        ten_year = dict(context.get("ten_year_value_by_preset") or {})
         lifted = False
         for preset, value in {"5x5": current, **value_by_preset}.items():
             if remaining == 0:
                 continue
+            if preset in ten_year:
+                value_label = f"{mlbam_id}.graduation_transition.{preset}.ten_year_value"
+                original_value = require_finite(ten_year[preset], value_label)
+                ten_year[preset] = original_value + remaining * max(0.0, floor_t - original_value)
             raw_order = orders.get(preset)
             if raw_order is None:
                 # Legacy rows have only the rounded display value, so fade from it directly.
@@ -598,6 +603,8 @@ def _apply_graduation_transition_floor(
             lifted = lifted or adjusted > value
         if orders:
             row["context"] = {**context, "order_by_preset": orders}
+        if ten_year:
+            row["context"] = {**row.get("context", {}), "ten_year_value_by_preset": ten_year}
         if value_by_preset:
             row["value_by_preset"] = value_by_preset
         row["graduation_transition"] = {
@@ -645,8 +652,9 @@ def _mlb_rows(
                 else "model_season_age_fallback"
             ),
         }
-        if row.get("order_by_preset"):
-            context["order_by_preset"] = row["order_by_preset"]
+        for field in ("order_by_preset", "ten_year_value_by_preset"):
+            if row.get(field):
+                context[field] = row[field]
         rows.append(
             {
                 "id": row.get("id"),
