@@ -5587,7 +5587,8 @@ def methodology():
     )
 
 
-@app.route("/glossary")
+@app.route("/glossary", alias=True)
+@app.route("/methodology/glossary")
 def glossary():
     """Plain-language metric definitions. Missing/corrupt copy fails soft."""
     registry = _load_artifact(GLOSSARY_PATH) or {}
@@ -5660,8 +5661,10 @@ def models_registry():
 _BOARD_TM_DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
-@app.route("/board")
-@app.route("/board/<date>")
+@app.route("/board", alias=True)
+@app.route("/board/<date>", alias=True)
+@app.route("/prospects/archive")
+@app.route("/prospects/archive/<date>")
 def board_time_machine(date=None):
     """Public Board Time Machine (plan 026): replay the prospect board exactly as
     it stood on any committed archive date. Server-rendered from the daily
@@ -5677,8 +5680,9 @@ def board_time_machine(date=None):
     picked = request.args.get("date")
     if date is None and picked:
         if picked in dates:
-            # The plain form GET (?date=...) canonicalizes to /board/<date>.
-            return redirect(f"/board/{picked}")
+            # The plain form GET (?date=...) canonicalizes to the dated archive.
+            query = urlencode([(k, v) for k, v in request.args.items(multi=True) if k != "date"])
+            return redirect(f"/prospects/archive/{picked}" + (f"?{query}" if query else ""))
         date = picked
     if date is None and dates:
         date = dates[-1]  # /board -> latest committed board
@@ -7532,7 +7536,8 @@ def _build_backfields_page_context():
     }
 
 
-@app.route("/backfields")
+@app.route("/backfields", alias=True)
+@app.route("/prospects/backfields")
 def backfields():
     return render_template("backfields.html", **_build_backfields_page_context())
 
@@ -8174,7 +8179,8 @@ def _value_map_players(rows):
     return payload
 
 
-@app.route("/map")
+@app.route("/map", alias=True)
+@app.route("/dynasty/map")
 def value_map():
     players = _value_map_payload()
     return render_template(
@@ -9159,7 +9165,8 @@ def _build_movers_page_context(window=None):
     }
 
 
-@app.route("/movers")
+@app.route("/movers", alias=True)
+@app.route("/prospects/movers")
 def movers():
     context = _build_movers_page_context(
         window=_parse_spark_window(request.args.get("window")) or DEFAULT_MOVER_WINDOW
@@ -9628,7 +9635,8 @@ def _forward_ledger_badge(mlbam_id):
     return {"claims": chips, "provisional_note": provisional_note}
 
 
-@app.route("/gaps")
+@app.route("/gaps", alias=True)
+@app.route("/methodology/historical-calls/disagreements")
 def gaps():
     """Two-sided consensus-gap board — where the ValuCast board diverges most
     from the public consensus, published as testable claims. The higher side is
@@ -9791,7 +9799,9 @@ def discipline_leaders_share_card():
     return response
 
 
-@app.route("/ledger")
+@app.route("/track-record", alias=True)
+@app.route("/ledger", alias=True)
+@app.route("/methodology/historical-calls")
 def ledger():
     """Human-readable Ahead-of-the-Curve ledger — the JSON artifact rendered for
     people (7/2: "no one could see the ledger hidden behind a json file"). The
@@ -9806,11 +9816,6 @@ def ledger():
     # content date (git log / committed sidecar — queued), the disclosure stays
     # qualitative rather than shipping a false date on the honesty page.
     return render_template("track_record.html", **_track_record_context())
-
-
-@app.route("/track-record")
-def track_record():
-    return redirect("/ledger", code=301)
 
 
 @app.route("/aotc-scorecard.json")
@@ -9847,7 +9852,8 @@ def gaps_ledger_json():
     return response
 
 
-@app.route("/receipts")
+@app.route("/receipts", alias=True)
+@app.route("/methodology/historical-calls/receipts")
 def receipts():
     context = _build_receipts_page_context()
     return render_template("receipts.html", **context)
@@ -10615,7 +10621,8 @@ def _parse_spark_window(raw) -> int | None:
     return value if value in SPARK_WINDOW_CHOICES else None
 
 
-@app.route("/buys")
+@app.route("/buys", alias=True)
+@app.route("/prospects/buys")
 def buys():
     """Top-40 prospect buys + the shareable 1080x1350 graphic node."""
     context = _build_buys_page_context(

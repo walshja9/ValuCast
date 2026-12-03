@@ -17,7 +17,7 @@ def test_receipts_page_shows_hold_message_and_hides_share_card_when_held(monkeyp
     monkeypatch.setattr(app_module, "RECEIPTS_HOLD", True)
     client = app.test_client()
 
-    page = client.get("/receipts").data.decode("utf-8")
+    page = client.get("/methodology/historical-calls/receipts").data.decode("utf-8")
     assert "Building a real track record" in page
     nav = re.search(r'<nav class="site-nav".*?</nav>', page, re.S).group(0)
     main = page[page.index("<main>"):page.index("</main>")]
@@ -34,7 +34,7 @@ def test_receipts_page_renders_normally_when_not_held(monkeypatch):
     monkeypatch.setattr(app_module, "RECEIPTS_HOLD", False)
     client = app.test_client()
 
-    page = client.get("/receipts").data.decode("utf-8")
+    page = client.get("/methodology/historical-calls/receipts").data.decode("utf-8")
     assert "Building a real track record" not in page
     assert 'href="/receipts"' in page  # nav tab shown
     assert client.get("/receipts/share-card").status_code == 200
@@ -641,7 +641,7 @@ def test_receipts_page_renders_flagged_days_early_when_present(monkeypatch):
         }
 
     monkeypatch.setattr(app_mod, "_build_receipts_page_context", fake_context)
-    page = app_mod.app.test_client().get("/receipts").data.decode("utf-8")
+    page = app_mod.app.test_client().get("/methodology/historical-calls/receipts").data.decode("utf-8")
     assert "12d pre-call-up rank streak" in page
     assert "flagged 12d early" not in page
 
@@ -650,7 +650,7 @@ def test_receipts_page_reuses_exact_scoring_disclosure(monkeypatch):
     import app as app_module
 
     monkeypatch.setattr(app_module, "RECEIPTS_HOLD", False)
-    html = app_module.app.test_client().get("/receipts").data.decode("utf-8")
+    html = app_module.app.test_client().get("/methodology/historical-calls/receipts").data.decode("utf-8")
 
     assert "at least 2 public boards" in html
     assert "top 300" in html
@@ -718,7 +718,7 @@ def test_receipts_hero_renders_marquee_line_and_secondary_counts(monkeypatch):
         }
 
     monkeypatch.setattr(app_mod, "_build_receipts_page_context", ctx_with_marquee)
-    page = app_mod.app.test_client().get("/receipts").data.decode("utf-8")
+    page = app_mod.app.test_client().get("/methodology/historical-calls/receipts").data.decode("utf-8")
     assert "Ranked Luis Lara for 24 consecutive archived days before his MLB call-up" in page
     assert "#8 here, #63 field median at promotion" in page
     assert "before the field did" not in page
@@ -738,7 +738,7 @@ def test_receipts_hero_renders_marquee_line_and_secondary_counts(monkeypatch):
         }
 
     monkeypatch.setattr(app_mod, "_build_receipts_page_context", ctx_no_marquee)
-    page = app_mod.app.test_client().get("/receipts").data.decode("utf-8")
+    page = app_mod.app.test_client().get("/methodology/historical-calls/receipts").data.decode("utf-8")
     assert "before the field did" not in page
     assert "receipts-counts" not in page
     assert "0 ahead" in page and "0 behind" in page
@@ -1319,7 +1319,7 @@ def test_receipts_page_renders_no_claim_details_block_with_near_note(monkeypatch
         **context, "summary": {"no_claim_call_up_count": context["no_claim_call_up_count"],
                               "maturation": {"pending": 0, "confirmed": 0, "decayed": 0}},
     })
-    page = app_mod.app.test_client().get("/receipts").data.decode("utf-8")
+    page = app_mod.app.test_client().get("/methodology/historical-calls/receipts").data.decode("utf-8")
     assert "the 1 no-claims" in page
     assert "These post-launch call-ups did not meet the fixed ahead or behind thresholds." in page
     assert "we had him #671" in page
@@ -1532,7 +1532,7 @@ def test_receipts_page_renders_behind_row_null_safe(monkeypatch):
         **context, "summary": {"no_claim_call_up_count": context["no_claim_call_up_count"],
                               "maturation": {"pending": 0, "confirmed": 0, "decayed": 0}},
     })
-    page = app_mod.app.test_client().get("/receipts").data.decode("utf-8")
+    page = app_mod.app.test_client().get("/methodology/historical-calls/receipts").data.decode("utf-8")
     assert "BEHIND THE FIELD" in page
     assert "Field median unavailable" in page
     assert "~#10" not in page

@@ -921,7 +921,7 @@ class TestDynastyMode(unittest.TestCase):
         self.assertIn(b'property="og:image"', response.data)
         self.assertIn(b"Download PNG", response.data)
         self.assertIn(b"/map/share-card.png", response.data)
-        map_html = self.client.get("/map").data
+        map_html = self.client.get("/dynasty/map").data
         self.assertIn(b"/map/share-card", map_html)
         self.assertIn(b"/map/share-card.png", map_html)
         self.assertIn(b"/api/value-map-players", map_html)
@@ -948,7 +948,7 @@ class TestDynastyMode(unittest.TestCase):
         # V9: MLB dynasty values use the June 30 seasonal age.
         for label, phase, target, year in valued_age_years():
             with self.subTest(phase=label), published_phase(phase, target):
-                html = self.client.get("/map").data.decode("utf-8")
+                html = self.client.get("/dynasty/map").data.decode("utf-8")
                 self.assertIn(
                     f"<p>Age on the board date. MLB values use age on June 30, {year}.</p>",
                     html,
@@ -979,7 +979,7 @@ class TestDynastyMode(unittest.TestCase):
             self.assertIn(b'property="og:image"', preview.data)
             self.assertIn(b"/buys/share-card.png", preview.data)
 
-            buys_html = self.client.get("/buys").data
+            buys_html = self.client.get("/prospects/buys").data
             self.assertIn(b"/buys/share-card.png", buys_html)
             self.assertIn(b"Ahead of the Curve returns later this week", buys_html)
             self.assertNotIn(b'class="buys-row"', buys_html)
@@ -2168,7 +2168,7 @@ def _set_publication_gate(fake, gate):
 
 
 @pytest.mark.parametrize("gate", [False, True, "missing_key", "missing_attribute"])
-@pytest.mark.parametrize("url", ["/?mode=dd_dynasty", "/", "/buys", "/prospects/share-card"])
+@pytest.mark.parametrize("url", ["/?mode=dd_dynasty", "/", "/prospects/buys", "/prospects/share-card"])
 def test_preliminary_public_surfaces(preliminary_surface, gate, url):
     from html import unescape
 
@@ -2184,7 +2184,7 @@ def test_preliminary_public_surfaces(preliminary_surface, gate, url):
         assert 'role="status"' in html
     if url == "/":
         assert "top-ranked: " + rows[1].name in html
-    elif url == "/buys":
+    elif url == "/prospects/buys":
         assert rows[1].name in html
 
 
@@ -2502,7 +2502,7 @@ class TestBulletproofing(unittest.TestCase):
 
     def test_buys_graphic_empty_rows_degrade_not_500(self):
         from flask import render_template
-        with app.test_request_context("/buys"):
+        with app.test_request_context("/prospects/buys"):
             html = render_template(
                 "partials/_buys_graphic.html",
                 graphic_rows=[], buy_source_label="ValuCast", dd_generated_at=None,
@@ -3524,7 +3524,7 @@ class TestTrustGrammarAndCards(unittest.TestCase):
         with patch.object(app_module, "AHEAD_OF_THE_CURVE_HOLD", False), patch.object(
             app_module, "_select_buy_source", return_value=(buy_store, "valucast_buys")
         ), patch.object(app_module, "_indexed_artifact_rows", return_value=reports):
-            html = self.client.get("/buys").data.decode("utf-8")
+            html = self.client.get("/prospects/buys").data.decode("utf-8")
         # Scarcity + funnel disclosure at point of use.
         self.assertIn("of the pool by design", html)
         self.assertIn("active-MLB call-ups excluded", html)
@@ -3539,7 +3539,7 @@ class TestTrustGrammarAndCards(unittest.TestCase):
         with patch.object(app_module, "AHEAD_OF_THE_CURVE_HOLD", False), patch.object(
             app_module, "_select_buy_source", return_value=(buy_store, "unavailable")
         ):
-            unavailable = self.client.get("/buys").data.decode("utf-8")
+            unavailable = self.client.get("/prospects/buys").data.decode("utf-8")
         self.assertIn("buys board will return", unavailable)
         self.assertNotIn("of the pool by design", unavailable)
         self.assertNotIn('class="buys-row"', unavailable)
@@ -3550,14 +3550,14 @@ class TestTrustGrammarAndCards(unittest.TestCase):
         def spans(html):
             return [int(m) for m in _re.findall(r'aria-label="(\d+)-day value trend', html)]
 
-        default_spans = spans(self.client.get("/buys").data.decode("utf-8"))
-        windowed = self.client.get("/buys?window=7")
+        default_spans = spans(self.client.get("/prospects/buys").data.decode("utf-8"))
+        windowed = self.client.get("/prospects/buys?window=7")
         self.assertEqual(windowed.status_code, 200)
         seven_spans = spans(windowed.data.decode("utf-8"))
         if seven_spans:
             self.assertLessEqual(max(seven_spans), 7)
         # Junk window falls back to the default view, never a 500.
-        junk = self.client.get("/buys?window=999").data.decode("utf-8")
+        junk = self.client.get("/prospects/buys?window=999").data.decode("utf-8")
         self.assertEqual(spans(junk), default_spans)
 
     def test_movers_shows_qualification_thresholds(self):
@@ -3575,7 +3575,7 @@ class TestTrustGrammarAndCards(unittest.TestCase):
         )
         sides = (payload.get("windows") or {}).get(f"{DEFAULT_MOVER_WINDOW}d") or payload
         mover_count = len(sides.get("rising") or []) + len(sides.get("cooling") or [])
-        html = self.client.get("/movers").data.decode("utf-8")
+        html = self.client.get("/prospects/movers").data.decode("utf-8")
         if mover_count:
             # Plan 013: the cap fineprint is two-sided — Rising capped at the current
             # top-N, Cooling qualified at the window start (a faller can drop past it).
@@ -3587,13 +3587,13 @@ class TestTrustGrammarAndCards(unittest.TestCase):
             self.assertIn("0 movers", html)
 
     def test_provenance_line_on_every_board(self):
-        for path in ("/", "/movers", "/ledger", "/cards"):
+        for path in ("/", "/prospects/movers", "/methodology/historical-calls", "/cards"):
             html = self.client.get(path).data.decode("utf-8")
             self.assertIn("publicly scored", html, path)
             self.assertIn("free, no login", html, path)
 
     def test_ledger_hero_carries_metadata_subtitle(self):
-        html = self.client.get("/ledger").data.decode("utf-8")
+        html = self.client.get("/methodology/historical-calls").data.decode("utf-8")
         self.assertIn("calls tracked since", html)
 
     def test_new_chip_on_opt_in_valucast_source(self):
@@ -4368,7 +4368,7 @@ class TestModelsRegistryPage(unittest.TestCase):
             app_mod._ARTIFACT_CACHE.clear()
 
     def test_footer_links_models_on_board_page(self):
-        self.assertIn(b"/models", self.client.get("/ledger").data)
+        self.assertIn(b"/models", self.client.get("/methodology/historical-calls").data)
 
     def test_methodology_cross_links_models(self):
         body = self.client.get("/methodology").data.decode()
@@ -4580,7 +4580,7 @@ class TestBoardTimeMachineRoute(unittest.TestCase):
         return response, response.data.decode("utf-8")
 
     def test_clean_date_renders_as_of_banner_and_today_link(self):
-        response, html = self._get(f"/board/{self.post_date}")
+        response, html = self._get(f"/prospects/archive/{self.post_date}")
         self.assertEqual(response.status_code, 200)
         self.assertIn("BOARD AS OF", html)
         self.assertIn("View today's board", html)
@@ -4589,17 +4589,17 @@ class TestBoardTimeMachineRoute(unittest.TestCase):
         self.assertIn("Fixture Player 1", html)
 
     def test_pre_baseline_date_shows_disclosure_flag(self):
-        response, html = self._get(f"/board/{self.pre_date}")
+        response, html = self._get(f"/prospects/archive/{self.pre_date}")
         self.assertEqual(response.status_code, 200)
         self.assertIn("Pre-baseline date", html)
         self.assertIn("/methodology#board-time-machine", html)
 
     def test_clean_date_has_no_pre_baseline_notice(self):
-        _, html = self._get(f"/board/{self.post_date}")
+        _, html = self._get(f"/prospects/archive/{self.post_date}")
         self.assertNotIn("Pre-baseline date", html)
 
     def test_unknown_date_renders_honest_unavailable_state(self):
-        response, html = self._get("/board/2019-01-01")
+        response, html = self._get("/prospects/archive/2019-01-01")
         self.assertEqual(response.status_code, 200)
         self.assertIn("No board was published", html)
         self.assertIn(self.pre_date, html)       # real archive range disclosed
@@ -4609,12 +4609,12 @@ class TestBoardTimeMachineRoute(unittest.TestCase):
         self.assertNotIn("Fixture Player", html)
 
     def test_nearest_date_offered_as_itself_not_substituted(self):
-        _, html = self._get("/board/2019-01-01")
+        _, html = self._get("/prospects/archive/2019-01-01")
         self.assertIn(f'href="/board/{self.pre_date}"', html)
         self.assertNotIn("BOARD AS OF", html)
 
     def test_no_per_source_ranks_in_html(self):
-        _, html = self._get(f"/board/{self.post_date}")
+        _, html = self._get(f"/prospects/archive/{self.post_date}")
         self.assertIn("~P#8", html)              # aggregate median renders
         self.assertIn("5 boards", html)          # with the board count
         for token in ("fg_ord", "hkb", "source_ranks"):
@@ -4622,11 +4622,11 @@ class TestBoardTimeMachineRoute(unittest.TestCase):
 
     def test_path_traversal_and_junk_dates_fail_soft(self):
         for path in (
-            "/board/..%2f..%2fetc",
-            "/board/....",
-            "/board/not-a-date",
-            f"/board/{self.post_date}%2F..%2Fx",
-            "/board/%2e%2e%2f%2e%2e",
+            "/prospects/archive/..%2f..%2fetc",
+            "/prospects/archive/....",
+            "/prospects/archive/not-a-date",
+            f"/prospects/archive/{self.post_date}%2F..%2Fx",
+            "/prospects/archive/%2e%2e%2f%2e%2e",
         ):
             response = self.client.get(path)
             self.assertIn(response.status_code, (200, 404), path)
@@ -4636,18 +4636,18 @@ class TestBoardTimeMachineRoute(unittest.TestCase):
                 self.assertNotIn("Fixture Player", html, path)
 
     def test_board_landing_shows_latest_available_date(self):
-        response, html = self._get("/board")
+        response, html = self._get("/prospects/archive")
         self.assertEqual(response.status_code, 200)
         self.assertIn("BOARD AS OF", html)
         self.assertIn("Fixture Player 1", html)
 
     def test_date_form_get_redirects_to_canonical_path(self):
-        response = self.client.get(f"/board?date={self.post_date}")
+        response = self.client.get(f"/prospects/archive?date={self.post_date}")
         self.assertEqual(response.status_code, 302)
-        self.assertTrue(response.headers["Location"].endswith(f"/board/{self.post_date}"))
+        self.assertTrue(response.headers["Location"].endswith(f"/prospects/archive/{self.post_date}"))
 
     def test_invalid_form_date_is_honest_not_500(self):
-        response, html = self._get("/board?date=not-a-date")
+        response, html = self._get("/prospects/archive?date=not-a-date")
         self.assertEqual(response.status_code, 200)
         self.assertIn("No board was published", html)
 
@@ -4659,17 +4659,17 @@ class TestBoardTimeMachineRoute(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         app_module.board_time_machine_store = BoardTimeMachineStore(Path(tmp.name))
-        response, html = self._get("/board")
+        response, html = self._get("/prospects/archive")
         self.assertEqual(response.status_code, 200)
         self.assertIn("archive is empty", html)
 
     def test_prev_next_omitted_at_archive_ends_never_dead(self):
         # Oldest archived date: next only — no prev link exists at all.
-        _, html = self._get(f"/board/{self.pre_date}")
+        _, html = self._get(f"/prospects/archive/{self.pre_date}")
         self.assertIn(f'rel="next" href="/board/{self.post_date}"', html)
         self.assertNotIn('rel="prev"', html)
         # Newest archived date: prev only — no next link exists at all.
-        _, html = self._get(f"/board/{self.post_date}")
+        _, html = self._get(f"/prospects/archive/{self.post_date}")
         self.assertIn(f'rel="prev" href="/board/{self.pre_date}"', html)
         self.assertNotIn('rel="next"', html)
 
@@ -4679,19 +4679,19 @@ class TestBoardTimeMachineRoute(unittest.TestCase):
         # EPOCH_DATE sits between the pre (-1) / post (+1) fixtures; links must
         # step to adjacent archive ENTRIES, not calendar days.
         self._write_board(EPOCH_DATE)
-        _, html = self._get(f"/board/{EPOCH_DATE}")
+        _, html = self._get(f"/prospects/archive/{EPOCH_DATE}")
         self.assertIn(f'rel="prev" href="/board/{self.pre_date}"', html)
         self.assertIn(f'rel="next" href="/board/{self.post_date}"', html)
 
     def test_era_chip_on_pre_baseline_heading_only(self):
-        _, html = self._get(f"/board/{self.pre_date}")
+        _, html = self._get(f"/prospects/archive/{self.pre_date}")
         self.assertIn("PRE-BASELINE ERA", html)
         self.assertIn("Pre-baseline date", html)   # chip points, notice remains
-        _, html = self._get(f"/board/{self.post_date}")
+        _, html = self._get(f"/prospects/archive/{self.post_date}")
         self.assertNotIn("PRE-BASELINE ERA", html)
 
     def test_picker_options_human_text_iso_values(self):
-        _, html = self._get(f"/board/{self.post_date}")
+        _, html = self._get(f"/prospects/archive/{self.post_date}")
         self.assertIn(
             f'<option value="{self.post_date}" selected>'
             f"{self._editorial(self.post_date)}</option>",
@@ -4703,7 +4703,7 @@ class TestBoardTimeMachineRoute(unittest.TestCase):
         )
 
     def test_archive_span_fineprint(self):
-        _, html = self._get("/board")
+        _, html = self._get("/prospects/archive")
         self.assertIn("2 boards archived", html)
         self.assertIn(
             f"{self._editorial(self.pre_date)} &rarr; {self._editorial(self.post_date)}", html
@@ -4719,7 +4719,7 @@ class TestBoardTimeMachineRoute(unittest.TestCase):
         self.assertIn("re-baseline", html)
 
     def test_site_nav_links_time_machine(self):
-        _, html = self._get("/board")
+        _, html = self._get("/prospects/archive")
         self.assertIn('href="/board" aria-current="page">Archives</a>', html)
         self.assertIn("<title>The Archives | ValuCast</title>", html)
         self.assertIn("THE ARCHIVES", html)

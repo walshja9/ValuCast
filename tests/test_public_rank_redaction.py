@@ -56,7 +56,7 @@ def test_gaps_page_omits_raw_extremes_and_keeps_both_sides(monkeypatch):
                "lower": [dict(common, name="Three sources", board_count=3)]}
     monkeypatch.setattr(app_mod, "_load_artifact", lambda path: payload if path == app_mod.CONSENSUS_GAP_PATH else {})
     monkeypatch.setattr(app_mod, "_load_gaps_ledger", lambda: {})
-    with app_mod.app.test_request_context("/gaps"):
+    with app_mod.app.test_request_context("/methodology/historical-calls/disagreements"):
         html = app_mod.gaps()
     assert "Single source" in html and "Three sources" in html
     assert "Field median ~#155 across 3 boards" in html
@@ -124,7 +124,7 @@ def test_backfields_displays_coverage_without_a_numerical_streak_for_unqualified
     row = {"name": "Held Count", "valucast_rank": 33, "board_count": 1, "consensus_rank": None,
            "divergence": None, "days_ahead": 77, "ahead_since": "2026-03-01"}
     eligible = dict(row, name="Verified Coverage", board_count=2, consensus_rank=82, divergence=49, days_ahead=41)
-    with app_mod.app.test_request_context("/backfields"):
+    with app_mod.app.test_request_context("/prospects/backfields"):
         html = render_template("backfields.html", ahead_of_consensus=[row], stats={}, team_boards={},
                                ahead_of_consensus_thin=[row, eligible], aotc_hold=False)
     assert "Held Count" in html and "Verified Coverage" in html

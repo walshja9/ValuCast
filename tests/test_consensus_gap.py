@@ -133,7 +133,7 @@ def test_gaps_page_drift_locks_to_the_committed_artifact():
     )
     import app as app_module
     client = app_module.app.test_client()
-    html = client.get("/gaps").data.decode("utf-8")
+    html = client.get("/methodology/historical-calls/disagreements").data.decode("utf-8")
 
     assert "WHERE WE DISAGREE" in html
     for row in artifact["higher"][:3] + artifact["lower"][:3]:

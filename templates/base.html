@@ -41,14 +41,14 @@
         {% if not vc_dynasty %}</h1>{% endif %}
         {% if vc_dynasty %}<button type="button" id="vc-theme-toggle" aria-pressed="false" hidden>Day theme</button>{% endif %}
         {% set research_active = (
-            request.path == '/gaps'
-            or request.path == '/ledger'
-            or request.path == '/glossary'
-            or request.path == '/board'
-            or request.path.startswith('/board/')
-            or request.path == '/map'
+            request.endpoint == 'gaps'
+            or request.endpoint == 'ledger'
+            or request.endpoint == 'glossary'
+            or (request.endpoint == 'board_time_machine' and not request.view_args.get('date'))
+            or request.endpoint == 'board_time_machine'
+            or request.endpoint == 'value_map'
             or request.path == '/methodology'
-            or request.path in ['/movers', '/buys', '/receipts']
+            or request.endpoint in ['movers', 'buys', 'receipts']
             or backfields_page
         ) %}
         {% set board_current = 'page' if request.endpoint == 'index' else 'location' if request.endpoint == 'player_detail' else none %}
@@ -64,15 +64,15 @@
                     <a class="vc-mobile-only" href="{{ trade_nav_url|default('/trade', true) }}">Trade</a>
                     <button type="button" class="vc-mobile-only vc-menu-theme" onclick="document.getElementById('vc-theme-toggle').click()"><span class="vc-to-day">Use day theme</span><span class="vc-to-night">Use night theme</span></button>
                     {% endif %}
-                    <a href="/movers"{% if request.path == '/movers' %} aria-current="page"{% endif %}>Movers</a>
-                    <a href="/backfields"{% if backfields_page %} aria-current="{{ 'page' if request.path == '/backfields' else 'location' }}"{% endif %}>Farm Systems</a>
-                    <a href="/buys"{% if aotc_hold %} class="is-held" aria-label="Buys, temporarily held"{% endif %}{% if request.path == '/buys' %} aria-current="page"{% endif %}>Buys{% if aotc_hold %} <span class="site-nav-held" aria-hidden="true">Held</span>{% endif %}</a>
-                    <a href="/receipts"{% if receipts_hold %} class="is-held" aria-label="Receipts, temporarily held"{% endif %}{% if request.path == '/receipts' %} aria-current="page"{% endif %}>Receipts{% if receipts_hold %} <span class="site-nav-held" aria-hidden="true">Held</span>{% endif %}</a>
-                    <a href="/gaps"{% if request.path == '/gaps' %} aria-current="page"{% endif %}>Disagreements</a>
-                    <a href="/ledger"{% if request.path == '/ledger' %} aria-current="page"{% endif %}>The Ledger</a>
-                    <a href="/glossary"{% if request.path == '/glossary' %} aria-current="page"{% endif %}>Glossary</a>
-                    <a href="/board"{% if request.path == '/board' %} aria-current="page"{% elif request.path.startswith('/board/') %} aria-current="location"{% endif %}>Archives</a>
-                    <a href="/map"{% if request.path == '/map' %} aria-current="page"{% endif %}>Map</a>
+                    <a href="/movers"{% if request.endpoint == 'movers' %} aria-current="page"{% endif %}>Movers</a>
+                    <a href="/backfields"{% if backfields_page %} aria-current="{{ 'page' if request.endpoint == 'backfields' else 'location' }}"{% endif %}>Farm Systems</a>
+                    <a href="/buys"{% if aotc_hold %} class="is-held" aria-label="Buys, temporarily held"{% endif %}{% if request.endpoint == 'buys' %} aria-current="page"{% endif %}>Buys{% if aotc_hold %} <span class="site-nav-held" aria-hidden="true">Held</span>{% endif %}</a>
+                    <a href="/receipts"{% if receipts_hold %} class="is-held" aria-label="Receipts, temporarily held"{% endif %}{% if request.endpoint == 'receipts' %} aria-current="page"{% endif %}>Receipts{% if receipts_hold %} <span class="site-nav-held" aria-hidden="true">Held</span>{% endif %}</a>
+                    <a href="/gaps"{% if request.endpoint == 'gaps' %} aria-current="page"{% endif %}>Disagreements</a>
+                    <a href="/ledger"{% if request.endpoint == 'ledger' %} aria-current="page"{% endif %}>The Ledger</a>
+                    <a href="/glossary"{% if request.endpoint == 'glossary' %} aria-current="page"{% endif %}>Glossary</a>
+                    <a href="/board"{% if (request.endpoint == 'board_time_machine' and not request.view_args.get('date')) %} aria-current="page"{% elif request.endpoint == 'board_time_machine' %} aria-current="location"{% endif %}>Archives</a>
+                    <a href="/map"{% if request.endpoint == 'value_map' %} aria-current="page"{% endif %}>Map</a>
                     <a href="/methodology"{% if request.path == '/methodology' %} aria-current="page"{% endif %}>Methodology</a>
                 </div>
             </details>

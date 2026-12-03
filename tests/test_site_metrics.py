@@ -206,10 +206,10 @@ def test_htmx_fragment_requests_are_not_pageviews(metrics_client):
 
 def test_pageview_stores_route_pattern_not_raw_path(metrics_client):
     client, store = metrics_client
-    resp = client.get("/board/2019-01-01")   # full page even for unknown dates
+    resp = client.get("/prospects/archive/2019-01-01")   # full page even for unknown dates
     assert resp.status_code == 200
     routes = [r["route"] for r in store.summary(days=1)["pageviews"]["by_route"]]
-    assert "/board/<date>" in routes
+    assert "/prospects/archive/<date>" in routes
     assert all("2019-01-01" not in r for r in routes)
 
 
