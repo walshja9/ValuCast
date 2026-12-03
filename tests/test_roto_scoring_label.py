@@ -10,8 +10,14 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_roto_selector_names_the_player_pool_scale():
     page = (ROOT / "templates/index.html").read_text(encoding="utf-8")
-    label = re.search(r'<input[^>]*name="mode" value="roto"[^>]*>\s*<span>([^<]+)</span>', page)
-    assert label and label.group(1) == "Roto (player-pool gaps)"
+    picker = re.search(r'<select\b[^>]*name="mode"[^>]*>.*?</select>', page, re.S)
+    assert picker, "Redraft needs a named scoring selector"
+    template = Environment(autoescape=True).from_string(picker.group())
+    for selected_mode in ("categories", "roto", "points"):
+        rendered = template.render(mode=selected_mode)
+        option = re.search(r'<option value="roto"([^>]*)>([^<]*)</option>', rendered)
+        assert option and option.group(2).strip() == "Roto (player-pool gaps)"
+        assert ("selected" in option.group(1).split()) == (selected_mode == "roto")
 
 
 def test_empty_z_scores_card_shows_dash_without_zbar():
