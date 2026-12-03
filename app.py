@@ -5225,91 +5225,6 @@ def _my_players_context(args, watch_keys) -> dict:
     return {"watch_rows": [item[3] for item in rows]}
 
 
-def _front_door_digest():
-    """"Today on ValuCast" strip — assembled from the same committed artifacts
-    the deep pages render, so every line deep-links to its source. Every slot
-    is optional: a missing/corrupt artifact just drops its cell, and an empty
-    dict hides the strip entirely. Counts only from the AOTC scorecard — the
-    headline RATE stays behind the pre-registered gate."""
-    digest = {}
-    movers = _load_movers_payload()
-    rising = [r for r in (movers.get("rising") or []) if isinstance(r, dict)]
-    cooling = [r for r in (movers.get("cooling") or []) if isinstance(r, dict)]
-    if rising:
-        digest["risers"] = rising[:2]
-        digest["mover_window"] = next(
-            (r.get("window_days") for r in rising if r.get("window_days")), 10)
-    if cooling:
-        digest["faller"] = cooling[0]
-    # Re-baseline drought: no movers yet AND every ranked prospect is
-    # history-limited. The home CTA to /movers softens so it doesn't promise
-    # trend content the page can't show yet. Fail-soft: a missing/partial
-    # artifact just leaves the flag falsy.
-    _mv_drought, _ = _movers_epoch_drought(
-        movers.get("validation") or {},
-        movers.get("summary") or {},
-        len(rising) + len(cooling),
-        DEFAULT_MOVER_WINDOW,
-        movers.get("generated_at"),
-    )
-    if _mv_drought:
-        digest["movers_drought"] = True
-    pulse = _load_artifact(
-        Path(__file__).parent / "data" / "models" / "valucast_call_up_pulse.json"
-    ) or {}
-    call_ups = [c for c in (pulse.get("call_ups") or []) if isinstance(c, dict)]
-    if call_ups:
-        digest["callup_count"] = len(call_ups)
-        digest["callup_top"] = min(
-            call_ups, key=lambda c: c.get("prospect_rank") or 10 ** 6)
-    buys = _load_artifact(
-        Path(__file__).parent / "data" / "models" / "valucast_prospect_buys.json"
-    ) or {}
-    board = buys.get("board") or []
-    if board and isinstance(board[0], dict) and board[0].get("name"):
-        digest["top_buy"] = board[0]
-    scorecard = _load_artifact(
-        Path(__file__).parent / "data" / "models" / "valucast_ahead_of_consensus_scorecard.json"
-    ) or {}
-    calls = [c for c in (scorecard.get("calls") or []) if isinstance(c, dict)]
-    if calls:
-        newest = max(calls, key=lambda c: str(c.get("ahead_since") or ""))
-        if newest.get("name") and newest.get("ahead_since"):
-            digest["newest_call"] = newest
-    funnel = scorecard.get("funnel") or {}
-    total = (scorecard.get("summary") or {}).get("ever_flagged")
-    if funnel and total:
-        digest["ledger"] = {
-            "total": total,
-            "wins": (funnel.get("open_toward") or 0) + (funnel.get("closed_caught_up") or 0),
-            "losses": funnel.get("open_away") or 0,
-            "retreats": funnel.get("retired_we_backed_off") or 0,
-        }
-    # Two "logged today" cells — only render when the count is >0, so most days
-    # the strip is unchanged. Both read committed artifacts through _load_artifact
-    # so a missing artifact drops the cell (and the whole digest stays == {} when
-    # everything is absent).
-    today_iso = date.today().isoformat()
-    receipts_artifact = _load_artifact(
-        Path(__file__).parent / "data" / "models" / "valucast_call_up_receipts.json"
-    ) or {}
-    receipts_today = sum(
-        1
-        for r in (receipts_artifact.get("receipts") or [])
-        if isinstance(r, dict) and str(r.get("logged_at") or "")[:10] == today_iso
-    )
-    if receipts_today:
-        digest["receipts_today"] = receipts_today
-    gaps_resolved_today = sum(
-        1
-        for c in (_load_gaps_ledger().get("claims") or [])
-        if isinstance(c, dict) and str(c.get("resolved_date") or "")[:10] == today_iso
-    )
-    if gaps_resolved_today:
-        digest["gaps_resolved_today"] = gaps_resolved_today
-    return digest
-
-
 def _front_door_onramp():
     """"Where we differ from the field" — a 3-name on-ramp for a casual visitor,
     built from the AOTC scorecard's tracked calls. Selection: calls with a real
@@ -5364,7 +5279,6 @@ def index():
     else:
         ctx = _build_context(args)
         ctx["dd_available"] = dd_store.is_available
-    ctx["today_digest"] = _front_door_digest()
     return render_template("index.html", **ctx)
 
 

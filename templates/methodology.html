@@ -9,6 +9,11 @@
     </div>
     <p class="methodology-version">As of June 2026{% if scorecard %} · {{ scorecard.version }}{% endif %}</p>
 
+    <nav class="feature-links" aria-label="Reference">
+        <a href="/methodology/glossary">Glossary</a>
+        <a href="/methodology/historical-calls">Historical calls</a>
+        <a href="/prospects/archive">Prospect board archive</a>
+    </nav>
     <p class="methodology-principle"><strong>Our display rule:</strong> Missing data stays missing; estimates are labeled. <a href="/glossary">Resolve a metric in the glossary</a>.</p>
 
     {% if scorecard and scorecard.generated_at %}

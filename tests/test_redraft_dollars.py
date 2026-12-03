@@ -164,7 +164,6 @@ def dollar_board(monkeypatch):
     monkeypatch.setattr(app_module, "_valuation_players", lambda **kwargs: [])
     monkeypatch.setattr(app_module, "_redraft_value_players", lambda players, config: list(results))
     monkeypatch.setattr(app_module, "_REDRAFT_BUNDLE_CACHE", OrderedDict())
-    monkeypatch.setattr(app_module, "_front_door_digest", lambda: {})
     return app_module.app.test_client()
 
 

@@ -48,3 +48,39 @@ def test_unchanged_links_to_reference_teams_and_exports(url, endpoint):
     from app import app
 
     assert app.url_map.bind("localhost").match(url, method="GET")[0] == endpoint
+
+@pytest.mark.parametrize(("url", "heading"), [
+    ("/trade?give=A&give=B&get=C", "THE SECOND OPINION"),
+    ("/movers?window=7", "PROSPECT MOVERS"),
+    ("/backfields", 'id="call-up-desk"'),
+    ("/buys", "Ahead of the Curve"),
+    ("/receipts", "CALL-UP RECEIPTS"),
+    ("/gaps", "CONSENSUS GAPS"),
+    ("/ledger", "<h1>Historical calls</h1>"),
+    ("/track-record", "<h1>Historical calls</h1>"),
+    ("/glossary", "ValuCast Glossary"),
+    ("/board/2019-01-01", "2019-01-01"),
+    ("/map", "Standard 5×5 dynasty value"),
+    ("/methodology", 'aria-label="Reference"'),
+    ("/farms", "Farm-System Rankings"),
+])
+def test_saved_feature_opens_its_own_page(url, heading):
+    from app import app
+
+    response = app.test_client().get(url, follow_redirects=True)
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    assert heading in html
+    assert 'id="vc-theme-toggle"' in html
+
+
+def test_saved_archive_picker_preserves_selected_date_and_filters(monkeypatch):
+    import app as site
+
+    monkeypatch.setattr(site.board_time_machine_store, "available_dates", lambda: ["2026-12-01"])
+    client = site.app.test_client()
+    first = client.get("/board?date=2026-12-01&team=NYM&team=MIL")
+    assert first.status_code == 308
+    second = client.get(first.location)
+    assert second.status_code == 302
+    assert second.location == "/prospects/archive/2026-12-01?team=NYM&team=MIL"

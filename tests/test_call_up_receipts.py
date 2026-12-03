@@ -21,8 +21,8 @@ def test_receipts_page_shows_hold_message_and_hides_share_card_when_held(monkeyp
     assert "Building a real track record" in page
     nav = re.search(r'<nav class="site-nav".*?</nav>', page, re.S).group(0)
     main = page[page.index("<main>"):page.index("</main>")]
-    assert re.search(r'href="/receipts"[^>]*is-held', nav)
-    assert '<span class="site-nav-held" aria-hidden="true">Held</span>' in nav
+    assert 'href="/receipts"' not in nav
+    assert 'href="/methodology" aria-current="location"' in nav
     assert 'href="/receipts"' not in main
     assert "buys-actions" not in page  # export buttons hidden
 
@@ -36,7 +36,7 @@ def test_receipts_page_renders_normally_when_not_held(monkeypatch):
 
     page = client.get("/methodology/historical-calls/receipts").data.decode("utf-8")
     assert "Building a real track record" not in page
-    assert 'href="/receipts"' in page  # nav tab shown
+    assert 'href="/methodology" aria-current="location"' in page
     assert client.get("/receipts/share-card").status_code == 200
 
 

@@ -406,13 +406,9 @@ class TestBuysRoute(_RealAppCase):
         self.assertNotIn('class="bg-cell"', html)
 
     def test_nav_links_present(self):
-        # Buys is consolidated under Backfields, the prospect-hub nav entry
-        # point present on every page; the standalone /buys link was retired.
-        self.assertIn('href="/backfields"',
-                      self.client.get("/dynasty/map").data.decode("utf-8"))
-        for mode in ("dd_dynasty", "prospects"):
-            html = self.client.get(f"/?mode={mode}").data.decode("utf-8")
-            self.assertIn('href="/backfields"', html)
+        page = self.client.get("/prospects").get_data(as_text=True)
+        self.assertIn('href="/prospects/backfields#call-up-desk"', page)
+        self.assertNotIn('href="/buys"', page)
 
     def test_aotc_hold_renders_intentional_hold_state(self):
         with mock.patch.object(app_module, "AHEAD_OF_THE_CURVE_HOLD", True), \
@@ -439,7 +435,7 @@ class TestBuysRoute(_RealAppCase):
         backfields_main = backfields_html[
             backfields_html.index("<main>"):backfields_html.index("</main>")
         ]
-        self.assertRegex(map_nav, r'href="/buys"[^>]*is-held')
+        self.assertNotIn('href="/buys"', map_nav)
         self.assertNotIn('href="/buys"', backfields_main)
         # The held surface is the /buys "Ahead of the Curve" buy-signals board (its
         # risers section + the /buys link). The Backfields divergence list is a
@@ -462,7 +458,7 @@ class TestBuysRoute(_RealAppCase):
             backfields_html = self.client.get("/prospects/backfields").data.decode("utf-8")
 
         self.assertIn('class="buys-row"', buys_html)
-        self.assertIn('href="/buys"', map_html)
+        self.assertNotIn('href="/buys"', map_html)
         self.assertIn('id="ahead-of-the-curve"', backfields_html)
         self.assertIn("Full Ahead of the Curve board", backfields_html)
 
