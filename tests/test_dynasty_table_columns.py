@@ -11,19 +11,19 @@ ROOT = Path(__file__).resolve().parents[1]
 CATEGORIES = "R HR RBI SB AVG OPS SO K QS SV HLD ERA WHIP K/BB".split()
 
 
-def table_html(*, schema="1.1", preset=True, custom=False, mode="dd_dynasty"):
+def table_html(*, schema="1.1", preset=True, custom=False, mode="dd_dynasty", count=2):
     env = Environment(loader=FileSystemLoader(ROOT / "templates"), undefined=ChainableUndefined)
     env.filters["format_stat"] = lambda value, category: value
     rows = [
         dict(id=str(i), name=f"Example {i}", dynasty_rank=i, prospect_rank=i, dynasty_value=50,
              tier=None, positions=["3B"], team="TBR", age=23, confidence={"level": "high"})
-        for i in (1, 2)
+        for i in range(1, count + 1)
     ]
     return env.get_template("partials/rankings_table_dynasty.html").render(
         request=dict(endpoint="index"), mode=mode, dd_schema_version=schema, dd_rows=rows,
         active_preset="5x5", preset_value_enabled=preset, custom_cats_active=custom, tiers={},
         dynasty_dollars={}, now_dollars={}, cutoff_rank=1, dyn_stats_map={"1": {"HR": 42}},
-        dyn_stat_cats=CATEGORIES, watch_identity_for_row=lambda row: None,
+        dyn_stat_cats=CATEGORIES, watch_identity_for_row=lambda row: row["id"],
         offseason_hold_note=lambda row: None, exceptionally_young_for_level=lambda age, level: False,
     )
 
@@ -96,4 +96,21 @@ def test_desktop_grid_with_a_card_open():
         page.set_viewport_size({"width": 360, "height": 800})
         assert page.locator(".dynasty-rankings > thead th:visible").count() == 4
         assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+        # Watchlist JS reveals the usable action after browser storage is available.
+        page.locator(".player-row .watch-toggle").first.evaluate("button => button.hidden = false")
+        row = page.locator(".player-row").first
+        assert row.bounding_box()["height"] == 64
+        row.locator(".detail-toggle").evaluate("button => button.setAttribute('aria-expanded','true')")
+        watch = row.locator(".watch-toggle").bounding_box()
+        compare = row.locator(".compare-cb").bounding_box()
+        assert row.bounding_box()["height"] <= 72
+        assert min(watch["width"], watch["height"], compare["width"], compare["height"]) >= 44
+        assert watch["y"] == compare["y"] and watch["x"] + watch["width"] <= compare["x"]
+
         browser.close()
+
+def test_one_filtered_player_has_a_singular_result_count():
+    html = table_html(count=1)
+    assert "1 of 1 player<" in html
+    assert '>1 player</span>' in html
+    assert "1 players" not in html

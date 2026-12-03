@@ -158,7 +158,7 @@ main { max-width: 1510px; padding: 1rem clamp(1rem, 4vw, 4rem) 3rem; }
     [data-vc-mobile-board]:has(.vc-prospect-status) :is(main, #rankings-container) > .prospect-publication-notice { display: none; }
     [data-vc-mobile-board] .vc-prospect-status[open] { flex: 1 0 100%; }
     [data-vc-mobile-board] .vc-prospect-status[open] .notice { margin-top: .5rem; }
-    [data-vc-mobile-board] .dynasty-rankings { --vc-columns: 34px minmax(0,1fr) 62px 55px; margin: 0; border-radius: 0; }
+    [data-vc-mobile-board] .dynasty-rankings { --vc-auction-width: 55px; --vc-columns: 34px minmax(0,1fr) 62px var(--vc-auction-width); margin: 0; border-radius: 0; }
     [data-vc-mobile-board] .dynasty-rankings > thead { display: block; position: static; }
     [data-vc-mobile-board] .dynasty-rankings > thead > tr {
         display: grid; grid-template-columns: var(--vc-columns); align-items: center;
@@ -204,13 +204,31 @@ main { max-width: 1510px; padding: 1rem clamp(1rem, 4vw, 4rem) 3rem; }
     [data-vc-mobile-board] .dynasty-rankings > tbody > tr.player-row > .col-dollar { grid-column: 4; color: var(--c-text); font-size: 15px; }
     [data-vc-mobile-board] .dynasty-rankings .player-row > :is(.col-value,.col-dollar)::before { content: none; }
     [data-vc-mobile-board] .dynasty-rankings > tbody > tr.player-row > .col-now-dollar { grid-area: 2 / 2 / auto / -1; padding-bottom: 5px; }
-    [data-vc-mobile-board] .discover-comparing .dynasty-rankings > tbody > tr.player-row > .col-compare,
-    [data-vc-mobile-board] .dynasty-rankings > tbody > tr.player-row:has(.detail-toggle[aria-expanded="true"]) > .col-compare {
-        display: block; grid-area: auto / 4; justify-self: end; padding-bottom: 6px;
+    /* Keep the two action buttons below the numerical values in a single line. */
+    [data-vc-mobile-board] .dynasty-rankings > tbody > :is(.discover-comparing .player-row,
+            .player-row:has(.detail-toggle[aria-expanded="true"], .watch-toggle[aria-pressed="true"])) {
+        --score-line: 1.5rem;
+        position: relative; grid-template-rows: var(--score-line) minmax(44px, auto);
     }
-    [data-vc-mobile-board] .dynasty-rankings .col-compare .compare-cb { min-height: 40px; min-width: 40px; }
+    [data-vc-mobile-board] #rankings-container .dynasty-rankings > tbody > :is(.discover-comparing .player-row,
+            .player-row:has(.detail-toggle[aria-expanded="true"], .watch-toggle[aria-pressed="true"])) > .col-name {
+        grid-row: 1 / 3; position: static; align-self: start; padding-block: 2px 0;
+    }
+    [data-vc-mobile-board] .dynasty-rankings .player-row .watch-toggle {
+        position: absolute; inset-block-start: var(--score-line); inset-inline-end: var(--vc-auction-width);
+        margin: 0;
+    }
+    [data-vc-mobile-board] .discover-comparing .dynasty-rankings > tbody > .player-row > .col-compare,
+    [data-vc-mobile-board] .dynasty-rankings > tbody > .player-row:has(.detail-toggle[aria-expanded="true"]) > .col-compare {
+        display: block; grid-area: 2 / 4; justify-self: end; align-self: start; padding: 0;
+    }
+    [data-vc-mobile-board] .dynasty-rankings > tbody > :is(.discover-comparing .player-row,
+            .player-row:has(.detail-toggle[aria-expanded="true"], .watch-toggle[aria-pressed="true"])) > .col-now-dollar {
+        grid-row: 3;
+    }
+    [data-vc-mobile-board] .dynasty-rankings .col-compare .compare-cb { min-height: 44px; min-width: 44px; }
     @media (max-width: 359px) {
-        [data-vc-mobile-board] .dynasty-rankings { --vc-columns: 28px minmax(0,1fr) 49px 49px; }
+        [data-vc-mobile-board] .dynasty-rankings { --vc-auction-width: 49px; --vc-columns: 28px minmax(0,1fr) 49px var(--vc-auction-width); }
     }
 }
 @media (max-width: 640px) {
