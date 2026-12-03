@@ -1040,7 +1040,7 @@ class TestDynastyMode(unittest.TestCase):
         self.assertEqual(preview.status_code, 200)
         self.assertIn("text/html", preview.content_type)
         self.assertIn(b"Ahead of the Curve", preview.data)
-        self.assertIn(b"current skill percentiles + peak context", preview.data)
+        self.assertIn(b"current skills and MiLB production", preview.data)
         self.assertIn(b'property="og:image"', preview.data)
         self.assertIn(f"/prospects/player-card/{row.id}.png".encode(), preview.data)
 
@@ -4724,3 +4724,106 @@ class TestBoardTimeMachineRoute(unittest.TestCase):
         self.assertIn("<title>The Archives | ValuCast</title>", html)
         self.assertIn("THE ARCHIVES", html)
         self.assertNotIn("Time Machine", html)
+
+
+@pytest.mark.parametrize("scenario", ("matching", "different_rates", "other_sample", "other_year", "missing_pa", "different_levels", "missing_hr"))
+def test_prospect_png_hitter_total_uses_own_complete_season_lines(monkeypatch, scenario):
+    from PIL import ImageDraw
+    from prospects.milb_translation import combined_season_stat_line
+    from web.public_snapshot_models import PublicSnapshotRow
+
+    levels = [
+        dict(level="AA", plate_appearances=100, at_bats=50, hits=15, walks=40,
+             avg=.300, obp=.550, slg=.420, ops=.970, doubles=3, triples=0, home_runs=1),
+        dict(level="A+", plate_appearances=100, at_bats=90, hits=18, walks=8,
+             avg=.200, obp=.260, slg=.300, ops=.560, doubles=3, triples=0, home_runs=2),
+    ]
+    for item in levels:
+        item.update(mlbam_id=12345, role="hitter", stolen_bases=2)
+    history = [{**item, "season": 2026} for item in levels]
+    if scenario == "other_sample":
+        history = history[:1]
+    line = combined_season_stat_line(history, "hitter", 2026)
+    if scenario == "different_rates":
+        # Both feeds cover the same season, levels and PA. The card owns the total.
+        line["ops"] = .869
+        levels[0]["ops"] = .900
+        levels[1]["ops"] = .834  # Their PA-weighted OPS is .867.
+    if scenario == "missing_pa":
+        levels[1].pop("plate_appearances")
+    if scenario == "missing_hr":
+        levels[1].pop("home_runs")
+    if scenario == "different_levels":
+        levels[1]["level"] = "AAA"
+    if scenario == "other_year":
+        levels[1]["season"] = 2025
+    index = app_module._index_milb_season_stats({
+        "season": 2026, "source": "mlb_statsapi_season_stats", "hitters": levels})
+    monkeypatch.setattr(app_module, "MILB_SEASON_STATS_BY_MLBAM", index)
+    row = PublicSnapshotRow.from_snapshot(dict(
+        id="fixture", mlbam_id=12345, name="Invented Hitter", player_type="prospect",
+        role="hitter", positions=["SS"], rank=1, value=50, value_scale="0-100",
+        value_source="prospect_model", updated_at="2026-09-01", confidence="medium",
+        context={"combined_season_stat_line": line}, combined_season_stat_line=line,
+    ))
+    assert app_module.prospect_percentiles.card_line(row).line == line
+    monkeypatch.setattr(app_module, "prospect_pool", {key: [line[key]] for key in ("avg", "slg", "ops")})
+    monkeypatch.setattr(type(row), "peak_shape_items", property(lambda _: (
+        {"label": "Invented peak", "grade": 40, "metrics": "Historical benchmark"},)))
+    drawn = []
+    orig = ImageDraw.ImageDraw.text
+    def record(draw, xy, text, *args, **kwargs):
+        drawn.append((xy[1], str(text)))
+        return orig(draw, xy, text, *args, **kwargs)
+    monkeypatch.setattr(ImageDraw.ImageDraw, "text", record)
+    png = app_module._prospect_player_card_png(row)
+    assert png.startswith(b"\x89PNG\r\n\x1a\n")
+    y = next(y for y, text in drawn if text == "Total")
+    cells = [text for height, text in drawn if height == y]
+
+    if scenario in {"matching", "different_rates", "missing_hr"}:
+        assert cells[2:6] == [f"{line[key]:.3f}" for key in ("avg", "obp", "slg", "ops")]
+    else:
+        assert cells[2:6] == ["---"] * 4
+    assert cells[6:8] == ["---" if scenario == "missing_hr" else "3", "4"]
+    if scenario == "different_rates":
+        monkeypatch.setattr(app_module.dd_store, "get_by_id", lambda _: row)
+        response = app_module.app.test_client().get(
+            "/player/fixture?mode=prospects", headers={"HX-Request": "true"})
+        assert response.status_code == 200
+        assert b".869" in response.data
+        assert "0.867" not in cells
+    labels = [text for _, text in drawn]
+    assert "Current skills vs. qualified prospects (all levels)" in labels
+    assert "Production" in labels
+    assert "Invented peak" not in labels
+    assert not any("projected peak" in text.lower() for text in labels)
+
+
+def test_prospect_png_pitcher_rates_follow_card_line(monkeypatch):
+    from PIL import ImageDraw
+    from web.public_snapshot_models import PublicSnapshotRow
+
+    line = dict(role="pitcher", season=2026, levels=["AA", "A+"], ip=60,
+                sample=60, sample_unit="IP", era=3.42, whip=1.17, k_bb_pct=18)
+    row = PublicSnapshotRow.from_snapshot(dict(
+        id="pitcher-fixture", name="Invented Pitcher", mlbam_id=54321, player_type="prospect",
+        role="pitcher", positions=["SP"], rank=1, value=50, value_scale="0-100",
+        value_source="prospect_model", updated_at="2026-09-01", confidence="medium",
+        context={"combined_season_stat_line": line}, combined_season_stat_line=line))
+    levels = [dict(mlbam_id=54321, role="pitcher", season=2026, level=level,
+                   innings_pitched=30, strikeouts=35, walks=10)
+              for level in ("AA", "A+")]
+    monkeypatch.setattr(app_module, "MILB_SEASON_STATS_BY_MLBAM", {"54321": levels})
+    table = []
+    original = ImageDraw.ImageDraw.text
+
+    def record(draw, xy, value, *args, **kwargs):
+        table.append((xy[1], str(value)))
+        return original(draw, xy, value, *args, **kwargs)
+
+    monkeypatch.setattr(ImageDraw.ImageDraw, "text", record)
+    assert app_module._prospect_player_card_png(row).startswith(b"\x89PNG")
+    total_y = next(y for y, value in table if value == "Total")
+    cells = [value for y, value in table if y == total_y]
+    assert cells[2:6] == ["3.42", "1.17", "70", "20"]

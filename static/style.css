@@ -1913,7 +1913,7 @@ table th, table td, .stat-value { font-variant-numeric: tabular-nums; }
 }
 .skill-compare-row {
     display: grid;
-    grid-template-columns: 78px minmax(120px, 1fr) 48px;
+    grid-template-columns: 78px minmax(0, 1fr);
     align-items: center;
     gap: .12rem .55rem;
 }
@@ -1941,15 +1941,6 @@ table th, table td, .stat-value { font-variant-numeric: tabular-nums; }
 }
 .skill-compare-fill.plus { background: var(--c-prospect); }
 .skill-compare-fill.risk { background: var(--c-clay); }
-.skill-compare-peak {
-    position: absolute;
-    top: -3px;
-    bottom: -3px;
-    width: 2px;
-    transform: translateX(-1px);
-    background: rgba(255, 255, 255, .8);
-    border-radius: 2px;
-}
 .skill-compare-cur {
     position: absolute;
     top: 50%;
@@ -1965,15 +1956,8 @@ table th, table td, .stat-value { font-variant-numeric: tabular-nums; }
     font-variant-numeric: tabular-nums;
     box-shadow: 0 1px 5px rgba(0, 0, 0, .45);
 }
-.skill-compare-target {
-    color: var(--c-text);
-    font-size: .78rem;
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-}
 .skill-compare-metrics {
-    grid-column: 2 / 4;
+    grid-column: 2;
     color: var(--c-muted);
     font-size: .64rem;
     font-variant-numeric: tabular-nums;
