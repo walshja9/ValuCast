@@ -1,0 +1,5 @@
+<label class="board-search">
+    <input type="search" name="search" id="search-input" class="search-input" aria-label="Search {{ 'prospects' if horizon == 'prospects' else 'redraft players' }}" placeholder="{{ 'Search prospects' if horizon == 'prospects' else 'Search players' }}" value="{{ search }}">
+</label>
+<button type="button" id="board-compare-action" class="board-action" aria-controls="compare-bar" onclick="beginCompare()"><span class="board-compare-icon" aria-hidden="true"></span>Compare players</button>
+<button type="button" class="board-action customize-toggle" aria-controls="setup-panel" aria-expanded="false" onclick="toggleSetup(this)">{{ 'Category fit' if horizon == 'prospects' else 'League settings' }}</button>

@@ -16,6 +16,7 @@
 {% endif %}
 {% else %}
 {% include "partials/rankings_table.html" %}
+{% with replace_board_date=true %}{% include "partials/secondary_board_date.html" %}{% endwith %}
 
 <span class="config-summary" hx-swap-oob="innerHTML:.config-summary">{{ config_summary }}</span>
 

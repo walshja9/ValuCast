@@ -4,7 +4,7 @@
 {% block content %}
 {% from "partials/_editorial_date.html" import editorial_date %}
 {% set dynasty_editor = horizon == 'dynasty' and preset_value_enabled and dd_schema_version == '1.1' %}
-<form id="league-setup"
+<form id="league-setup"{% if horizon in ["prospects", "redraft"] %} class="secondary-board board-{{ horizon }}"{% endif %}
       hx-history="false"
       hx-get="/rankings"
       hx-target="#rankings-container"
@@ -22,16 +22,14 @@
         {% if dd_generated_at %}<span class="board-vintage" title="ValuCast public snapshot">Updated <time datetime="{{ dd_generated_at[:10] }}"><span class="discovery-desktop">{{ editorial_date(dd_generated_at) }}</span><span class="discovery-phone">{{ editorial_date(dd_generated_at)|title|truncate(3, true, '', 0) }} {{ dd_generated_at[8:10]|int }}, {{ dd_generated_at[:4] }}</span></time></span>{% endif %}
     </header>
     {% else %}
-    <header class="positioning-strip">
-        <h1>{{ 'Prospect rankings' if horizon == 'prospects' else 'Redraft rankings' }}</h1>
-        {% if as_of %}<p>Updated {{ editorial_date(as_of) }}</p>{% endif %}
+    {% set board_name = 'Prospect' if horizon == 'prospects' else 'Redraft' %}
+    <header class="secondary-board-heading vc-page-heading">
+        <h1><span class="board-wide">{{ board_name }} rankings</span><span class="board-phone">{{ board_name }} board<span class="board-dot" aria-hidden="true">.</span></span></h1>
+        {% include "partials/secondary_board_date.html" %}
     </header>
-    {% if horizon == 'redraft' %}
-    {% include "partials/_welcome_strip.html" %}
-    {% endif %}
     {% endif %}
 
-    {# Non-redraft horizons have no mode radios, so the form MUST carry the mode
+    {# Non-redraft horizons have no scoring selector, so the form MUST carry the mode
        explicitly — htmx detail/rankings/export requests drop it otherwise and the
        server falls back to the redraft board. #}
     {% if horizon != 'redraft' %}
@@ -42,30 +40,23 @@
     {% for name in ['teams', 'budget', 'hit_slots', 'pit_slots'] %}
     <input type="hidden" name="{{ name }}" value="{{ redraft_settings[name] }}">
     {% endfor %}
-    <fieldset class="scoring-seg" aria-label="Scoring format">
-        <label class="seg-opt">
-            <input type="radio" name="mode" value="categories" {{ 'checked' if mode == 'categories' else '' }}>
-            <span>H2H Categories</span>
-        </label>
-        <label class="seg-opt">
-            <input type="radio" name="mode" value="roto" {{ 'checked' if mode == 'roto' else '' }}>
-            <span>Roto (player-pool gaps)</span>
-        </label>
-        <label class="seg-opt">
-            <input type="radio" name="mode" value="points" {{ 'checked' if mode == 'points' else '' }}>
-            <span>Points</span>
-        </label>
-    </fieldset>
     {% endif %}
 
     {# One consolidated, sticky toolbar with horizon-specific contents. #}
     {% if horizon == 'redraft' %}
     <div class="rank-toolbar rank-toolbar-redraft glass" id="rank-toolbar">
-        <span class="config-summary-line">
-            <span class="config-summary">{{ config_summary }}</span>
-        </span>
-        <input type="text" name="search" id="search-input" class="search-input" placeholder="Search players..." value="{{ search }}">
-        <button type="button" class="toolbar-filters-btn" aria-expanded="false" aria-controls="toolbar-secondary" onclick="toggleToolbarFilters(this)">Filters &amp; view</button>
+        {% include "partials/secondary_board_actions.html" %}
+        <div class="board-control-row">
+            <label class="board-option"><span>Scoring</span>
+                <select name="mode" aria-label="Scoring format">
+                    {% for key, label in [('categories', 'H2H Categories'), ('roto', 'Roto (player-pool gaps)'), ('points', 'Points')] %}
+                    <option value="{{ key }}" {{ 'selected' if mode == key else '' }}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+            <button type="button" class="toolbar-filters-btn" aria-expanded="false" aria-controls="toolbar-secondary" onclick="toggleToolbarFilters(this)">Filter</button>
+        </div>
+        <span class="config-summary-line"><span class="config-summary">{{ config_summary }}</span></span>
         <div id="toolbar-secondary" class="toolbar-secondary">
             {% if not hp_paused %}
             <fieldset class="source-seg" aria-label="Projection source">
@@ -85,7 +76,7 @@
                 <label class="pool-btn"><input type="radio" name="pool" value="hitter" {{ 'checked' if pool == 'hitter' else '' }}><span>Hitters</span></label>
                 <label class="pool-btn"><input type="radio" name="pool" value="pitcher" {{ 'checked' if pool == 'pitcher' else '' }}><span>Pitchers</span></label>
             </fieldset>
-            <select name="position" class="position-select">
+            <select name="position" class="position-select" aria-label="Position">
                 <option value="">All Positions</option>
                 {% for pos in ["C","1B","2B","SS","3B","OF","DH","SP","RP"] %}
                 <option value="{{ pos }}" {{ 'selected' if position == pos else '' }}>{{ pos }}</option>
@@ -101,7 +92,6 @@
                     <a href="/redraft/share-card?limit=100" target="_blank" onclick="openRedraftGraphic(event, 100); this.closest('details').removeAttribute('open')">Top 100</a>
                 </div>
             </details>
-            <button type="button" class="customize-toggle primary-action" onclick="toggleSetup()">Customize</button>
         </div>
     </div>
 
@@ -183,10 +173,6 @@
 
     {% else %}{# prospects #}
     <div class="rank-toolbar rank-toolbar-locked glass" id="rank-toolbar">
-        <span class="config-summary-line">
-            <span class="config-summary"><strong>Default order.</strong> Ranked by dynasty value: what prospects at this scouting rank and role went on to earn in MLB, in the same unit as MLB players. The scouting score and rank are on each card.{% if dd_generated_at %} - Updated {{ editorial_date(dd_generated_at) }}{% endif %}</span>
-            <span class="board-source">Board source: ValuCast public snapshot</span>
-        </span>
         {# No visible knobs on this horizon, so the form must carry the league
            params or a shared URL's divider resets on the first filter change. #}
         {% if league_settings %}
@@ -195,27 +181,32 @@
         <input type="hidden" name="roster" value="{{ league_settings.roster }}">
         <input type="hidden" name="pslots" value="{{ league_settings.pslots }}">
         {% endif %}
-        <input type="text" name="search" id="search-input" class="search-input" placeholder="Search prospects..." value="{{ search }}">
-        <select name="limit" class="position-select" aria-label="Board depth">
-            <option value="200" {{ 'selected' if row_limit == 200 else '' }}>Top 200 matches</option>
-            <option value="all" {{ 'selected' if row_limit is none else '' }}>Show all prospects</option>
-        </select>
+        {% include "partials/secondary_board_actions.html" %}
         {# Category presets re-rank by within-role league fit. #}
-        <input type="hidden" name="rank_by" id="prospect-rank-by" value="{{ 'league' if custom_cats_active else 'default' }}">
-        <select name="preset" id="prospect-preset" class="position-select" aria-label="Rank for your league"
-                onchange="document.getElementById('prospect-rank-by').value = this.value ? 'league' : 'default'; if (this.value) { (document.getElementById('prospect-category-fit')||{}).querySelectorAll && document.getElementById('prospect-category-fit').querySelectorAll('input[type=checkbox]:checked').forEach(function(cb){cb.checked=false;}); }">
-            <option value="">Default order (P#)</option>
-            <option value="ops_7x7" {{ 'selected' if prospect_preset == 'ops_7x7' else '' }}>7x7 OPS</option>
-            <option value="roto_5x5" {{ 'selected' if prospect_preset == 'roto_5x5' else '' }}>Standard 5x5</option>
-        </select>
-        <button type="button" class="toolbar-filters-btn" aria-expanded="false" aria-controls="toolbar-secondary" onclick="toggleToolbarFilters(this)">Filters &amp; view</button>
+        <input type="hidden" name="rank_by" id="prospect-rank-by" value="{{ prospect_rank_by|default('league' if custom_cats_active else 'default') }}">
+        <div class="board-control-row">
+            <label class="board-option"><span>Order</span>
+                <select name="preset" id="prospect-preset" class="position-select" aria-label="Rank for your league"
+                        onchange="prospectPresetChanged(this.value)">
+                    <option value="">Default order (P#)</option>
+                    <option value="custom" disabled hidden {{ 'selected' if (prospect_rank_by == 'league' or custom_cats_active) and not prospect_preset else '' }}>Custom categories</option>
+                    <option value="ops_7x7" {{ 'selected' if prospect_preset == 'ops_7x7' else '' }}>7x7 OPS</option>
+                    <option value="roto_5x5" {{ 'selected' if prospect_preset == 'roto_5x5' else '' }}>Standard 5x5</option>
+                </select>
+            </label>
+            <button type="button" class="toolbar-filters-btn" aria-expanded="false" aria-controls="toolbar-secondary" onclick="toggleToolbarFilters(this)">Filter</button>
+        </div>
         <div id="toolbar-secondary" class="toolbar-secondary">
+            <select name="limit" class="position-select" aria-label="Board depth">
+                <option value="200" {{ 'selected' if row_limit == 200 else '' }}>Top 200 matches</option>
+                <option value="all" {{ 'selected' if row_limit is none else '' }}>Show all prospects</option>
+            </select>
             <fieldset class="pool-toggle" aria-label="Debut filter">
                 <label class="pool-btn"><input type="radio" name="callups" value="" {{ 'checked' if not callups else '' }}><span>All</span></label>
                 <label class="pool-btn" title="Rookie-eligible prospects who have reached the majors — on an active roster now or via a prior call-up"><input type="radio" name="callups" value="debuted" {{ 'checked' if callups == 'debuted' else '' }}><span>Debuted</span></label>
                 <label class="pool-btn" title="Prospects who have not yet reached the majors"><input type="radio" name="callups" value="undebuted" {{ 'checked' if callups == 'undebuted' else '' }}><span>Not debuted</span></label>
             </fieldset>
-            <select name="position" class="position-select">
+            <select name="position" class="position-select" aria-label="Position">
                 <option value="">All Positions</option>
                 {% for pos in ["C","1B","2B","SS","3B","OF","DH","SP","RP"] %}
                 <option value="{{ pos }}" {{ 'selected' if position == pos else '' }}>{{ pos }}</option>
@@ -241,9 +232,23 @@
     {# Arbitrary custom-category re-ranking, restricted to the categories the
        prospect model can actually project. Coexists with the presets above —
        selecting chips clears the preset and vice versa. #}
-    {% include "partials/prospect_category_fit.html" %}
+    <section id="setup-panel" class="setup-panel collapsed">
+        <span class="config-summary-line">
+            <span class="config-summary"><strong>Default order.</strong> Ranked by dynasty value: what prospects at this scouting rank and role went on to earn in MLB, in the same unit as MLB players. The scouting score and rank are on each card.</span>
+            <span class="board-source">Board source: ValuCast public snapshot</span>
+        </span>
+        {% include "partials/prospect_category_fit.html" %}
+    </section>
     {% endif %}
 
+<section id="my-players" class="my-players" aria-live="polite" hidden></section>
+<div id="rankings-container" tabindex="0" role="region" aria-label="Player rankings">
+    {% if mode == 'dd_dynasty' or mode == 'prospects' %}
+    {% include "partials/rankings_table_dynasty.html" %}
+    {% else %}
+    {% include "partials/rankings_table.html" %}
+    {% endif %}
+</div>
 {% if horizon == 'prospects' %}
 <details class="prospect-tools"><summary>Prospect tools</summary>
 <nav class="feature-links" aria-label="Prospect tools">
@@ -256,14 +261,7 @@
 </nav>
 </details>
 {% endif %}
-<section id="my-players" class="my-players" aria-live="polite" hidden></section>
-<div id="rankings-container" tabindex="0" role="region" aria-label="Player rankings">
-    {% if mode == 'dd_dynasty' or mode == 'prospects' %}
-    {% include "partials/rankings_table_dynasty.html" %}
-    {% else %}
-    {% include "partials/rankings_table.html" %}
-    {% endif %}
-</div>
+{% if horizon == 'redraft' %}{% include "partials/_welcome_strip.html" %}{% endif %}
 </form>
 {% if horizon == 'dynasty' %}
 <nav class="feature-links" aria-label="Dynasty tools">
@@ -297,7 +295,9 @@ function toggleSetup(trigger) {
     const panel = document.getElementById('setup-panel');
     const btn = trigger || document.querySelector('.customize-toggle');
     panel.classList.toggle('collapsed');
-    btn.textContent = panel.classList.contains('collapsed') ? 'Customize' : 'Hide';
+    const expanded = !panel.classList.contains('collapsed');
+    btn.setAttribute('aria-expanded', String(expanded));
+    if (!btn.hasAttribute('aria-controls')) btn.textContent = expanded ? 'Hide' : 'Customize';
 }
 
 function toggleToolbarFilters(btn) {
@@ -413,7 +413,7 @@ function clearCompare() {
         el.setAttribute('aria-pressed', 'false');
     });
     document.getElementById('compare-bar').style.display = 'none';
-    document.getElementById('dynasty-compare-action')?.focus();
+    document.querySelector('#dynasty-compare-action, #board-compare-action')?.focus();
 }
 
 function openCompare() {
