@@ -195,7 +195,14 @@ class TestPlayerDetail(unittest.TestCase):
         self.assertEqual(partial.status_code, 200)
         self.assertNotIn(b"<html", partial.data)
         self.assertNotIn(b'board-return-link', partial.data)
-        self.assertIn(partial.get_data(as_text=True).strip(), body)
+        from markupsafe import escape
+
+        fragment = partial.get_data(as_text=True).strip()
+        inline_title = f"<h3>{escape(row.name)}</h3>"
+        page_title = f"<h1>{escape(row.name)}</h1>"
+        self.assertEqual(fragment.count(inline_title), 1)
+        self.assertEqual(body.count(page_title), 1)
+        self.assertIn(fragment.replace(inline_title, page_title, 1), body)
 
     def test_projected_rotation_starter_phrase_uses_a_rotation(self):
         phrase = app_module._projected_role_phrase({"projected_role": "rotation_starter"})
