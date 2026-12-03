@@ -1,8 +1,4 @@
-"""Display-only prospect-card additions: AOTC lead-time line + buy-thesis string.
-
-Both are honesty-gated (omit-never-zero): absent/None/zero data must leave the
-card byte-identical to today's rendering — no dashes, no placeholders.
-"""
+"""Public prospect-card presentation of the Buy thesis and AAA Statcast sample."""
 from __future__ import annotations
 
 import pytest
@@ -92,55 +88,7 @@ def _receipt(**overrides):
 
 
 # ---------------------------------------------------------------------------
-# Feature 1: AOTC lead-time line
-# ---------------------------------------------------------------------------
-
-def test_lead_time_line_renders_days_and_since_date():
-    html = _render_detail(
-        _prospect_row(),
-        ahead_of_consensus=_receipt(days_ahead=17, ahead_since="2026-06-29"),
-    )
-    assert "Ahead of the field for 17 days (since 2026-06-29)" in html
-
-
-def test_lead_time_line_singular_day():
-    html = _render_detail(
-        _prospect_row(),
-        ahead_of_consensus=_receipt(days_ahead=1, ahead_since="2026-07-15"),
-    )
-    assert "Ahead of the field for 1 day (since 2026-07-15)" in html
-    assert "1 days" not in html
-
-
-def test_lead_time_line_archive_start_floor():
-    """Archive-start streaks are a floor, not an origin: '+' and 'tracked since'
-    (same convention as the backfields consensus strip)."""
-    html = _render_detail(
-        _prospect_row(),
-        ahead_of_consensus=_receipt(
-            days_ahead=27, ahead_since="2026-05-29", ahead_since_is_archive_start=True
-        ),
-    )
-    assert "Ahead of the field for 27+ days (tracked since 2026-05-29)" in html
-
-
-@pytest.mark.parametrize(
-    "overrides",
-    [
-        {},  # days_ahead absent (None)
-        {"days_ahead": 0, "ahead_since": "2026-06-29"},  # zero = omit, never "0 days"
-        {"days_ahead": 17},  # no date on record: never fabricate one
-    ],
-)
-def test_lead_time_line_omitted_when_data_missing_or_zero(overrides):
-    baseline = _render_detail(_prospect_row(), ahead_of_consensus=_receipt())
-    html = _render_detail(_prospect_row(), ahead_of_consensus=_receipt(**overrides))
-    assert "Ahead of the field for" not in html
-    assert html == baseline  # today's exact rendering, nothing added
-
-
-# ---------------------------------------------------------------------------
-# Feature 2: buy thesis string next to the Buy Board chip
+# Buy thesis string next to the Buy Board chip
 # ---------------------------------------------------------------------------
 
 def test_buy_reason_renders_next_to_buy_rank():
@@ -188,10 +136,10 @@ def test_buy_terms_and_score_history_never_surface():
 
 
 # ---------------------------------------------------------------------------
-# Real card through the test client, both features via patched context
+# Buy thesis alongside a legacy consensus receipt
 # ---------------------------------------------------------------------------
 
-def test_real_card_renders_both_features_via_test_client(monkeypatch):
+def test_real_card_renders_buy_reason_without_external_lead_time(monkeypatch):
     if not app_module.dd_store.is_available:
         pytest.skip("dd feed not available")
     prospect = next(
@@ -227,7 +175,7 @@ def test_real_card_renders_both_features_via_test_client(monkeypatch):
     )
     assert resp.status_code == 200
     html = resp.get_data(as_text=True)
-    assert "Ahead of the field for 17 days (since 2026-06-29)" in html
+    assert "Ahead of the field for" not in html
     assert "#12 · Young runway" in html
 
 
