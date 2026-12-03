@@ -45,7 +45,7 @@
         {% set research_active = request.path.startswith('/methodology') %}
         {% set board_current = 'page' if request.endpoint == 'index' else 'location' if request.endpoint == 'player_detail' else none %}
         <nav class="site-nav" aria-label="Primary navigation">
-            <a href="/dynasty" class="site-nav-link"{% if board_current and vc_dynasty %} aria-current="{{ board_current }}"{% elif request.endpoint == 'value_map' %} aria-current="location"{% endif %}>Dynasty</a>
+            <a href="/dynasty" class="site-nav-link"{% if board_current and vc_dynasty %} aria-current="{{ board_current }}"{% endif %}>Dynasty</a>
             <a href="/prospects" class="site-nav-link"{% if board_current and (horizon == 'prospects' or mode == 'prospects') %} aria-current="{{ board_current }}"{% elif request.path.startswith('/prospects/') or backfields_page or request.endpoint == 'farms' %} aria-current="location"{% endif %}>Prospects</a>
             <a href="/redraft" class="site-nav-link"{% if board_current and horizon == 'redraft' %} aria-current="{{ board_current }}"{% endif %}>Redraft</a>
             <a href="{{ trade_nav_url|default('/trade', true) }}" class="site-nav-link"{% if request.path == '/trade' %} aria-current="page"{% endif %}>Trade</a>

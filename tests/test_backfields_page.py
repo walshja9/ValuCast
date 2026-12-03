@@ -557,58 +557,6 @@ def test_backfields_callup_desk_excludes_already_debuted_prospects(monkeypatch):
     assert {"On Deck", "Also Waiting"} <= desk_names
 
 
-def test_backfields_early_calls_preserve_archive_start_hedge_flag(monkeypatch):
-    # 7/6: _shape_aotc dropped ahead_since_is_archive_start, so
-    # templates/backfields.html's honest "tracked since ... may predate our records"
-    # branch (for a streak that reaches back to day one of the tracking archive, whose
-    # true length is unknown) was permanently dead -- every row rendered the stronger
-    # "since ... unbroken streak, verifiable in the dated archive" claim instead.
-    rows = [_row("Rank One", "BOS", prospect_rank=1)]
-    fake_store = SimpleNamespace(
-        generated_at="2026-07-06",
-        is_available=True,
-        get_all=lambda: rows,
-        get_by_id=lambda _player_id: None,
-    )
-    aotc_payload = {
-        "ahead_of_consensus": [
-            {
-                "name": "Rank One",
-                "mlbam_id": None,
-                "role": "hitter",
-                "valucast_rank": 1,
-                "consensus_rank": 50,
-                "divergence": 49,
-                "board_count": 3,
-                "ahead_since": "2026-06-13",
-                "ahead_since_is_archive_start": True,
-                "days_ahead": 22,
-            }
-        ],
-        "ahead_of_consensus_thin": [],
-    }
-
-    def fake_load_artifact(path):
-        if str(path).endswith("valucast_ahead_of_consensus.json"):
-            return aotc_payload
-        return {}
-
-    monkeypatch.setattr(app_module, "dd_store", fake_store)
-    monkeypatch.setattr(app_module, "_prospect_rows", lambda *args, **kwargs: rows)
-    monkeypatch.setattr(app_module, "_prospect_tiers", lambda: {})
-    monkeypatch.setattr(app_module, "_build_buys_page_context", lambda _size: {"graphic_rows": []})
-    monkeypatch.setattr(app_module, "_build_team_board_context", lambda *args, **kwargs: {})
-    monkeypatch.setattr(app_module, "_load_artifact", fake_load_artifact)
-    monkeypatch.setattr(app_module, "_debuted_prospect_ids", lambda: {})
-    monkeypatch.setattr(app_module, "_call_up_pulse_keys", lambda: frozenset())
-
-    ctx = app_module._build_backfields_page_context()
-
-    calls = ctx.get("ahead_of_consensus") or []
-    assert calls, "expected at least one shaped ahead_of_consensus row"
-    assert calls[0]["ahead_since_is_archive_start"] is True
-
-
 def test_active_mlb_roster_rows_invalidates_on_pulse_mtime_change(monkeypatch, tmp_path):
     # 7/6: _ACTIVE_ROSTER_ROWS cached its entire result forever (compute-once
     # global), while the call-up pulse file it reads refreshes intraday independent
@@ -1126,18 +1074,6 @@ def test_farm_share_returns_503_when_rankings_are_unavailable(monkeypatch):
 
     assert app.test_client().get("/farms/share-card").status_code == 503
     assert app.test_client().get("/farms/share-card.png").status_code == 503
-
-
-def test_cards_gallery_includes_default_boards_and_honors_forward_ledger_hold(monkeypatch):
-    monkeypatch.setattr(app_module, "SCOREBOARD_HOLD", True)
-    held = app.test_client().get("/cards").data
-    for title in (b"Farm-System Rankings", b"Dynasty Rankings", b"Redraft Rankings"):
-        assert title in held
-    assert b"Forward Ledger" not in held
-
-    monkeypatch.setattr(app_module, "SCOREBOARD_HOLD", False)
-    live = app.test_client().get("/cards").data
-    assert b"Forward Ledger" in live
 
 
 def test_team_board_card_offers_top_10_and_top_20_downloads():

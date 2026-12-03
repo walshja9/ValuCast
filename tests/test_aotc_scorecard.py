@@ -686,7 +686,6 @@ def test_track_record_umbrella_copy_metadata_and_heading_semantics(monkeypatch):
     assert records
     assert set(re.findall(r'<a\b[^>]*href="([^"]+)"', records.group(1))) == {
         "/methodology/historical-calls/receipts",
-        "/methodology/historical-calls/disagreements",
         "/methodology#aotc-rules",
     }
     assert html.count('aria-label="Primary navigation"') == 1

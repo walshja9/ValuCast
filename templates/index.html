@@ -263,11 +263,6 @@
 {% endif %}
 {% if horizon == 'redraft' %}{% include "partials/_welcome_strip.html" %}{% endif %}
 </form>
-{% if horizon == 'dynasty' %}
-<nav class="feature-links" aria-label="Dynasty tools">
-    <a href="/dynasty/map">Age vs. dynasty score (5×5)</a>
-</nav>
-{% endif %}
 {% if dynasty_editor %}{% include "partials/dynasty_mobile_settings.html" %}{% endif %}
 
 <div id="compare-bar" class="compare-bar glass" style="display:none;">

@@ -102,8 +102,10 @@ def test_glossary_route_is_fail_soft_and_cross_linked(monkeypatch):
     assert response.status_code == 200
     assert "ValuCast Glossary" in body
     assert "Missing data stays missing" in body
-    assert 'href="/models"' in body
+    intro = body.split('<div class="ataglance">', 1)[1].split("</div>", 1)[0]
     assert 'href="/methodology"' in body
+    for href in ("/models", "#model-verdicts", "/methodology#model-verdicts"):
+        assert f'href="{href}"' not in intro
 
     monkeypatch.setattr(
         app_module, "GLOSSARY_PATH", ROOT / "data" / "manual" / "__missing__.json"

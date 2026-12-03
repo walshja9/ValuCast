@@ -428,19 +428,15 @@ class TestBuysRoute(_RealAppCase):
         import re
 
         with mock.patch.object(app_module, "AHEAD_OF_THE_CURVE_HOLD", True):
-            map_html = self.client.get("/dynasty/map").data.decode("utf-8")
+            dynasty_html = self.client.get("/dynasty").data.decode("utf-8")
             backfields_html = self.client.get("/prospects/backfields").data.decode("utf-8")
 
-        map_nav = re.search(r'<nav class="site-nav".*?</nav>', map_html, re.S).group(0)
+        dynasty_nav = re.search(r'<nav class="site-nav".*?</nav>', dynasty_html, re.S).group(0)
         backfields_main = backfields_html[
             backfields_html.index("<main>"):backfields_html.index("</main>")
         ]
-        self.assertNotIn('href="/buys"', map_nav)
+        self.assertNotIn('href="/buys"', dynasty_nav)
         self.assertNotIn('href="/buys"', backfields_main)
-        # The held surface is the /buys "Ahead of the Curve" buy-signals board (its
-        # risers section + the /buys link). The Backfields divergence list is a
-        # separate, live surface intentionally branded "Ahead of the Curve", so the
-        # hold gates the buy-board section -- not the brand string outright.
         self.assertNotIn('id="ahead-of-the-curve"', backfields_html)
         self.assertNotIn("Full Ahead of the Curve board", backfields_html)
 
@@ -454,11 +450,11 @@ class TestBuysRoute(_RealAppCase):
         with mock.patch.object(app_module, "AHEAD_OF_THE_CURVE_HOLD", False), \
              mock.patch.object(app_module, "dynasty_data_source", "valucast_public_snapshot"):
             buys_html = self.client.get("/prospects/buys").data.decode("utf-8")
-            map_html = self.client.get("/dynasty/map").data.decode("utf-8")
+            dynasty_html = self.client.get("/dynasty").data.decode("utf-8")
             backfields_html = self.client.get("/prospects/backfields").data.decode("utf-8")
 
         self.assertIn('class="buys-row"', buys_html)
-        self.assertNotIn('href="/buys"', map_html)
+        self.assertNotIn('href="/buys"', dynasty_html)
         self.assertIn('id="ahead-of-the-curve"', backfields_html)
         self.assertIn("Full Ahead of the Curve board", backfields_html)
 

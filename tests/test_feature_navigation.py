@@ -1,3 +1,4 @@
+import re
 from urllib.parse import urlsplit
 
 import pytest
@@ -55,12 +56,12 @@ def test_unchanged_links_to_reference_teams_and_exports(url, endpoint):
     ("/backfields", 'id="call-up-desk"'),
     ("/buys", "Ahead of the Curve"),
     ("/receipts", "CALL-UP RECEIPTS"),
-    ("/gaps", "CONSENSUS GAPS"),
+    ("/gaps", "<h1>Historical calls</h1>"),
     ("/ledger", "<h1>Historical calls</h1>"),
     ("/track-record", "<h1>Historical calls</h1>"),
     ("/glossary", "ValuCast Glossary"),
     ("/board/2019-01-01", "2019-01-01"),
-    ("/map", "Standard 5×5 dynasty value"),
+    ("/map", "Dynasty rankings"),
     ("/methodology", 'aria-label="Reference"'),
     ("/farms", "Farm-System Rankings"),
 ])
@@ -87,3 +88,70 @@ def test_saved_archive_picker_preserves_selected_date_and_filters(monkeypatch):
     second = client.get(first.location)
     assert second.status_code == 302
     assert second.location == "/prospects/archive/2026-12-01?team=NYM&team=MIL"
+
+
+@pytest.mark.parametrize(("url", "target", "fragment"), [
+    ("/methodology/historical-calls/disagreements", "/methodology/historical-calls", ""),
+    ("/dynasty/map", "/dynasty", ""),
+    ("/map/share-card", "/dynasty", ""),
+    ("/intelligence", "/methodology", ""),
+    ("/front-office", "/methodology", ""),
+    ("/models", "/methodology", "#model-verdicts"),
+    ("/cards", "/dynasty", ""),
+])
+@pytest.mark.parametrize("query", ["", "?team=MIL&team=NYM&q=R%26D"])
+def test_retired_page_redirects_temporarily(url, target, fragment, query):
+    from app import app
+
+    response = app.test_client().get(url + query)
+    assert response.status_code == 302
+    assert response.location == target + query + fragment
+
+
+def test_value_map_png_is_retired():
+    from app import app
+
+    assert app.test_client().get("/map/share-card.png").status_code == 404
+
+
+def test_retained_map_and_ledger_feeds_serve_json():
+    from app import app
+
+    client = app.test_client()
+    players = client.get("/api/value-map-players")
+    assert players.status_code == 200 and players.is_json
+    payload = players.get_json()
+    assert payload["count"] == len(payload["players"])
+    ledger = client.get("/gaps-ledger.json")
+    assert ledger.status_code == 200 and ledger.is_json
+    assert "claims" in ledger.get_json()
+    assert ledger.cache_control.max_age == 600
+
+
+@pytest.mark.parametrize("url", [
+    "/", "/dynasty", "/prospects", "/redraft", "/trade", "/methodology",
+    "/methodology/glossary", "/methodology/historical-calls", "/prospects/backfields", "/scouting",
+])
+def test_kept_pages_have_no_retired_links(url):
+    from app import app
+
+    response = app.test_client().get(url)
+    assert response.status_code == 200
+    hrefs = re.findall(r"""<a\b[^>]*?\shref\s*=\s*["']([^"']*)["']""", response.get_data(as_text=True), re.I)
+    retired = {
+        "/gaps", "/methodology/historical-calls/disagreements", "/intelligence", "/front-office",
+        "/models", "/map", "/dynasty/map", "/map/share-card", "/map/share-card.png", "/cards",
+    }
+    assert not retired.intersection(hrefs)
+
+
+@pytest.mark.parametrize("url", ["/prospects/backfields", "/backfields/team/MIL"])
+def test_backfields_retires_early_calls_section_and_tab(url):
+    from app import app
+
+    response = app.test_client().get(url)
+    assert response.status_code == 200
+    html = response.get_data(as_text=True)
+    assert 'id="ahead-of-consensus"' not in html
+    assert 'href="#ahead-of-consensus"' not in html
+    assert ">Early Calls</a>" not in html

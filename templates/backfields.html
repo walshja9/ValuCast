@@ -39,7 +39,6 @@
             {% if not aotc_hold %}
             <a href="#ahead-of-the-curve">Ahead of the Curve</a>
             {% endif %}
-            <a href="#ahead-of-consensus">Early Calls</a>
             <a href="#call-up-desk">Call-Up Desk</a>
             <a href="#got-the-call">MLB roster status</a>
             <a href="#stats">Stats</a>
@@ -89,65 +88,6 @@
         {% endif %}
     </section>
     {% endif %}
-
-    <section id="ahead-of-consensus" class="bf-section bf-consensus-section" aria-labelledby="bf-consensus-title">
-        <div class="bf-section-head">
-            <h2 id="bf-consensus-title">Early Calls</h2>
-            <p>ValuCast ranks these higher than the public field</p>
-            {% set sc = aotc_scorecard.summary if aotc_scorecard else None %}
-            {% set sc_gate = aotc_scorecard.gate if aotc_scorecard else None %}
-            {% if sc and sc.ever_flagged %}
-            <div class="bf-aotc-record" aria-label="Ahead of the Curve track record">
-                <span class="bf-aotc-record-stat"><strong>{{ sc.ever_flagged }}</strong> early calls tracked since {{ sc.first_call_date }}</span>
-                {% if sc_gate and sc_gate.publishable and sc.decided_rate is not none %}
-                <span class="bf-aotc-record-stat"><strong>{{ sc.wins }}</strong> of <strong>{{ sc.decided_count }}</strong> matured decided calls (14+ days) ended with the field coming to us ({{ (sc.decided_rate * 100) | round | int }}%){% if sc.control_lift %} &middot; <strong>{{ sc.control_lift }}x</strong> the matched-control baseline{% endif %}</span>
-                <span class="bf-aotc-record-note">retired calls count against us &mdash; <a href="/ledger">full ledger</a></span>
-                {% else %}
-                <span class="bf-aotc-record-note">Catch-up track record publishes once the field has had time to move &mdash; accruing daily &middot; <a href="/ledger">full ledger</a></span>
-                {% endif %}
-            </div>
-            {% endif %}
-        </div>
-        {% if ahead_of_consensus %}
-        <div class="bf-consensus-strip" aria-label="Prospects ValuCast ranks ahead of the public consensus">
-            {% for call in ahead_of_consensus %}
-            <article class="bf-consensus-card">
-                <div class="bf-consensus-top">
-                    <h3><a class="bf-player-link" href="{{ call.url }}" data-bf-detail-url="{{ call.detail_url }}" data-bf-player-name="{{ call.name }}" aria-expanded="false">{{ call.name }}</a>{% include "partials/_prospect_tag.html" %}</h3>
-                    {% if call.divergence is not none %}<span class="bf-consensus-badge">+{{ call.divergence }}</span>{% endif %}
-                </div>
-                <p class="bf-consensus-line">VC #{{ call.valucast_rank }} {% if call.consensus_rank is not none %}vs field ~#{{ call.consensus_rank }}{% else %}&middot; field median unavailable{% endif %}</p>
-                {% if call.divergence is not none and call.days_ahead %}
-                {% if call.ahead_since_is_archive_start %}<p class="bf-consensus-receipt" title="ValuCast has held this player ahead of the public field for the full length of the tracking archive, which begins {{ call.ahead_since }} — the streak may predate our records">Ahead of the field {{ call.days_ahead }}+ day{{ '' if call.days_ahead == 1 else 's' }} &middot; tracked since {{ call.ahead_since }}</p>{% else %}<p class="bf-consensus-receipt" title="ValuCast has held this player ahead of the public field every snapshot since {{ call.ahead_since }} (unbroken streak, verifiable in the dated archive)">Ahead of the field {{ call.days_ahead }} day{{ '' if call.days_ahead == 1 else 's' }} &middot; since {{ call.ahead_since }}</p>{% endif %}
-                {% endif %}
-                {% if call.board_count is not none %}<p class="bf-consensus-meta">{{ call.board_count }} board{{ '' if call.board_count == 1 else 's' }}</p>{% endif %}
-            </article>
-            {% endfor %}
-        </div>
-        {% elif not ahead_of_consensus_thin %}
-        <p class="bf-empty">No ahead-of-consensus calls available yet.</p>
-        {% endif %}
-        {% if ahead_of_consensus_thin %}
-        <details class="bf-consensus-thin">
-            <summary>Show thinly-covered calls ({{ ahead_of_consensus_thin | length }}) &mdash; limited outside coverage</summary>
-            <div class="bf-consensus-strip" aria-label="Thinly-covered early calls">
-                {% for call in ahead_of_consensus_thin %}
-                <article class="bf-consensus-card">
-                    <div class="bf-consensus-top">
-                        <h3><a class="bf-player-link" href="{{ call.url }}" data-bf-detail-url="{{ call.detail_url }}" data-bf-player-name="{{ call.name }}" aria-expanded="false">{{ call.name }}</a>{% include "partials/_prospect_tag.html" %}</h3>
-                        {% if call.divergence is not none %}<span class="bf-consensus-badge">+{{ call.divergence }}</span>{% endif %}
-                    </div>
-                    <p class="bf-consensus-line">VC #{{ call.valucast_rank }} {% if call.consensus_rank is not none %}vs field ~#{{ call.consensus_rank }}{% else %}&middot; field median unavailable{% endif %}</p>
-                    {% if call.divergence is not none and call.days_ahead %}
-                    {% if call.ahead_since_is_archive_start %}<p class="bf-consensus-receipt" title="ValuCast has held this player ahead of the public field for the full length of the tracking archive, which begins {{ call.ahead_since }} — the streak may predate our records">Ahead of the field {{ call.days_ahead }}+ day{{ '' if call.days_ahead == 1 else 's' }} &middot; tracked since {{ call.ahead_since }}</p>{% else %}<p class="bf-consensus-receipt" title="ValuCast has held this player ahead of the public field every snapshot since {{ call.ahead_since }} (unbroken streak, verifiable in the dated archive)">Ahead of the field {{ call.days_ahead }} day{{ '' if call.days_ahead == 1 else 's' }} &middot; since {{ call.ahead_since }}</p>{% endif %}
-                    {% endif %}
-                    {% if call.board_count is not none %}<p class="bf-consensus-meta">{{ call.board_count }} board{{ '' if call.board_count == 1 else 's' }}</p>{% endif %}
-                </article>
-                {% endfor %}
-            </div>
-        </details>
-        {% endif %}
-    </section>
 
     <section class="bf-detail-drawer" data-bf-detail-panel hidden aria-live="polite" role="region" aria-labelledby="bf-detail-title" tabindex="-1">
         <div class="bf-detail-drawer-head">
