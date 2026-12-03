@@ -3,6 +3,7 @@ two-way splits, dynasty category picker, glass ambient layer, value map, and
 shareable card links. Integration tests run against the real committed stores
 (same precedent as test_player_links)."""
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -311,6 +312,10 @@ class TestDynastyCategories(_RealAppCase):
         self.assertIn("cats=", push)
         self.assertIn("rank_by=now", push)
 
+    def breakdown_labels(self, html):
+        table = html.split("<h4>Category Breakdown", 1)[1].split("</table>", 1)[0]
+        return re.findall(r"<tr>\s*<td>([^<]+)</td>", table)
+
     def test_dynasty_detail_uses_active_category_state(self):
         hitter = next(
             row for row in self.dd_rows
@@ -319,16 +324,16 @@ class TestDynastyCategories(_RealAppCase):
         default_html = self.client.get(
             f"/player/{hitter.id}?mode=dd_dynasty", headers=self.HX,
         ).data.decode("utf-8")
-        self.assertIn("7x7 categories", default_html)
-        self.assertNotIn("DD 7x7 categories", default_html)
+        default_labels = self.breakdown_labels(default_html)
+        self.assertIn("Runs", default_labels)
+        self.assertIn("OPS", default_labels)
+        self.assertIn("Strikeouts (batter)", default_labels)
 
         custom_html = self.client.get(
             f"/player/{hitter.id}?mode=dd_dynasty&cats=OPS&pcats=QS",
             headers=self.HX,
         ).data.decode("utf-8")
-        self.assertIn("Custom 1x1 (OPS, QS) categories", custom_html)
-        self.assertIn(">OPS<", custom_html)
-        self.assertNotIn(">Runs<", custom_html)
+        self.assertEqual(self.breakdown_labels(custom_html), ["OPS"])
 
     def test_dynasty_detail_category_fit_overrides_scoring_form_state(self):
         pitcher = next(
@@ -341,10 +346,11 @@ class TestDynastyCategories(_RealAppCase):
             "&fit_cats=R,HR,RBI,SB,AVG,OPS,SO,K,QS,SV,HLD,ERA,WHIP,K/BB",
             headers=self.HX,
         ).data.decode("utf-8")
-        self.assertIn("7x7 categories", html)
-        self.assertIn(">K/BB<", html)
-        self.assertIn(">Holds<", html)
-        self.assertNotIn(">Wins<", html)
+        labels = self.breakdown_labels(html)
+        self.assertIn("Quality Starts", labels)
+        self.assertIn("K/BB", labels)
+        self.assertIn("Holds", labels)
+        self.assertNotIn("Wins", labels)
 
     def test_category_fit_generates_every_exposed_pitching_z_score(self):
         self.assertEqual(
