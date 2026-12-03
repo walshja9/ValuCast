@@ -1,13 +1,17 @@
 {% from "partials/_editorial_date.html" import editorial_date %}
+{% if not methodology_page %}
+{% set scoring_rules = "points settings" if mode == 'points' else "categories and weights" %}
 <p class="footer-data">
-    {% if not methodology_page %}
-        {% if mode in ('dd_dynasty', 'prospects') %}
-        Data: Dynasty model + prospect feed - MLB stats from FanGraphs Steamer {% if preseason %}{{ target_season }} full-season projections{% else %}rest-of-season{% endif %} + MLB Stats API{% if as_of %} - Updated {{ editorial_date(as_of) }}{% endif %}
-        {% elif source == 'valucast' %}
-        Data: ValuCast-built projections (public MLB historical data; hitter inputs from Baseball Savant) + MLB Stats API{% if as_of %} - Updated {{ editorial_date(as_of) }}{% endif %}
-        {% else %}
-        Data: FanGraphs Steamer {% if preseason %}{{ target_season }} full-season projections{% else %}rest-of-season{% endif %} + MLB Stats API{% if as_of %} - Updated {{ editorial_date(as_of) }}{% endif %}
-        {% endif %}
-        · <a href="/methodology">How ValuCast works</a>
+    {% if mode in ('dd_dynasty', 'prospects') %}
+        Age shown is the player's age on the board date. MLB dynasty values use age on June 30, {{ target_season if preseason else served_season }}.
+        Sources include ValuCast's prospect model, Steamer projections and MLB Stats API.
+    {% elif source == 'valucast' %}
+        Hitter projections use Baseball Savant xBA and xSLG. The pitching model is fully ValuCast-built.
+        Redraft values use these projections with your league's {{ scoring_rules }}.
+    {% else %}
+        {% if preseason %}Redraft values use Steamer {{ target_season }} full-season projections, scored against your league's {{ scoring_rules }}.{% elif ros_retained %}Redraft values use final {{ served_season }} stats, scored against your league's {{ scoring_rules }}.{% else %}Redraft values use {{ served_season }} actual stats + Steamer rest-of-season projections, scored against your league's {{ scoring_rules }}.{% endif %}
+        Player values, rankings and auction prices are all built in-house by ValuCast.
     {% endif %}
+    {% if as_of %}Updated {{ editorial_date(as_of) }} · {% endif %}<a href="/methodology">How ValuCast works</a>
 </p>
+{% endif %}
