@@ -5153,3 +5153,37 @@ span.preliminary-tag {
 .bg-cell:has(> .preliminary-tag) .bg-name { top: 32px; font-size: 16px; line-height: 1.2; }
 .bg-cell:has(> .preliminary-tag) .bg-tag { top: 74px; font-size: 14px; }
 .mover-chip:has(.preliminary-tag) { flex-wrap: wrap; max-width: 100%; white-space: normal; }
+
+/* The same task links appear on boards, player cards and tools. */
+.site-header:has(.site-brand) {
+    align-items: center; gap: 1.6rem; padding: .6rem clamp(1rem, 4vw, 4rem);
+    background: var(--surface); border-bottom: 1px solid var(--c-border); box-shadow: none; backdrop-filter: none;
+}
+.site-brand {
+    display: inline-flex; align-items: center; gap: .5rem;
+    color: var(--c-text); font: 700 1.14rem/1 var(--font-display); text-decoration: none;
+}
+.site-brand:hover { text-decoration: none; }
+.site-brand .site-logo { width: 2rem; height: 2rem; box-shadow: none; }
+.site-brand .brand-word { color: inherit; background: none; -webkit-text-fill-color: currentColor; }
+.site-header:has(.site-brand) .site-nav { margin-left: 0; gap: .2rem; }
+.site-header:has(.site-brand) :is(.site-nav > a, .site-nav-research > summary) {
+    display: inline-flex; align-items: center; min-height: 40px; padding: .4rem .72rem;
+    color: var(--c-muted); background: transparent; border: 0; border-bottom: 2px solid transparent; border-radius: 0;
+    font: 600 .88rem/1.1 var(--font-body); text-decoration: none;
+}
+.site-header:has(.site-brand) :is(.site-nav > a:hover, .site-nav-research > summary:hover) { color: var(--c-text); }
+.site-header:has(.site-brand) :is(.site-nav > a[aria-current], .site-nav-research.has-current > summary) {
+    color: var(--c-text); border-bottom-color: var(--c-signal);
+}
+.site-header:has(.site-brand) .site-nav-research-menu { background: var(--surface); border-color: var(--c-border); }
+@media (max-width: 640px) {
+    .site-header:has(.site-brand) {
+        display: grid; grid-template-columns: 1fr auto; gap: .25rem .75rem; padding: .5rem .9rem 0;
+    }
+    .site-header:has(.site-brand) .site-nav {
+        grid-column: 1 / -1; grid-row: 2; justify-content: space-between; flex-wrap: wrap;
+    }
+    .site-header:has(.site-brand) :is(.site-nav > a, .site-nav-research > summary) { padding-inline: .35rem; min-height: 38px; font-size: .83rem; }
+    .site-header:has(.site-brand) .site-nav-research-menu { top: 100%; }
+}

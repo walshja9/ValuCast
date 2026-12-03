@@ -220,8 +220,8 @@ class TestDynastyCategories(_RealAppCase):
     def test_default_board_has_no_now_column(self):
         html = self.client.get("/?mode=dd_dynasty").data.decode("utf-8")
         self.assertNotIn("col-now-dollar", html)
-        self.assertIn("prospect slots · 7x7 · Updated", html)
-        self.assertIn("DD 7x7", html)
+        self.assertIn('id="dynasty-scoring-label">Standard 5×5</span>', html)
+        self.assertIn('<option value="5x5" selected>', html)
 
     def test_default_dynasty_categories_are_not_redraft_5x5(self):
         ctx = app_module._build_dynasty_context(MultiDict())
@@ -427,17 +427,19 @@ class TestGlassAndMap(_RealAppCase):
 
 
 class TestShareableCardLinks(_RealAppCase):
-    def test_direct_hit_redirects_to_board(self):
+    def test_direct_hit_renders_dynasty_card_with_board_return(self):
         row = next(r for r in self.dd_rows if not r.is_prospect)
-        r = self.client.get(f"/player/{row.id}?mode=dd_dynasty")
-        self.assertEqual(r.status_code, 302)
-        self.assertIn("mode=dd_dynasty", r.headers["Location"])
-        self.assertIn("search=", r.headers["Location"])
+        r = self.client.get(f"/player/{row.id}?mode=dd_dynasty&preset=points")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn(b'<article class="player-page"', r.data)
+        self.assertIn(b'class="board-return-link" href="/dynasty?preset=points"', r.data)
 
-    def test_redraft_direct_hit_redirects(self):
-        r = self.client.get("/player/15640")
-        self.assertEqual(r.status_code, 302)
-        self.assertIn("mode=categories", r.headers["Location"])
+    def test_direct_hit_renders_redraft_card_with_board_return(self):
+        player = app_module.store.get_all()[0]
+        r = self.client.get(f"/player/{player.id}")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn(b'<article class="player-page"', r.data)
+        self.assertIn(b'class="board-return-link" href="/redraft"', r.data)
 
     def test_htmx_hit_still_returns_partial(self):
         row = next(r for r in self.dd_rows if not r.is_prospect)
