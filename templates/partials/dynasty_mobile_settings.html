@@ -1,0 +1,24 @@
+<dialog id="dynasty-league-editor" aria-labelledby="dynasty-league-title">
+    <div class="league-editor-heading">
+        <h2 id="dynasty-league-title">League settings</h2>
+        <button type="button" class="preset-btn" id="close-dynasty-league">Close</button>
+    </div>
+    <form action="/dynasty" method="get" id="dynasty-league-manual">
+        <label class="mobile-preset-picker">Scoring format
+            <select name="preset" id="dynasty-mobile-preset">
+                {% for key in dynasty_value_presets %}
+                <option value="{{ key }}"{% if key == (active_preset or '5x5') %} selected{% endif %}>{{ 'Standard 5×5' if key == '5x5' else dynasty_value_preset_labels[key]|replace('x', '×') }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <div class="league-knobs">
+            {% for key, label in [('teams', 'Teams'), ('budget', 'Budget ($)'), ('roster', 'Roster slots'), ('pslots', 'Prospect slots')] %}
+            <label class="knob"><span>{{ label }}</span>
+                <input name="{{ key }}" type="number" value="{{ league_settings[key] }}" min="{{ league_bounds[key][0] }}" max="{{ league_bounds[key][1] }}" step="1" required>
+            </label>
+            {% endfor %}
+        </div>
+        <button type="submit" class="customize-toggle primary-action" id="dynasty-league-apply">Apply settings</button>
+    </form>
+</dialog>
+<script src="{{ url_for('static', filename='dynasty-mobile-settings.js') }}" defer></script>

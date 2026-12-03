@@ -1,8 +1,10 @@
 {% extends "base.html" %}
+{% block title %}{% if horizon == 'dynasty' %}Dynasty Rankings | ValuCast{% elif horizon == 'prospects' %}Prospect Rankings | ValuCast{% else %}Redraft Rankings | ValuCast{% endif %}{% endblock %}
 
 {% block content %}
 {% from "partials/_editorial_date.html" import editorial_date %}
 {% from "partials/_board_nav.html" import board_nav with context %}
+{% set dynasty_editor = horizon == 'dynasty' and preset_value_enabled and dd_schema_version == '1.1' %}
 <form id="league-setup"
       hx-history="false"
       hx-get="/rankings"
@@ -15,6 +17,12 @@
     <div class="notice">{{ notice }}</div>
     {% endif %}
 
+    {% if horizon == 'dynasty' %}
+    <header class="dynasty-board-heading">
+        <h1><span class="discovery-desktop">Dynasty rankings</span><span class="discovery-phone">Dynasty board<span aria-hidden="true" class="discovery-dot">.</span></span></h1>
+        {% if dd_generated_at %}<span class="board-vintage" title="ValuCast public snapshot">Updated <time datetime="{{ dd_generated_at[:10] }}"><span class="discovery-desktop">{{ editorial_date(dd_generated_at) }}</span><span class="discovery-phone">{{ editorial_date(dd_generated_at)|title|truncate(3, true, '', 0) }} {{ dd_generated_at[8:10]|int }}, {{ dd_generated_at[:4] }}</span></time></span>{% endif %}
+    </header>
+    {% else %}
     <section class="positioning-strip" aria-labelledby="positioning-title">
         <h2 id="positioning-title">Independent prospect intelligence, translated for your dynasty league.</h2>
         {% if mode == 'prospects' %}<p>Ranked by dynasty value: what prospects at this scouting rank and role went on to earn in MLB, in the same unit as MLB players. The scouting score and rank are on each card.</p>{% endif %}
@@ -29,8 +37,9 @@
        line + /gaps (partial kept; tests render it directly). #}
     {% include "partials/_today_strip.html" %}
 
-    {% if horizon in ['redraft', 'dynasty'] %}
+    {% if horizon == 'redraft' %}
     {% include "partials/_welcome_strip.html" %}
+    {% endif %}
     {% endif %}
 
     {# Non-redraft horizons have no mode radios, so the form MUST carry the mode
@@ -120,14 +129,33 @@
     </section>
 
     {% elif horizon == 'dynasty' %}
-    <div class="rank-toolbar rank-toolbar-dynasty glass" id="rank-toolbar">
+    {% if request.args.get('limit') == 'all' %}<input type="hidden" name="limit" value="all">{% endif %}
+    <div class="rank-toolbar rank-toolbar-dynasty glass{% if dynasty_editor %} has-discovery-settings{% endif %}" id="rank-toolbar">
         <span class="config-summary-line">
-            <span class="config-summary">{{ config_summary }}{% if dd_generated_at %} · Updated {{ editorial_date(dd_generated_at) }}{% endif %}</span>
-            <span class="board-source">Board source: ValuCast public snapshot</span>
+            <span class="config-summary">{{ config_summary }}</span>
         </span>
-        <input type="text" name="search" id="search-input" class="search-input" placeholder="Search players..." value="{{ search }}">
-        <button type="button" class="toolbar-filters-btn" aria-expanded="false" aria-controls="toolbar-secondary" onclick="toggleToolbarFilters(this)">Filters &amp; view</button>
+        <input type="search" name="search" id="search-input" class="search-input" aria-label="Search Dynasty players" placeholder="Search players" value="{{ search }}">
+        <button type="button" id="dynasty-compare-action" class="preset-btn" aria-controls="compare-bar" onclick="beginCompare()"><span class="discovery-icon icon-compare" aria-hidden="true"></span>Compare players</button>
+        <a id="dynasty-trade-action" class="discovery-phone" href="{{ trade_nav_url|default('/trade', true) }}"><span class="discovery-icon icon-trade" aria-hidden="true">⇄</span>Trade calculator</a>
+        <div class="discovery-settings">
+        {% if dynasty_editor %}
+        {% set scoring_label = 'Standard 5×5' if (active_preset or '5x5') == '5x5' else dynasty_value_preset_labels[active_preset]|replace('x', '×') %}
+        <button type="button" class="customize-toggle primary-action" id="open-dynasty-league" data-open-league="scoring" aria-haspopup="dialog" aria-controls="dynasty-league-editor">
+            <span class="discovery-desktop">{% if 'preset' in request.args or 'league_scoring' in request.args or 'teams' in request.args %}Edit league{% else %}Set my league{% endif %}</span>
+            <span class="discovery-phone"><span class="scoring-caption">Scoring</span> <span id="dynasty-scoring-label">{{ scoring_label }}</span> <span aria-hidden="true" class="discovery-chevron"></span></span>
+        </button>
+        {% endif %}
+        <button type="button" id="dynasty-filter" class="toolbar-filters-btn" aria-expanded="false" aria-controls="toolbar-secondary" onclick="toggleToolbarFilters(this)"><span class="discovery-desktop">Filters &amp; view</span><span class="discovery-phone">Filter<span id="dynasty-filter-selection">{{ ' · ' ~ position if position else '' }}</span></span></button>
+        {% if dynasty_editor %}
+        <button type="button" id="dynasty-budget" class="discovery-phone" data-open-league="budget" aria-haspopup="dialog" aria-controls="dynasty-league-editor">{{ league_settings.teams }} teams · ${{ league_settings.budget }} budget</button>
+        {% endif %}
+        </div>
         <div id="toolbar-secondary" class="toolbar-secondary">
+            <fieldset class="dynasty-position-options"><legend>Position</legend>
+                {% for pos in ['', 'C', '1B', '2B', 'SS', '3B', 'OF', 'DH', 'SP', 'RP'] %}
+                <label class="pool-btn"><input type="radio" name="position" value="{{ pos }}" {{ 'checked' if (position or '') == pos else '' }}><span>{{ pos or 'All' }}</span></label>
+                {% endfor %}
+            </fieldset>
             <fieldset class="pool-toggle" aria-label="Player pool">
                 <label class="pool-btn"><input type="radio" name="pool" value="" {{ 'checked' if not pool else '' }}><span>All</span></label>
                 <label class="pool-btn"><input type="radio" name="pool" value="mlb" {{ 'checked' if pool == 'mlb' else '' }}><span>MLB</span></label>
@@ -135,12 +163,6 @@
                 <label class="pool-btn"><input type="radio" name="pool" value="pitcher" {{ 'checked' if pool == 'pitcher' else '' }}><span>Pitchers</span></label>
                 <label class="pool-btn"><input type="radio" name="pool" value="prospect" {{ 'checked' if pool == 'prospect' else '' }}><span>Prospects</span></label>
             </fieldset>
-            <select name="position" class="position-select">
-                <option value="">All Positions</option>
-                {% for pos in ["C","1B","2B","SS","3B","OF","DH","SP","RP"] %}
-                <option value="{{ pos }}" {{ 'selected' if position == pos else '' }}>{{ pos }}</option>
-                {% endfor %}
-            </select>
             {% if custom_cats_active %}
             <fieldset class="rank-by-toggle" aria-label="Rank dynasty board by">
                 <label><input type="radio" name="rank_by" value="dynasty" {{ 'checked' if rank_by == 'dynasty' else '' }}><span>Rank by Dynasty $</span></label>
@@ -156,7 +178,7 @@
                     <a href="/dynasty/share-card?limit=100" target="_blank" onclick="openDynastyGraphic(event, 100); this.closest('details').removeAttribute('open')">Top 100</a>
                 </div>
             </details>
-            <button type="button" class="customize-toggle primary-action" onclick="toggleSetup()">Customize</button>
+            <button type="button" class="customize-toggle primary-action" onclick="toggleSetup(this)">Customize</button>
         </div>
     </div>
     {# Category Fit needs per-player z-scores, which only a v1.1 feed carries —
@@ -242,9 +264,11 @@
     {% endif %}
 </div>
 </form>
+{% if horizon == 'dynasty' %}{% include "partials/_today_strip.html" %}{% endif %}
+{% if dynasty_editor %}{% include "partials/dynasty_mobile_settings.html" %}{% endif %}
 
 <div id="compare-bar" class="compare-bar glass" style="display:none;">
-    <span id="compare-count">0 selected</span>
+    <span id="compare-count" aria-live="polite">0 selected</span>
     <button id="compare-btn" onclick="openCompare()" disabled>Compare</button>
     <button onclick="clearCompare()" class="btn-clear">Clear</button>
 </div>
@@ -264,9 +288,9 @@
     publish();
 })();
 
-function toggleSetup() {
+function toggleSetup(trigger) {
     const panel = document.getElementById('setup-panel');
-    const btn = document.querySelector('.customize-toggle');
+    const btn = trigger || document.querySelector('.customize-toggle');
     panel.classList.toggle('collapsed');
     btn.textContent = panel.classList.contains('collapsed') ? 'Customize' : 'Hide';
 }
@@ -289,7 +313,7 @@ function applyDynastyCategoryPreset(btn) {
 // Dynasty league settings persistence: save on change, reapply on bare landings.
 // URL params always win — only a landing with NO settings params reads storage.
 (function () {
-    var KEYS = ['teams', 'budget', 'roster', 'pslots'];
+    var KEYS = ['teams', 'budget', 'roster', 'pslots', 'preset'];
     var form = document.getElementById('league-setup');
     var isDynasty = {{ 'true' if horizon == 'dynasty' else 'false' }};
     var storage = null;
@@ -308,6 +332,8 @@ function applyDynastyCategoryPreset(btn) {
                 var input = form.querySelector('[name="' + k + '"]');
                 if (!input || saved[k] == null) return;
                 var value = saved[k];
+                if (k === 'preset' && !Array.from(form.querySelectorAll('[data-value-preset]')).some(
+                    button => button.dataset.valuePreset === value)) return;
                 if (k === 'teams') {
                     if (typeof value !== 'number' && (typeof value !== 'string' || !/^[+-]?\d+$/.test(value.trim()))) return;
                     if (!Number.isInteger(Number(value))) return;
@@ -315,6 +341,7 @@ function applyDynastyCategoryPreset(btn) {
                 }
                 if (String(value) !== input.value) {
                     input.value = value;
+                    if (k === 'preset') setDynastyValuePreset(value);
                     applied = true;
                 }
             });
@@ -328,17 +355,32 @@ function applyDynastyCategoryPreset(btn) {
         }
     }
 
-    form.addEventListener('change', function () {
+    function rememberSettings() {
         var out = {};
         KEYS.forEach(function (k) {
             var input = form.querySelector('[name="' + k + '"]');
             if (input) out[k] = input.value;
         });
         try { storage.setItem('vc-league-settings', JSON.stringify(out)); } catch (e) {}
+    }
+    form.addEventListener('change', rememberSettings);
+    form.addEventListener('click', function (event) {
+        if (event.target.closest('[data-value-preset]')) rememberSettings();
     });
 })();
 
 const selected = new Set();
+
+function beginCompare() {
+    document.getElementById('league-setup').classList.add('discover-comparing');
+    if (selected.size === 2) {
+        openCompare();
+        return;
+    }
+    document.getElementById('compare-bar').style.display = 'flex';
+    document.getElementById('compare-count').textContent = selected.size ? 'Choose a second player with +' : 'Choose two players with +';
+    document.getElementById('search-input').focus();
+}
 
 function toggleCompare(id, el) {
     if (selected.has(id)) {
@@ -349,6 +391,7 @@ function toggleCompare(id, el) {
         selected.add(id);
         el.classList.add('selected');
     }
+    el.setAttribute('aria-pressed', String(selected.has(id)));
     const bar = document.getElementById('compare-bar');
     const count = document.getElementById('compare-count');
     const btn = document.getElementById('compare-btn');
@@ -358,9 +401,14 @@ function toggleCompare(id, el) {
 }
 
 function clearCompare() {
+    document.getElementById('league-setup').classList.remove('discover-comparing');
     selected.clear();
-    document.querySelectorAll('.compare-cb.selected').forEach(el => el.classList.remove('selected'));
+    document.querySelectorAll('.compare-cb.selected').forEach(el => {
+        el.classList.remove('selected');
+        el.setAttribute('aria-pressed', 'false');
+    });
     document.getElementById('compare-bar').style.display = 'none';
+    document.getElementById('dynasty-compare-action')?.focus();
 }
 
 function openCompare() {
@@ -673,7 +721,15 @@ const requestedFitPreset = new URLSearchParams(window.location.search).get('fit'
 if (document.getElementById('category-fit-panel') && !document.getElementById('preset-value-panel')) {
     applyFitPreset(FIT_PRESETS[requestedFitPreset] ? requestedFitPreset : 'h2h');
 }
-document.body.addEventListener('htmx:afterSwap', function () {
+document.body.addEventListener('htmx:afterSwap', function (event) {
+    if (selected.size && event.detail.target.id === 'rankings-container') {
+        event.detail.target.querySelectorAll('tr[data-player-id] .compare-cb').forEach(el => {
+            if (selected.has(el.closest('tr').dataset.playerId)) {
+                el.classList.add('selected');
+                el.setAttribute('aria-pressed', 'true');
+            }
+        });
+    }
     if (document.getElementById('preset-value-panel')) return;
     if (!document.getElementById('category-fit-panel')) return;
     if (activeFitPreset === 'dynasty') resetDynastyOrder();

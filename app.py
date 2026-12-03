@@ -545,6 +545,46 @@ def _redirect_home(args) -> object:
     return redirect("/" + (f"?{query}" if query else ""))
 
 
+_BOARD_PATHS = {"dd_dynasty": "/dynasty", "prospects": "/prospects"}
+_REDRAFT_LINK_FIELDS = {"cats", "pcats", "rules", "source", "display", "split_rp", "hit_slots",
+                       "pit_slots", "teams", "budget", "pool", "position", "search"}
+_BOARD_LINK_FIELDS = _REDRAFT_LINK_FIELDS | {"roster", "pslots", "rank_by", "preset", "limit",
+                                            "callups", "fit_cats"}
+
+
+def _board_link_params(args):
+    values = args.to_dict(flat=False) if hasattr(args, "getlist") else args
+    return {key: value for key, value in values.items()
+            if key in _BOARD_LINK_FIELDS or key in _PNG_CACHE_PREFIXED_KEYS}
+
+
+def _board_url(mode, args):
+    params = _board_link_params(args)
+    if mode in ("points", "roto"):
+        params["mode"] = mode
+    query = urlencode(params, doseq=True)
+    return _BOARD_PATHS.get(mode, "/redraft") + ("?" + query if query else "")
+
+
+def _home_board_mode(args):
+    if "mode" in args:
+        return args["mode"]
+    if any(key in args for key in ("preset", "pslots", "roster")):
+        return "dd_dynasty"
+    # Old redraft bookmarks often omitted the default categories mode.
+    if any(k in _REDRAFT_LINK_FIELDS or k in _PNG_CACHE_PREFIXED_KEYS for k in args):
+        return "categories"
+    return "dd_dynasty"
+
+
+def _trade_nav_url(args, preset):
+    if not any(k in args for k in ("preset", "cats", "pcats", *_BOUNDS)):
+        return "/trade"
+    settings = parse_league_settings(args)
+    return "/trade?" + urlencode({"league": 1, "preset": preset or "5x5",
+                                  "teams": settings.teams, "roster": settings.roster, "pslots": settings.pslots})
+
+
 # Per-category projected-stat formatting for the rankings columns.
 _RATE_3DP = {"AVG", "OBP", "SLG", "OPS"}            # .280
 _RATE_2DP = {"ERA", "WHIP", "K_BB", "K_9", "BB_9"}  # 3.24
@@ -4605,6 +4645,9 @@ def _build_dynasty_context(args, *, full_export=False):
     summary = f"{settings.summary()} · {_dynasty_category_summary(cats, pcats)}"
     return {
         "mode": "dd_dynasty",
+        "player_link_query": urlencode({"mode": "dd_dynasty", **_board_link_params(args)}, doseq=True),
+        "dynasty_value_preset_labels": _TRADE_PRESET_LABELS,
+        "trade_nav_url": _trade_nav_url(args, active_preset),
         "pool": pool,
         "position": position,
         "search": search,
@@ -5359,36 +5402,37 @@ def _front_door_onramp():
     return picks[:3]
 
 
+@app.route("/redraft")
+@app.route("/prospects")
+@app.route("/dynasty")
 @app.route("/")
 def index():
-    mode = request.args.get("mode", "categories")
+    args = request.args.copy()
+    if request.path == "/redraft":
+        mode = args.get("mode") if args.get("mode") in ("points", "roto") else "categories"
+    elif request.path == "/":
+        mode = _home_board_mode(args)
+    else:
+        mode = "prospects" if request.path == "/prospects" else "dd_dynasty"
+    args["mode"] = mode
     if mode in ("dd_dynasty", "prospects"):
         if not dd_store.is_available:
             abort(503, description="The requested rankings are unavailable. Please try again later.")
-        ctx = _build_dynasty_context(request.args)
+        ctx = _build_dynasty_context(args)
         if mode == "prospects":
-            _apply_prospect_board_context(ctx, request.args)
-        ctx["today_digest"] = _front_door_digest()
-        return render_template("index.html", **ctx)
-    ctx = _build_context(request.args)
-    ctx["dd_available"] = dd_store.is_available
+            _apply_prospect_board_context(ctx, args)
+    else:
+        ctx = _build_context(args)
+        ctx["dd_available"] = dd_store.is_available
     ctx["today_digest"] = _front_door_digest()
     return render_template("index.html", **ctx)
 
 
-@app.route("/prospects")
-def prospects_redirect():
-    """The prospect board lives at /?mode=prospects; /prospects is a friendly alias
-    people type or link. 301 so search engines and shares collapse onto the canonical
-    URL."""
-    return redirect("/?mode=prospects", code=301)
-
-
 @app.route("/rankings")
 def rankings():
-    if _browser_direct_partial_request():
-        return _redirect_home(request.args.to_dict(flat=False))
     mode = request.args.get("mode", "categories")
+    if _browser_direct_partial_request():
+        return redirect(_board_url(mode, request.args))
     if mode in ("dd_dynasty", "prospects"):
         if not dd_store.is_available:
             abort(503, description="The requested rankings are unavailable. Please try again later.")
@@ -5398,30 +5442,7 @@ def rankings():
                 _apply_prospect_board_context(ctx, request.args)
         html = render_template("partials/rankings_response.html", **ctx)
         response = make_response(html)
-        params = {"mode": mode}
-        if ctx.get("pool") and mode != "prospects":
-            params["pool"] = ctx["pool"]
-        if ctx.get("position"):
-            params["position"] = ctx["position"]
-        if ctx.get("search"):
-            params["search"] = ctx["search"]
-        if ctx.get("callups"):
-            params["callups"] = ctx["callups"]
-        for name in _BOUNDS:
-            value = request.args.get(name)
-            if value:
-                params[name] = value
-        for name in ("cats", "pcats", "rank_by", "preset", "limit"):
-            values = request.args.getlist(name)
-            if values:
-                params[name] = (
-                    ",".join(parse_list(values))
-                    if name in ("cats", "pcats")
-                    else values[0]
-                )
-        url_params = urlencode({k: v for k, v in params.items() if v})
-        push_url = f"/?{url_params}" if url_params else "/"
-        response.headers["HX-Replace-Url"] = push_url
+        response.headers["HX-Replace-Url"] = _board_url(mode, request.args)
         return response
     ctx = _build_context(request.args)
     ctx["dd_available"] = dd_store.is_available
@@ -5444,7 +5465,7 @@ def rankings():
     if ctx.get("display") and ctx["display"] != "projections":
         extra.append(f"display={ctx['display']}")
     all_params = "&".join([p for p in [url_params] + extra if p])
-    push_url = f"/?{all_params}" if all_params else "/"
+    push_url = f"/redraft?{all_params}" if all_params else "/redraft"
     response.headers["HX-Replace-Url"] = push_url
     return response
 
@@ -11192,30 +11213,21 @@ def _build_dynasty_player_detail_context(player_id, args, *, prospect_score_mode
 
 @app.route("/player/<player_id>")
 def player_detail(player_id):
-    mode = request.args.get("mode", "categories")
-
-    if request.headers.get("HX-Request") != "true":
-        player_name = None
-        if mode in ("dd_dynasty", "prospects") and dd_store.is_available:
-            row = dd_store.get_by_id(player_id)
-            player_name = row.name if row else None
-        else:
-            try:
-                active = _active_store(_effective_source(request.args.get("source", "")))
-            except SourceError:
-                active = store
-            projection = active.get_by_id(player_id)
-            player_name = projection.name if projection else None
-        if player_name:
-            return redirect("/?" + urlencode({"mode": mode, "search": player_name}))
-
-    if mode in ("dd_dynasty", "prospects") and dd_store.is_available:
+    mode = request.args.get("mode")
+    if mode is None:
+        mode = ("dd_dynasty" if _home_board_mode(request.args) == "dd_dynasty" and dd_store.is_available
+                and dd_store.get_by_id(player_id) else "categories")
+    if mode in ("dd_dynasty", "prospects"):
+        if not dd_store.is_available:
+            abort(503, description="The requested player board is unavailable. Please try again later.")
         context = _build_dynasty_player_detail_context(
             player_id, request.args, prospect_score_mode=mode == "prospects",
         )
         if context is None:
             abort(404)
-        return render_template("partials/player_detail_dynasty.html", **context)
+        if mode == "dd_dynasty":
+            context["trade_nav_url"] = _trade_nav_url(request.args, context.get("active_preset"))
+        return _render_player_detail("partials/player_detail_dynasty.html", mode, context["row"].name, context)
     # _build_context resolves + guards the source first (SourceError -> 400), then we
     # look the player up in the ACTIVE store so detail honors ?source=.
     ctx = _build_context(request.args)
@@ -11236,14 +11248,19 @@ def player_detail(player_id):
     ]
     projection_split = split_outlook(siblings)[0]
 
-    return render_template(
-        "partials/player_detail.html",
-        player=player_proj,
-        result=result,
-        active_categories=ctx["active_categories"],
-        projection_split=projection_split,
-        **_card_extras(player_proj.name, player_proj.pool, player_proj.metadata),
-    )
+    return _render_player_detail("partials/player_detail.html", mode, player_proj.name, {
+        "player": player_proj, "result": result, "active_categories": ctx["active_categories"],
+        "projection_split": projection_split, **_card_extras(player_proj.name, player_proj.pool, player_proj.metadata),
+    })
+
+
+def _render_player_detail(card_template, mode, name, context):
+    if request.headers.get("HX-Request") == "true":
+        return render_template(card_template, **context)
+    context.update(card_template=card_template, mode=mode, horizon=_horizon_of(mode), player_name=name,
+                   board_return_url=_board_url(mode, request.args),
+                   prospect_surface=mode == "prospects" or getattr(context.get("row"), "is_prospect", False))
+    return render_template("player_page.html", **context)
 
 
 @app.route("/compare")
@@ -11253,21 +11270,26 @@ def compare():
     p2_id = request.args.get("p2", "")
 
     if mode in ("dd_dynasty", "prospects"):
-        ctx = _build_dynasty_context(request.args)
+        # The tray keeps selections when a search or position filter changes.
+        ids = (p1_id, p2_id)
+        preset = _active_value_preset(request.args) if mode == "dd_dynasty" else None
         if mode == "prospects":
-            _apply_prospect_board_context(ctx, request.args)
-        rows = ctx["dd_rows"]
-        r1 = next((row for row in rows if row.id == p1_id), None)
-        r2 = next((row for row in rows if row.id == p2_id), None)
+            selected = [row for row in _prospect_rows(limit=None) if row.id in ids]
+            dynasty_dollars, tiers = {}, _prospect_tiers()
+        else:
+            selected = [dd_store.get_by_id(player_id) for player_id in ids]
+            dynasty_dollars, tiers = _dynasty_metadata(parse_league_settings(request.args), preset=preset)
+        excluded = _ineligible_mlbam_ids()
+        rows = {row.id: row for row in selected if row and str(row.mlbam_id) not in excluded}
         return render_template(
             "partials/compare_modal_dynasty.html",
-            r1=r1,
-            r2=r2,
+            r1=rows.get(p1_id),
+            r2=rows.get(p2_id),
             mode=mode,
-            dynasty_dollars=ctx.get("dynasty_dollars", {}),
-            now_dollars=ctx.get("now_dollars", {}),
-            tiers=ctx.get("tiers", {}),
-            dd_schema_version=ctx.get("dd_schema_version"),
+            active_preset=preset,
+            preset_rank_by_id=_preset_rank_by_id(preset),
+            dynasty_dollars=dynasty_dollars,
+            tiers=tiers,
         )
 
     ctx = _build_context(request.args)

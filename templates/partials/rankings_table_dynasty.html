@@ -22,10 +22,15 @@
 </div>
 {% endif %}
 <div class="results-meta">
-    <span>{{ dd_rows | length }} of {{ total_rows | default(dd_rows | length) }} {% if mode == 'prospects' %}prospects{% else %}players{% endif %}{% if total_rows | default(0) > dd_rows | length %} (showing top {{ dd_rows | length }}){% endif %}</span>
+    <span{% if mode == 'dd_dynasty' %} class="vc-wide-label"{% endif %}>{{ dd_rows | length }} of {{ total_rows | default(dd_rows | length) }} {% if mode == 'prospects' %}prospects{% else %}players{% endif %}{% if total_rows | default(0) > dd_rows | length %} (showing top {{ dd_rows | length }}){% endif %}</span>
+    {% if mode == 'dd_dynasty' %}
+    <span class="vc-mobile-only" hidden title="Showing {{ dd_rows | length }} of {{ total_rows | default(dd_rows | length) }} players">{{ '{:,}'.format(total_rows | default(dd_rows | length)) }} players</span>
+    {% if prospect_preliminary %}<details class="vc-mobile-only vc-prospect-status" hidden><summary>Prospect rankings preliminary</summary>{% include "partials/_prospect_notice.html" %}</details>{% endif %}
+    {% endif %}
     {# Preset swaps re-rank silently — say so, or "tuned to your league" reads
        as an unproven claim (7/3 landscape review, Batch 1). #}
-    {% if mode == 'dd_dynasty' and _ap %}<span class="rerank-note">re-ranked for {{ _ap }}</span>{% endif %}
+    {% if mode == 'dd_dynasty' and custom_cats_active %}<span class="rerank-note vc-custom-basis">{{ 'Standard 5×5' if (_ap or '5x5') == '5x5' else dynasty_value_preset_labels[_ap]|replace('x','×') }} dynasty values · {{ target_season }} Now $ uses your league categories</span>
+    {% elif mode == 'dd_dynasty' and _ap %}<span class="rerank-note">re-ranked for {{ _ap }}</span>{% endif %}
     {% if mode == 'dd_dynasty' and v11 %}<span id="fit-status" class="fit-status">Dynasty order</span>{% endif %}
 </div>
 
@@ -47,15 +52,15 @@
 <table class="rankings-table dynasty-rankings{{ ' preset-fit-hidden' if preset_value_enabled|default(false) else '' }}">
     <thead>
         <tr>
-            <th class="col-rank sortable" aria-sort="none"><button type="button" class="sort-btn" onclick="sortTable(0)">{% if mode == 'prospects' %}P#{% else %}Dynasty #{% endif %}</button> <a href="/glossary#valucast-rank" title="Current position on the ValuCast board.">?</a></th>
+            <th class="col-rank sortable" aria-sort="none"><button type="button" class="sort-btn" onclick="sortTable(0)">{% if mode == 'prospects' %}P#{% else %}<span class="vc-wide-label">Dynasty #</span><span class="vc-mobile-only" hidden>Rank</span>{% endif %}</button> <a href="/glossary#valucast-rank" title="Current position on the ValuCast board.">?</a></th>
             <th class="col-name sortable" aria-sort="none"><button type="button" class="sort-btn" onclick="sortTable(1)">Player</button></th>
             <th class="col-pos">Pos</th>
             <th class="col-team sortable" aria-sort="none"><button type="button" class="sort-btn" onclick="sortTable(3)">Team</button></th>
             <th class="col-age sortable" aria-sort="none"><button type="button" class="sort-btn" title="Age on the board date. MLB values use age on June 30, {{ target_season if preseason else served_season }}." onclick="sortTable(4)">Age</button></th>
-            <th class="col-value sortable" aria-sort="none"><button type="button" class="sort-btn" onclick="sortTable(5)">{{ 'Dynasty value (5x5)' if mode == 'prospects' else 'Dynasty Value' }}</button>{% if mode != 'prospects' %} <a href="/glossary#dynasty-value" title="The format-specific 0-100 fantasy decision score.">?</a>{% endif %}</th>
+            <th class="col-value sortable" aria-sort="none"><button type="button" class="sort-btn" onclick="sortTable(5)">{% if mode == 'prospects' %}Dynasty value (5x5){% else %}<span class="vc-wide-label">Dynasty Value</span><span class="vc-mobile-only" hidden>Score</span>{% endif %}</button>{% if mode != 'prospects' %} <a href="/glossary#dynasty-value" title="The format-specific 0-100 fantasy decision score.">?</a>{% endif %}</th>
             {% if mode == 'prospects' %}<th class="col-eta sortable" aria-sort="none" title="Estimated arrival. A year is a per-player ETA when we have one; otherwise a level-based window (everyone at that level shares it), not a per-player forecast."><button type="button" class="sort-btn" onclick="sortTable(6)">ETA</button> <a href="/glossary#eta" title="How the displayed arrival estimate is chosen.">?</a></th>{% endif %}
             {% if mode == 'dd_dynasty' %}
-            <th class="col-dollar sortable" aria-sort="none"><button type="button" class="sort-btn" onclick="sortTable(6)">$</button> <a href="/glossary#auction-value" title="Replacement-adjusted auction value.">?</a></th>
+            <th class="col-dollar sortable" aria-sort="none"><button type="button" class="sort-btn" onclick="sortTable(6)"><span class="vc-wide-label">$</span><span class="vc-mobile-only" hidden>Auction</span></button> <a href="/glossary#auction-value" title="Replacement-adjusted auction value.">?</a></th>
             {% if custom_cats_active %}<th class="col-now-dollar sortable" aria-sort="none" title="{% if preseason %}The upcoming {{ target_season }} season only{% else %}This season only{% endif %}, in your categories — Steamer"><button type="button" class="sort-btn" onclick="sortTable(7)">Now $</button> <a href="/glossary#auction-value" title="{% if preseason %}Upcoming-season{% else %}Current-season{% endif %} auction value.">?</a></th>{% endif %}
             {% if v11 %}<th class="col-fit sortable" aria-sort="none"><button type="button" class="sort-btn" onclick="sortTable({{ 8 if custom_cats_active else 7 }})">Category Fit</button> <a href="/glossary#category-fit" title="How the selected categories reorder the visible pool.">?</a></th>{% endif %}
             {% endif %}
@@ -101,8 +106,8 @@
             </td>
             <td class="col-name">
                 {% set watch_key = watch_identity_for_row(row) %}
-                <button type="button" class="detail-toggle" aria-expanded="false" aria-label="Show {{ row.name }} details" onclick="event.stopPropagation(); toggleDetail('{{ row.id }}', this.closest('tr'))">▸</button>
-                <strong>{{ row.name }}</strong>{% if row.is_prospect %}{% include "partials/_prospect_tag.html" %}{% endif %}
+                <button type="button" class="detail-toggle" aria-expanded="false" aria-label="Show {{ row.name }} details" onclick="event.stopPropagation(); toggleDetail('{{ row.id }}', this.closest('tr'))">{% if mode == 'dd_dynasty' %}<span class="vc-wide-label">▸</span><span class="vc-mobile-only" hidden>{{ row.positions | join(', ') if row.positions else '—' }} · {{ row.team or '—' }}</span>{% else %}▸{% endif %}</button>
+                {% if mode == 'dd_dynasty' %}<a class="player-name-link" href="/player/{{ row.id|urlencode }}?{{ player_link_query|default('mode=dd_dynasty', true) }}" onclick="event.stopPropagation()"><strong>{{ row.name }}</strong></a>{% else %}<strong>{{ row.name }}</strong>{% endif %}{% if row.is_prospect %}{% include "partials/_prospect_tag.html" %}{% endif %}
                 {% if watch_key %}<button type="button" class="watch-toggle" data-watch-key="{{ watch_key }}" data-watch-name="{{ row.name }}" data-metric="watch_player" aria-pressed="false" aria-label="Follow {{ row.name }} in My Players" hidden>☆</button>{% endif %}
                 {% set hold_note = offseason_hold_note(row) %}
                 {% if hold_note %}<span class="no-ros-badge" title="{{ hold_note }}">Injury hold</span>{% endif %}
@@ -195,7 +200,7 @@
             {% endfor %}
             {% endif %}
             <td class="col-compare">
-                <button type="button" class="compare-cb" aria-label="Add {{ row.name }} to compare" onclick="event.stopPropagation(); toggleCompare('{{ row.id }}', this)">+</button>
+                <button type="button" class="compare-cb" aria-pressed="false" aria-label="Compare {{ row.name }}" onclick="event.stopPropagation(); toggleCompare('{{ row.id }}', this)">+</button>
             </td>
         </tr>
         <tr id="detail-{{ row.id }}" class="detail-row" style="display:none;">

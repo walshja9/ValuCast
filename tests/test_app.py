@@ -47,20 +47,26 @@ class TestIndexRoute(unittest.TestCase):
         self.client = app.test_client()
         app.config["TESTING"] = True
 
-    def test_index_returns_200(self):
-        response = self.client.get("/")
-        self.assertEqual(response.status_code, 200)
+    def test_dynasty_is_home_and_existing_board_links_still_work(self):
+        for path, title in [
+            ("/", "Dynasty"), ("/dynasty", "Dynasty"), ("/?mode=dd_dynasty", "Dynasty"),
+            ("/?mode=prospects", "Prospect"), ("/?cats=R,HR&pcats=K", "Redraft"),
+        ]:
+            with self.subTest(path=path):
+                response = self.client.get(path)
+                self.assertEqual(response.status_code, 200)
+                self.assertIn(f"<title>{title} Rankings | ValuCast</title>", response.get_data(as_text=True))
 
     def test_index_contains_valucast(self):
         response = self.client.get("/")
         self.assertIn(b"ValuCast", response.data)
 
-    def test_index_contains_mode_selector(self):
-        response = self.client.get("/")
-        self.assertIn(b'name="mode"', response.data)
+    def test_redraft_contains_mode_selector(self):
+        response = self.client.get("/redraft")
+        self.assertIn(b'type="radio" name="mode" value="categories"', response.data)
 
-    def test_index_contains_category_checkboxes(self):
-        response = self.client.get("/")
+    def test_redraft_contains_category_checkboxes(self):
+        response = self.client.get("/redraft")
         self.assertIn(b'name="cats"', response.data)
         self.assertIn(b'name="pcats"', response.data)
 
@@ -77,9 +83,9 @@ class TestIndexRoute(unittest.TestCase):
         response = self.client.get("/")
         self.assertIn(b"config-summary", response.data)
 
-    def test_index_setup_panel_collapsed_by_default(self):
+    def test_redraft_setup_panel_collapsed_by_default(self):
         """Setup panel should have the collapsed class by default."""
-        response = self.client.get("/")
+        response = self.client.get("/redraft")
         self.assertIn(b"setup-panel collapsed", response.data)
 
     def test_index_contains_customize_button(self):
@@ -117,7 +123,7 @@ class TestRankingsRoute(unittest.TestCase):
             headers={"Accept": "text/html"},
         )
         self.assertEqual(response.status_code, 302)
-        self.assertIn("/?mode=prospects&search=Jenkins", response.headers["Location"])
+        self.assertEqual("/prospects?search=Jenkins", response.headers["Location"])
 
     def test_rankings_oob_setup_panel(self):
         response = self.client.get("/rankings?mode=categories&cats=R,HR&pcats=K,ERA")
@@ -164,6 +170,31 @@ class TestPlayerDetail(unittest.TestCase):
         self.assertEqual(response.status_code, 404)
         self.assertNotIn(b"<div class='error'>Player not found</div>", response.data)
         self.assertIn(b"ValuCast", response.data)
+
+    def test_dynasty_card_keeps_board_context_and_expands_inline(self):
+        import re
+        from html import unescape
+        from urllib.parse import parse_qs, urlsplit
+
+        row = app_module.dd_store.filter(pool="mlb")[0]
+        settings = {"preset": "points", "teams": "15", "budget": "260", "search": row.name}
+        url = f"/player/{row.id}"
+        query = {"mode": "dd_dynasty", **settings}
+        full = self.client.get(url, query_string=query, headers={"Accept": "text/html"})
+        self.assertEqual(full.status_code, 200)
+        body = full.get_data(as_text=True)
+        self.assertIn('<article class="player-page"', body)
+        link = re.search(r'class="board-return-link" href="([^"]+)"', body)
+        self.assertIsNotNone(link)
+        back = urlsplit(unescape(link.group(1)))
+        self.assertEqual(back.path, "/dynasty")
+        self.assertEqual(parse_qs(back.query), {key: [value] for key, value in settings.items()})
+
+        partial = self.client.get(url, query_string=query, headers={"HX-Request": "true"})
+        self.assertEqual(partial.status_code, 200)
+        self.assertNotIn(b"<html", partial.data)
+        self.assertNotIn(b'board-return-link', partial.data)
+        self.assertIn(partial.get_data(as_text=True).strip(), body)
 
     def test_projected_rotation_starter_phrase_uses_a_rotation(self):
         phrase = app_module._projected_role_phrase({"projected_role": "rotation_starter"})
@@ -797,7 +828,7 @@ class TestDynastyMode(unittest.TestCase):
             png = self.client.get(f"/redraft/share-card.png?limit={limit}")
             self.assertEqual(png.status_code, 200)
             self.assertIn("image/png", png.content_type)
-        index = self.client.get("/").data
+        index = self.client.get("/redraft").data
         self.assertIn(b"/redraft/share-card?limit=50", index)
 
     def test_redraft_share_card_png_uses_redraft_as_of_for_subtitle(self):
@@ -1797,7 +1828,7 @@ class TestPlayingTimeFilter(unittest.TestCase):
 
     def test_qualifying_player_still_shown(self):
         # End-to-end sanity: a real everyday player still appears by default.
-        response = self.client.get("/")
+        response = self.client.get("/redraft")
         self.assertIn(b"Ohtani", response.data)
 
     def test_two_way_detail_value_matches_ranking(self):
@@ -3456,15 +3487,16 @@ class TestFamiliarNameOnRamp(unittest.TestCase):
         self.assertEqual(html.count("onramp-strip"), 0)
 
 
-class TestProspectsRedirect(unittest.TestCase):
+class TestProspectsRoute(unittest.TestCase):
     def setUp(self):
         self.client = app.test_client()
         app.config["TESTING"] = True
 
-    def test_prospects_redirects_301_to_canonical_board(self):
+    def test_prospects_is_a_full_board(self):
         response = self.client.get("/prospects")
-        self.assertEqual(response.status_code, 301)
-        self.assertIn("/?mode=prospects", response.headers.get("Location", ""))
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b'<title>Prospect Rankings | ValuCast</title>', response.data)
+        self.assertIn(b'name="mode" value="prospects"', response.data)
 
 
 class TestTrustGrammarAndCards(unittest.TestCase):
