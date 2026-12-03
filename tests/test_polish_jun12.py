@@ -385,7 +385,7 @@ class TestGlassAndMap(_RealAppCase):
         self.assertIn("ambient-drift", css)
 
     def test_map_route_embeds_feed_players(self):
-        r = self.client.get("/map")
+        r = self.client.get("/dynasty/map")
         self.assertEqual(r.status_code, 200)
         html = r.data.decode("utf-8")
         self.assertIn('id="value-map"', html)

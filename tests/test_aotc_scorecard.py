@@ -243,7 +243,7 @@ def test_ledger_page_renders_full_ledger():
 
     app.config["TESTING"] = True
     client = app.test_client()
-    html = client.get("/ledger").data.decode("utf-8")
+    html = client.get("/methodology/historical-calls").data.decode("utf-8")
 
     assert "TRACK RECORD" in html
     assert "We backed off" in html                      # misses are on the page
@@ -283,8 +283,8 @@ def test_ledger_page_renders_full_ledger():
 
     # Legacy route redirects permanently.
     r = client.get("/track-record")
-    assert r.status_code == 301
-    assert r.headers["Location"].endswith("/ledger")
+    assert r.status_code == 308
+    assert r.headers["Location"].endswith("/methodology/historical-calls")
 
 def test_streak_anchor_resets_after_a_lapse(tmp_path):
     # Day 1 guarded (gap 75), day 2 the gap collapses below the 25-spot guard
@@ -473,7 +473,7 @@ def test_track_record_context_rejects_partial_forward_artifact(monkeypatch):
     })
 
     context = app_module._track_record_context()
-    html = app_module.app.test_client().get("/ledger").data.decode("utf-8")
+    html = app_module.app.test_client().get("/methodology/historical-calls").data.decode("utf-8")
 
     assert context["forward_sc"] is None
     assert "None%" not in html
@@ -493,7 +493,7 @@ def test_receipts_context_rejects_partial_nonempty_artifact(monkeypatch):
     })
 
     context = app_module._build_receipts_page_context()
-    html = app_module.app.test_client().get("/ledger").data.decode("utf-8")
+    html = app_module.app.test_client().get("/methodology/historical-calls").data.decode("utf-8")
 
     assert context["receipts_available"] is False
     assert context["receipts"] == []
@@ -546,7 +546,7 @@ def test_track_record_fail_closes_consensus_without_hiding_other_lanes(monkeypat
             lambda scorecard=scorecard: scorecard,
         )
         context = app_module._track_record_context()
-        page = app_module.app.test_client().get("/ledger")
+        page = app_module.app.test_client().get("/methodology/historical-calls")
         png = app_module.app.test_client().get("/ledger/share-card.png")
 
         assert context["sc"] is None
@@ -588,7 +588,7 @@ def test_track_record_rejects_incomplete_stabilized_aggregate_without_hiding_for
     })
 
     context = app_module._track_record_context()
-    response = app_module.app.test_client().get("/ledger")
+    response = app_module.app.test_client().get("/methodology/historical-calls")
     html = response.data.decode("utf-8")
 
     assert context["sc"] is None
@@ -606,7 +606,7 @@ def test_track_record_share_card_404s_only_when_all_lanes_are_unavailable(monkey
     monkeypatch.setattr(app_module, "RECEIPTS_HOLD", True)
     monkeypatch.setattr(app_module, "_load_scorecard_payload", lambda: None)
 
-    assert app_module.app.test_client().get("/ledger").status_code == 200
+    assert app_module.app.test_client().get("/methodology/historical-calls").status_code == 200
     assert app_module.app.test_client().get("/ledger/share-card.png").status_code == 404
 
 
@@ -627,7 +627,7 @@ def test_track_record_rejects_mismatched_forward_denominator(monkeypatch):
 
     view = app_module._scoreboard_view(app_module._load_forward_scoreboard_payload())
     context = app_module._track_record_context()
-    html = app_module.app.test_client().get("/ledger").data.decode("utf-8")
+    html = app_module.app.test_client().get("/methodology/historical-calls").data.decode("utf-8")
 
     assert view["win_rate_pct"] == 57  # 39 / (39 + 30), not 39 / artifact pool 70
     assert context["forward_sc"] is None
@@ -651,7 +651,7 @@ def test_receipts_context_requires_integer_maturation_buckets(monkeypatch):
     })
 
     context = app_module._build_receipts_page_context()
-    html = app_module.app.test_client().get("/ledger").data.decode("utf-8")
+    html = app_module.app.test_client().get("/methodology/historical-calls").data.decode("utf-8")
 
     assert context["receipts_available"] is False
     assert context["receipt_count"] == 0
@@ -662,7 +662,7 @@ def test_receipts_context_requires_integer_maturation_buckets(monkeypatch):
 def test_track_record_umbrella_copy_metadata_and_heading_semantics(monkeypatch):
     import app as app_module
 
-    html = app_module.app.test_client().get("/ledger").data.decode("utf-8")
+    html = app_module.app.test_client().get("/methodology/historical-calls").data.decode("utf-8")
     preview = app_module.app.test_client().get("/ledger/share-card").data.decode("utf-8")
 
     assert "Three separately scored evidence lanes" in html
@@ -825,7 +825,7 @@ def test_track_record_explains_three_evidence_lanes_with_denominators(monkeypatc
         },
     })
 
-    html = app_module.app.test_client().get("/ledger").data.decode("utf-8")
+    html = app_module.app.test_client().get("/methodology/historical-calls").data.decode("utf-8")
 
     assert "TRACK RECORD" in html
     assert "Forward Calls" in html
@@ -848,7 +848,7 @@ def test_track_record_discloses_exact_call_up_thresholds():
     )
     from prospects.call_up_receipts import FIELD_UNRANKED_MAX_VALUCAST_RANK
 
-    html = app.test_client().get("/ledger").data.decode("utf-8")
+    html = app.test_client().get("/methodology/historical-calls").data.decode("utf-8")
 
     assert f"at least {MIN_BOARDS} public boards" in html
     assert f"inside the top {CONSENSUS_RANK_CAP}" in html
@@ -881,7 +881,7 @@ def test_track_record_publishes_decided_rate_when_control_lift_is_unavailable_or
         })
         monkeypatch.setattr(app_module, "_load_scorecard_payload", lambda scorecard=scorecard: scorecard)
 
-        html = app_module.app.test_client().get("/ledger").data.decode("utf-8")
+        html = app_module.app.test_client().get("/methodology/historical-calls").data.decode("utf-8")
 
         assert "6 of 10 mature decisions (60%)" in html
         assert "Collecting until the registered publication gate matures." not in html

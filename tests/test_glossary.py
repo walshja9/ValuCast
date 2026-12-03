@@ -97,7 +97,7 @@ def test_glossary_route_is_fail_soft_and_cross_linked(monkeypatch):
     import app as app_module
 
     client = app_module.app.test_client()
-    response = client.get("/glossary")
+    response = client.get("/methodology/glossary")
     body = response.data.decode()
     assert response.status_code == 200
     assert "ValuCast Glossary" in body
@@ -108,7 +108,7 @@ def test_glossary_route_is_fail_soft_and_cross_linked(monkeypatch):
     monkeypatch.setattr(
         app_module, "GLOSSARY_PATH", ROOT / "data" / "manual" / "__missing__.json"
     )
-    response = client.get("/glossary")
+    response = client.get("/methodology/glossary")
     assert response.status_code == 200
     assert "Glossary unavailable" in response.data.decode()
 
@@ -122,7 +122,7 @@ def test_methodology_footer_and_player_help_links_resolve():
     assert "2026-07-10" in methodology
     assert "max_tokens" not in methodology
     assert 'href="/glossary"' in methodology
-    assert b'href="/glossary"' in client.get("/ledger").data
+    assert b'href="/glossary"' in client.get("/methodology/historical-calls").data
 
     player = client.get(
         "/player/vc_prospect_806956_hitter?mode=prospects",

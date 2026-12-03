@@ -340,7 +340,7 @@ class TestBuysRoute(_RealAppCase):
     def test_page_renders_list_and_graphic(self):
         with mock.patch.object(app_module, "AHEAD_OF_THE_CURVE_HOLD", False), \
              mock.patch.object(app_module, "dynasty_data_source", "valucast_public_snapshot"):
-            r = self.client.get("/buys")
+            r = self.client.get("/prospects/buys")
         self.assertEqual(r.status_code, 200)
         html = r.data.decode("utf-8")
         self.assertIn('class="buys-list', html)
@@ -369,7 +369,7 @@ class TestBuysRoute(_RealAppCase):
     def test_n_shrinks_list_but_never_the_graphic(self):
         with mock.patch.object(app_module, "AHEAD_OF_THE_CURVE_HOLD", False), \
              mock.patch.object(app_module, "dynasty_data_source", "valucast_public_snapshot"):
-            html = self.client.get("/buys?n=10").data.decode("utf-8")
+            html = self.client.get("/prospects/buys?n=10").data.decode("utf-8")
         self.assertEqual(html.count('class="buys-row"'), 10)
         self.assertEqual(html.count('class="bg-featured-card'), 10)
         self.assertEqual(html.count('class="bg-cell"'), 70)
@@ -399,7 +399,7 @@ class TestBuysRoute(_RealAppCase):
         with mock.patch.object(app_module, "AHEAD_OF_THE_CURVE_HOLD", False), \
              mock.patch.object(app_module, "dd_store", stub), \
              mock.patch.object(app_module, "valucast_buy_store", stub):
-            r = self.client.get("/buys")
+            r = self.client.get("/prospects/buys")
         self.assertEqual(r.status_code, 200)
         html = r.data.decode("utf-8")
         self.assertIn("unavailable", html)
@@ -409,7 +409,7 @@ class TestBuysRoute(_RealAppCase):
         # Buys is consolidated under Backfields, the prospect-hub nav entry
         # point present on every page; the standalone /buys link was retired.
         self.assertIn('href="/backfields"',
-                      self.client.get("/map").data.decode("utf-8"))
+                      self.client.get("/dynasty/map").data.decode("utf-8"))
         for mode in ("dd_dynasty", "prospects"):
             html = self.client.get(f"/?mode={mode}").data.decode("utf-8")
             self.assertIn('href="/backfields"', html)
@@ -417,7 +417,7 @@ class TestBuysRoute(_RealAppCase):
     def test_aotc_hold_renders_intentional_hold_state(self):
         with mock.patch.object(app_module, "AHEAD_OF_THE_CURVE_HOLD", True), \
              mock.patch.object(app_module, "dynasty_data_source", "valucast_public_snapshot"):
-            r = self.client.get("/buys")
+            r = self.client.get("/prospects/buys")
 
         self.assertEqual(r.status_code, 200)
         html = r.data.decode("utf-8")
@@ -432,8 +432,8 @@ class TestBuysRoute(_RealAppCase):
         import re
 
         with mock.patch.object(app_module, "AHEAD_OF_THE_CURVE_HOLD", True):
-            map_html = self.client.get("/map").data.decode("utf-8")
-            backfields_html = self.client.get("/backfields").data.decode("utf-8")
+            map_html = self.client.get("/dynasty/map").data.decode("utf-8")
+            backfields_html = self.client.get("/prospects/backfields").data.decode("utf-8")
 
         map_nav = re.search(r'<nav class="site-nav".*?</nav>', map_html, re.S).group(0)
         backfields_main = backfields_html[
@@ -457,9 +457,9 @@ class TestBuysRoute(_RealAppCase):
 
         with mock.patch.object(app_module, "AHEAD_OF_THE_CURVE_HOLD", False), \
              mock.patch.object(app_module, "dynasty_data_source", "valucast_public_snapshot"):
-            buys_html = self.client.get("/buys").data.decode("utf-8")
-            map_html = self.client.get("/map").data.decode("utf-8")
-            backfields_html = self.client.get("/backfields").data.decode("utf-8")
+            buys_html = self.client.get("/prospects/buys").data.decode("utf-8")
+            map_html = self.client.get("/dynasty/map").data.decode("utf-8")
+            backfields_html = self.client.get("/prospects/backfields").data.decode("utf-8")
 
         self.assertIn('class="buys-row"', buys_html)
         self.assertIn('href="/buys"', map_html)

@@ -330,7 +330,7 @@ def test_primary_nav_leads_with_boards_and_trade_and_groups_research_routes():
 
     ledger_nav = re.search(
         r'<nav class="site-nav".*?</nav>',
-        client.get("/ledger").data.decode("utf-8"),
+        client.get("/methodology/historical-calls").data.decode("utf-8"),
         re.S,
     ).group(0)
     assert '<details class="site-nav-research has-current">' in ledger_nav
