@@ -132,7 +132,7 @@ def test_hkb_refresh_is_wired_before_rank_and_staged_for_publish():
     steps = [" ".join(step) for step in run_daily_public_build.BUILD_STEPS]
     refresh = "scripts/fetch_hkb_source.py"
     assert steps.index("scripts/build_prospect_universe.py") < steps.index(refresh)
-    assert steps.index(refresh) < steps.index("scripts/build_prospect_rank_v1.py")
+    assert steps.index(refresh) < steps.index("scripts/build_prospect_rank_v1.py --signed-hitters-2026")
 
     workflow = (ROOT / ".github/workflows/daily-public-data.yml").read_text(encoding="utf-8")
     assert "data/hkb/hkb_source.csv" in workflow

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+from bisect import bisect_right
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -752,27 +753,27 @@ def build_scouting_repository(
             DEFAULT_MAX_DYNASTY_RANK,
         )
     store = PublicSnapshotStore(snapshot_path)
-    if not store.is_available:
-        rows = []
-    else:
-        rows = []
-        for row in store.get_all():
+    all_rows = store.get_all() if store.is_available else []
+    estimate_ranks = sorted(row.prospect_rank for row in all_rows if row.is_draft_slot_only)
+
+    def modeled_rank(rank: int) -> int:
+        # A signing alone cannot support a scouting report or displace one from the coverage window.
+        return rank - bisect_right(estimate_ranks, rank)
+
+    rows = []
+    for row in all_rows:
+        if row.is_prospect:
             if (
-                row.is_prospect
+                not row.is_draft_slot_only
                 and row.prospect_rank is not None
-                and row.prospect_rank <= max_prospect_rank
+                and modeled_rank(row.prospect_rank) <= max_prospect_rank
             ):
                 rows.append(row)
-            elif (
-                not row.is_prospect
-                and row.mlbam_id not in (None, "")
-                and row.stat_line
-                and (
-                    max_dynasty_rank is None
-                    or row.dynasty_rank <= max_dynasty_rank
-                )
-            ):
-                rows.append(row)
+        elif (
+            row.mlbam_id not in (None, "") and row.stat_line
+            and (max_dynasty_rank is None or row.dynasty_rank <= max_dynasty_rank)
+        ):
+            rows.append(row)
     recent_payload = _load_optional(recent_signal_path)
     card_audit_payload = _load_optional(card_data_audit_path)
     recent_index = _index_rows(recent_payload, "signals")
@@ -821,7 +822,7 @@ def build_scouting_repository(
         for row in reports
         if row.get("player_type") == "prospect"
         and row.get("prospect_rank") is not None
-        and row["prospect_rank"] <= 100
+        and modeled_rank(row["prospect_rank"]) <= 100
     )
     no_sample_contradictions = _no_sample_contradictions(rows, reports)
     # Held-prose boundary (docs/policy-2026-07-27-held-content-and-deploy-key.md):
@@ -837,7 +838,7 @@ def build_scouting_repository(
     if duplicate_identity_count:
         blockers.append("Scouting repository has duplicate MLBAM+role reports.")
     if top100_count < min(100, prospect_report_count):
-        blockers.append("Scouting repository does not cover the visible top 100 prospects.")
+        blockers.append("Scouting repository does not cover the top 100 modeled prospects.")
     if no_sample_contradictions:
         preview = ", ".join(no_sample_contradictions[:10])
         if len(no_sample_contradictions) > 10:

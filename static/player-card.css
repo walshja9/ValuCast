@@ -85,3 +85,9 @@
     .night-game-card .card-section { padding-inline: 14px; }
     .night-game-card .pct-row { gap: 6px; }
 }
+
+.draft-estimate-label { color: var(--ink); border: 1px dashed var(--line-strong); border-radius: 4px; padding: 2px 5px; font: 600 11px/1.3 var(--font-body); }
+.draft-estimate-rank strong { font: 750 30px/1 var(--font-display); }
+.draft-estimate-rank small { display: block; color: var(--muted); margin-top: 4px; }
+.draft-estimate-card .card-column { max-width: 55ch; }
+.draft-estimate-card .card-column p { margin: 0 0 10px; }

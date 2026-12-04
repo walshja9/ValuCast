@@ -296,6 +296,23 @@ def test_scouting_repository_builds_stat_grounded_reports(tmp_path):
     assert payload["reports"][0]["usage"] == "scouting_repository_context_not_live_rank_or_value"
 
 
+def test_draft_estimate_has_no_scouting_report_and_preserves_modeled_coverage(tmp_path, monkeypatch):
+    snapshot = _write_snapshot(tmp_path)
+    data = json.loads(snapshot.read_bytes())
+    for player in data["players"]:
+        if player["player_type"] == "prospect":
+            player["prospect_rank"] += 1
+    snapshot.write_text(json.dumps(data), encoding="utf-8")
+    estimate = SimpleNamespace(is_prospect=True, is_draft_slot_only=True, prospect_rank=1)
+    original_get_all = PublicSnapshotStore.get_all
+    monkeypatch.setattr(PublicSnapshotStore, "get_all", lambda store: [estimate, *original_get_all(store)])
+    payload = build_scouting_repository(snapshot_path=snapshot, max_prospect_rank=1)
+    reports = [row for row in payload["reports"] if row["player_type"] == "prospect"]
+    assert [row["name"] for row in reports] == ["Model Strong"]
+    assert reports[0]["prospect_rank"] == 2
+    assert payload["validation"]["ready_for_repository"]
+
+
 def test_scouting_repository_default_covers_deeper_prospect_cards(tmp_path):
     snapshot_path = _write_snapshot(tmp_path)
     data = json.loads(snapshot_path.read_text(encoding="utf-8"))

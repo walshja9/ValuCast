@@ -57,9 +57,16 @@ def validate_buys_monitor(path: Path = MONITOR_PATH) -> tuple[dict | None, list[
     if not isinstance(monitoring, dict):
         problems.append("monitoring must be an object")
     else:
-        if monitoring.get("feeds_live_buys") is not True:
+        baseline = monitoring.get("verified_draft_history_hold")
+        waiting = bool(
+            baseline and baseline == str((payload.get("input_artifacts") or {}).get("buy_generated_at"))[:10]
+            and payload.get("status") == "collecting" and (payload.get("validation") or {}).get("blockers") == []
+            and monitoring.get("next_action") == "await_second_draft_ranking_date"
+            and monitoring.get("feeds_live_buys") is False and monitoring.get("ready_for_live_consumers") is False
+        )
+        if not waiting and monitoring.get("feeds_live_buys") is not True:
             problems.append("monitoring.feeds_live_buys must be true")
-        if monitoring.get("ready_for_live_consumers") is not True:
+        if not waiting and monitoring.get("ready_for_live_consumers") is not True:
             problems.append("monitoring.ready_for_live_consumers must be true")
         if not isinstance(monitoring.get("buy_comparison_count"), int):
             problems.append("monitoring.buy_comparison_count must be an integer")

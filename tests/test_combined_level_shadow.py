@@ -233,7 +233,7 @@ def test_combined_level_shadow_is_wired_into_build_and_shadow_workflow():
     validate_steps = [" ".join(step) for step in run_daily_public_build.VALIDATE_STEPS]
 
     assert build_steps.index("scripts/build_combined_level_shadow.py") == (
-        build_steps.index("scripts/build_prospect_rank_v1.py") + 1
+        build_steps.index("scripts/build_prospect_rank_v1.py --signed-hitters-2026") + 1
     )
     assert "scripts/validate_combined_level_shadow.py" in validate_steps
     assert "tests/test_combined_level_shadow.py" in workflow

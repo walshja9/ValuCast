@@ -86,6 +86,8 @@ def _rank_rows(rank_payload: dict, limit: int) -> list[dict]:
             str(row.get("name") or ""),
         )
     )
+    if any(row.get("score_source") == "draft_slot_only" for row in rows):
+        return [row for row in rows if row.get("score_source") != "draft_slot_only"][:limit]
     ranked = [row for row in rows if (_clean_int(row.get("rank")) or 999999) <= limit]
     return ranked if ranked else rows[:limit]
 
@@ -106,7 +108,7 @@ def _public_prospects(public_snapshot: dict | None, limit: int) -> list[dict]:
     rows = [
         row
         for row in public_snapshot.get("players") or []
-        if isinstance(row, dict) and row.get("player_type") == "prospect"
+        if isinstance(row, dict) and row.get("player_type") == "prospect" and row.get("score_source") != "draft_slot_only"
     ]
     rows.sort(
         key=lambda row: (

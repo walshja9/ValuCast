@@ -120,6 +120,58 @@ def test_buy_window_curve_favors_sweet_spot_not_obvious_elite():
     assert buy_window_score(500) < buy_window_score(80)
 
 
+def test_draft_release_waits_for_real_history_and_allows_only_this_daily_hold(tmp_path):
+    from prospects.buys_monitor import build_buys_monitor
+    from quality.valucast_governor import _buy_promotion_check
+    from scripts.review_valucast_buys import _load_prior_approval
+    from scripts.validate_valucast_buys_monitor import validate_buys_monitor
+    from scripts.validate_valucast_quality_governor import validate_governor
+
+    current = _rank_payload([_row(i, f"Player {i}", i, 60) for i in range(1, 51)])
+    current["rank_contract"] = {"slot_start": {"draft_class": 2026}, "slot_pool": {
+        "class_year": 2026, "max_pick": 75, "score_source": "draft_slot_only",
+    }}
+    earlier = {**current, "rank_contract": {}, "generated_at": _d(0)}
+    def two_pass(rank, history, roster_ready=True, manual=True):
+        roster = _mlb_roster_status(ready=roster_ready)
+        raw = build_buy_signals(rank, history, mlb_roster_status=roster)
+        review = build_review([], raw["board"][:40], SimpleNamespace(validation=raw["validation"]),
+                              manual_approval=manual, neutral_momentum_approval=True, generated_at=rank["generated_at"])
+        buys = build_buy_signals(rank, history, review, mlb_roster_status=roster)
+        return review, buys
+
+    review, buys = two_pass(current, [earlier,current])
+    assert review["review_status"] == "blocked" and not review["source_policy"]["history_launch_approved"]
+    assert not buys["promotion"]["feeds_live_buys"]
+    assert buys["validation"]["verified_draft_history_hold"] == _d(1)
+    path = tmp_path / "check.json"
+    path.write_text(json.dumps(review))
+    assert _load_prior_approval(path) == (True, False)
+    buy_check = _buy_promotion_check(buys, review, True)
+    assert buy_check["status"] == "blocked"
+    governor = {"artifact":"valucast_quality_governor","governor_version":"1","status":"candidate_ready",
+                "generated_at":current["generated_at"],"checks":[buy_check, {"id":"prospect_draft_estimate_evidence","status":"passed"}],
+                "ready_for_buys_promotion":False,"surface_readiness":{"dynasty":True,"prospects":True,"buys":False,"movers":True}}
+    path.write_text(json.dumps(governor))
+    assert not validate_governor(path)[1]
+    path.write_text(json.dumps({**governor, "checks":[*governor["checks"], {"id":"other","status":"blocked"}]}))
+    assert validate_governor(path)[1]
+    monitor = build_buys_monitor(buys, {"status":"collecting"})
+    assert not monitor["monitoring"]["feeds_live_buys"] and monitor["status"] == "collecting"
+    path.write_text(json.dumps(monitor))
+    assert not validate_buys_monitor(path)[1]
+    # Lack of approvals, missing source data, or a missing current archive still veto the release.
+    for opts, history in (({"manual":False},[earlier,current]),({"roster_ready":False},[earlier,current]),({},[earlier])):
+        bad_review, bad = two_pass(current, history, **opts)
+        assert "verified_draft_history_hold" not in _buy_promotion_check(bad, bad_review, True)["metrics"]
+        path.write_text(json.dumps(build_buys_monitor(bad, {})))
+        assert validate_buys_monitor(path)[1]
+    later = {**current, "generated_at":_d(2)+"T12:00:00Z"}
+    review2, day2 = two_pass(later, [earlier,current,later])
+    assert review2["review_status"] == "candidate_ready" and day2["promotion"]["feeds_live_buys"]
+    assert "verified_draft_history_hold" not in day2["validation"]
+
+
 def test_build_buy_signals_is_shadow_only_and_valucast_owned():
     payload = build_buy_signals(_rank_payload(), _history())
 

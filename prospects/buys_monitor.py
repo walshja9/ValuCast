@@ -55,11 +55,16 @@ def build_buys_monitor(
     )
 
     blockers = []
+    baseline = buy_validation.get("verified_draft_history_hold")
+    waiting = bool(
+        baseline and baseline == buy_validation.get("draft_slot_baseline_date") == str(buy_payload.get("generated_at"))[:10]
+        and buy_validation.get("ready_for_live_consumers") is False and promotion.get("feeds_live_buys") is False
+    )
     if buy_payload.get("signal_version") != LOCKED_BUY_SIGNAL_VERSION:
         blockers.append("ValuCast Buys monitor requires locked v1 buy signals.")
-    if buy_validation.get("ready_for_live_consumers") is not True:
+    if not waiting and buy_validation.get("ready_for_live_consumers") is not True:
         blockers.append("ValuCast Buys artifact is not ready for live consumers.")
-    if promotion.get("feeds_live_buys") is not True:
+    if not waiting and promotion.get("feeds_live_buys") is not True:
         blockers.append("ValuCast Buys promotion is not feeding live buys.")
     if (
         isinstance(retention_rate, (int, float))
@@ -67,7 +72,7 @@ def build_buys_monitor(
     ):
         blockers.append("ValuCast Buys top-40 retention is below monitor threshold.")
 
-    status = _monitor_status(blockers, review_ready)
+    status = _monitor_status(blockers, review_ready and not waiting)
     next_action = (
         "investigate_buy_signal_quality"
         if blockers
@@ -112,6 +117,7 @@ def build_buys_monitor(
             ),
         },
         "monitoring": {
+            **({"verified_draft_history_hold": baseline} if waiting and not blockers else {}),
             "feeds_live_buys": promotion.get("feeds_live_buys") is True,
             "ready_for_live_consumers": (
                 buy_validation.get("ready_for_live_consumers") is True
@@ -121,8 +127,8 @@ def build_buys_monitor(
             "latest_top40_retention_rate": retention_rate,
             "latest_top40_new_count": latest_buy.get("new_top_count"),
             "latest_top40_exited_count": latest_buy.get("exited_top_count"),
-            "review_ready": review_ready,
-            "next_action": next_action,
+            "review_ready": review_ready and not waiting,
+            "next_action": "await_second_draft_ranking_date" if waiting and not blockers else next_action,
         },
         "validation": {
             "ready_for_monitoring": not blockers,

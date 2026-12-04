@@ -23,7 +23,7 @@ from types import SimpleNamespace
 import secrets
 from urllib.parse import quote, urlencode, urlparse
 
-from flask import Flask, abort, render_template, request, make_response, jsonify, redirect
+from flask import Flask, abort, render_template, request, make_response, jsonify, redirect, url_for
 from jinja2 import pass_context
 
 from dataclasses import replace as dc_replace
@@ -3547,10 +3547,53 @@ def _discipline_chip_color(pct, positional, elite, mid, low, neutral):
     return elite if pct >= 75 else mid if pct > 25 else low
 
 
+def _draft_estimate_card(row):
+    slot = row.prospect_components["slot_start"]
+    headline = f"{slot['draft_year']} draft, pick {slot['pick']} · {slot['draft_team']}"
+    sample = row.context.get("observed_sample")
+    stats = "No pro stats on record yet."
+    if sample and row.stat_line:
+        level, = prospect_percentiles.named_sample_levels([sample["level"]])
+        stats = f"{sample['pa']} PA at {level}"
+        slash = [row.stat_line.get(key) for key in ("avg", "obp", "slg")]
+        if all(value is not None for value in slash):
+            stats += " · " + "/".join(f"{value:.3f}".lstrip("0") for value in slash)
+    return {
+        "headline": headline,
+        "bonus": slot.get("signing_bonus"),
+        "stats": stats,
+        "transition": "At 50 plate appearances in one stint from Single-A through Triple-A, his performance begins to count toward his rank. Draft position carries less weight as he plays more.",
+    }
+
+
+def _draft_estimate_png(row):
+    from PIL import Image, ImageDraw
+
+    info = _draft_estimate_card(row)
+    img = Image.new("RGB", (1080, 650), _GRAPHIC_PALETTE["bg"])
+    draw = ImageDraw.Draw(img)
+    _graphic_header(img, draw, headline=row.name, subtitle=info["headline"], decorative_curve=False)
+    font = _graphic_font(48, bold=True)
+    draw.text((48, 220), _graphic_fit_text(draw, row.name, font, 970), font=font, fill=_GRAPHIC_PALETTE["text"])
+    font = _graphic_font(26)
+    lines = [f"Draft estimate · #{row.prospect_rank} among 5×5 prospects", info["stats"]]
+    if info["bonus"] is not None:
+        lines.append(f"Signing bonus · ${info['bonus']:,}")
+    lines.extend(_graphic_wrap_text(draw, info["transition"], font, 970))
+    for i, line in enumerate(lines):
+        draw.text((48, 300 + 40 * i), line, font=font, fill=_GRAPHIC_PALETTE["text"])
+    _graphic_footer(draw, card_height=650, prospects=True)
+    output = io.BytesIO()
+    img.save(output, format="PNG")
+    return output.getvalue()
+
+
 def _prospect_player_card_png(row):
     """Render a single-prospect share card from ValuCast-owned current context."""
     from PIL import Image, ImageDraw
 
+    if getattr(row, "is_draft_slot_only", False):
+        return _draft_estimate_png(row)
     stat_percentiles = prospect_percentiles.card_percentiles(prospect_pool, row)
     profile_bars = prospect_percentiles.profile_bars(row, stat_percentiles)
     skill_grades = prospect_percentiles.skill_grades(row, stat_percentiles)
@@ -3689,6 +3732,7 @@ def _prospect_player_card_png(row):
     _measure = ImageDraw.Draw(Image.new("RGB", (1, 1)))
     read_font = _graphic_font(22)
     read_lines = _graphic_wrap_read_text(_measure, identity, read_font, 890, max_lines=16)
+    read_lines.extend(_graphic_wrap_read_text(_measure, prospect_percentiles.slot_start_note(row), read_font, 890, max_lines=16))
 
     read_body_bottom = 1120 + len(read_lines) * 31
     peak_label_y = read_body_bottom + 6
@@ -4440,6 +4484,8 @@ def _player_value_card_png(row, context, mode):
     from PIL import Image, ImageDraw
 
     if mode == "dynasty":
+        if getattr(row, "is_draft_slot_only", False):
+            return _draft_estimate_png(row)
         return _dynasty_player_card_png(row, context)
 
     category_items = _dynasty_category_card_items(context)
@@ -4591,7 +4637,11 @@ def _dynasty_player_card_png(row, context):
 
     colors = _GRAPHIC_PALETTE
     ink, muted = colors["text"], colors["muted"]
-    image = Image.new("RGB", (1080, 1350), colors["bg"])
+    note = context.get("slot_start_note")
+    note_lines = (_graphic_wrap_text(ImageDraw.Draw(Image.new("RGB", (1, 1))), note, _graphic_font(27), 972,
+                                     max_lines=10) if note else [])
+    extra_height = 38 * len(note_lines)
+    image = Image.new("RGB", (1080, 1350 + extra_height), colors["bg"])
     draw = ImageDraw.Draw(image)
     team = team_info(row.team)
     draw.rectangle((0, 0, 1079, 16), fill=team["color"])
@@ -4638,6 +4688,9 @@ def _dynasty_player_card_png(row, context):
     for line in _graphic_wrap_read_text(draw, read, read_font, 972, max_lines=4):
         draw.text((54, y + 13), line, anchor="lt", fill=ink, font=read_font)
         y += 40
+    for line in note_lines:
+        draw.text((54, y + 13), line, anchor="lt", fill=muted, font=_graphic_font(27))
+        y += 38
 
     result = context.get("dyn_result")
     if result is not None:
@@ -4657,11 +4710,11 @@ def _dynasty_player_card_png(row, context):
             draw.text((left + 66, y + 106), format_stat(result.raw_values.get(cat), cat), anchor="mm", fill=ink, font=_graphic_font(34, bold=True))
 
     preliminary = row.is_prospect and _prospect_publication_status() == "preliminary"
-    draw.line((54, 1266, 1026, 1266), fill=colors["border"], width=2)
-    draw.text((54, 1300), "valucast.app · Preliminary" if preliminary else "valucast.app",
+    draw.line((54, 1266 + extra_height, 1026, 1266 + extra_height), fill=colors["border"], width=2)
+    draw.text((54, 1300 + extra_height), "valucast.app · Preliminary" if preliminary else "valucast.app",
               anchor="lm", fill=muted, font=_graphic_font(24))
     if metrics:
-        draw.text((1026, 1300), "Statcast bubbles are MLB percentiles", anchor="rm", fill=muted, font=_graphic_font(24))
+        draw.text((1026, 1300 + extra_height), "Statcast bubbles are MLB percentiles", anchor="rm", fill=muted, font=_graphic_font(24))
     output = io.BytesIO()
     image.save(output, format="PNG", optimize=True)
     return output.getvalue()
@@ -9884,6 +9937,8 @@ def _build_dynasty_player_detail_context(player_id, args, *, prospect_score_mode
     dd_row = dd_store.get_by_id(player_id)
     if dd_row is None:
         return None
+    if getattr(dd_row, "is_draft_slot_only", False):
+        return {"row": dd_row, "draft_estimate": _draft_estimate_card(dd_row)}
 
     mlb_stats = None
     mlb_stats_actual = None
@@ -9943,6 +9998,7 @@ def _build_dynasty_player_detail_context(player_id, args, *, prospect_score_mode
             "stat_percentiles": stat_percentiles,
             "stat_captions": stat_captions,
             "identity": identity,
+            "slot_start_note": prospect_percentiles.slot_start_note(dd_row),
             "profile_bars": profile_bars,
             "skill_grades": skill_grades,
             "current_skills_label": prospect_percentiles.CURRENT_SKILLS_LABEL,
@@ -10105,6 +10161,8 @@ def player_detail(player_id):
         )
         if context is None:
             abort(404)
+        if "draft_estimate" in context:
+            return _render_player_detail("partials/player_detail_slot_only.html", mode, context["row"].name, context)
         board = _build_dynasty_context(request.args, full_export=True)
         if mode == "prospects":
             _apply_prospect_board_context(board, request.args)
@@ -10250,6 +10308,7 @@ def export_csv():
             header += ["Scouting score", "Scouting rank"]
         writer.writerow(header)
         for board_rank, row in enumerate(rows, 1):
+            estimate = getattr(row, "is_draft_slot_only", False)
             confidence = row.confidence or {}
             value = (
                 getattr(row, "value", row.dynasty_value) if mode == "prospects"
@@ -10265,7 +10324,7 @@ def export_csv():
                 row.prospect_rank or "", row.level or "",
                 (row.eta_display or "") if row.is_prospect else "",
                 board_rank, row.mlbam_id or "", row.role or "", dd_store.generated_at or "",
-                publication_status if row.is_prospect else "",
+                "draft_estimate" if estimate else publication_status if row.is_prospect else "",
                 _csv_safe(publication_note) if row.is_prospect else "",
                 ctx.get("league_adapter_ranks", {}).get(row.id, ""),
                 row.valued_age or "",
@@ -10274,7 +10333,7 @@ def export_csv():
                 model_context = getattr(row, "context", None) or row.metadata.get("context") or {}
                 csv_row += [
                     getattr(row, "prospect_score", row.dynasty_value) if row.is_prospect else "",
-                    model_context.get("prospect_model_rank", row.prospect_rank) if row.is_prospect else "",
+                    model_context.get("prospect_model_rank", row.prospect_rank) if row.is_prospect and not estimate else "",
                 ]
             writer.writerow(csv_row)
 
@@ -10473,15 +10532,18 @@ def prospect_player_card_preview(player_id):
     )
     filename = f"valucast-{filename_slug or 'prospect'}-card.png"
     png_url = f"/prospects/player-card/{escape(player_id)}.png?v={_PROSPECT_CARD_VERSION}"
-    title = f"{row.name} | Ahead of the Curve"
+    estimate = getattr(row, "is_draft_slot_only", False)
+    summary = "Draft estimate" if estimate else "current skills and MiLB production"
+    title = f"{row.name} | Draft estimate" if estimate else f"{row.name} | Ahead of the Curve"
     html = build_share_preview_html(
         title=title,
-        subtitle=f"{row.name} - current skills and MiLB production",
+        subtitle=f"{row.name} - {summary}",
         png_url=png_url,
         filename=filename,
         public_png_url=_public_url(png_url),
         public_page_url=_public_url(f"/prospects/player-card/{player_id}"),
-        description=f"{row.name} ValuCast prospect card with current skills and MiLB production.",
+        description=(f"{row.name} · Draft estimate." if estimate else
+                     f"{row.name} ValuCast prospect card with current skills and MiLB production."),
         image_alt=f"{row.name} ValuCast player card",
         back_url="/?mode=prospects",
         back_label="Back to prospects",
@@ -10628,6 +10690,8 @@ def dynasty_player_card_preview(player_id):
     suffix = f"?{query}" if query else ""
     png_url = f"/dynasty/player-card/{escape(player_id)}.png{suffix}"
     page_url = f"/dynasty/player-card/{player_id}{suffix}"
+    if "draft_estimate" in context:
+        return redirect(url_for("prospect_player_card_preview", player_id=player_id))
     score_label = context.get("preset_label") or "Standard 5×5"
     html = build_share_preview_html(
         title=f"{row.name} | Dynasty Value Card",

@@ -144,7 +144,13 @@ class PublicSnapshotRow:
         return self.value
 
     @property
-    def prospect_score(self) -> float:
+    def is_draft_slot_only(self) -> bool:
+        return self.metadata.get("score_source") == "draft_slot_only"
+
+    @property
+    def prospect_score(self) -> float | None:
+        if self.is_draft_slot_only:
+            return None
         return self.context.get("prospect_model_score", self.value)
 
     @property
