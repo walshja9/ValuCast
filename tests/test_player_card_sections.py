@@ -61,7 +61,8 @@ def test_two_way_projection_columns_follow_each_sides_format(scoring, expected):
 def test_prospect_bubbles_keep_cohort_grade_estimate_and_sample_on_card():
     env = Environment(loader=FileSystemLoader(Path(__file__).resolve().parents[1] / "templates"))
     prospect = dict(id="p", name="Player", positions=["SS"], age=18, level="AA", is_prospect=True,
-                    metadata={}, dynasty_value=40, prospect_rank=10, prospect_score=62.8)
+                    metadata={}, dynasty_value=40, scouting_rank=31, prospect_rank=10,
+                    fantasy_prospect_rank=10, dynasty_rank=140, prospect_score=62.8)
     html = env.get_template("partials/player_detail_dynasty.html").render(
         row=prospect, prospect_score_mode=True, inline_card=True,
         profile_bars=[dict(label="Walk rate", percentile=75, value=12, key="bb_pct", caption="150 PA")],
@@ -73,8 +74,11 @@ def test_prospect_bubbles_keep_cohort_grade_estimate_and_sample_on_card():
         ])],
     )
     hero = html.split('class="card-identity">')[1].split('class="card-kpis">')[0]
-    assert hero.index("Age 18") < hero.index("Prospect · AA · Scouting rank #10 · Scouting score 62.8")
-    assert hero.index("Scouting score") < hero.index('class="card-context"')
+    assert hero.index("Age 18") < hero.index("Prospect · AA") < hero.index('class="card-context"')
+    assert "VC Scout</a></dt><dd>#31" in html
+    assert "Dynasty Prospect (5×5)</a></dt><dd>#10" in html
+    assert "Overall Dynasty</a></dt><dd>#140" in html
+    assert 'VC Scout grade</span><span class="stat-value">62.8/100</span>' in html
     assert "prospect-profile-card" not in html and "profile-bar-track" not in html
     assert 'Walk rate: 75th percentile in the ValuCast prospect pool' in html
     assert re.search(r'Contact: current grade 65 on the 20-80 scale".*?--pct: 75;[^>]*>65</span>', html, re.S)
