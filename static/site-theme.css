@@ -70,6 +70,70 @@ html[data-vc-theme="day"] :is(select, input:not([type="checkbox"]):not([type="ra
     background: var(--surface); border-color: var(--c-border); box-shadow: none; backdrop-filter: none;
 }
 .feature-links a { display: inline-flex; align-items: center; min-height: 44px; }
+
+.player-detail .detail-body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+}
+.player-detail .detail-body > :not(.card-section) { margin-block-end: .85rem; }
+.player-detail .card-section {
+    min-width: 0;
+    border-top: 1px solid var(--c-border);
+}
+.player-detail .card-section:last-of-type { border-bottom: 1px solid var(--c-border); }
+.card-section > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    min-height: 48px;
+    padding: .75rem .25rem;
+    color: var(--c-text);
+    font: 600 1rem/1.35 var(--font-body);
+    text-align: left;
+    list-style: none;
+    cursor: pointer;
+}
+.card-section > summary::-webkit-details-marker { display: none; }
+.card-section > summary::after {
+    content: "";
+    flex: none;
+    width: .5rem;
+    height: .5rem;
+    margin-inline-end: .35rem;
+    border: solid var(--c-muted);
+    border-width: 0 1.5px 1.5px 0;
+    transform: rotate(45deg);
+}
+.card-section[open] > summary::after { transform: rotate(225deg); border-color: var(--c-signal); }
+.card-section > summary:focus-visible { outline: 2px solid var(--c-signal); outline-offset: -2px; }
+.card-section > summary:hover, .card-section[open] > summary { color: var(--c-signal); }
+.card-section-content {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+    padding: .25rem .25rem 1.25rem;
+}
+.player-page { max-width: 64rem; margin-inline: auto; }
+
+@media (max-width: 640px) {
+    .player-detail .dynasty-card-header {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: start;
+        gap: .5rem .75rem;
+    }
+    .dynasty-card-header .detail-identity { min-width: 0; overflow-wrap: anywhere; }
+    .dynasty-card-header .dynasty-headline { display: contents; }
+    .dynasty-card-header .headline-value { grid-column: 2; grid-row: 1; }
+    .dynasty-card-header .headline-context { grid-column: 1 / -1; }
+    .dynasty-card-header .profile-note { grid-column: 1; align-self: center; }
+    .dynasty-card-header .profile-card-badges { grid-column: 2; justify-self: end; }
+    .player-detail .player-share-link { display: inline-flex; align-items: center; min-height: 44px; }
+    .player-detail .form-curve-section { margin-top: .25rem; }
+    .player-detail .form-curve { height: 3.5rem; margin-top: .25rem; }
+}
+
 @media (max-width: 640px) {
     :root {
         --vc-page-title-size: clamp(29px, 9.25vw, 36px);

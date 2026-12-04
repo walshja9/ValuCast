@@ -58,7 +58,7 @@
         </nav>
     </header>
     <main>
-        {% if prospect_surface and not (request.endpoint == 'index' and horizon == 'prospects') %}{% include "partials/_prospect_notice.html" %}{% endif %}
+        {% if prospect_surface and request.endpoint != 'player_detail' and not (request.endpoint == 'index' and horizon == 'prospects') %}{% include "partials/_prospect_notice.html" %}{% endif %}
         {% block content %}{% endblock %}
     </main>
     <footer class="site-footer">
