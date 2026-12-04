@@ -28,7 +28,10 @@ def test_template_context_has_both_in_house_and_target_seasons():
 
 def test_methodology_labels_the_in_house_season():
     with app_module.app.test_client() as client:
-        assert NOTE in client.get("/methodology").get_data(as_text=True)
+        html = client.get("/methodology").get_data(as_text=True)
+        assert "The latest published H+P forecast covers 2026." in html
+        assert "Steamer is the only projection source on the public Redraft board for 2027." in html
+        assert "private 2027 H+P preseason forecast" in html
         for path in ("/role-watch", "/scouting", "/intelligence"):
             assert client.get(path, follow_redirects=False).status_code == 404
 

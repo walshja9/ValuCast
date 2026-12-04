@@ -346,13 +346,13 @@ def test_methodology_default_board_sentence_follows_published_phase():
             "projections for 2027; adjustments that depend on current-season results "
             "are not applied.") in html
     assert "values current-season actuals + Steamer" not in html
-    assert "not an apples-to-apples backtest" in html
+    assert "Measuring accuracy requires comparing each forecast with what the player actually did." in html
 
     html = _page("/methodology", *_IN_SEASON)
     assert ("The <strong>default board</strong> values current-season actuals + Steamer "
             "rest-of-season.") in html
     assert "Before the season starts" not in html
-    assert "not an apples-to-apples backtest" in html
+    assert "Measuring accuracy requires comparing each forecast with what the player actually did." in html
 
 
 def test_now_dollar_wording_follows_published_phase():

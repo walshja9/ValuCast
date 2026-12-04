@@ -194,7 +194,8 @@ class TestSourceSelection(unittest.TestCase):
         self.assertIn(b'Savant xBA/xSLG', body)
         self.assertIn(b'ValuCast H+P v1', body)
         self.assertIn(b'Scorecard generated ', body)
-        self.assertIn(b'not an apples-to-apples', body)
+        self.assertIn(b'Measuring accuracy requires comparing each forecast with what the player actually did.',
+                      b' '.join(body.split()))
         self.assertNotIn(b'0.87', body)                          # no internal corr leak
 
     @staticmethod
@@ -222,12 +223,11 @@ class TestSourceSelection(unittest.TestCase):
         for label, phase, target, year in valued_age_years():
             with self.subTest(phase=label), published_phase(phase, target):
                 body = " ".join(self.client.get("/methodology").data.decode("utf-8").split())
-                self.assertIn("Age on the dynasty board.", body)
+                self.assertIn("<dt>Age</dt>", body)
                 self.assertIn(self.age_basis(year), body)
                 if year != context_season():
                     self.assertNotIn(self.age_basis(context_season()), body)
-                # Scoped to the dynasty board: the H+P pitching sentence is unchanged.
-                self.assertIn("the v1 pitching model has no aging curve", body)
+                self.assertIn("The H+P pitching forecast has no age adjustment.", body)
 
     def test_methodology_footer_has_no_steamer_redraft_claim(self):
         r = self.client.get("/methodology")

@@ -80,24 +80,18 @@ class TestMethodologyValidation(unittest.TestCase):
 
     # E5: honesty reframe — Steamer supplies the default projections, benchmark pending
     def test_honesty_reframe(self):
-        low = self.html.lower().replace("’", "'")
-        self.assertIn("not yet proven", low)
-        self.assertIn("benchmark pending", low)
+        low = " ".join(self.html.lower().replace("’", "'").split())
+        self.assertIn("whether h+p beats steamer or zips over a full season remains open", low)
+        self.assertIn("forecasts saved at the same preseason date", low)
         self.assertIn("available as an opt-in", low)
         self.assertIn("will not become the default", low)
         self.assertNotIn("external benchmark", low)
 
-    def test_labels_in_house_season_when_target_differs(self):
-        with patch("scraper.season.TARGET_SEASON", 2027):
-            html = self.client.get("/methodology").data.decode("utf-8")
-        self.assertTrue(
-            "In-house line: 2026 season; not a 2027 comparison." in html,
-            "missing in-house season mismatch note",
-        )
-        with patch("scraper.season.TARGET_SEASON", 2026):
-            html = self.client.get("/methodology").data.decode("utf-8")
-        self.assertTrue("In-house line: 2026 season." in html, "missing in-house season note")
-        self.assertNotIn("not a 2027 comparison", html)
+    def test_labels_published_in_house_season_independently_of_target(self):
+        for target in (2026, 2027):
+            with self.subTest(target=target), patch("scraper.season.TARGET_SEASON", target):
+                html = self.client.get("/methodology").data.decode("utf-8")
+                self.assertIn("The latest published H+P forecast covers 2026.", html)
 
     # The changelog says what a reader will notice, without announcing the season.
     def test_changelog_records_age_basis_and_phase_wording(self):
@@ -161,7 +155,7 @@ class TestMethodologyValidation(unittest.TestCase):
         self.assertIn(str(self.art["hitting"]["sample_size"]), self.html)
         self.assertIn(str(self.art["pitching"]["sample_size"]), self.html)
         self.assertIn("2020", flat)
-        self.assertIn("directional, not precise", flat)
+        self.assertIn("the size of the difference is approximate", flat)
         # gap (c): the page must follow the committed evaluator contract. The
         # daily artifact switched from the excluded cumulative-rate readout to
         # corrected post-freeze component deltas on 7/19.
@@ -175,14 +169,18 @@ class TestMethodologyValidation(unittest.TestCase):
             "rate_actuals_method"
         ) == "post_freeze_component_deltas":
             self.assertIn("forward rate check", low)
-            self.assertIn("post-freeze counting-stat deltas", low)
-            self.assertIn("both roles must clear independently", low)
-            self.assertIn("publication remains held", low)
-            self.assertNotIn("stored forward rate readout is excluded", low)
+            self.assertIn("events recorded after the forecasts were frozen", low)
+            self.assertIn("two groups must qualify independently", low)
+            if forward.get("publication_veto", {}).get("status") == "held":
+                self.assertIn("publication check is still on hold", low)
+            else:
+                self.assertIn("publication check is clear", low)
+                self.assertIn("a change to the default source requires a separate review", low)
+            self.assertNotIn("excluded from publication decisions", low)
         else:
-            self.assertIn("stored forward rate readout is excluded", low)
-            self.assertIn("not a valid post-freeze score", low)
-            self.assertIn("steamer remains the live source", low)
+            self.assertIn("includes games played before the forecasts were saved", low)
+            self.assertIn("excluded from publication decisions", low)
+            self.assertIn("steamer remains the default source", low)
         self.assertNotIn("currently losing", low)
 
     def test_corrected_forward_readout_separates_hitters_and_pitchers(self):
@@ -212,10 +210,10 @@ class TestMethodologyValidation(unittest.TestCase):
         with patch.object(Path, "read_text", read_text):
             html = " ".join(self.client.get("/methodology").data.decode("utf-8").split())
 
-        self.assertIn("Hitter rate error: <strong>1.03x Steamer", html)
-        self.assertIn("Pitcher rate error: <strong>1.1x Steamer", html)
-        self.assertIn("both roles must clear independently", html)
-        self.assertIn("Publication remains held", html)
+        self.assertIn("Hitter rate error was <strong>1.03 times Steamer's</strong>", html)
+        self.assertIn("Pitcher rate error was <strong>1.1 times Steamer's</strong>", html)
+        self.assertIn("two groups must qualify independently", html)
+        self.assertIn("publication check is still on hold", html)
 
     def test_prospect_rank_v1_explains_scoring_boundary(self):
         flat = " ".join(self.html.split())
@@ -278,10 +276,12 @@ class TestMethodologyValidation(unittest.TestCase):
                 # the load-bearing measured numbers must appear verbatim on the page
                 self.assertIn("{:,}".format(variant["moved_25plus"]), self.html)
                 self.assertIn("{:,}".format(variant["moved_10plus"]), self.html)
-        # reproducibility pointer -- the public claim "not a simulation" is only
-        # honest if the reader knows it is regenerated, not hand-typed. The
-        # provenance is stated in plain language now (no visitor-facing script path).
-        self.assertIn("regenerates nightly from the public data pipeline", self.html)
+        # The dated rescore explains how the counts were produced.
+        flat = " ".join(self.html.split())
+        self.assertIn(
+            f"On {sens['generated_at'][:10]}, ValuCast rescored {sens['board_size']:,} prospects, "
+            "changing one assumption at a time.", flat,
+        )
         self.assertNotIn("build_sensitivity_scorecard.py", self.html)
         # dated, and must still decline to claim any setting predicts outcomes better
         self.assertIn(sens["generated_at"][:10], self.html)
