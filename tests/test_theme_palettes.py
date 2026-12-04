@@ -98,7 +98,7 @@ def test_team_marks_and_headshots_share_the_switch():
     source = """{% from 'partials/_mlb_images.html' import headshot, team_logo with context %}
                 {{ headshot('vc_mlb_691406_hitter', 'Junior Caminero') }}{{ team_logo('TB') }}"""
     for enabled in (False, True):
-        with app.test_request_context(), patch.dict(app.config, MLB_IMAGES=enabled):
+        with app.test_request_context(), patch.dict(app.config, MLB_IMAGES=enabled, MLB_HEADSHOTS=enabled):
             html = render_template_string(source, config={"scoring": "points"})
         probe = Images()
         probe.feed(html)

@@ -17,7 +17,7 @@
         <tr><th scope="row">{{ label }}</th>
             {% for key in keys.all %}
             {% set value = strikeout_walk_ratio(stats) if key == 'K_BB' and key in stats else stats.get(key) %}
-            <td data-stat="{{ key }}">{% if value is none %}—{% elif key in ['AVG','OBP','SLG','OPS','ISO'] %}{{ ('%.3f'|format(value)).lstrip('0') }}{% elif key in ['ERA','WHIP','K_BB','K_9','BB_9'] %}{{ '%.2f'|format(value) }}{% elif value is number and value == value|int %}{{ value|int }}{% else %}{{ value }}{% endif %}</td>
+            <td data-stat="{{ key }}">{% if value is none %}—{% elif key in ['AVG','OBP','SLG','OPS','ISO'] %}{{ ('%.3f'|format(value)).lstrip('0') }}{% elif key in ['ERA','WHIP','K_BB','K_9','BB_9'] %}{{ '%.2f'|format(value) }}{% elif value is number %}{{ '%.1f'|format(value) if key == 'IP' else value|round|int }}{% else %}{{ value }}{% endif %}</td>
             {% endfor %}
         </tr>
     {% endfor %}</tbody>

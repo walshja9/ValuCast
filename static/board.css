@@ -138,11 +138,11 @@ html[data-vc-shell] main:has(#league-setup) { max-width: none; padding: 0 20px 2
     #league-setup #rankings-container .game-board > tbody > tr.detail-row { margin: 0; }
     #league-setup #rankings-container .game-board > tbody > tr.detail-row > td { display: block; width: 100%; }
     #league-setup.discover-comparing #rankings-container .game-board > tbody > tr.player-row > td.col-compare,
-    #league-setup #rankings-container .game-board > tbody > tr.player-row:has(.detail-toggle[aria-expanded=true]) > td:is(.col-watch,.col-compare) { display: block; grid-row: auto; }
+    #league-setup #rankings-container .game-board > tbody > tr.player-row:has(.detail-toggle[aria-expanded=true]) > td:is(.col-watch,.col-compare) { display: block; grid-row: 1 / span 2; align-self: center; }
     #league-setup #rankings-container .game-board > tbody > tr.player-row:has(.detail-toggle[aria-expanded=true]) { grid-template-columns: 27px minmax(0,1fr) 44px 44px; }
     #league-setup #rankings-container .game-board > tbody > tr.player-row:has(.detail-toggle[aria-expanded=true]) > :is(.col-value,.col-dollar,.col-dollars) { display: none; }
-    #league-setup #rankings-container .game-board .player-row:has(.detail-toggle[aria-expanded=true]) > td.col-watch { grid-column: 3; grid-row: auto / span 2; }
-    #league-setup #rankings-container .game-board .player-row:has(.detail-toggle[aria-expanded=true]) > td.col-compare { grid-column: 4; grid-row: auto / span 2; }
+    #league-setup #rankings-container .game-board .player-row:has(.detail-toggle[aria-expanded=true]) > td.col-watch { grid-column: 3; grid-row: 1 / span 2; align-self: center; }
+    #league-setup #rankings-container .game-board .player-row:has(.detail-toggle[aria-expanded=true]) > td.col-compare { grid-column: 4; grid-row: 1 / span 2; align-self: center; }
     #league-setup #rankings-container .game-board .player-row > td.col-compare { grid-column: 3; }
     #league-setup #rankings-container .game-board .player-row > td > :is(.watch-toggle,.compare-cb) { width: 44px; height: 44px; }
 }

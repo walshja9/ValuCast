@@ -94,8 +94,11 @@ from scouting.mlb_read import build_mlb_scouting_read, stat_line_stats
 
 app = Flask(__name__)
 app.config["MLB_IMAGES"] = os.environ.get("VALUCAST_MLB_IMAGES", "on").strip().lower() not in {"0", "false", "off", "no"}
+# Headshots stay off until MLB's image host serves real photos (it returned its generic placeholder on 2026-12-04).
+app.config["MLB_HEADSHOTS"] = os.environ.get("VALUCAST_MLB_HEADSHOTS", "off").strip().lower() not in {"0", "false", "off", "no"}
 app.jinja_env.globals.update(team_info=team_info, headshot_id=headshot_id, player_initials=initials,
-                             mlb_images_enabled=lambda: app.config["MLB_IMAGES"])
+                             mlb_images_enabled=lambda: app.config["MLB_IMAGES"],
+                             mlb_headshots_enabled=lambda: app.config["MLB_IMAGES"] and app.config["MLB_HEADSHOTS"])
 PUBLIC_BASE_URL = os.environ.get("VALUCAST_PUBLIC_URL", "https://valucast.app").rstrip("/")
 # Deliberate public hold of the buys/AOTC surface until release; flip to False (and redeploy) to re-enable.
 AHEAD_OF_THE_CURVE_HOLD = False
