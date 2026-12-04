@@ -65,7 +65,7 @@ def test_watchlist_dynasty_branch_requests_full_board(monkeypatch, mode):
         SimpleNamespace(
             id=f"dynasty-{index}", mlbam_id=900000 + index, role="hitter",
             name=f"Dynasty {index}", is_prospect=mode == "prospects",
-            dynasty_rank=index + 1, prospect_rank=index + 1,
+            dynasty_rank=index + 1, prospect_rank=index + 1, scouting_rank=index + 1,
             dynasty_value=50.0, team="FA", positions=("OF",),
             availability_status_label=None, status="active",
         )
@@ -80,6 +80,8 @@ def test_watchlist_dynasty_branch_requests_full_board(monkeypatch, mode):
 
     def apply_prospects(context, args):
         context["dd_rows"] = rows[:context["row_limit"]]
+        context["prospect_valuation"] = {"rows": {
+            row.id: {"rank": row.prospect_rank, "value": row.dynasty_value} for row in rows}}
 
     apply = Mock(side_effect=apply_prospects)
     monkeypatch.setattr(app_module, "dd_store", SimpleNamespace(is_available=True))

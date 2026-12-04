@@ -1,15 +1,10 @@
-{% macro tiles(rank, position, position_rank, dollars, prospects=false, overall=none) %}
+{% macro tiles(rank, position, position_rank, dollars) %}
 <dl class="card-rank-tiles">
-    {% if prospects %}
-    {% if overall %}<div class="headline-rank"><dt>Overall</dt><dd>#{{ overall }}</dd></div>{% endif %}
-    <div><dt>Among prospects</dt><dd>{{ '#' ~ rank if rank else '—' }}</dd></div>
-    {% else %}
     <div class="headline-rank"><dt>Overall</dt><dd>{{ '#' ~ rank if rank else '—' }}</dd></div>
-    {% endif %}
     <div><dt>{{ position or 'Position' }} rank</dt><dd>{{ '#' ~ position_rank if position_rank else '—' }}</dd></div>
     <div><dt>Auction</dt><dd>{{ '$' ~ (dollars|round|int) if dollars is number else '—' }}</dd></div>
 </dl>
-<p class="card-rank-note"><strong>Overall</strong> is his fantasy rank among all players, majors and minors.{% if prospects %} <strong>Among prospects</strong> is his fantasy rank among prospects only.{% endif %} Ranks are for the league format shown on the board (standard 5×5 by default) and shift with your league's settings.</p>
+<p class="card-rank-note"><strong>Overall</strong> is his fantasy rank among all players, majors and minors. Ranks are for the league format shown on the board (standard 5×5 by default) and shift with your league's settings.</p>
 {% endmacro %}
 
 {% macro actions(id, name, watch_key, board_url, inline) %}

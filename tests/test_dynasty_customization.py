@@ -406,7 +406,9 @@ class TestProspectDynastyValueBoard(unittest.TestCase):
         row = self.rows[0]
         self.assertEqual(row.prospect_score, 70.0)
         self.assertEqual(replace(row, context={"prospect_model_score": 0.0}).prospect_score, 0.0)
-        self.assertEqual(replace(row, context={}).prospect_score, row.value)
+        self.assertIsNone(replace(row, context={}).prospect_score)
+        legacy = replace(row, context={}, value_source="prospect_model_v0_6")
+        self.assertEqual(legacy.prospect_score, legacy.value)
 
     def test_prospect_order_and_rank_band_tiers_use_published_value_order(self):
         # AUDIT: model order bat/arm -> published P# arm/bat (47.93 > 43.21).
@@ -424,7 +426,7 @@ class TestProspectDynastyValueBoard(unittest.TestCase):
         board = dict(pool="", position="SP", search="", row_limit=None)
         with patch.object(app_module, "dd_store", _PresetValueStore([primary, alias, unranked])), \
              patch("app._dynasty_metadata", return_value=({}, {})), patch("app._load_artifact", return_value={}):
-            app_module._apply_prospect_board_context(board, MultiDict())
+            app_module._apply_prospect_board_context(board, MultiDict({"rank_by": "fantasy"}))
         self.assertEqual({r.id for r in board["dd_rows"]}, {alias.id, unranked.id})
         self.assertEqual(board["tiers"], {primary.id: 2})
         self.assertEqual(board["listed_position_ranks"], {primary.id: 1, unranked.id: 1})
@@ -433,7 +435,7 @@ class TestProspectDynastyValueBoard(unittest.TestCase):
             self.assertIsNone(metadata["card_prospect_rank"])
             self.assertIsNone(metadata["card_tier"])
 
-    def test_prospect_table_keeps_5x5_values_with_a_dynasty_preset_selected(self):
+    def test_prospect_table_defaults_to_published_5x5_without_a_format_valuation(self):
         from flask import render_template
 
         with flask_app.test_request_context("/rankings?mode=prospects&preset=sv_hld"):
@@ -443,9 +445,9 @@ class TestProspectDynastyValueBoard(unittest.TestCase):
                 dd_schema_version="1.1", active_preset="sv_hld", dyn_z_map={},
                 prospect_movers=[], dynasty_dollars={}, callups="",
             )
-        # AUDIT: scouting scores 80/70 -> 5x5 dynasty values 47.93/43.21, rounded to one decimal.
+        # AUDIT: VC Scout grades 80/70 -> 5x5 dynasty values 47.93/43.21, rounded to one decimal.
         self.assertLess(body.index('data-player-id="arm"'), body.index('data-player-id="bat"'))
-        self.assertIn('Dynasty value (5x5)', body)
+        self.assertIn('Dynasty value (5×5)', body)
         self.assertIn('<td class="col-value val-pos">47.9</td>', body)
         self.assertIn('<td class="col-value val-pos">43.2</td>', body)
 
@@ -471,14 +473,14 @@ class TestProspectDynastyValueBoard(unittest.TestCase):
         self.assertIn('>47.9</td>', bodies["prospects"])
         self.assertIn('>47.9</td>', bodies["dd_dynasty"])
         self.assertNotIn("68.9-82.9", bodies["dd_dynasty"])
-        self.assertNotIn("Scouting score range", bodies["dd_dynasty"])
+        self.assertNotIn("VC Scout grade range", bodies["dd_dynasty"])
 
     def test_prospect_csv_keeps_5x5_values_and_separate_scouting_fields(self):
         context = {
             "dd_rows": app_module._prospect_rows(), "dynasty_dollars": {},
-            "active_preset": "sv_hld", "preset_rank_by_id": {},
+            "active_preset": "5x5", "preset_rank_by_id": {}, "prospect_valuation": app_module._prospect_valuation({}),
         }
-        with flask_app.test_request_context("/export?mode=prospects&preset=sv_hld"), \
+        with flask_app.test_request_context("/export?mode=prospects&preset=5x5"), \
              patch("app._build_dynasty_context", return_value=context), \
              patch("app._apply_prospect_board_context"):
             response = app_module.export_csv()
@@ -486,8 +488,8 @@ class TestProspectDynastyValueBoard(unittest.TestCase):
         # AUDIT: model order/scores bat80/arm70 -> P# order arm47.93/bat43.21 with separate scouting fields.
         self.assertEqual([row["Player"] for row in rows], ["Curve Arm", "Curve Bat"])
         self.assertEqual([row["Dynasty Value"] for row in rows], ["47.93", "43.21"])
-        self.assertEqual([row["Scouting score"] for row in rows], ["70.0", "80.0"])
-        self.assertEqual([row["Scouting rank"] for row in rows], ["2", "1"])
+        self.assertEqual([row["VC Scout grade"] for row in rows], ["70.0", "80.0"])
+        self.assertEqual([row["VC Scout rank"] for row in rows], ["2", "1"])
 
     def test_low_value_note_uses_model_score_instead_of_dynasty_curve(self):
         from web import prospect_percentiles
@@ -616,7 +618,10 @@ class TestProspectExportParity(unittest.TestCase):
             response = app_module.export_csv()
         rows = list(csv.DictReader(io.StringIO(response.get_data(as_text=True))))
         self.assertEqual([row["Player"] for row in rows], ["Gamma", "Beta"])
-        self.assertEqual([row["Prospect Rank"] for row in rows], ["3", "2"])
+        self.assertEqual([row["Prospect Rank"] for row in rows], ["", ""])
+        self.assertEqual([row["Dynasty Prospect Rank (Custom)"] for row in rows], ["", ""])
+        self.assertEqual([row["Dynasty Value"] for row in rows], ["", ""])
+        self.assertEqual([row["VC Scout rank"] for row in rows], ["", ""])
         self.assertEqual([row["League Rank"] for row in rows], ["1", "2"])
 
 

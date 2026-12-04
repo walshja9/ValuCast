@@ -42,10 +42,10 @@ class TestProspectLeagueAdapterRoute(unittest.TestCase):
         # never shows it.
         self.assertIn("Your League #", league_html)
         self.assertNotIn("Your League #", default_html)
-        self.assertIn("Dynasty value (5x5)", league_html)
+        self.assertIn("Dynasty Prospect Rank (Custom)", league_html)
         self.assertIn(
-            "Ranked by dynasty value: what prospects at this scouting rank and role went on to earn in MLB, "
-            "in the same unit as MLB players. The scouting score and rank are on each card.",
+            "VC Scout rank orders prospects by our assessment of their MLB potential. "
+            "Dynasty Prospect Rank (5×5) orders the same players by long-term fantasy value.",
             default_html,
         )
         default_values = _player_values(default_html)
@@ -56,10 +56,11 @@ class TestProspectLeagueAdapterRoute(unittest.TestCase):
         common_players = default_values.keys() & league_values.keys()
         self.assertTrue(common_players)
         for player in common_players:
-            self.assertEqual(default_values[player], league_values[player], player)
+            self.assertEqual(league_values[player], "—", player)
+        self.assertTrue(any(value != "—" for value in default_values.values()))
         # Independence/anchor caption is surfaced to the user.
-        self.assertIn("Not a dollar value", league_html)
-        self.assertIn("Sorted by league fit; P# is the dynasty-value order.", league_html)
+        self.assertRegex(league_html, r'class="col-league-rank">[HP]#\d+')
+        self.assertIn("ranks hitters and pitchers separately for your selected categories.", league_html)
 
     def test_roto_5x5_falls_back_to_default_order_with_coverage_notice(self):
         if not self._board_ready():
@@ -116,7 +117,7 @@ class TestProspectLeagueAdapterRoute(unittest.TestCase):
         # An arbitrary supported category set (no preset) re-ranks and renders the
         # labeled column + the independence caption.
         self.assertIn("Your League #", custom_html)
-        self.assertIn("Not a dollar value", custom_html)
+        self.assertRegex(custom_html, r'class="col-league-rank">[HP]#\d+')
         default_players = list(_player_values(default_html))[:10]
         custom_players = list(_player_values(custom_html))[:10]
         self.assertTrue(default_players)

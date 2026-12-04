@@ -30,7 +30,7 @@
         <path class="fc-dot" d="M{{ spark.last_x }},{{ spark.last_y }}h0" vector-effect="non-scaling-stroke" />
     </svg>
     <div class="form-curve-foot">
-        <span>{% if row.is_prospect %}Dated scouting ranks priced on the current 5×5 dynasty curve{% else %}rolling daily ValuCast value — not on-field form{% endif %} · over {{ spark.window_days }}d</span>
+        <span>{% if row.is_prospect %}Dated VC Scout ranks priced on the current 5×5 dynasty curve{% else %}rolling daily ValuCast value — not on-field form{% endif %} · over {{ spark.window_days }}d</span>
         <span class="fc-now">now <strong>{{ spark.last_value }}</strong></span>
     </div>
 </div>

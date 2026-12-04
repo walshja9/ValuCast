@@ -14,13 +14,14 @@ CATEGORIES = "R HR RBI SB AVG OPS SO K QS SV HLD ERA WHIP K/BB".split()
 
 
 def table_html(*, schema="1.1", preset=True, custom=False, mode="dd_dynasty", count=2,
-               position="3B", pool="", stats=None, scores=None, tiers=None, cutoff_rank=1):
+               prospect_order="default", position="3B", pool="", stats=None, scores=None, tiers=None, cutoff_rank=1):
     env = Environment(loader=FileSystemLoader(ROOT / "templates"), undefined=ChainableUndefined)
     from app import board_table
     env.globals["board_table"] = board_table
     env.filters["format_stat"] = lambda value, category: value
     rows = [
         SimpleNamespace(id=str(i), name=f"Example {i}", dynasty_rank=i, prospect_rank=i, dynasty_value=50,
+             fantasy_prospect_rank=i, scouting_rank=i,
              mlbam_id=None, metadata={"context": {"prospect_model_rank": 20+i}}, is_prospect=mode == "prospects",
              card_level_label="AA & A+", eta_display="2028", factual_skill_label="Mixed bat", z_scores={}, value=50,
              tier=None, positions=[position], team="TBR", age=23, confidence={"level": "high"})
@@ -28,6 +29,7 @@ def table_html(*, schema="1.1", preset=True, custom=False, mode="dd_dynasty", co
     ]
     return env.get_template("partials/rankings_table_dynasty.html").render(
         request=dict(endpoint="index"), mode=mode, pool=pool, dd_schema_version=schema, dd_rows=rows,
+        prospect_rank_by=prospect_order,
         active_preset="5x5", preset_value_enabled=preset, custom_cats_active=custom, tiers=tiers or {},
         dynasty_dollars={}, now_dollars={}, cutoff_rank=cutoff_rank, dyn_stats_map={"1": stats or {"HR": 42}},
         dyn_z_map={"1": scores or {}},
@@ -60,18 +62,25 @@ class Columns(HTMLParser):
 ])
 def test_detail_and_cutoff_span_visible_columns(schema, preset, custom, mode):
     columns = Columns()
-    columns.feed(table_html(schema=schema, preset=preset, custom=custom, mode=mode))
+    columns.feed(table_html(schema=schema, preset=preset, custom=custom, mode=mode,
+                            prospect_order="fantasy" if mode == "prospects" else "default"))
     expected = len(columns.headings)
     assert columns.spans == [expected - 1, expected, expected - 1]
     assert all(link.startswith("/methodology#") for link in columns.help_links)
 
 
+def test_scouting_rows_span_both_ranks_without_a_fantasy_cutoff():
+    columns = Columns()
+    columns.feed(table_html(mode="prospects"))
+    assert "col-fantasy-rank" in columns.headings
+    assert columns.spans == [len(columns.headings) - 1] * 2
+
+
 @pytest.mark.parametrize("pool", ["", "hitter"])
 def test_prospect_rows_with_and_without_stub_projections_share_a_profile(pool):
     html = table_html(mode="prospects", pool=pool, stats={"R": 13})
-    for rank in (21, 22):
-        summary = f"AA & A+ · ETA 2028 · Scouting rank #{rank} · Mixed bat"
-        assert html.count(summary) == 2  # desktop profile and mobile summary
+    summary = "AA & A+ · ETA 2028 · Mixed bat"
+    assert html.count(summary) == 4  # both rows, on desktop and mobile
     assert "data-stat=" not in html and 'data-sort-field="stat-' not in html
     assert "board-legend" not in html
 

@@ -6,7 +6,7 @@
 <div class="notice coverage-notice" role="status">{{ coverage_notice }}</div>
 {% endif %}
 {% if mode == 'prospects' and custom_cats_active %}
-<p class="profile-note prospect-rerank-caption">League fit ({{ prospect_preset_label }}) from ValuCast's factual prospect projections, within hitters and pitchers separately. Not a dollar value. Sorted by league fit; P# is the dynasty-value order.</p>
+<p class="profile-note prospect-rerank-caption">League fit ({{ prospect_preset_label }}) ranks hitters and pitchers separately for your selected categories.</p>
 {% endif %}
 {% set total = total_rows|default(dd_rows|length) %}
 <div class="results-meta">

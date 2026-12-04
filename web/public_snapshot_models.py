@@ -37,6 +37,11 @@ _CONSENSUS_RANK_CAP = 600
 # than imported so the live request path never couples to the frozen AOTC module.
 _MIN_CONSENSUS_BOARDS = 2
 
+# Before V10 the snapshot's top-level value was the prospect scoring output.
+_RAW_PROSPECT_SCORE_SOURCES = {
+    "prospect_model_v0_6", "prospect_model_v0_8", "prospect_model_v0_9",
+    "prospect_pedigree_v0_7", "universal_fallback", "identity_only_fallback",
+}
 
 def _clean_float(raw) -> float | None:
     try:
@@ -143,15 +148,78 @@ class PublicSnapshotRow:
     def dynasty_value(self) -> float:
         return self.value
 
+    def _recorded_rank(self, field: str) -> int | None:
+        raw = self.context.get(field)
+        if isinstance(raw, str) and raw.isascii() and raw.isdecimal():
+            raw = int(raw)
+        return raw if type(raw) is int and raw > 0 else None
+
     @property
     def is_draft_slot_only(self) -> bool:
-        return self.metadata.get("score_source") == "draft_slot_only"
+        return (
+            self.metadata.get("score_source") == "draft_slot_only"
+            or self.context.get("prospect_model_score_source") == "draft_slot_only"
+            or (self._recorded_rank("prospect_model_rank") is None and self._recorded_rank("draft_slot_rank") is not None)
+        )
+
+    @property
+    def _legacy_scouting_order(self) -> bool:
+        # V10 converted the value to fantasy units; V10-1 first reordered the rank.
+        return self.value_source in _RAW_PROSPECT_SCORE_SOURCES or self.value_source == "valucast_prospect_rank_curve_v10"
+
+    @property
+    def scouting_rank(self) -> int | None:
+        if not self.is_prospect or self.is_draft_slot_only:
+            return None
+        return self._recorded_rank("prospect_model_rank") or (self.prospect_rank if self._legacy_scouting_order else None)
+
+    @property
+    def draft_estimate_rank(self) -> int | None:
+        return self._recorded_rank("draft_slot_rank") if self.is_prospect and self.is_draft_slot_only else None
+
+    @property
+    def fantasy_prospect_rank(self) -> int | None:
+        return self.prospect_rank if self.is_prospect and not self._legacy_scouting_order else None
+
+    def fantasy_rank_source(self, preset: str | None, selected_value: float | None) -> str | None:
+        """Identify the source only when it reproduces the selected format's published value."""
+        trace = self.context.get("prospect_curve")
+        if not preset or not isinstance(trace, dict) or trace.get("method") != "v10_1_prospect_rank_curve":
+            return None
+        curve_values = trace.get("curve_value_by_preset")
+        mlb_values = trace.get("mlb_layer_value_by_preset") or {}
+        if not isinstance(curve_values, dict) or not isinstance(mlb_values, dict):
+            return None
+        curve, mlb, final = curve_values.get(preset), mlb_values.get(preset), self.value_by_preset.get(preset)
+        if not all(type(v) in (float, int) and 0 <= v <= 100 for v in (selected_value, curve, final)):
+            return None
+        if final != selected_value:
+            return None
+        if mlb is not None:
+            if type(mlb) not in (float, int) or not 0 <= mlb <= 100:
+                return None
+            if mlb > curve:
+                return "mlb" if mlb == final else None
+        if curve == final and type(trace.get("rank")) is int and trace["rank"] == self.scouting_rank:
+            role = trace.get("role")
+            return role if role in ("hitter", "pitcher") else None
+        return None
+
+    @property
+    def prospect_fantasy_value(self) -> float | None:
+        if not self.is_prospect:
+            return None
+        if self.value_source in _RAW_PROSPECT_SCORE_SOURCES:
+            return self.value_by_preset.get("5x5")
+        return self.value_for("5x5")
 
     @property
     def prospect_score(self) -> float | None:
-        if self.is_draft_slot_only:
+        if not self.is_prospect or self.is_draft_slot_only:
             return None
-        return self.context.get("prospect_model_score", self.value)
+        return self.context.get(
+            "prospect_model_score", self.value if self.value_source in _RAW_PROSPECT_SCORE_SOURCES else None,
+        )
 
     @property
     def eta_display(self) -> str | None:
@@ -565,7 +633,7 @@ class PublicSnapshotRow:
         upper = _clean_float(context.get("upper"))
         if lower is None or upper is None:
             return None
-        return f"Scouting score range {lower:.1f}-{upper:.1f}"
+        return f"VC Scout grade range {lower:.1f}-{upper:.1f}"
 
     @property
     def uncertainty_driver_items(self) -> tuple[dict[str, str], ...]:

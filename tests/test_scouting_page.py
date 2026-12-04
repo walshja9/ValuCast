@@ -121,8 +121,9 @@ def test_prospect_player_detail_surfaces_scouting_and_role_context(monkeypatch):
     html = response.data.decode("utf-8")
 
     assert response.status_code == 200
-    assert html.count('<h4>Opportunity <a href="/methodology#opportunity"') == 1
-    assert html.index("The contact rate improved.") < html.index("<h4>Opportunity") < html.index("123 PA")
+    opportunity = '<h4><a href="/methodology#opportunity" aria-label="How ValuCast assesses opportunity">Opportunity</a></h4>'
+    assert html.count(opportunity) == 1
+    assert html.index("The contact rate improved.") < html.index(opportunity) < html.index("123 PA")
     assert 'href="/scouting' not in html
     assert "Peak Outlook" not in html
     assert "<b>Ceiling scenario</b>" not in html
@@ -178,8 +179,8 @@ def test_prospect_card_renders_vc_rank_trend_block():
     html = response.data.decode("utf-8")
 
     assert response.status_code == 200
-    # AUDIT: VC Rank Trend -> Scouting rank trend; the archived numbers are model ranks.
-    assert "Scouting rank trend" in html
+    # The dated series is the model's scouting order.
+    assert "VC Scout rank trend" in html
     assert "vc-rank-trend-spark" in html          # the SVG sparkline rendered
     assert "vc-rank-trend-line" in html           # the polyline path rendered
     assert "Best #1 (Jun 18)" in html             # caption anchors on the #1 peak
@@ -202,5 +203,5 @@ def test_prospect_card_survives_missing_rank_history_artifact(monkeypatch):
 
     assert response.status_code == 200
     # AUDIT: the renamed scouting-history block still hides when history is unavailable.
-    assert "Scouting rank trend" not in html
+    assert "VC Scout rank trend" not in html
     assert "vc-rank-trend-spark" not in html

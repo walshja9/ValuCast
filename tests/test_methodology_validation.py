@@ -36,7 +36,7 @@ class TestMethodologyValidation(unittest.TestCase):
         generated = date.fromisoformat(self.art["generated_at"][:10])
         self.assertIn(f"Scorecard generated {generated:%b} {generated.day}, {generated.year}", self.html)
         self.assertIn("At a glance", self.html)
-        self.assertIn("Prospect Rank v1", self.html)
+        self.assertIn("How VC Scout grades prospects", self.html)
         self.assertIn("<details", self.html)
         self.assertIn("Under the hood", self.html)
         self.assertIn("Model equations", self.html)
@@ -44,12 +44,13 @@ class TestMethodologyValidation(unittest.TestCase):
 
     def test_prospect_value_order_and_tail_copy(self):
         flat = " ".join(self.html.split())
-        self.assertIn("The prospect board is ranked by dynasty value", flat)
-        self.assertIn("the scouting score and rank stay on each card", flat)
+        self.assertIn("The Prospects board opens in <strong>VC Scout rank</strong> order", flat)
+        self.assertIn("Dynasty Prospect Rank (5×5)", flat)
+        self.assertIn("His fantasy rank among all players, majors and minors.", flat)
         self.assertIn("steeper slope measured on organization lists from 2010-2017", flat)
         self.assertIn("checked to about rank 900", flat)
         self.assertIn("Deeper ranks continue that slope.", flat)
-        self.assertIn("produces the scouting score and rank shown on each card", flat)
+        self.assertIn("The VC Scout grade is a 0–100 statistical assessment of MLB potential", flat)
         self.assertNotIn("The prospect board keeps its own order and score", flat)
         self.assertNotIn("marked extrapolated", flat)
         self.assertNotIn("organisation", flat)
@@ -219,12 +220,9 @@ class TestMethodologyValidation(unittest.TestCase):
 
     def test_prospect_rank_v1_explains_scoring_boundary(self):
         flat = " ".join(self.html.split())
-        # AUDIT: The Prospects board is no longer described as ordered by the model itself;
-        # the model produces the scouting score and rank shown on each card. The old phrases
-        # "Top prospects are generated" and "universal prospect board" were removed from the copy.
-        self.assertIn("produces the scouting score and rank shown on each card", flat)
+        self.assertIn("The VC Scout grade is a 0–100 statistical assessment of MLB potential", flat)
         self.assertIn("eligible prospect universe", flat)
-        self.assertIn("assign scouting ranks", flat)
+        self.assertIn("assign VC Scout ranks", flat)
         self.assertIn("current performance", flat)
         self.assertIn("age/level context", flat)
         self.assertIn("draft/signing investment", flat)
@@ -232,11 +230,8 @@ class TestMethodologyValidation(unittest.TestCase):
         self.assertIn("historical outcome", flat)
         self.assertIn("not by name", flat)
         self.assertIn("Category Fit", flat)
-        self.assertIn("does not generate the public", flat)
-        self.assertIn("outside dynasty rankings", self.html)
-        self.assertIn("outside values", self.html)
-        self.assertIn("public prospect rankings", self.html)
-        self.assertIn("comparison context only", self.html)
+        self.assertIn("each format's league-fit rank compares players within their hitter or pitcher group", flat)
+        self.assertIn("Outside dynasty rankings, values and prospect rankings provide comparison context", flat)
         self.assertIn("applied by rule, not by name", self.html)
 
     # P1 repair: the worked example is COMPUTED from the real params (drift-proof),

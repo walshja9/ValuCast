@@ -7,10 +7,17 @@
     {% if r1 and r2 %}
     {% set c1 = r1.confidence if r1.confidence is mapping else {'level': r1.confidence} %}
     {% set c2 = r2.confidence if r2.confidence is mapping else {'level': r2.confidence} %}
+    {% if mode == 'prospects' %}
+    {% set first = prospect_valuation.rows.get(r1.id, {}) %}{% set second = prospect_valuation.rows.get(r2.id, {}) %}
+    {% set v1, v2 = first.get('value'), second.get('value') %}
+    {% set rank1, rank2 = first.get('overall'), second.get('overall') %}
+    {% set prospect1, prospect2 = first.get('rank'), second.get('rank') %}
+    {% else %}
     {% set v1 = r1.value_for(active_preset) if active_preset and r1.value_for is defined else r1.dynasty_value %}
     {% set v2 = r2.value_for(active_preset) if active_preset and r2.value_for is defined else r2.dynasty_value %}
     {% set rank1 = preset_rank_by_id.get(r1.id, r1.dynasty_rank) %}
     {% set rank2 = preset_rank_by_id.get(r2.id, r2.dynasty_rank) %}
+    {% endif %}
     <table class="compare-table">
         <thead>
             <tr>
@@ -26,9 +33,12 @@
             </tr>
         </thead>
         <tbody>
-            {{ pair('Dynasty Value', v1, v2, fmt='%.1f') }}
+            {{ pair('Dynasty Value (' ~ prospect_valuation.label ~ ')' if mode == 'prospects' else 'Dynasty Value', v1, v2, fmt='%.1f') }}
             {{ pair('Overall Dynasty Rank', rank1, rank2, lower=true) }}
-            {% if mode == 'prospects' %}{{ pair('Prospect Rank', r1.prospect_rank, r2.prospect_rank, lower=true) }}{% endif %}
+            {% if mode == 'prospects' %}
+                {{ pair('VC Scout rank', r1.scouting_rank|default(none), r2.scouting_rank|default(none), lower=true) }}
+                {{ pair('Dynasty Prospect Rank (' ~ prospect_valuation.label ~ ')', prospect1, prospect2, lower=true) }}
+            {% endif %}
             {{ position(r1, r2, listed_position_ranks) }}
             {{ pair('Age', r1.age, r2.age, lower=true, title='Age on the board date. MLB values use age on June 30, ' ~ (target_season if preseason else served_season) ~ '.') }}
             {% if mode == 'prospects' %}

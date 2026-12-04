@@ -330,11 +330,12 @@ class TestPlayerCardDecisionHierarchy(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         body = response.data.decode()
         self.assertTrue(row.has_peak_projection)
-        self.assertIn('<h4>Skill <a href="/methodology#skill"', body)
+        self.assertIn('<h4><a href="/methodology#skill" aria-label="How ValuCast measures skill">Skill</a></h4>', body)
+        self.assertNotIn('class="detail-section prospect-profile-card"', body)
         evidence = app_module._artifact_context_for_row(row)
         has_opportunity = bool(evidence.get("role_profile") or evidence.get("call_up")
                                or (evidence.get("recent_form") or {}).get("momentum_label"))
-        self.assertEqual(body.count('<h4>Opportunity <a href="/methodology#opportunity"'), int(has_opportunity))
+        self.assertEqual(body.count('<h4><a href="/methodology#opportunity"'), int(has_opportunity))
         self.assertIn("<h4>Confidence</h4>", body)
         self.assertIn(
             "scouting reference only, never used in ValuCast rank or value",
@@ -712,7 +713,15 @@ class TestDynastyMode(unittest.TestCase):
                 for mode in ("dd_dynasty", "prospects"):
                     with self.subTest(phase=label, mode=mode):
                         html = self.client.get(f"/rankings?mode={mode}").data.decode("utf-8")
-                        self.assertIn(header, html)
+                        header_row = re.search(r"<thead>\s*<tr>(.*?)</tr>", html, re.S)
+                        player_row = re.search(r'<tr class="player-row\b[^"]*"[^>]*>(.*?)</tr>', html, re.S)
+                        self.assertIsNotNone(header_row)
+                        self.assertIsNotNone(player_row)
+                        header_classes = re.findall(r'<th class="(col-[\w-]+)', header_row[1])
+                        cell_classes = re.findall(r'<td class="(col-[\w-]+)', player_row[1])
+                        self.assertEqual(header_classes.index("col-age"), cell_classes.index("col-age"))
+                        self.assertIn('data-sort-field="age"', header_row[1])
+                        self.assertIn(header, header_row[1])
 
     def test_dynasty_compare_age_label_states_the_basis(self):
         # V9: MLB dynasty values use the June 30 seasonal age.
@@ -778,7 +787,9 @@ class TestDynastyMode(unittest.TestCase):
         if not dd_store.is_available:
             self.skipTest("DD feed not available")
         response = self.client.get("/?mode=prospects")
-        self.assertIn(b"P#", response.data)
+        html = response.get_data(as_text=True)
+        self.assertLess(html.index('aria-label="Order by VC Scout rank"'),
+                        html.index('aria-label="Order by Dynasty Prospect Rank (5×5)"'))
 
     def test_prospects_count_copy(self):
         from app import dd_store

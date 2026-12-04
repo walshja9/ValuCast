@@ -1,0 +1,16 @@
+{% set scout = row.scouting_rank|default(none) %}
+{% set fantasy = card_format_prospect_rank|default(none) %}
+{% set label = card_prospect_format_label|default(none) %}
+{# Display the note for a gap of at least 25 places between the two prospect ranks. #}
+{% if scout and fantasy and label and (scout - fantasy)|abs >= 25 and row.fantasy_rank_source is defined %}
+    {% set source = row.fantasy_rank_source(card_prospect_format|default(none), card_format_prospect_value|default(none)) %}
+    {% if source %}
+    <p class="profile-note prospect-rank-read">
+        {% if source == "mlb" %}
+        His fantasy rank uses his projected ten-year MLB value.{% if card_rank_projection_note|default(none) %} {{ card_rank_projection_note }}{% endif %}
+        {% else %}
+        His {{ label }} rank reflects what similarly ranked {{ "hitters" if source == "hitter" else "pitchers" }} have earned in fantasy leagues.
+        {% endif %}
+    </p>
+    {% endif %}
+{% endif %}

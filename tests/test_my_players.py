@@ -200,15 +200,15 @@ def test_custom_prospect_panel_uses_displayed_prospect_rank_not_sort_position():
     index, row = next(
         (index, row)
         for index, row in enumerate(board["dd_rows"], 1)
-        if row.prospect_rank != index and app_module._row_identity_key(row)
+        if row.scouting_rank is not None and row.scouting_rank != index and app_module._row_identity_key(row)
     )
 
     panel = app_module._my_players_context(
         args, [app_module._row_identity_key(row)]
     )["watch_rows"][0]
 
-    assert index != row.prospect_rank
-    assert panel["rank_label"] == f"#{row.prospect_rank}"
+    assert index != row.scouting_rank
+    assert panel["rank_label"] == f"#{row.scouting_rank}"
 
 
 def test_watch_controls_reject_malformed_feed_identities():

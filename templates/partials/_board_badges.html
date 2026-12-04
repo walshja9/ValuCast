@@ -1,7 +1,7 @@
 {% set hold_note = offseason_hold_note(row) %}
 {% if hold_note %}<span class="no-ros-badge" title="{{ hold_note }}">Injury hold</span>{% endif %}
 {% if mode == 'prospects' %}
-<span class="pos-rank">#{{ row.dynasty_rank }} overall</span>
+{% if overall_rank %}<span class="pos-rank">#{{ overall_rank }} overall</span>{% endif %}
 {% elif row.is_prospect and row.prospect_rank %}
 <span class="prospect-rank-badge">P#{{ row.prospect_rank }}</span>
 {% endif %}

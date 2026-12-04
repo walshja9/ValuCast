@@ -19,13 +19,15 @@
 {% from "partials/_card_numbers.html" import projections, value_breakdown with context %}
 {% from "partials/_card_board_context.html" import actions, tiles, neighbors %}
 {% from "partials/_mlb_images.html" import headshot with context %}
+{% import "partials/_prospect_rank_definitions.html" as rank_defs %}
 
 {% set confidence = row.confidence or {} %}
 {% set confidence_range = confidence.get('range') or {} %}
-{% set prospect_model_context = (row.context if row.context is defined else row.metadata.get('context')) or {} %}
-{% set scouting_rank = prospect_model_context.get('prospect_model_rank', row.prospect_rank) %}
-{% set scouting_score = row.prospect_score|default(row.dynasty_value) %}
-{% set card_value = row.dynasty_value if prospect_score_mode else headline_value|default(row.dynasty_value) %}
+{% set scouting_rank = row.scouting_rank|default(none) %}
+{% set draft_estimate_rank = row.draft_estimate_rank|default(none) %}
+{% set scouting_score = row.prospect_score|default(none) %}
+{% set format_label = card_prospect_format_label|default('5×5') %}
+{% set card_value = (card_format_prospect_value|default(row.prospect_fantasy_value|default(none)) if row.is_prospect else headline_value|default(row.dynasty_value)) %}
 <div style="--club:{{ team_info(row.team).color if row.team else 'var(--line-strong)' }}" class="player-detail night-game-card dynasty-detail {{ 'prospect-detail' if row.is_prospect else 'mlb-detail' }}">
     <div class="card-hero">
         {{ headshot(row.mlbam_id or row.id, row.name) }}
@@ -45,11 +47,6 @@
             {% if row.eta_display %}
             {% set headline_context.parts = headline_context.parts + ["ETA " ~ row.eta_display] %}
             {% endif %}
-            {% if row.is_prospect %}
-                {% if scouting_rank is number %}{% set headline_context.parts = headline_context.parts + ["Scouting rank #" ~ scouting_rank] %}{% endif %}
-                {% if scouting_score is number %}{% set headline_context.parts = headline_context.parts + ["Scouting score " ~ ("%.1f"|format(scouting_score))] %}{% endif %}
-                {% if prospect_score_mode and row.prospect_score_range_label %}{% set headline_context.parts = headline_context.parts + [row.prospect_score_range_label] %}{% endif %}
-            {% endif %}
             {% if headline_context.parts %}<span class="headline-context">{{ headline_context.parts | join(" · ") }}</span>{% endif %}
             <div class="card-context">
                 {% set display_tier = card_tier if prospect_score_mode or active_preset else row.tier or card_tier %}
@@ -58,13 +55,32 @@
             </div>
         </div>
         <div class="card-kpis">
-            <span class="headline-value"><span>{% if prospect_score_mode %}5×5 dynasty value{% else %}ValuCast Value <a href="/methodology#dynasty-value" class="value-explainer-link" title="The format-specific 0-100 fantasy decision score.">(?)</a>{% endif %}</span>{{ "%.1f"|format(card_value) if card_value is number else '—' }}</span>
-            {{ tiles(card_prospect_rank if prospect_score_mode else headline_rank, row.positions|first if row.positions else '', card_position_rank, card_dollars, prospect_score_mode, row.dynasty_rank) }}
+            <span class="headline-value"><span>{% if row.is_prospect %}{{ format_label }} dynasty value{% else %}ValuCast Value <a href="/methodology#dynasty-value" class="value-explainer-link" title="The format-specific 0-100 fantasy decision score.">(?)</a>{% endif %}</span>{{ "%.1f"|format(card_value) if card_value is number else '—' }}</span>
+            {% if row.is_prospect %}
+            {% set rank_tiles = [
+                ('VC Scout', 'VC Scout rank', scouting_rank, card_scout_pool_size, card_scout_pool_label, 'vc-scout-rank', rank_defs.vc_scout),
+                ('Dynasty Prospect (' ~ format_label ~ ')', 'Dynasty Prospect Rank (' ~ format_label ~ ')', card_format_prospect_rank|default(row.fantasy_prospect_rank), card_fantasy_pool_size, card_fantasy_pool_label, 'dynasty-prospect-rank', rank_defs.dynasty_prospect),
+                ('Overall Dynasty', 'Overall Dynasty rank', card_format_overall_rank|default(row.dynasty_rank), card_overall_pool_size, card_overall_pool_label, 'overall-dynasty-rank', rank_defs.overall_dynasty)
+            ] %}
+            <dl class="card-rank-tiles prospect-rank-tiles">
+                {% for title, full_label, rank, count, group, anchor, definition in rank_tiles %}
+                <div{% if anchor == 'overall-dynasty-rank' %} class="headline-rank"{% endif %}><dt><a href="/methodology#{{ anchor }}" aria-label="How {{ full_label }} works">{{ title }}</a></dt><dd>{{ '#' ~ rank if rank else '—' }}{% if rank and count %}<small class="rank-pool">of {{ '{:,}'.format(count) }} {{ group }}</small>{% endif %}</dd><dd class="rank-definition">{{ definition }}</dd></div>
+                {% endfor %}
+            </dl>
+            {% include "partials/_prospect_rank_explanation.html" %}
+            <p class="profile-note prospect-format-note">{{ rank_defs.format_note(format_label) }}</p>
+            <details class="mobile-rank-definitions">
+                <summary>Rank definitions</summary>
+                <dl>{% for title, full_label, rank, count, group, anchor, definition in rank_tiles %}<dt>{{ full_label }}</dt><dd>{{ definition }}</dd>{% endfor %}</dl>
+            </details>
+            {% else %}
+            {{ tiles(headline_rank, row.positions|first if row.positions else '', card_position_rank, card_dollars) }}
+            {% endif %}
         </div>
         <div class="profile-card-badges">
             {{ actions(row.id, row.name, card_watch_key, board_return_url, inline_card) }}
             {% if prospect_score_mode %}
-                <a class="player-share-link" data-metric="share_card" href="/prospects/player-card/{{ row.id }}" target="_blank" rel="noopener">Share graphic</a>
+                <a class="player-share-link" data-metric="share_card" href="/prospects/player-card/{{ row.id }}{% if card_prospect_format is defined and card_prospect_format != '5x5' %}?format={{ (card_prospect_format or 'custom')|urlencode }}{% endif %}" target="_blank" rel="noopener">Share graphic</a>
             {% else %}
                 <a class="player-share-link" data-metric="share_card" href="/dynasty/player-card/{{ row.id }}{% if player_share_query %}?{{ player_share_query }}{% endif %}" target="_blank" rel="noopener">Share graphic</a>
             {% endif %}
@@ -110,7 +126,7 @@
             <p class="scouting-card-read">{{ scouting_report.display_report or scouting_report.report }}</p>
             {% endif %}
             {% if role_profile or (recent_form and recent_form.momentum_label) or call_up %}
-            <h4>Opportunity <a href="/methodology#opportunity" aria-label="About opportunity" title="Projected playing time, role, and availability.">(?)</a></h4>
+            <h4><a href="/methodology#opportunity" aria-label="How ValuCast assesses opportunity">Opportunity</a></h4>
             <div class="stat-grid">
                 {% if role_profile and role_profile.projected_role_label %}
                 <div class="stat-item"><span class="stat-label">Projected Role</span><span class="stat-value">{{ role_profile.projected_role_label }}</span></div>
@@ -143,9 +159,6 @@
         <div class="detail-section">
             <h4>Prospect Profile</h4>
             <div class="stat-grid">
-                {% if row.prospect_rank is not none and not has_skill_card %}
-                <div class="stat-item"><span class="stat-label">P#</span><span class="stat-value">{{ row.prospect_rank }}</span></div>
-                {% endif %}
                 {% if row.level and not has_skill_card %}
                 <div class="stat-item"><span class="stat-label">Level</span><span class="stat-value">{{ row.card_level_label or row.level }}</span></div>
                 {% endif %}
@@ -165,7 +178,7 @@
         <div class="detail-section">
             <div class="prospect-profile-top">
                 <div>
-                    <h4>Skill <a href="/methodology#skill" aria-label="About skill" title="What his performance supports.">(?)</a></h4>
+                    <h4><a href="/methodology#skill" aria-label="How ValuCast measures skill">Skill</a></h4>
                     <p class="profile-note">
                         {{ profile_pool_label if profile_pool_label is defined else 'vs ValuCast prospect pool' }}
                         {% if row.sample_context_label %}<br><span class="sample-scope-note">{{ row.sample_context_label }}</span>{% endif %}
@@ -393,6 +406,10 @@
         {% endcall %}
 
         {% call card_section('Ranks and comparisons') %}
+            {% if draft_estimate_rank %}<div class="stat-item"><span class="stat-label">Draft estimate</span><span class="stat-value">#{{ draft_estimate_rank }}</span><span class="profile-note">His draft position supplies a provisional rank.</span></div>{% endif %}
+            {% if card_position_rank %}<div class="stat-item"><span class="stat-label">{{ row.positions|first|default('Position', true) }} rank</span><span class="stat-value">#{{ card_position_rank }}</span></div>{% endif %}
+            {% if card_dollars is number %}<div class="stat-item"><span class="stat-label"><a href="/methodology#auction-value">Auction</a></span><span class="stat-value">${{ card_dollars|round|int }}</span></div>{% endif %}
+            {% if scouting_score is number %}<div class="stat-item"><span class="stat-label">VC Scout grade</span><span class="stat-value">{{ "%.1f"|format(scouting_score) }}/100</span><span class="profile-note">A higher grade means stronger MLB potential.</span></div>{% endif %}
             {% if row.attribution_components or row.uncertainty_note %}
             <section class="attribution-under-hood compact-context-details">
                 {% if not row.why_rank_chips %}<span class="profile-card-kicker">How ValuCast graded him</span>{% endif %}
@@ -411,7 +428,7 @@
                 {% endif %}
                 {% if row.uncertainty_note %}
                 <div class="attribution-range">
-                    <span class="attribution-range-label">Scouting score uncertainty</span>
+                    <span class="attribution-range-label">VC Scout grade uncertainty</span>
                     <p class="sample-context-note">{{ row.uncertainty_note }}</p>
                     {% if row.uncertainty_driver_items %}
                     <div class="uncertainty-driver-row">
@@ -426,8 +443,8 @@
             {% endif %}
         {% if format_ranks is defined and format_ranks %}
         <div class="detail-section format-ranks-section">
-            <div class="format-ranks" aria-label="Scouting ranks by format">
-                <span class="format-ranks-label">Scouting ranks by format</span>
+            <div class="format-ranks" aria-label="Fantasy ranks within role by format">
+                <span class="format-ranks-label">Fantasy ranks within role by format</span>
                 {% for item in format_ranks %}
                 <span class="format-rank"><b>{{ item.label }}</b><span class="fr-num">#{{ item.rank }}</span> <span class="fr-total">/ {{ item.total_label }}</span></span>
                 {% endfor %}
@@ -478,14 +495,14 @@
         <div class="detail-section vc-rank-trend-card">
             <div class="prospect-profile-top">
                 <div>
-                    <span class="profile-card-kicker">Scouting rank</span>
-                    <h4>Scouting rank trend</h4>
-                    <p class="profile-note">scouting rank over time &middot; ranks are relative (survive score re-baselines) &middot; display context</p>
+                    <span class="profile-card-kicker">VC Scout rank</span>
+                    <h4>VC Scout rank trend</h4>
+                    <p class="profile-note">VC Scout rank over time &middot; ranks are relative (survive score re-baselines) &middot; display context</p>
                 </div>
             </div>
             <svg class="vc-rank-trend-spark" viewBox="0 0 {{ vc_rank_trend.view_w }} {{ vc_rank_trend.view_h }}"
                  preserveAspectRatio="none" role="img"
-                 aria-label="Scouting rank trend: best #{{ vc_rank_trend.best_rank }} on {{ editorial_date(vc_rank_trend.best_date) }}, now #{{ vc_rank_trend.latest_rank }}">
+                 aria-label="VC Scout rank trend: best #{{ vc_rank_trend.best_rank }} on {{ editorial_date(vc_rank_trend.best_date) }}, now #{{ vc_rank_trend.latest_rank }}">
                 <polyline class="vc-rank-trend-line" points="{{ vc_rank_trend.points }}" fill="none" vector-effect="non-scaling-stroke" />
                 <circle class="vc-rank-trend-dot" cx="{{ vc_rank_trend.dot_x }}" cy="{{ vc_rank_trend.dot_y }}" r="3" />
             </svg>
@@ -575,7 +592,7 @@
             <div class="source-summary">
                 {% if scouting_rank is not none %}
                 <div class="source-summary-item dd-rank-view">
-                    <span class="stat-label">Scouting rank</span>
+                    <span class="stat-label">VC Scout rank</span>
                     <span class="source-summary-rank">#{{ scouting_rank }}</span>
                 </div>
                 {% endif %}

@@ -1,0 +1,6 @@
+{% set vc_scout = "Our scouting take on the real-life player. No fantasy scoring involved." %}
+{% set dynasty_prospect = "His fantasy rank among prospects." %}
+{% set overall_dynasty = "His fantasy rank among all players, majors and minors." %}
+{% macro format_note(label='5×5') -%}
+{% if label == '5×5' %}Fantasy ranks shown for standard 5×5, the default for category leagues.{% elif label == 'Custom' %}Fantasy ranks are unavailable for this custom format.{% else %}Fantasy ranks shown for {{ label }}.{% endif %}{% if label != 'Custom' %} They can shift with your league’s settings.{% endif %}
+{%- endmacro %}

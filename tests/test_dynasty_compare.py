@@ -88,6 +88,22 @@ def test_base_and_prospect_comparisons_respect_their_universe(board, monkeypatch
     for mode, left in [("prospects", a.id), ("prospects", extra_leg.id),
                        ("dd_dynasty", excluded.id), ("dd_dynasty", "unknown")]:
         assert "One or both players not found." in compare(client, left, second.id, mode=mode)
-    html = compare(client, first.id, second.id, mode="prospects", search="Prospect B", preset="points")
+    html = compare(client, first.id, second.id, mode="prospects", search="Prospect B")
     assert cells(html, "Overall Dynasty Rank") == ["203", "204"]
-    assert cells(html, "Prospect Rank") == ["203", "204"]
+    assert cells(html, "Dynasty Prospect Rank (5×5)") == ["203", "204"]
+    # Disabling format prices cannot put standard numbers under a Points label.
+    from html import unescape
+    html = unescape(compare(client, first.id, second.id, mode="prospects", preset="points"))
+    assert cells(html, "Dynasty Value (Points)") == ["—", "—"]
+    assert cells(html, "Overall Dynasty Rank") == ["—", "—"]
+    assert cells(html, "Dynasty Prospect Rank (Points)") == ["—", "—"]
+
+
+def test_prospect_compare_uses_the_same_two_way_role_as_the_format_board(board):
+    client, rows = board
+    first, second, alternate = rows[202:205]
+    alternate.value_by_preset["points"] = 45.0
+    params = dict(mode="prospects", format="points", rank_by="fantasy")
+    assert "One or both players not found." in compare(client, first.id, second.id, **params)
+    html = compare(client, alternate.id, second.id, search="Prospect B", **params)
+    assert cells(html, "Dynasty Value (Points)") == ["45.0", "10.0"]
