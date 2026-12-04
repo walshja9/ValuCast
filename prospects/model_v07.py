@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from prospects.rank_v1 import ARTIFACT_PATH as RANK_V1_PATH
+from prospects.slot_start import SLOT_ONLY_SOURCE
 
 ROOT = Path(__file__).resolve().parents[1]
 ARTIFACT_PATH = ROOT / "data" / "models" / "valucast_prospect_model_v0_7.json"
@@ -323,7 +324,10 @@ def build_model_v07_preview(
     generated = generated_at or rank_payload.get("generated_at") or datetime.now(
         timezone.utc
     ).isoformat()
-    candidates = [_feature_row(row) for row in rank_payload.get("board") or []]
+    candidates = [
+        _feature_row(row) for row in rank_payload.get("board") or []
+        if row.get("score_source") != SLOT_ONLY_SOURCE
+    ]
     top_limit = min(200, len(candidates))
     factual_coverage = _coverage_rate(candidates, "factual_current_context", top_limit)
     availability_coverage = _coverage_rate(candidates, "availability_context", top_limit)

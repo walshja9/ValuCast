@@ -171,3 +171,32 @@ def test_model_v07_validator_rejects_live_feed_claim(tmp_path):
     _, problems = validate_model_v07(artifact_path)
 
     assert "source_policy.feeds_live_rank must be false" in problems
+
+
+def test_draft_estimate_is_excluded_from_all_challenger_comparisons():
+    modeled = [_row(rank) for rank in range(2, 202)]
+    modeled[0].pop("score_source")  # Legacy ranks need no type marker.
+    estimate = {"rank": 1, "score_source": "draft_slot_only", "score": None}
+
+    control = build_model_v07_preview(_rank_payload(modeled))
+    result = build_model_v07_preview(_rank_payload([estimate, *modeled]))
+
+    assert result["input_artifacts"]["ranked_count"] == 201
+    for key in ("candidates", "validation", "bucket_comparison"):
+        assert result[key] == control[key]
+    assert result["candidates"][-1]["rank_v1_rank"] == 201
+
+
+def test_modeled_player_without_a_score_still_fails_validation(tmp_path):
+    modeled = _row(2)
+    modeled["score"] = None
+    estimate = {"rank": 1, "score_source": "draft_slot_only", "score": None}
+    payload = build_model_v07_preview(_rank_payload([estimate, modeled]))
+    path = tmp_path / "model-v07.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+
+    _, problems = validate_model_v07(path)
+
+    assert payload["validation"]["candidate_count"] == 1
+    assert "candidate 1 v0_7_shadow_score is required" in problems
+    assert "candidate 1 v0_7_delta_vs_rank_v1 is required" in problems
