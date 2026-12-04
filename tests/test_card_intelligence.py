@@ -1076,7 +1076,7 @@ class TestCardIntelligenceUI(unittest.TestCase):
             self.assertEqual(response.status_code, 200)
             self.assertIn(b'data-eta="2027"', response.data)
             self.assertIn(b'ETA 2027', response.data)
-            self.assertIn(b'class="col-prospect-context" colspan="5"', response.data)
+            self.assertIn(b'<th class="col-prospect-context">Prospect profile</th>', response.data)
             self.assertNotIn(b'class="cutoff-row"', response.data)
             self.assertIn(b'class="movers-strip"', response.data)
 
@@ -1108,7 +1108,7 @@ class TestCardIntelligenceUI(unittest.TestCase):
         self.assertIn(b"shape is more solid than explosive", response.data)
         self.assertIn(b"latest MiLB sample", response.data)
         self.assertNotIn(b"open question", response.data.lower())
-        self.assertIn(b'class="prospect-profile-bar"', response.data)
+        self.assertIn(b'class="pct-row"', response.data)
         self.assertNotIn(b'class="pct-rail"', response.data)
         self.assertIn(b"hitter pool", response.data)
         self.assertIn(b"100+ PA", response.data)

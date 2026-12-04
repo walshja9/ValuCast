@@ -1,22 +1,23 @@
-{% macro projection_table(rows, heading='') %}
+{% macro projection_table(rows, pitching, heading='') %}
+{% set volume = 'IP' if pitching else 'PA' %}
+{% set defaults = ['K','QS','SV','HLD','ERA','WHIP','K_BB'] if pitching else ['HR','R','RBI','SB','AVG','OBP','SLG','OPS'] %}
+{% set selected = projection_format.get('pcats' if pitching else 'cats', defaults) if projection_format else defaults %}
 {% set keys = namespace(all=[]) %}
-{% for key in ['PA','IP','HR','R','RBI','SB','AVG','OBP','SLG','OPS','K','QS','SV','HLD','ERA','WHIP','K_BB'] %}
-    {% if rows|map(attribute=1)|select|selectattr(key, 'defined')|list %}{% set keys.all = keys.all + [key] %}{% endif %}
-{% endfor %}
-{% for label, stats in rows if stats %}
-    {% for key in stats if key not in keys.all and key not in ['TB','NSB','G','GDP','IBB','SH','SF','HBP','GS'] %}
+{% set seasons = rows|map(attribute=1)|select|list %}
+{% for key in ([volume] + selected|list)|unique %}
+    {% if seasons|selectattr(key, 'defined')|list or (key == 'K_BB' and seasons|selectattr('K', 'defined')|selectattr('BB', 'defined')|list) %}
         {% set keys.all = keys.all + [key] %}
-    {% endfor %}
+    {% endif %}
 {% endfor %}
 {% if keys.all %}
 {% if heading %}<h5>{{ heading }}</h5>{% endif %}
 <div class="projection-scroll{{ ' two-way-stats' if heading }}" tabindex="0" role="region" aria-label="{{ heading or 'Season' }} projections and actual statistics">
 <table class="projection-comparison">
-    <thead><tr><th scope="col">Season</th>{% for key in keys.all %}<th scope="col">{{ key|replace('_','/') }}</th>{% endfor %}</tr></thead>
+    <thead><tr><th scope="col">Season</th>{% for key in keys.all %}<th scope="col">{{ 'SV+HLD' if key == 'SV_HLD' else key|replace('_','/') }}</th>{% endfor %}</tr></thead>
     <tbody>{% for label, stats in rows if stats %}
         <tr><th scope="row">{{ label }}</th>
             {% for key in keys.all %}
-            {% set value = strikeout_walk_ratio(stats) if key == 'K_BB' and key in stats else stats.get(key) %}
+            {% set value = strikeout_walk_ratio(stats) if key == 'K_BB' else stats.get(key) %}
             <td data-stat="{{ key }}">{% if value is none %}—{% elif key in ['AVG','OBP','SLG','OPS','ISO'] %}{{ ('%.3f'|format(value)).lstrip('0') }}{% elif key in ['ERA','WHIP','K_BB','K_9','BB_9'] %}{{ '%.2f'|format(value) }}{% elif value is number %}{{ '%.1f'|format(value) if key == 'IP' else value|round|int }}{% else %}{{ value }}{% endif %}</td>
             {% endfor %}
         </tr>
@@ -26,17 +27,20 @@
 {% endif %}
 {% endmacro %}
 
-{% macro projections(projected, actual, ros, split, actual_split, ros_split, target, season) %}
+{% macro projections(projected, actual, ros, split, actual_split, ros_split, target, season, pitching) %}
 {% if projected or actual or ros %}
 <section class="detail-section season-comparison">
     <h4>Projection and last season</h4>
     {% set labels = [(target ~ ' projected') if target else 'Projected', (season ~ ' actual') if season else 'Actual', 'Rest-of-Season Projection (Steamer)'] %}
-    {% if split and split.hitting and split.pitching %}
+    {% set splits = [split, actual_split, ros_split]|select|list %}
+    {% set has_hitting = splits|map(attribute='hitting')|select|list %}
+    {% set has_pitching = splits|map(attribute='pitching')|select|list %}
+    {% if has_hitting and has_pitching %}
         {% for side in ['hitting', 'pitching'] %}
-            {{ projection_table([(labels[0], split[side]), (labels[1], actual_split[side] if actual_split else none), (labels[2], ros_split[side] if ros_split else none)], side|title) }}
+            {{ projection_table([(labels[0], split[side] if split else none), (labels[1], actual_split[side] if actual_split else none), (labels[2], ros_split[side] if ros_split else none)], side == 'pitching', side|title) }}
         {% endfor %}
     {% else %}
-        {{ projection_table([(labels[0], projected), (labels[1], actual), (labels[2], ros)]) }}
+        {{ projection_table([(labels[0], projected), (labels[1], actual), (labels[2], ros)], has_pitching if has_hitting or has_pitching else pitching) }}
     {% endif %}
     <p class="profile-note"><strong>Opportunity:</strong> PA/IP show projected playing time. If role or availability is absent, ValuCast has not rated it.</p>
 </section>

@@ -10,7 +10,7 @@ from web.public_snapshot_models import PublicSnapshotRow
 
 
 def card(scout=108, rank=10, preset="5x5", selected=44.09, role="hitter", trace=None, source="prospect_model_v0_6",
-         projection_note="His dynasty rank includes his MLB projection of 8 home runs in 303 plate appearances in 2027."):
+         projection_note="His 2027 projection is 8 home runs in 303 plate appearances."):
     if trace is None:
         trace = {
             "method": "v10_1_prospect_rank_curve", "rank": scout, "role": role,
@@ -33,14 +33,15 @@ def card(scout=108, rank=10, preset="5x5", selected=44.09, role="hitter", trace=
         return ""
     assert len(re.findall(r"<p\b", html)) == 1 and 'prospect-rank-read' in html
     text = " ".join(re.sub(r"<[^>]*>", " ", html).split())
-    assert text.count(".") == 1 and not any(x in text for x in ("44.09", "20.84", "grade", "curve"))
+    assert not any(x in text for x in ("44.09", "20.84", "grade", "curve"))
     return text
 
 
 def test_salas_style_mlb_lift_and_opposite_rank_direction():
-    assert "8 home runs in 303 plate appearances in 2027" in card()
+    basis = "His fantasy rank uses his projected ten-year MLB value."
+    assert card() == f"{basis} His 2027 projection is 8 home runs in 303 plate appearances."
     assert card(scout=3, rank=31) == card()
-    assert card(projection_note=None) == ""
+    assert card(projection_note=None) == basis
 
 
 @pytest.mark.parametrize(("preset", "role", "stats", "expected"), [
@@ -55,7 +56,7 @@ def test_future_stat_matches_role_format_and_season(monkeypatch, preset, role, s
     pool = site.PlayerPool.HITTER if role == "hitter" else site.PlayerPool.STARTER
     match = NS(metadata={"mlbam_id": 42}, pool=pool, stats=stats)
     assert site._prospect_mlb_projection_note(row, [match], {"format": preset}) == (
-        f"His dynasty rank includes his MLB projection of {expected} in 2027.")
+        f"His 2027 projection is {expected}.")
     # A matching name, wrong role, or ambiguous identity cannot supply the projected numbers.
     wrong_id = NS(metadata={"mlbam_id": 24}, pool=pool, stats=stats)
     wrong_role = NS(metadata=match.metadata, pool=site.PlayerPool.RELIEVER if role == "hitter" else site.PlayerPool.HITTER, stats=stats)

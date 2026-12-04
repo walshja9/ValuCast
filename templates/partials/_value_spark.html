@@ -34,7 +34,7 @@
         <span class="fc-now">now <strong>{{ spark.last_value }}</strong></span>
     </div>
 </div>
-{% else %}
+{% elif not inline_card %}
 <section class="detail-section short-value-history">
     <h4>Value trend</h4>
     <p>{% if row.is_prospect and not prospect_curve_history %}Comparable daily dynasty values are unavailable for this player in this format.{% elif not prospect_score_mode and active_preset and active_preset != '5x5' %}Daily value history is unavailable for this scoring preset.{% else %}{% if spark and spark.min == spark.max %}Flat at {{ spark.last_value }}. {% elif history_is_flat and card_value is number %}Flat at {{ '%.1f'|format(card_value) }}. {% endif %}The chart appears once there are 7 days of history to draw.{% endif %}</p>

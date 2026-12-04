@@ -155,7 +155,7 @@ class PublicSnapshotRow:
         return raw if type(raw) is int and raw > 0 else None
 
     @property
-    def _draft_only(self) -> bool:
+    def is_draft_slot_only(self) -> bool:
         return (
             self.metadata.get("score_source") == "draft_slot_only"
             or self.context.get("prospect_model_score_source") == "draft_slot_only"
@@ -169,13 +169,13 @@ class PublicSnapshotRow:
 
     @property
     def scouting_rank(self) -> int | None:
-        if not self.is_prospect or self._draft_only:
+        if not self.is_prospect or self.is_draft_slot_only:
             return None
         return self._recorded_rank("prospect_model_rank") or (self.prospect_rank if self._legacy_scouting_order else None)
 
     @property
     def draft_estimate_rank(self) -> int | None:
-        return self._recorded_rank("draft_slot_rank") if self.is_prospect and self._draft_only else None
+        return self._recorded_rank("draft_slot_rank") if self.is_prospect and self.is_draft_slot_only else None
 
     @property
     def fantasy_prospect_rank(self) -> int | None:
@@ -215,7 +215,7 @@ class PublicSnapshotRow:
 
     @property
     def prospect_score(self) -> float | None:
-        if not self.is_prospect or self._draft_only:
+        if not self.is_prospect or self.is_draft_slot_only:
             return None
         return self.context.get(
             "prospect_model_score", self.value if self.value_source in _RAW_PROSPECT_SCORE_SOURCES else None,

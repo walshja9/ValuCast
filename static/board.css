@@ -1,16 +1,16 @@
 /* Board geometry shared by the full page and its HTMX table replacements. */
-html[data-vc-shell] main:has(#league-setup) { max-width: none; padding: 0 20px 2rem; }
+html[data-vc-shell] main:has(#league-setup) { padding-block: 0 2rem; }
 .game-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding-block: 8px; }
 #league-setup .game-toolbar h1 { margin: 0; padding: 0; border: 0; color: var(--ink); font: 800 26px/1 var(--font-body); font-stretch: 72%; text-transform: uppercase; }
 .game-toolbar h1::after { content: none; }
 .game-toolbar .board-league { text-align: left; padding: 3px 0; background: transparent; color: var(--muted); border: 0; border-bottom: 1px dashed var(--line-strong); font: 500 13px/1.2 var(--font-body); cursor: pointer; }
-.game-toolbar fieldset { display: flex; align-items: center; gap: 3px; padding: 0; margin: 0; border: 0; }
-.game-toolbar .pool-btn { margin: 0; padding: 0; border: 0; background: none; }
-.game-toolbar .pool-btn span, .game-toolbar .toolbar-filters-btn {
+.game-toolbar fieldset, #toolbar-secondary .board-positions { display: flex; align-items: center; gap: 3px; padding: 0; margin: 0; border: 0; }
+.game-toolbar .pool-btn, .board-positions .pool-btn { margin: 0; padding: 0; border: 0; background: none; }
+.game-toolbar .pool-btn span, .board-positions .pool-btn span, .game-toolbar .toolbar-filters-btn {
     display: inline-flex; min-height: 26px; padding: 3px 8px; align-items: center; justify-content: center;
     font: 600 12px/1 var(--font-body); border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--muted); cursor: pointer;
 }
-.game-toolbar .pool-btn input:checked + span { background: var(--raise); color: var(--ink); border-color: var(--line-strong); }
+.game-toolbar .pool-btn input:checked + span, .board-positions .pool-btn input:checked + span { background: var(--raise); color: var(--ink); border-color: var(--line-strong); }
 .game-toolbar .board-pools { gap: 0; }
 .game-toolbar .board-pools span { border-radius: 0; }
 .game-toolbar .board-pools label:first-child span { border-radius: 5px 0 0 5px; }
@@ -20,7 +20,7 @@ html[data-vc-shell] main:has(#league-setup) { max-width: none; padding: 0 20px 2
 #league-setup #toolbar-secondary:not(.open) { display: none; }
 #league-setup #toolbar-secondary.open { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 8px; padding: 8px; border: 1px solid var(--line); background: var(--surface); }
 #league-setup #toolbar-secondary.open #preset-value-panel { display: block; }
-#league-setup #rankings-container { border: 0; padding: 0; margin: 0; box-shadow: none; background: var(--bg); overflow-x: auto; }
+#league-setup #rankings-container { border: 0; padding: 0; margin: 0; box-shadow: none; background: var(--bg); overflow: visible; }
 #league-setup .results-meta { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 12px; margin: 0; padding: 1px 0 3px; color: var(--muted); font: 500 11px/1.25 var(--font-body); }
 #league-setup .results-meta .board-publication-status { margin: 0; font: inherit; color: var(--muted); }
 #league-setup .results-meta .board-publication-status summary { min-height: 0; }
@@ -31,7 +31,7 @@ html[data-vc-shell] main:has(#league-setup) { max-width: none; padding: 0 20px 2
 #league-setup .board-badges { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font: 500 10px/1.1 var(--font-body); }
 #league-setup .board-badges:empty { display: none; }
 #league-setup #rankings-container .game-board {
-    width: 100%; min-width: 900px; table-layout: fixed; border-collapse: collapse; margin: 0; border: 0; border-radius: 0; box-shadow: none; background: var(--bg);
+    width: 100%; min-width: min(900px, calc(var(--non-name-width) + 320px)); table-layout: fixed; border-collapse: collapse; margin: 0; border: 0; border-radius: 0; box-shadow: none; background: var(--bg);
 }
 #rankings-container .game-board > thead > tr > th {
     position: static; white-space: nowrap; height: 29px; padding: 2px 5px; border: 0; border-block: 1px solid var(--line);
@@ -60,7 +60,9 @@ html[data-vc-shell] main:has(#league-setup) { max-width: none; padding: 0 20px 2
 }
 #rankings-container .prospect-board td.col-fantasy-rank { text-align: right; font-variant-numeric: tabular-nums; }
 #rankings-container .game-board > thead .col-watch { width: 30px; }
-#rankings-container .game-board > thead .col-name { width: 17%; padding-left: 24px; }
+#rankings-container .game-board > thead .col-name { width: auto; padding-left: 24px; }
+#rankings-container .game-board > thead .col-cat { width: 72px; }
+#rankings-container .game-board > thead :is(.col-production,.col-prospect-context) { width: var(--production-width); }
 #rankings-container .game-board > thead .col-pos { width: 80px; }
 #rankings-container .game-board > thead .col-team { width: 78px; }
 #rankings-container .game-board > thead .col-age { width: 42px; }
@@ -95,6 +97,10 @@ html[data-vc-shell] main:has(#league-setup) { max-width: none; padding: 0 20px 2
 .board-legend i { width: 100px; height: 8px; border-radius: 2px; background: linear-gradient(to right,color-mix(in srgb,var(--cold) 42%,transparent),transparent,color-mix(in srgb,var(--hot) 42%,transparent)); }
 #league-setup .game-board > tbody > .detail-row > td { padding: 0; }
 @media (min-width: 641px) {
+    .site-header[data-board-header]:has(.site-brand) { position: sticky; top: 0; }
+    .game-toolbar { position: sticky; top: 48px; z-index: 20; background: var(--bg); }
+    #rankings-container .game-board > thead { position: sticky; top: 0; }
+    body:has([data-board-header]) #rankings-container .game-board > thead { top: calc(48px + var(--toolbar-h, 44px)); }
     /* A collapsed detail row still occupies a table slot within its tier's rowspan. */
     #rankings-container .game-board > tbody > tr.detail-row[style*="none"] { display: table-row !important; height: 0; }
     #rankings-container .game-board > tbody > tr.detail-row[style*="none"] > td { padding: 0; border: 0; height: 0; line-height: 0; }
@@ -105,8 +111,8 @@ html[data-vc-shell] main:has(#league-setup) { max-width: none; padding: 0 20px 2
     html[data-vc-shell] main:has(#league-setup) { padding-inline: 0; }
     #league-setup .game-toolbar { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 2px 8px; padding: 3px 14px 4px; }
     #league-setup .game-toolbar h1 { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
-    .game-toolbar .board-pools { grid-area: 1 / 1; gap: 4px; }
-    #league-setup .game-toolbar .pool-btn span { min-height: 44px; border-radius: 4px; padding: 0 10px; font-size: 13px; }
+    .game-toolbar .board-pools { grid-area: 1 / 1; justify-self: start; gap: 4px; }
+    #league-setup :is(.game-toolbar, .board-positions) .pool-btn span { min-height: 44px; border-radius: 4px; padding: 0 10px; font-size: 13px; }
     .game-toolbar #board-filter { grid-area: 1 / 2; min-width: 44px; min-height: 44px; }
     .game-toolbar .board-league { grid-area: 2 / 1; min-height: 28px; justify-self: start; font-size: 12px; }
     .game-toolbar .board-date { grid-area: 2 / 2; font: 500 11px/1 var(--font-body); }
@@ -114,7 +120,7 @@ html[data-vc-shell] main:has(#league-setup) { max-width: none; padding: 0 20px 2
     .board-filter-panel .graphic-menu[open] { flex-basis: 100%; }
     .board-filter-panel .graphic-menu[open] .graphic-menu-list { position: static; width: fit-content; max-width: 100%; }
     #league-setup .game-toolbar .board-positions { display: none; }
-    #league-setup:has(#toolbar-secondary.open) .board-positions { display: flex; grid-column: 1 / -1; flex-wrap: wrap; }
+    #toolbar-secondary .board-positions { flex-wrap: wrap; flex-basis: 100%; min-width: 0; }
     #league-setup .results-meta { margin-inline: 14px; }
     #league-setup #rankings-container .game-board { display: block; min-width: 0; width: 100%; }
     #league-setup #rankings-container .game-board > thead { display: none; }
@@ -135,8 +141,10 @@ html[data-vc-shell] main:has(#league-setup) { max-width: none; padding: 0 20px 2
     .game-board .phone-face .mlb-headshot { width: 32px; height: 32px; }
     #league-setup .game-board .board-identity { display: block; flex: 1; min-width: 0; order: 1; white-space: nowrap; }
     #league-setup #rankings-container .game-board .col-name strong { font-size: 15px; }
-    .game-board .phone-meta,.game-board .phone-stats { overflow: hidden; text-overflow: ellipsis; font: 500 11.5px/1.25 var(--font-body); color: var(--muted); }
+    .game-board .phone-meta,.game-board .phone-stats { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 11.5px/1.25 var(--font-body); color: var(--muted); }
+    #league-setup #rankings-container .game-board .col-name :is(.phone-meta,.phone-stats) { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .game-board .phone-stats b { color: var(--ink); font-weight: 600; }
+    .board-prospects .game-board .phone-stats { white-space: normal; }
     #league-setup #rankings-container .game-board :is(.board-badges,.row-chevron,.no-ros-badge) { display: none; }
     #league-setup #rankings-container .game-board > tbody > tr.player-row > .col-value { display: block; grid-area: auto / 3; align-self: end; font: 750 17px/1.2 var(--font-body); text-align: right; }
     #league-setup #rankings-container .game-board > tbody > tr.player-row > :is(.col-dollar,.col-dollars) { display: block; grid-area: auto / 3; align-self: start; color: var(--muted); text-align: right; }
@@ -153,12 +161,17 @@ html[data-vc-shell] main:has(#league-setup) { max-width: none; padding: 0 20px 2
     #league-setup #rankings-container .game-board .player-row > td > :is(.watch-toggle,.compare-cb) { width: 44px; height: 44px; }
     #league-setup #rankings-container .prospect-board > tbody > tr.player-row { grid-template-columns: 44px 64px minmax(0,1fr) 44px; }
     #league-setup #rankings-container .prospect-board > tbody > tr.player-row > td.col-fantasy-rank { display: block; grid-area: auto / 2 / span 2; color: var(--muted); }
-    #league-setup #rankings-container .prospect-board .player-row > td:is(.col-rank,.col-fantasy-rank)::before { display: block; content: "VC Scout"; font: 600 10px/1.2 var(--font-body); color: var(--muted); }
-    #league-setup #rankings-container .prospect-board .player-row > td.col-fantasy-rank::before { content: attr(data-mobile-label); white-space: normal; }
+    #league-setup #rankings-container .prospect-board .player-row > td:is(.col-rank,.col-fantasy-rank)::before { display: block; content: attr(data-mobile-label); white-space: normal; font: 600 10px/1.2 var(--font-body); color: var(--muted); }
     #league-setup #rankings-container .prospect-board > tbody > tr.player-row > td.col-name { grid-column: 3; }
+    #league-setup #rankings-container .prospect-board .col-name .player-name-link { white-space: normal; overflow-wrap: anywhere; }
     #league-setup #rankings-container .prospect-board > tbody > tr.player-row > :is(.col-value,.col-dollar) { grid-column: 4; }
     #league-setup #rankings-container .prospect-board > tbody > tr.player-row:has(.detail-toggle[aria-expanded=true]) { grid-template-columns: 44px 64px minmax(0,1fr) 44px 44px; }
     #league-setup #rankings-container .prospect-board .player-row:has(.detail-toggle[aria-expanded=true]) > td.col-watch { grid-column: 4; }
     #league-setup #rankings-container .prospect-board .player-row:has(.detail-toggle[aria-expanded=true]) > td.col-compare { grid-column: 5; }
     #league-setup.discover-comparing #rankings-container .prospect-board .player-row > td.col-compare { grid-column: 4; }
+}
+@media (max-width: 400px) {
+    #league-setup #rankings-container .prospect-board > tbody > tr.player-row:has(.detail-toggle[aria-expanded=true]) { grid-template-columns: 44px 64px minmax(0,1fr) 44px; }
+    #league-setup #rankings-container .prospect-board > tbody > tr.player-row:has(.detail-toggle[aria-expanded=true]) > td.col-watch { grid-area: 1 / 4; }
+    #league-setup #rankings-container .prospect-board > tbody > tr.player-row:has(.detail-toggle[aria-expanded=true]) > td.col-compare { grid-area: 2 / 4; }
 }

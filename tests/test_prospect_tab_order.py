@@ -125,7 +125,7 @@ def test_card_neighbors_follow_5x5_value_with_the_board_in_scouting_order(board)
 
 
 @pytest.mark.parametrize("query", ["search=North+Leader", "position=OF", "pool=hitter", "callups=undebuted"])
-def test_filtered_prospects_keep_global_ranks_and_omit_local_position_rank(board, query):
+def test_filtered_prospects_keep_global_card_and_position_ranks(board, query):
     card = board.get("/player/14?mode=prospects&" + query)
     assert card.status_code == 200
     text = card.get_data(as_text=True)
@@ -133,7 +133,19 @@ def test_filtered_prospects_keep_global_ranks_and_omit_local_position_rank(board
     assert 'aria-label="How Dynasty Prospect Rank (5×5) works">Dynasty Prospect (5×5)</a></dt><dd>#4' in text
     assert "<dt>OF rank</dt>" not in text
     row = rendered_rows(board.get("/rankings?mode=prospects&" + query))["14"]
-    assert re.search(r'class="position-pill">OF<sub>\s*</sub>', row)
+    assert 'class="position-pill">OF<sub>1</sub>' in row  # first OF in scouting order across filters
+
+
+def test_scout_pool_counts_a_slot_estimate_without_assigning_it_a_scout_grade():
+    estimate = prospect(12, "Draft Estimate", 1, draft_slot_rank=2)
+    rows = [
+        prospect(11, "Lead Scout", 2, prospect_model_rank=1), estimate,
+        prospect(13, "Third Scout", 3, prospect_model_rank=3),
+        prospect(14, "Unrated", 4),
+    ]
+    _, totals = site._published_prospect_rank_index(SimpleNamespace(get_all=lambda: rows), "5x5")
+    assert (totals["scout_pool_size"], totals["scout_pool_label"]) == (3, "prospects")
+    assert estimate.scouting_rank is estimate.prospect_score is None
 
 
 def test_draft_only_source_with_missing_estimate_does_not_publish_a_model_score():
@@ -187,10 +199,12 @@ def test_board_and_export_use_the_same_global_order_and_distinct_ranks(board, or
     assert by_id["11"]["VC Scout grade"] == ""
     assert by_id["11"]["VC Scout rank"] == ""
     assert by_id["11"]["Dynasty Prospect Rank (5×5)"] == "1"
-    assert by_id["13"]["VC Scout grade"] == ""
-    assert by_id["13"]["VC Scout rank"] == ""
+    assert by_id["13"]["Publication Status"] == "draft_estimate"
+    assert by_id["13"]["Scouting score"] == by_id["13"]["VC Scout grade"] == ""
+    assert by_id["13"]["Scouting rank"] == by_id["13"]["VC Scout rank"] == ""
     assert by_id["13"]["Draft estimate rank"] == "5"
-    assert by_id["14"]["VC Scout rank"] == "2"
+    assert by_id["14"]["Scouting rank"] == by_id["14"]["VC Scout rank"] == "2"
+    assert float(by_id["14"]["Scouting score"]) == float(by_id["14"]["VC Scout grade"]) == 88
     assert by_id["14"]["Dynasty Prospect Rank (5×5)"] == "4"
 
 
@@ -339,23 +353,26 @@ def test_share_preview_svg_and_drawn_png_use_the_selected_order(board, monkeypat
 
     svg = board.get("/prospects/share-card.svg?" + query)
     assert svg.status_code == 200
-    rendered_names = [node.text for node in ElementTree.fromstring(svg.data).findall(".//{*}text")
-                      if node.text in names]
-    assert rendered_names == names
+    root = ElementTree.fromstring(svg.data)
+    labels = [node.text for node in root.findall(".//{*}text")]
+    estimate_marker = f"#{names.index('North Estimate') + 1}*"
+    assert [label for label in labels if label in names] == names
+    assert estimate_marker in labels and any("* Draft estimate." in (label or "") for label in labels)
+    assert root.findtext("{*}desc") == "Draft estimates: North Estimate."
 
-    drawn_names = []
+    drawn = []
     draw_text = ImageDraw.ImageDraw.text
 
     def record_text(draw, position, text, *args, **kwargs):
-        if text in names:
-            drawn_names.append(text)
+        drawn.append(text)
         return draw_text(draw, position, text, *args, **kwargs)
 
     monkeypatch.setattr(ImageDraw.ImageDraw, "text", record_text)
     png = board.get("/prospects/share-card.png?" + query)
     assert png.status_code == 200
     assert png.data.startswith(b"\x89PNG\r\n\x1a\n")
-    assert drawn_names == names
+    assert [text for text in drawn if text in names] == names
+    assert estimate_marker in drawn and any("* Draft estimate." in text for text in drawn)
 
 
 @pytest.mark.parametrize("order", ["default", "fantasy", "league"])

@@ -693,6 +693,50 @@ def _shortened_recent_season(exposure) -> dict | None:
     return None
 
 
+def slot_start_note(row) -> str | None:
+    if isinstance(row, dict):
+        name = row.get("name", "")
+        components = row.get("components")
+    else:
+        name = getattr(row, "name", "")
+        components = _dict_context(row, "prospect_components", "components")
+    slot = components.get("slot_start") if isinstance(components, dict) else None
+    if not isinstance(slot, dict):
+        return None
+
+    pick, year = slot.get("pick"), slot.get("draft_year")
+    slot_only = (row.get("score_source") == "draft_slot_only" if isinstance(row, dict)
+                 else getattr(row, "is_draft_slot_only", False))
+    if slot_only and slot.get("slot_only") is True:
+        if type(pick) is int and 1 <= pick <= 75 and type(year) is int:
+            return (f"{name} was the No. {pick} pick in the {year} draft. "
+                    "This placement comes from draft position alone. "
+                    "His rank can rise or fall when he earns his first performance-based rank.")
+        return None
+    pa, weight = slot.get("pa"), slot.get("weight")
+    final_rank, model_rank = slot.get("final_rank"), slot.get("model_rank")
+    if (
+        type(pick) is not int or not 1 <= pick <= 75
+        or type(year) is not int
+        or type(pa) is not int or pa < 0
+        or type(weight) not in (int, float) or not 0 < weight <= 1
+        or type(final_rank) is not int or type(model_rank) is not int or final_rank >= model_rank
+    ):
+        return None
+
+    draft = f"{name} was the No. {pick} pick in the {year} draft."
+    if pa == 0:
+        return (
+            f"{draft} ValuCast has no plate appearances recorded for this estimate, "
+            "so draft position sets the starting rank."
+        )
+    unit = "plate appearance" if pa == 1 else "plate appearances"
+    return (
+        f"{draft} After {pa} {unit} from Class A through Triple-A, "
+        f"draft position carries {round(weight * 100)}% of the weight in the starting-rank estimate."
+    )
+
+
 def value_suppressor_note(row, percentiles, exposure=None) -> str | None:
     peaks = [
         p

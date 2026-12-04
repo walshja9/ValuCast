@@ -234,6 +234,16 @@
 (function () {
     var bar = document.getElementById('rank-toolbar');
     if (!bar) return;
+    const phone = window.matchMedia('(max-width: 640px)');
+    const positions = bar.querySelector('.board-positions');
+    const pools = bar.querySelector('.board-pools');
+    const filters = document.getElementById('toolbar-secondary');
+    function placePositions() {
+        if (phone.matches) filters.prepend(positions);
+        else bar.insertBefore(positions, pools);
+    }
+    placePositions();
+    phone.addEventListener('change', placePositions);
     var publish = function () {
         document.documentElement.style.setProperty('--toolbar-h', bar.offsetHeight + 'px');
     };
@@ -422,6 +432,7 @@ compareDialog.addEventListener('close', () => {
 
 function syncBoardSort() {
     const table = document.querySelector('.game-board');
+    document.documentElement.style.setProperty('--non-name-width', table?.style.getPropertyValue('--non-name-width') || '');
     const select = document.getElementById('board-sort');
     if (!table || !select) return;
     select.replaceChildren(new Option('Choose order', ''));

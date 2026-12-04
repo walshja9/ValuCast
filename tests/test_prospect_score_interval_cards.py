@@ -13,7 +13,7 @@ from web.public_snapshot_models import PublicSnapshotRow
 def _rank_tiles(body):
     tiles = re.search(r'<dl class="card-rank-tiles prospect-rank-tiles">(.*?)</dl>', body, re.S)
     assert tiles
-    return re.findall(r'<div><dt><a[^>]*>([^<]+)</a></dt><dd>([^<]+)', tiles[1])
+    return re.findall(r'<div(?: [^>]*)?><dt><a[^>]*>([^<]+)</a></dt><dd>([^<]+)', tiles[1])
 
 
 @pytest.fixture
@@ -163,6 +163,7 @@ def test_prospect_card_preview_bypasses_legacy_png_cache(prospect_card, monkeypa
     assert cold.data == warm.data
     render.assert_called_once()
     assert render.call_args.args == (prospect_card,)
+    assert render.call_args.kwargs["card_position_rank"] == 1
     valuation = render.call_args.kwargs["valuation"]
     assert valuation["preset"] == "5x5" and valuation["rows"][prospect_card.id]["rank"] == 7
 
@@ -183,7 +184,7 @@ def test_card_explains_mlb_value_used_for_fantasy_rank(prospect_card, monkeypatc
     body = response.get_data(as_text=True)
     assert _rank_tiles(body) == [("VC Scout", "#75"), ("Dynasty Prospect (5×5)", "#10"), ("Overall Dynasty", "#101")]
     note = re.search(r'<p class="profile-note prospect-rank-read">([^<]+)</p>', body)
-    assert note and note[1].strip() == "He has already logged 40 MLB plate appearances, and this fantasy rank includes his big-league projection."
+    assert note and "His fantasy rank uses his projected ten-year MLB value." in note[1]
 
 
 @pytest.mark.parametrize("curve,mlb,final", [
@@ -248,10 +249,20 @@ def test_rendered_player_detail_keeps_interval_only_with_prospect_score(
     for interval_text in ("68.9", "82.9", "68.88", "82.88", "Range 69", "14.0", "plus/minus", "±"):
         assert interval_text not in body
     if mode == "prospects":
+        assert 'class="card-chip">Prospect tier ' not in body  # Published bands belong to standard 5×5.
         assert f'href="/prospects/player-card/{prospect_card.id}?format=sv_hld"' in body
         assert 'class="detail-section form-curve-section"' not in body
     else:
         assert f'href="/dynasty/player-card/{prospect_card.id}?preset=sv_hld"' in body
+
+
+def test_standard_fantasy_card_keeps_its_published_prospect_tier(prospect_card):
+    response = app_module.app.test_client().get(
+        f"/player/{prospect_card.id}?mode=prospects&rank_by=fantasy&format=5x5",
+        headers={"HX-Request": "true"},
+    )
+    assert response.status_code == 200
+    assert '<span class="card-chip">Prospect tier 1</span>' in response.get_data(as_text=True)
 
 
 @pytest.mark.parametrize("curve_value, latest, preset, chart", [
@@ -270,7 +281,7 @@ def test_prospect_history_uses_only_comparable_dated_dynasty_values(prospect_car
     ).get_data(as_text=True)
     assert ('<svg class="form-curve"' in body) is chart
     assert ("Dated VC Scout ranks priced on the current 5×5 dynasty curve" in body) is chart
-    assert ("Comparable daily dynasty values are unavailable" in body) is (not chart)
+    assert "short-value-history" not in body
 
 
 def test_dynasty_share_ignores_a_prospect_mode_query(prospect_card, monkeypatch):
@@ -329,11 +340,15 @@ def test_prospect_png_labels_its_model_score_and_range(prospect_card, monkeypatc
         return original_text(draw, xy, value, *args, **kwargs)
 
     monkeypatch.setattr(ImageDraw.ImageDraw, "text", capture_text)
+    read = "J.D. hit .305 in St. Louis. xSLG rose. His contact held. Later detail."
+    monkeypatch.setattr(app_module, "_prospect_player_card_read", lambda *args, **kwargs: read)
     png = app_module._prospect_player_card_png(prospect_card)
 
     assert png[:8] == b"\x89PNG\r\n\x1a\n"
     # AUDIT: model score and rank get scouting labels, rather than value-order P#7.
     assert "VC SCOUT GRADE" in rendered
+    assert read.removesuffix(" Later detail.") in " ".join(rendered)
+    assert "Later detail." not in " ".join(rendered)
     assert not any(text.startswith(("FORM  ", "VALUE  ")) for text in rendered)
     assert "VC Scout rank #12" in rendered
     assert "Dynasty Prospect Rank (5×5) #7" in rendered

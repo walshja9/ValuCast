@@ -202,9 +202,9 @@ def test_dynasty_header_keeps_context_chips_and_rank_tiles_separate_from_value()
     assert kpis.index('class="headline-value"') < kpis.index('class="card-rank-tiles prospect-rank-tiles"')
     assert kpis.index("'VC Scout'") < kpis.index("'Dynasty Prospect ('") < kpis.index("'Overall Dynasty'")
     assert "tiles(headline_rank," in kpis  # MLB cards keep their overall and position ranks.
-    assert "{% if not row.is_prospect %}" in identity
+    assert "if not row.is_prospect and" in identity and "confidence_range" in identity
     assert 'class="headline-context"' in identity and "row.eta_display" in identity
-    assert 'class="card-chip">Tier' in identity and " confidence</span>" in identity
+    assert "'Prospect' if prospect_score_mode else 'Dynasty'" in identity and " confidence</span>" in identity
 
 
 def test_numeric_header_labels_right_align_over_their_values():

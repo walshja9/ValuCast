@@ -13,12 +13,14 @@ sys.path.insert(0, str(ROOT))
 
 from mlb.value_table import PRESETS, cached_value_table, score as table_score  # noqa: E402
 from prospects.buys import PROSPECT_BUYS_EPOCH  # noqa: E402
+from prospects.rank_v1 import draft_ranking_rules  # noqa: E402
 from prospects.milb_stat_freshness import build_milb_stat_freshness_audit  # noqa: E402
+from prospects.slot_start import validate_slot_observations  # noqa: E402
 from quality.finite import dumps_strict, require_finite, require_finite_inputs  # noqa: E402
 from quality.valucast_governor import load_previous_prospect_rank  # noqa: E402
 from web.board_eligibility import eligible_board_records, read_ineligible_ids  # noqa: E402
 from web.public_snapshot_models import sort_dynasty_value_ties  # noqa: E402
-from web.public_snapshot_store import required_field_problems  # noqa: E402
+from web.public_snapshot_store import required_field_problems, valid_draft_slot_evidence  # noqa: E402
 
 # Plan 036 R3: the snapshot builder no longer evaluates a governor verdict of
 # its own. It writes with the pending placeholder below; the single
@@ -152,9 +154,10 @@ def _apply_prospect_rank_curve(
 ) -> None:
     for row in prospect_rows:
         context = dict(row.get("context") or {})
-        if "prospect_model_rank" not in context:
-            context["prospect_model_rank"] = row["prospect_rank"]
-        rank = context["prospect_model_rank"]
+        rank_key = "draft_slot_rank" if row.get("score_source") == "draft_slot_only" else "prospect_model_rank"
+        if rank_key not in context:
+            context[rank_key] = row["prospect_rank"]
+        rank = context[rank_key]
         role = row["role"]
         context.setdefault("prospect_model_score", row["value"])
         context.setdefault("prospect_model_score_source", row.get("value_source"))
@@ -326,6 +329,7 @@ def _attach_mlb_value_history(
 def _prospect_value_history_from_archives(
     archive_dir: Path | str | None = PROSPECT_VALUE_HISTORY_ARCHIVE_DIR,
     table: dict | None = None,
+    prospect_rank: dict | None = None,
 ) -> dict[tuple[str, str], list[tuple[str, float]]]:
     if not archive_dir:
         return {}
@@ -335,16 +339,25 @@ def _prospect_value_history_from_archives(
 
     table = cached_value_table() if table is None else table
     history: dict[tuple[str, str], list[tuple[str, float]]] = {}
+    current_rules = draft_ranking_rules(prospect_rank or {})
+    if current_rules is None:
+        return history
     files = sorted(archive_dir.glob("*.json"), key=lambda path: path.stem)[-MLB_VALUE_HISTORY_LIMIT:]
     for path in files:
         date_str = _date_part(path.stem)
         if not date_str or date_str < PROSPECT_VALUE_HISTORY_EPOCH_DATE:
             continue
         payload = _load_json(path)
-        for row in (payload.get("board") if isinstance(payload, dict) else []) or []:
+        if not isinstance(payload, dict) or draft_ranking_rules(payload) != current_rules:
+            history.clear()
+            continue
+        for row in payload.get("board") or []:
             if not isinstance(row, dict):
                 continue
             key = _identity_key(row)
+            if row.get("score_source") == "draft_slot_only":
+                history.pop(key, None)
+                continue
             rank, role = row.get("rank"), row.get("role")
             # An archived row without a usable rank or role has no point on the curve.
             if not key or isinstance(rank, bool) or not isinstance(rank, int) or rank < 1 or role not in ("hitter", "pitcher"):
@@ -361,6 +374,9 @@ def _attach_prospect_value_history(
 ) -> None:
     generated_date = _date_part(generated_at)
     for row in rows:
+        if row.get("score_source") == "draft_slot_only":
+            row["context"].pop("value_history", None)
+            continue
         key = _identity_key(row)
         points = list(history.get(key, [])) if key else []
         current = _clean_float(row.get("value"))
@@ -540,6 +556,7 @@ def _apply_graduation_transition_floor(
             rank = 1 + sum(
                 require_finite(candidate.get("score"), f"{_mlbam_id(candidate)}.prospect_model_score") > prospect_value
                 for candidate in main_board_rows or []
+                if candidate.get("score_source") != "draft_slot_only"
             )
             rank_source = "virtual_board_rank"
         grad_context = ((row.get("context") or {}).get("graduation_context")) or {}
@@ -846,8 +863,20 @@ def _prospect_rows(
     rows = []
     as_of = _parse_date(generated_at)
     for row in rank_payload.get("board") or []:
+        slot_only = row.get("score_source") == "draft_slot_only"
+        facts = {}
+        team = row.get("mlb_team") or ""
+        if slot_only:
+            if not valid_draft_slot_evidence(row):
+                raise ValueError("Invalid identity, rank or evidence for a draft-slot-only prospect")
+            slot = row["components"]["slot_start"]
+            facts = validate_slot_observations(row.get("context_only") or {}, as_of=generated_at)
+            current_org = facts.get("current_org_evidence")
+            if current_org and team != current_org["team"]:
+                raise ValueError("Draft-slot prospect's club disagrees with verified current-team evidence")
+            team = current_org["team"] if current_org else ""
         context = row.get("context_only") or {}
-        peak = peak_lookup.get(_identity_key(row))
+        peak = None if slot_only else peak_lookup.get(_identity_key(row))
         # Same convention as _mlb_rows: the public age is computed from the
         # identity birth date as of the snapshot date. The rank feed's age is
         # a season age that never crosses a mid-season birthday (it read a
@@ -865,24 +894,24 @@ def _prospect_rows(
                 "role": row.get("role"),
                 "bats": context.get("bats") or row.get("bats"),
                 "throws": context.get("throws") or row.get("throws"),
-                "positions": _positions(row),
-                "team": row.get("mlb_team") or "",
-                "mlb_team": row.get("mlb_team") or "",
+                "positions": (row.get("positions") or []) if slot_only else _positions(row),
+                "team": team,
+                "mlb_team": team,
                 "age": public_age if public_age is not None else model_age,
                 "rank": row.get("rank"),
                 "value": row.get("score"),
                 "value_scale": "0_100_valucast_prospect_score",
                 "value_source": row.get("score_source"),
-                "confidence": row.get("confidence"),
+                "confidence": None if slot_only else row.get("confidence"),
                 "updated_at": generated_at,
                 "status": "candidate_shadow",
                 "prospect_rank": row.get("rank"),
-                "level": row.get("level"),
-                "eta": row.get("eta"),
-                "eta_window": row.get("eta_window") or (peak or {}).get("eta_window"),
+                "level": (facts.get("observed_sample") or {}).get("level") if slot_only else row.get("level"),
+                "eta": None if slot_only else row.get("eta"),
+                "eta_window": None if slot_only else row.get("eta_window") or (peak or {}).get("eta_window"),
                 "score_source": row.get("score_source"),
-                "components": row.get("components") or {},
-                "drivers": row.get("drivers") or [],
+                "components": {"slot_start": slot} if slot_only else row.get("components") or {},
+                "drivers": [] if slot_only else row.get("drivers") or [],
                 # dynasty_signal numerics are deliberately NOT copied: the
                 # universal model's probability heads are gate-failed /
                 # uncalibrated (docs/audit-2026-07-29-dynasty-signal-
@@ -894,7 +923,7 @@ def _prospect_rows(
                 "stat_line_translated": context.get("stat_line_translated"),
                 "best_single_level_stat_line": context.get("best_single_level_stat_line"),
                 "combined_season_stat_line": context.get("combined_season_stat_line"),
-                "mlb_stat_line": (mlb_stat_line_by_id or {}).get((_mlbam_id(row) or "", row.get("role"))),
+                "mlb_stat_line": None if slot_only else (mlb_stat_line_by_id or {}).get((_mlbam_id(row) or "", row.get("role"))),
                 "peak_projection": peak,
                 "context": {
                     "kind": "optional_display_context",
@@ -906,6 +935,7 @@ def _prospect_rows(
                         else "model_season_age_fallback"
                     ),
                     "valucast_rank_v1": row.get("rank"),
+                    **facts,
                     # External-board comparison context (CFR/HKB/Pipeline): kept,
                     # labeled, never feeds a ValuCast score.
                     "source_ranks": context.get("source_ranks"),
@@ -969,7 +999,8 @@ def _order_prospects_by_dynasty_value(rows: list[dict]) -> list[dict]:
     ordered = sorted(
         rows,
         key=lambda row: (
-            -row["value"], row["context"]["prospect_model_rank"], str(row.get("id")),
+            -row["value"], row["context"].get("prospect_model_rank", row["context"].get("draft_slot_rank")),
+            str(row.get("id")),
         ),
     )
     for rank, row in enumerate(ordered, 1):
@@ -1483,6 +1514,11 @@ def build_snapshot(
         mlb_stat_line_by_id=_mlb_stat_line_by_id(actuals),
         identities=identities,
     )
+    for row in all_prospect_rows:
+        if row.get("score_source") == "draft_slot_only" and (
+            _mlbam_id(row) in active_mlb_ids or _mlbam_id(row) in mlb_identity_ids
+        ):
+            raise ValueError(f"Draft-slot-only prospect {row['mlbam_id']} also has MLB evidence")
     _require_finite_row_values(all_prospect_rows)
     all_prospect_rows = eligible_board_records(all_prospect_rows, excluded)
     # Rookie-rule retention (7/2): an active-roster call-up who has NOT crossed the
@@ -1608,8 +1644,6 @@ def build_snapshot(
         main_board_rows=eligible_board_records(prospect_rank.get("board") or [], excluded),
     )
     prospect_rows = _assign_visible_prospect_ranks(prospect_rows)
-    for row in prospect_rows:
-        row["context"]["prospect_model_rank"] = row["prospect_rank"]
     _apply_prospect_rank_curve(
         prospect_rows,
         table,
@@ -1704,7 +1738,7 @@ def build_snapshot(
     )
     _attach_prospect_value_history(
         prospect_rows,
-        _prospect_value_history_from_archives(prospect_value_history_archive_dir, table),
+        _prospect_value_history_from_archives(prospect_value_history_archive_dir, table, prospect_rank),
         generated_at,
     )
     players = _assign_global_ranks(combined_rows)
