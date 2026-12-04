@@ -1274,10 +1274,11 @@ class TestDynastyMode(unittest.TestCase):
             headers={"HX-Request": "true"},
         )
         self.assertEqual(detail.status_code, 200)
-        self.assertLess(
-            detail.data.find(b"The ValuCast Read"),
-            detail.data.find(b"Category Breakdown"),
-        )
+        read_heading = b"<h4>What this means in your league</h4>"
+        breakdown_heading = b"<summary>Category breakdown</summary>"
+        self.assertIn(read_heading, detail.data)
+        self.assertIn(breakdown_heading, detail.data)
+        self.assertLess(detail.data.index(read_heading), detail.data.index(breakdown_heading))
 
 
 class TestNoRosBadgeCSS(unittest.TestCase):

@@ -24,7 +24,7 @@
         <span class="detail-meta">
             {{ player.positions | join(', ') or 'DH' }}
             {% if player.metadata.get('team') %} | {{ player.metadata.team }}{% endif %}
-            · Redraft · {{ {'points': 'Points', 'roto': 'Roto'}.get(mode or request.args.get('mode'), 'Categories') }}
+            · Redraft · {{ {'points': 'Points', 'roto': 'Roto'}.get(mode or (request.args|default({})).get('mode'), 'Categories') }}
         </span>
         <span class="detail-value {{ 'val-pos' if result.total_value > 0 else 'val-neg' }}">
             ValuCast Value: {{ "%.2f" | format(result.total_value) }}

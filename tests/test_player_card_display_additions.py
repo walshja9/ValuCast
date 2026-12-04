@@ -1,4 +1,4 @@
-"""Public prospect-card presentation of the Buy thesis and AAA Statcast sample."""
+"""Public prospect-card coverage of retired Buy signals and AAA Statcast samples."""
 from __future__ import annotations
 
 import pytest
@@ -88,15 +88,17 @@ def _receipt(**overrides):
 
 
 # ---------------------------------------------------------------------------
-# Buy thesis string next to the Buy Board chip
+# A stored Buy signal must not surface on the public card.
 # ---------------------------------------------------------------------------
 
-def test_buy_reason_renders_next_to_buy_rank():
+def test_buy_rank_and_reason_stay_off_public_card():
     html = _render_detail(
         _prospect_row(),
         recent_signal={"buy_rank": 12, "buy_reason": "Young runway"},
     )
-    assert '<span class="stat-value">#12 · Young runway</span>' in html
+    assert "Buy Board" not in html
+    assert "Young runway" not in html
+    assert html == _render_detail(_prospect_row())
 
 
 @pytest.mark.parametrize("signal", [
@@ -104,15 +106,15 @@ def test_buy_reason_renders_next_to_buy_rank():
     {"buy_rank": 12, "buy_reason": None},
     {"buy_rank": 12, "buy_reason": ""},
 ])
-def test_missing_buy_reason_leaves_chip_unchanged(signal):
-    baseline = _render_detail(_prospect_row(), recent_signal={"buy_rank": 12})
+def test_missing_buy_reason_does_not_expose_rank(signal):
+    baseline = _render_detail(_prospect_row())
     html = _render_detail(_prospect_row(), recent_signal=signal)
-    assert '<span class="stat-value">#12</span>' in html
+    assert "Buy Board" not in html
     assert html == baseline
 
 
 def test_buy_terms_and_score_history_never_surface():
-    """Internal composition stays internal — only the reason string is display-safe."""
+    """Keep historical Buy values and the reason off the public card."""
     html = _render_detail(
         _prospect_row(),
         recent_signal={
@@ -128,18 +130,16 @@ def test_buy_terms_and_score_history_never_surface():
             "score_history": [["2026-07-14", 43.1]],
         },
     )
-    # NB: bare "runway" can't be asserted absent — the honest reason string
-    # ("Young runway") legitimately contains it. The numbers can.
-    for term in ("buy_window", "conviction", "model_strength", "momentum",
+    for term in ("Young runway", "buy_window", "conviction", "model_strength", "momentum",
                  "score_history", "0.9", "0.67", "0.4", "0.6", "43.1"):
         assert term not in html
 
 
 # ---------------------------------------------------------------------------
-# Buy thesis alongside a legacy consensus receipt
+# Raw Buy signals and legacy consensus timing on a routed card
 # ---------------------------------------------------------------------------
 
-def test_real_card_renders_buy_reason_without_external_lead_time(monkeypatch):
+def test_real_card_omits_buy_reason_and_external_lead_time(monkeypatch):
     if not app_module.dd_store.is_available:
         pytest.skip("dd feed not available")
     prospect = next(
@@ -176,7 +176,9 @@ def test_real_card_renders_buy_reason_without_external_lead_time(monkeypatch):
     assert resp.status_code == 200
     html = resp.get_data(as_text=True)
     assert "Ahead of the field for" not in html
-    assert "#12 · Young runway" in html
+    assert "Young runway" not in html
+    assert "Buy Board" not in html
+    assert 'class="player-detail dynasty-detail prospect-detail"' in html
 
 
 # ---------------------------------------------------------------------------
