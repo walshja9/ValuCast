@@ -175,6 +175,68 @@ class TestDynastyPresetValueContext(unittest.TestCase):
     def _set_flag(self, enabled):
         os.environ["VALUCAST_DYNASTY_PRESET_VALUE"] = "1" if enabled else "0"
 
+    def test_tolle_rank_uses_all_primary_starters_under_search_and_position_filter(self):
+        rows = [
+            _snapshot_row("skubal", "Tarik Skubal", 18, 92, ("SP",), value_by_preset={"sv_hld": 85}),
+            _snapshot_row("swing", "Swing Arm", 25, 90, ("RP", "SP")),
+            _snapshot_row("starter", "Third Starter", 70, 80, ("SP",), value_by_preset={"sv_hld": 60}),
+            _snapshot_row("tolle", "Payton Tolle", 93, 70, ("SP",), value_by_preset={"sv_hld": 78}),
+        ]
+        source = _PresetValueStore(rows)
+        source.generated_at = "rank-filter-fixture"
+        client = flask_app.test_client()
+        self._set_flag(True)
+        with patch.object(app_module, "dd_store", source), patch.object(app_module.store, "get_all", return_value=[]), \
+             patch("app._artifact_context_for_row", return_value={}), patch("app._dynasty_stats_map", return_value={}):
+            for preset, expected in ((None, 3), ("sv_hld", 2)):
+                query = dict(mode="dd_dynasty", pool="pitcher", position="SP", search="Tolle")
+                if preset:
+                    query["preset"] = preset
+                full = self._context(*([("preset", preset)] if preset else []))["dd_rows"]
+                self.assertEqual([p.id for p in full if p.positions[0] == "SP"].index("tolle") + 1, expected)
+                board = client.get("/rankings", query_string=query).get_data(as_text=True)
+                self.assertIn(f'SP<sub>{expected}</sub>', board)
+                self.assertNotIn("Tarik Skubal", board)
+                card = client.get("/player/tolle", query_string=query, headers={"HX-Request": "true"})
+                self.assertIn(f'<dt>SP rank</dt><dd>#{expected}</dd>', card.get_data(as_text=True))
+                with patch("app._player_value_card_png", return_value=b"png") as render:
+                    response = client.get("/dynasty/player-card/tolle.png", query_string=query)
+                    self.assertEqual(response.status_code, 200)
+                    self.assertEqual(render.call_args.args[1]["card_position_rank"], expected)
+
+    def test_compare_uses_role_projections_board_tint_and_lower_era_winner(self):
+        client = flask_app.test_client()
+        stats = {"ace": {"ERA": 2.5}, "reliever": {"ERA": 3.2}, "bat": {"HR": 26}}
+        scores = {"ace": {"ERA": -1.5}, "reliever": {"ERA": -.5}, "bat": {"HR": 2}}
+        query = dict(mode="dd_dynasty", p1="ace", pcats="ERA", cats="HR", search="other")
+        with patch("app._dynasty_stats_map", return_value=stats), patch("app._dynasty_z_map", return_value=scores):
+            paired = client.get("/compare", query_string={**query, "p2": "reliever"}).get_data(as_text=True)
+            era = paired.split('<th scope="row">ERA</th>')[1].split('</tr>')[0]
+            self.assertIn('class="compare-best"', era.split("</td>")[0])
+            self.assertIn('--stat-tone:var(--hot);--tint:18.0%', era)
+            self.assertNotIn('class="compare-best"', era.split("</td>")[1])
+            mixed = client.get("/compare", query_string={**query, "p2": "bat"}).get_data(as_text=True)
+            self.assertIn("Position rank", mixed)
+            for label, value in (("HR", "26"), ("ERA", "2.50")):
+                row = mixed.split(f'<th scope="row">{label}</th>')[1].split('</tr>')[0]
+                self.assertIn(f'>{value}</span>', row)
+                self.assertIn('>—</span>', row)
+                self.assertNotIn('class="compare-best"', row)
+            for preset, included, excluded in (("5x5", "AVG", "OBP"), ("obp", "OBP", "AVG")):
+                args = dict(mode="dd_dynasty", p1="bat", p2="ace", preset=preset)
+                html = client.get("/compare", query_string=args).get_data(as_text=True)
+                self.assertIn(f'<th scope="row">{included}</th>', html)
+                self.assertNotIn(f'<th scope="row">{excluded}</th>', html)
+            args = dict(mode="dd_dynasty", p1="bat", p2="ace", preset="points")
+            points = client.get("/compare", query_string=args).get_data(as_text=True)
+            for label in ("HR", "OPS", "ERA", "K/BB"):
+                self.assertIn(f'<th scope="row">{label}</th>', points)
+            custom = client.get("/compare", query_string={**args, "cats": "HR", "pcats": "ERA"}).get_data(as_text=True)
+            self.assertIn('<th scope="row">HR</th>', custom)
+            self.assertIn('<th scope="row">ERA</th>', custom)
+            self.assertNotIn('<th scope="row">OPS</th>', custom)
+            self.assertNotIn('<th scope="row">K/BB</th>', custom)
+
     def _context(self, *pairs):
         args = MultiDict([
             ("teams", "2"),
@@ -273,13 +335,13 @@ class TestDynastyPresetValueContext(unittest.TestCase):
                 self.assertEqual(detail["headline_rank"], 4)
                 self.assertIsNone(detail["preset_label"])
 
-    def test_untuned_detail_value_keeps_base_rank_and_no_preset_label(self):
+    def test_untuned_detail_value_uses_board_rank_and_no_tuned_value_label(self):
         self._set_flag(True)
         detail = self._detail("bat", ("preset", "7x7_ops"))
 
         self.assertEqual(detail["active_preset"], "7x7_ops")
         self.assertEqual(detail["headline_value"], 110.0)
-        self.assertEqual(detail["headline_rank"], 2)
+        self.assertEqual(detail["headline_rank"], self._context(("preset", "7x7_ops"))["preset_rank_by_id"]["bat"])
         self.assertIsNone(detail["preset_label"])
 
     def test_legacy_detail_row_keeps_base_headline_with_a_selected_preset(self):
@@ -354,6 +416,22 @@ class TestProspectDynastyValueBoard(unittest.TestCase):
         with patch.object(app_module, "dd_store", _PresetValueStore(before)):
             self.assertEqual([row.id for row in app_module._prospect_rows()], ["arm", "bat"])
             self.assertEqual(app_module._prospect_tiers(), {"bat": 1, "arm": 1})
+
+    def test_prospect_tiles_only_reference_canonical_assets_and_published_rank_bands(self):
+        primary = replace(self.rows[1], prospect_rank=15, mlbam_id="100", positions=("OF",))
+        alias = replace(self.rows[0], prospect_rank=48, mlbam_id="100", positions=("SP",))
+        unranked = replace(alias, id="unranked", name="Unranked", mlbam_id="101", prospect_rank=None)
+        board = dict(pool="", position="SP", search="", row_limit=None)
+        with patch.object(app_module, "dd_store", _PresetValueStore([primary, alias, unranked])), \
+             patch("app._dynasty_metadata", return_value=({}, {})), patch("app._load_artifact", return_value={}):
+            app_module._apply_prospect_board_context(board, MultiDict())
+        self.assertEqual({r.id for r in board["dd_rows"]}, {alias.id, unranked.id})
+        self.assertEqual(board["tiers"], {primary.id: 2})
+        self.assertEqual(board["listed_position_ranks"], {primary.id: 1, unranked.id: 1})
+        for row in (alias, unranked):
+            metadata = app_module._card_board_metadata(board, row.id)
+            self.assertIsNone(metadata["card_prospect_rank"])
+            self.assertIsNone(metadata["card_tier"])
 
     def test_prospect_table_keeps_5x5_values_with_a_dynasty_preset_selected(self):
         from flask import render_template

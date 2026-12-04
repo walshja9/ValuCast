@@ -1,6 +1,7 @@
 {# Statcast percentile sliders + outbound player links.
    Context: statcast_groups, statcast_asof, player_links (all optional). #}
 {% from "partials/_editorial_date.html" import editorial_date %}
+{% from "partials/_percentile_row.html" import bubble_row %}
 {% if statcast_groups %}
 <div class="detail-section statcast-section">
     {% if not statcast_suppress_heading %}
@@ -14,15 +15,7 @@
         <div class="pct-group-label">{{ group.label }}</div>
         {% endif %}
         {% for m in group.metrics %}
-        <div class="pct-row">
-            <span class="pct-label">{{ m.label }}{% if m.sample_unavailable %} <small>Pitch count unavailable</small>{% endif %}</span>
-            <div class="pct-track" role="img" aria-label="{{ m.label }}: percentile {{ m.pct }}{% if m.positional %} by spin rate{% endif %}">
-                {% set endpoint = 'var(--cold)' if m.pct < 50 else 'var(--hot)' %}
-                {% set weight = 0 if m.positional else (m.pct - 50)|abs * 2 %}
-                <span class="pct-num" style="--pct: {{ m.pct }}; --bubble: color-mix(in srgb, {{ endpoint }} {{ weight }}%, var(--mid));">{{ m.pct }}</span>
-            </div>
-            <span class="pct-raw">{{ m.display or '—' }}</span>
-        </div>
+        {{ bubble_row(m.label, m.pct, m.display or '—', 'percentile ' ~ m.pct ~ (' by spin rate' if m.positional else ''), positional=m.positional, caption='Pitch count unavailable' if m.sample_unavailable else '') }}
         {% endfor %}
     </div>
     {% endfor %}

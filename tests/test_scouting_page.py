@@ -105,7 +105,13 @@ def test_public_mlb_read_keeps_supported_projection_language():
     assert _scouting_display_report_text(report) == report["published_report"]
 
 
-def test_prospect_player_detail_surfaces_scouting_and_role_context():
+def test_prospect_player_detail_surfaces_scouting_and_role_context(monkeypatch):
+    import app as app_module
+
+    monkeypatch.setattr(app_module, "_artifact_context_for_row", lambda _: {
+        "role_profile": {"projected_volume": 123, "projected_volume_unit": "PA"},
+        "scouting_report": {"report": "The contact rate improved."},
+    })
     client = app.test_client()
 
     response = client.get(
@@ -115,8 +121,8 @@ def test_prospect_player_detail_surfaces_scouting_and_role_context():
     html = response.data.decode("utf-8")
 
     assert response.status_code == 200
-    assert '<span class="profile-card-kicker">Opportunity</span>' in html
-    assert "<h4>Role, playing time &amp; availability</h4>" in html
+    assert html.count('<h4>Opportunity <a href="/methodology#opportunity"') == 1
+    assert html.index("The contact rate improved.") < html.index("<h4>Opportunity") < html.index("123 PA")
     assert 'href="/scouting' not in html
     assert "Peak Outlook" not in html
     assert "<b>Ceiling scenario</b>" not in html
@@ -137,8 +143,7 @@ def test_mlb_player_detail_surfaces_role_tracker_context():
     # 7/14 declutter: the standalone "Playing-Time Tracker" card folded into the
     # Opportunity card; the tracker grid now renders under that hierarchy header
     # with a "Projected Role" stat label (matching the prospect path).
-    assert '<span class="profile-card-kicker">Opportunity</span>' in html
-    assert "<h4>Role, playing time &amp; availability</h4>" in html
+    assert html.count('<h4>Opportunity <a href="/methodology#opportunity"') == 1
     assert "Projected Role" in html
     # Wiring test: the tracker artifact regenerates daily, so read the expected
     # role from it instead of pinning a label that drifts with the data.

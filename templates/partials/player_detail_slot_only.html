@@ -2,14 +2,28 @@
     <header class="card-hero">
         <div class="card-identity">
             <{{ player_heading|default('h3') }}>{{ row.name }}</{{ player_heading|default('h3') }}>
-            <p class="detail-meta">{{ draft_estimate.headline }}</p>
+            {% if row.positions or row.team or row.age is number %}
+            <span class="detail-meta">
+                {{ row.positions | join(', ') or 'N/A' }}{% if row.team %} · {{ team_info(row.team).name }}{% endif %}{% if row.age is number %} · Age {{ row.age }}{% endif %}
+            </span>
+            {% endif %}
+            <span class="headline-context">{{ draft_estimate.headline }}</span>
         </div>
-        <div class="draft-estimate-rank"><strong>#{{ row.prospect_rank }}</strong> <span class="draft-estimate-label">Draft estimate</span><small>Among standard 5×5 prospects</small></div>
+        <div class="card-kpis">
+            <span class="draft-estimate-label">Draft estimate</span>
+            <dl class="card-rank-tiles">
+                <div class="headline-rank"><dt>Overall</dt><dd>{{ '#' ~ row.dynasty_rank if row.dynasty_rank else '—' }}</dd></div>
+                <div><dt>Among prospects</dt><dd>#{{ row.prospect_rank }}</dd></div>
+            </dl>
+            <p class="card-rank-note">Both ranks are for standard 5×5 dynasty leagues.</p>
+        </div>
+        <div class="profile-card-badges">
+            <a class="player-share-link" data-metric="share_card" href="{{ url_for('prospect_player_card_preview', player_id=row.id) }}">Share graphic</a>
+        </div>
     </header>
     <div class="card-column">
         {% if draft_estimate.bonus is not none %}<p>Signing bonus <strong>${{ '{:,}'.format(draft_estimate.bonus) }}</strong></p>{% endif %}
         <p class="draft-stat-line">{{ draft_estimate.stats }}</p>
         <p>{{ draft_estimate.transition }}</p>
-        <a class="action-link" href="{{ url_for('prospect_player_card_preview', player_id=row.id) }}">Share graphic</a>
     </div>
 </article>

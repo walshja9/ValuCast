@@ -1,5 +1,6 @@
 {% from 'partials/_card_section.html' import card_section %}
 {% from 'partials/_editorial_date.html' import editorial_date %}
+{% from 'partials/_percentile_row.html' import bubble_row %}
 
 {% macro stat_value(value, key='') -%}
     {% if value is number %}
@@ -34,7 +35,7 @@
                 {{ row.positions | join(', ') or 'N/A' }}
                 {% if row.team %} · {{ team_info(row.team).name }}{% endif %}{% if row.age is number %} · Age {{ row.age }}{% endif %}
             </span>
-            {% set headline_context = namespace(parts=["Prospect" if prospect_score_mode else "Dynasty"]) %}
+            {% set headline_context = namespace(parts=(["Prospect" if prospect_score_mode else "Dynasty"] if row.is_prospect else [])) %}
             {% if row.is_prospect and row.level %}
             {% set headline_context.parts = headline_context.parts + [row.card_level_label or row.level] %}
             {% endif %}
@@ -44,18 +45,21 @@
             {% if row.eta_display %}
             {% set headline_context.parts = headline_context.parts + ["ETA " ~ row.eta_display] %}
             {% endif %}
+            {% if row.is_prospect %}
+                {% if scouting_rank is number %}{% set headline_context.parts = headline_context.parts + ["Scouting rank #" ~ scouting_rank] %}{% endif %}
+                {% if scouting_score is number %}{% set headline_context.parts = headline_context.parts + ["Scouting score " ~ ("%.1f"|format(scouting_score))] %}{% endif %}
+                {% if prospect_score_mode and row.prospect_score_range_label %}{% set headline_context.parts = headline_context.parts + [row.prospect_score_range_label] %}{% endif %}
+            {% endif %}
+            {% if headline_context.parts %}<span class="headline-context">{{ headline_context.parts | join(" · ") }}</span>{% endif %}
             <div class="card-context">
-                {% set display_tier = card_tier if prospect_score_mode and card_tier else row.tier or card_tier %}
-                {% if display_tier %}<span class="card-chip">Tier {{ display_tier }}</span>{% endif %}
+                {% set display_tier = card_tier if prospect_score_mode or active_preset else row.tier or card_tier %}
+                {% if display_tier %}<span class="card-chip">{{ 'Prospect' if prospect_score_mode else 'Dynasty' }} tier {{ display_tier }}</span>{% endif %}
                 {% if confidence.get('level') %}<span class="card-chip">{{ confidence.level|replace('_', ' ')|title }} confidence</span>{% endif %}
-                <span class="headline-context">{{ headline_context.parts | join("  ·  ") }}</span>
-                {% if prospect_score_mode and (card_prospect_rank or row.prospect_rank) %}<span class="card-chip">P#{{ card_prospect_rank or row.prospect_rank }}</span>{% endif %}
-                {% if row.is_prospect %}<p class="profile-note">{% if scouting_rank is number %}Scouting rank #{{ scouting_rank }} &middot; {% endif %}Scouting score {{ "%.1f"|format(scouting_score) if scouting_score is number else '—' }}{% if prospect_score_mode and row.prospect_score_range_label %} &middot; {{ row.prospect_score_range_label }}{% endif %}</p>{% endif %}
             </div>
         </div>
         <div class="card-kpis">
             <span class="headline-value"><span>{% if prospect_score_mode %}5×5 dynasty value{% else %}ValuCast Value <a href="/methodology#dynasty-value" class="value-explainer-link" title="The format-specific 0-100 fantasy decision score.">(?)</a>{% endif %}</span>{{ "%.1f"|format(card_value) if card_value is number else '—' }}</span>
-            {{ tiles(row.dynasty_rank if prospect_score_mode else headline_rank, row.positions|first if row.positions else '', card_position_rank, card_dollars) }}
+            {{ tiles(card_prospect_rank if prospect_score_mode else headline_rank, row.positions|first if row.positions else '', card_position_rank, card_dollars, prospect_score_mode, row.dynasty_rank) }}
         </div>
         <div class="profile-card-badges">
             {{ actions(row.id, row.name, card_watch_key, board_return_url, inline_card) }}
@@ -105,12 +109,8 @@
             <h4>Scouting read</h4>
             <p class="scouting-card-read">{{ scouting_report.display_report or scouting_report.report }}</p>
             {% endif %}
-            <div class="scouting-context-head">
-                <div>
-                    <span class="profile-card-kicker">Opportunity</span> <a href="/methodology#opportunity" title="Projected playing time, role, and availability.">(?)</a>
-                    <h4>Role, playing time &amp; availability</h4>
-                </div>
-            </div>
+            {% if role_profile or (recent_form and recent_form.momentum_label) or call_up %}
+            <h4>Opportunity <a href="/methodology#opportunity" aria-label="About opportunity" title="Projected playing time, role, and availability.">(?)</a></h4>
             <div class="stat-grid">
                 {% if role_profile and role_profile.projected_role_label %}
                 <div class="stat-item"><span class="stat-label">Projected Role</span><span class="stat-value">{{ role_profile.projected_role_label }}</span></div>
@@ -132,6 +132,7 @@
             <p class="sample-context-note">{{ role_profile.role_basis | replace("_", " ") | capitalize }}.</p>
             {% endif %}
             {% if role_profile %}<p class="sample-context-note">{{ hp_season_context.season_note }}</p>{% endif %}
+            {% endif %}
         </div>
         {% endif %}
         {# With the skill card present this section would be a one-stat (Age) box — Age
@@ -161,11 +162,10 @@
 
         {% call card_section('Season stats and skills') %}
         {% if identity or has_skill_card or slot_start_note %}
-        <div class="detail-section prospect-profile-card">
+        <div class="detail-section">
             <div class="prospect-profile-top">
                 <div>
-                    <span class="profile-card-kicker">Skill</span> <a href="/methodology#skill" title="What the expected or projected rate evidence supports.">(?)</a>
-                    <h4>What his performance supports</h4>
+                    <h4>Skill <a href="/methodology#skill" aria-label="About skill" title="What his performance supports.">(?)</a></h4>
                     <p class="profile-note">
                         {{ profile_pool_label if profile_pool_label is defined else 'vs ValuCast prospect pool' }}
                         {% if row.sample_context_label %}<br><span class="sample-scope-note">{{ row.sample_context_label }}</span>{% endif %}
@@ -176,18 +176,9 @@
             {% if identity %}<p class="identity-line profile-card-identity">{{ identity }}</p>{% endif %}
             {% if slot_start_note %}<p class="identity-line profile-card-identity draft-evidence-note">{{ slot_start_note }}</p>{% endif %}
             {% if has_skill_card %}
-            <div class="prospect-profile-bars">
+            <div class="pct-group">
                 {% for item in profile_bars %}
-                {% set pct = item.percentile %}
-                <div class="prospect-profile-bar">
-                    <span class="profile-bar-label">{{ item.label }}</span>
-                    <div class="profile-bar-track" role="img" aria-label="{{ item.label }}: {{ ordinal(pct) }} percentile in the ValuCast prospect pool">
-                        <span class="profile-bar-fill {{ 'elite' if pct >= 90 else ('good' if pct >= 75 else ('risk' if pct <= 25 else 'neutral')) }}" style="width: {{ pct }}%"></span>
-                        <span class="profile-bar-num" style="left: {{ pct }}%">{{ pct }}</span>
-                    </div>
-                    <span class="profile-bar-value">{{ stat_value(item.value, item.key) }}</span>
-                    {% if item.caption %}<span class="profile-bar-caption">{{ item.caption }}</span>{% endif %}
-                </div>
+                {{ bubble_row(item.label, item.percentile, stat_value(item.value, item.key), ordinal(item.percentile) ~ ' percentile in the ValuCast prospect pool', caption=item.caption) }}
                 {% endfor %}
             </div>
             {% if skill_grades %}
@@ -196,17 +187,9 @@
                     <h5>{{ current_skills_label }}</h5>
                     <span>20-80 scale from stats, not scouting grades</span>
                 </div>
-                <div class="skill-compare">
+                <div class="pct-group">
                     {% for skill in skill_grades %}
-                    {% set tone = 'plus' if skill.grade >= 60 else ('risk' if skill.grade <= 40 else '') %}
-                    <div class="skill-compare-row">
-                        <span class="skill-compare-label">{{ skill.label }}</span>
-                        <div class="skill-compare-track" role="img" aria-label="{{ skill.label }}: current grade {{ skill.grade }} on the 20-80 scale">
-                            <span class="skill-compare-fill {{ tone }}" style="width: {{ skill.bar_pct }}%"></span>
-                            <span class="skill-compare-cur" style="left: {{ skill.bar_pct }}%">{{ skill.grade }}</span>
-                        </div>
-                        <span class="skill-compare-metrics">{{ skill.metrics }}</span>
-                    </div>
+                    {{ bubble_row(skill.label, skill.bar_pct|round|int, skill.metrics, 'current grade ' ~ skill.grade ~ ' on the 20-80 scale', number=skill.grade) }}
                     {% endfor %}
                 </div>
             </div>
@@ -243,50 +226,23 @@
                 {% if stat_percentiles is defined and stat_percentiles %}<span class="profile-note">{% if row.level == 'MLB' %}last MiLB sample - {% endif %}{{ profile_pool_label if profile_pool_label is defined else 'vs ValuCast prospect pool' }}</span>
                 {% elif row.stat_line and row.stat_line.get('pa') is not none and row.stat_line.get('pa') < 100 %}<span class="small-sample">small sample - {{ row.stat_line.get('pa') | int }} PA</span>{% endif %}
             </h4>
-            {% if row.stat_line.get('avg') is not none or row.stat_line.get('obp') is not none or row.stat_line.get('slg') is not none or row.stat_line.get('ops') is not none %}
-            <div class="stat-group">
-                <h5>Rate Stats</h5>
-                <div class="stat-grid">
-                    {% for key in ['avg', 'obp', 'slg', 'ops'] %}{% if row.stat_line.get(key) is not none %}
-                    <div class="stat-item">
-                        <span class="stat-label">{{ key | upper }}</span>
-                        <span class="stat-value">{{ stat_value(row.stat_line.get(key), key) }}</span>
-                        {% set pct = stat_percentiles.get(key) if stat_percentiles is defined and stat_percentiles else none %}
-                        {% if pct is not none %}
-                        <div class="pct-rail" role="img" aria-label="{{ ordinal(pct) }} percentile in the ValuCast prospect pool">
-                            <span class="pct-rail-fill {{ 'good' if pct >= 75 else ('bad' if pct <= 25 else '') }}" style="width: {{ pct }}%"></span>
-                        </div>
-                        <span class="pct-ord">{{ ordinal(pct) }}</span>
-                        {% endif %}
-                        {% set cap = stat_captions.get(key) if stat_captions is defined and stat_captions else none %}
-                        {% if cap %}<span class="stat-caption">{{ cap }}</span>{% endif %}
-                    </div>
-                    {% endif %}{% endfor %}
-                </div>
-            </div>
+            {% for heading, keys in [('Rate Stats', ['avg', 'obp', 'slg', 'ops']), ('Plate Discipline', ['k_pct', 'bb_pct', 'iso'])] %}
+            {% set group_rows %}
+                {% for key in keys if row.stat_line.get(key) is not none %}
+                {% set label = key|replace('_pct', '%')|upper %}
+                {% set pct = stat_percentiles.get(key) if stat_percentiles else none %}
+                {% set caption = stat_captions.get(key) if stat_captions else '' %}
+                {% if pct is number %}
+                    {{ bubble_row(label, pct, stat_value(row.stat_line[key], key), ordinal(pct) ~ ' percentile in the ValuCast prospect pool', caption=caption) }}
+                {% else %}
+                    <div class="stat-item"><span class="stat-label">{{ label }}</span><span class="stat-value">{{ stat_value(row.stat_line[key], key) }}</span>{% if caption %}<span class="stat-caption">{{ caption }}</span>{% endif %}</div>
+                {% endif %}
+                {% endfor %}
+            {% endset %}
+            {% if group_rows|trim %}
+            <div class="stat-group"><h5>{{ heading }}</h5><div class="stat-grid">{{ group_rows }}</div></div>
             {% endif %}
-            {% if row.stat_line.get('k_pct') is not none or row.stat_line.get('bb_pct') is not none or row.stat_line.get('iso') is not none %}
-            <div class="stat-group">
-                <h5>Plate Discipline</h5>
-                <div class="stat-grid">
-                    {% for key in ['k_pct', 'bb_pct', 'iso'] %}{% if row.stat_line.get(key) is not none %}
-                    <div class="stat-item">
-                        <span class="stat-label">{{ key | replace('_pct', '%') | upper }}</span>
-                        <span class="stat-value">{{ stat_value(row.stat_line.get(key), key) }}</span>
-                        {% set pct = stat_percentiles.get(key) if stat_percentiles is defined and stat_percentiles else none %}
-                        {% if pct is not none %}
-                        <div class="pct-rail" role="img" aria-label="{{ ordinal(pct) }} percentile in the ValuCast prospect pool">
-                            <span class="pct-rail-fill {{ 'good' if pct >= 75 else ('bad' if pct <= 25 else '') }}" style="width: {{ pct }}%"></span>
-                        </div>
-                        <span class="pct-ord">{{ ordinal(pct) }}</span>
-                        {% endif %}
-                        {% set cap = stat_captions.get(key) if stat_captions is defined and stat_captions else none %}
-                        {% if cap %}<span class="stat-caption">{{ cap }}</span>{% endif %}
-                    </div>
-                    {% endif %}{% endfor %}
-                </div>
-            </div>
-            {% endif %}
+            {% endfor %}
             {% if row.stat_line.get('era') is not none or row.stat_line.get('whip') is not none or row.stat_line.get('k_per_9') is not none or row.stat_line.get('bb_per_9') is not none or row.stat_line.get('k_bb_pct') is not none %}
             <div class="stat-group">
                 <h5>Pitching Rates</h5>
@@ -339,7 +295,7 @@
                 <div>
                     <span class="profile-card-kicker">Plate Discipline</span>
                     <h4>How He Handles the Zone</h4>
-                    <p class="profile-note">vs same-level cohort &middot; colored bars: higher is better &middot; gray bars: cohort position only, not a grade</p>
+                    <p class="profile-note">Compared with the same-level cohort. Higher percentiles on graded metrics are better. Gray bubbles show position within the cohort.</p>
                     <p class="profile-percentile-legend">Computed from MLB play-by-play feeds. <a href="/methodology#plate-discipline">How this is measured</a>.</p>
                 </div>
             </div>
@@ -349,35 +305,10 @@
                     <span class="plate-discipline-level-label">{{ group.level }}</span>
                     {% if group.pitches %}<span class="plate-discipline-sample">{{ group.pitches }} pitches</span>{% endif %}
                 </div>
-                <div class="prospect-profile-bars">
+                <div class="pct-group">
                     {% for metric in group.metrics %}
-                    <div class="prospect-profile-bar">
-                        <span class="profile-bar-label">{{ metric.label }}{% if metric.estimated %} <a class="pd-est-tag" href="/methodology#estimate" title="Estimated from a pixel-coordinate calibration">est.</a>{% endif %}</span>
-                        {% if metric.pct is not none and metric.positional %}
-                        {# Swing%, Z-Swing%, Zone% have no good/bad direction (Zone% is
-                           the pitcher's choice, not his skill), so they render a NEUTRAL
-                           cohort-position bar: where the rate sits in the level cohort,
-                           deliberately un-graded and un-colored. #}
-                        <div class="profile-bar-track" role="img" title="Cohort position, not a grade — this rate has no good/bad direction" aria-label="{{ metric.label }}: {{ ordinal(metric.pct) }} in the {{ group.level }} cohort by rate — position only, not a grade">
-                            <span class="profile-bar-fill positional" style="width: {{ metric.pct }}%"></span>
-                            <span class="profile-bar-num" style="left: {{ metric.pct }}%">{{ metric.pct }}</span>
-                        </div>
-                        {% elif metric.pct is not none %}
-                        <div class="profile-bar-track" role="img" aria-label="{{ metric.label }}: {{ ordinal(metric.pct) }} percentile in the {{ group.level }} cohort">
-                            <span class="profile-bar-fill {{ 'elite' if metric.pct >= 90 else ('good' if metric.pct >= 75 else ('risk' if metric.pct <= 25 else 'neutral')) }}" style="width: {{ metric.pct }}%"></span>
-                            <span class="profile-bar-num" style="left: {{ metric.pct }}%">{{ metric.pct }}</span>
-                        </div>
-                        {% else %}
-                        {# Below the cohort sample floor: no percentile of any kind.
-                           Render an explicit note rather than an empty track that reads
-                           as a broken bar next to the ranked metrics. #}
-                        <div class="pd-context" aria-label="{{ metric.label }}: {{ metric.display }} — below the cohort sample floor, not ranked">
-                            <span class="pd-context-label">context &middot; not ranked</span>
-                        </div>
-                        {% endif %}
-                        <span class="profile-bar-value">{{ metric.display }}</span>
-                        {% if metric.sample %}<small class="profile-bar-caption">{{ metric.sample }}</small>{% endif %}
-                    </div>
+                    {% set description = (ordinal(metric.pct) ~ ' percentile in the ' ~ group.level ~ ' cohort') if metric.pct is number else 'below the cohort sample floor, not ranked' %}
+                    {{ bubble_row(metric.label, metric.pct, metric.display, description ~ (' by rate, position only' if metric.positional else ''), positional=metric.positional, estimated=metric.estimated, caption=metric.sample) }}
                     {% endfor %}
                 </div>
                 {% if group.estimated %}<p class="plate-discipline-est-note">Zone metrics (Chase%, Z-Swing%, Z-Contact%, Zone%) are <span class="pd-est-inline">est.</span> &mdash; some pitches in this sample lack tracked coordinates, so their zone calls use a pixel-coordinate calibration.</p>{% endif %}
@@ -682,7 +613,7 @@
             </p>
         </div>
         {% endif %}
-        {{ projections(mlb_stats, mlb_stats_actual, mlb_stats_ros, mlb_stats_split, mlb_stats_actual_split, mlb_stats_ros_split, target_season, served_season) }}
+        {{ projections(mlb_stats, mlb_stats_actual, mlb_stats_ros, mlb_stats_split, mlb_stats_actual_split, mlb_stats_ros_split, target_season, served_season, row.positions|first in ['SP', 'RP', 'P']) }}
         {{ value_breakdown(dyn_result, dyn_categories, 'Projected production (Steamer)') }}
         {% call card_section('Scouting report and workload') %}
         {% if workload %}
@@ -704,12 +635,7 @@
         {% endif %}
         {% if role_profile %}
         <div class="detail-section scouting-context-card">
-            <div class="scouting-context-head">
-                <div>
-                    <span class="profile-card-kicker">Opportunity</span> <a href="/methodology#opportunity" title="Projected playing time, role, and availability.">(?)</a>
-                    <h4>Role, playing time &amp; availability</h4>
-                </div>
-            </div>
+            <h4>Opportunity <a href="/methodology#opportunity" aria-label="About opportunity" title="Projected playing time, role, and availability.">(?)</a></h4>
             <div class="stat-grid">
                 {% if role_profile.projected_role_label %}
                 <div class="stat-item"><span class="stat-label">Projected Role</span><span class="stat-value">{{ role_profile.projected_role_label }}</span></div>

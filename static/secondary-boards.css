@@ -58,7 +58,7 @@
     margin: 0; padding: 0 4px; border: 1px solid var(--c-border); border-radius: 4px;
     color: var(--c-muted); background: transparent; font: 500 12px/1.25 var(--font-body); vertical-align: middle;
 }
-.board-prospects .rankings-table td.col-name :is(.preliminary-tag, .momentum-chip, .callup-chip, .no-ros-badge, .graduation) {
+.board-prospects .rankings-table td.col-name :is(.preliminary-tag, .momentum-chip, .no-ros-badge, .graduation) {
     color: var(--c-signal); border-color: var(--c-signal);
 }
 @media (min-width: 641px) {

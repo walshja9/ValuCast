@@ -58,12 +58,12 @@
         </div>
 
         {% endif %}
-        {{ projections(player.stats, player.metadata.get('stats_actual'), player.metadata.get('stats_ros'), projection_split, actual_split, ros_split, target_season, served_season) }}
+        {{ projections(player.stats, player.metadata.get('stats_actual'), player.metadata.get('stats_ros'), projection_split, actual_split, ros_split, target_season, served_season, player.pool in ['starter', 'reliever', 'pitcher']) }}
         {{ value_breakdown(result, active_categories) }}
         </div>
         <div class="card-column">
             {% include "partials/_statcast_bars.html" %}
-            <section class="detail-section short-value-history"><h4>Value trend</h4><p>Daily redraft value history is unavailable for this league.</p></section>
+            {% if not inline_card %}<section class="detail-section short-value-history"><h4>Value trend</h4><p>Daily redraft value history is unavailable for this league.</p></section>{% endif %}
             {{ neighbors(card_neighbors, card_link_query) }}
         </div>
     </div>

@@ -133,3 +133,8 @@ def test_points_compare_and_csv_reuse_the_board(points_board, monkeypatch):
         compared = app_module.compare()
     assert compared["r1"] is expected["bat"]
     assert compared["r2"] is expected["arm"]
+    categories = {label: (a, b, lower) for label, a, b, lower in compared["category_rows"]}
+    a, b, lower = categories["Batting BB"]
+    assert a["raw"] == 10 and b is None and not lower
+    a, b, lower = categories["Pitching BB"]
+    assert a is None and b["raw"] == 10 and lower

@@ -89,7 +89,6 @@ main { max-width: 1510px; padding: 1rem clamp(1rem, 4vw, 4rem) 3rem; }
     .rank-toolbar-dynasty #dynasty-compare-action { grid-column: 2; grid-row: 2; }
     .rank-toolbar-dynasty .toolbar-filters-btn { grid-column: 3; grid-row: 2; }
     .rank-toolbar-dynasty .toolbar-secondary.open { grid-column: 1 / -1; }
-    #rankings-container { overflow-x: auto; }
     #rankings-container .dynasty-rankings > thead > tr > th { white-space: nowrap; }
     .dynasty-rankings > thead th:is(.col-rank, .col-fit, .col-confidence) { text-align: center; }
     .dynasty-rankings .col-name { min-width: 11.5rem; }

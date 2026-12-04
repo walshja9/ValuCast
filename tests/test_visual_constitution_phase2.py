@@ -199,10 +199,10 @@ def test_prospect_profile_badges_only_hold_share_graphic_link():
 def test_dynasty_header_keeps_context_chips_and_rank_tiles_separate_from_value():
     kpis = _template_block(DYNASTY_TEMPLATE, "card-kpis")
     assert 'class="headline-value"' in kpis
-    assert "tiles(row.dynasty_rank if prospect_score_mode else headline_rank" in kpis
+    assert "tiles(card_prospect_rank if prospect_score_mode else headline_rank" in kpis
     identity = DYNASTY_TEMPLATE.split('<div class="card-identity">', 1)[1].split(kpis, 1)[0]
     assert 'class="headline-context"' in identity and "row.eta_display" in identity
-    assert 'class="card-chip">Tier' in identity and " confidence</span>" in identity
+    assert "'Prospect' if prospect_score_mode else 'Dynasty'" in identity and " confidence</span>" in identity
 
 
 def test_numeric_header_labels_right_align_over_their_values():
