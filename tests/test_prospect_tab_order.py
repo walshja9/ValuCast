@@ -1,0 +1,209 @@
+"""Synthetic public-board examples with deliberately different scouting and fantasy ranks."""
+import csv
+import io
+import re
+from types import SimpleNamespace
+
+import pytest
+
+import app as site
+from web.public_snapshot_models import PublicSnapshotRow
+from web.public_snapshot_store import PublicSnapshotStore
+
+
+def prospect(mlbam_id, name, fantasy_rank, **context):
+    source = "draft_slot_only" if "draft_slot_rank" in context else "prospect_model"
+    return PublicSnapshotRow.from_snapshot({
+        "id": str(mlbam_id), "mlbam_id": mlbam_id, "name": name,
+        "player_type": "prospect", "role": "hitter", "positions": ["OF"],
+        "team": "TEST", "rank": fantasy_rank + 200, "prospect_rank": fantasy_rank,
+        "value": 55 - fantasy_rank, "value_scale": "0-100", "updated_at": "2026-12-03",
+        "value_source": "prospect_curve", "score_source": source, "context": context,
+    })
+
+
+@pytest.fixture
+def board(monkeypatch, tmp_path):
+    snapshot = PublicSnapshotStore(tmp_path / "empty.json")
+    snapshot._rows = [
+        prospect(11, "North Unrated", 1),
+        prospect(12, "South Veteran", 2, prospect_model_rank=18, prospect_model_score=70),
+        prospect(13, "North Estimate", 3, draft_slot_rank=5),
+        prospect(14, "North Leader", 4, prospect_model_rank=2, prospect_model_score=88),
+    ]
+    snapshot._is_available = True
+    snapshot._generated_at = "2026-12-03"
+    monkeypatch.setattr(site, "dd_store", snapshot)
+    monkeypatch.setattr(site, "public_snapshot_store", snapshot)
+    monkeypatch.setattr(site, "site_metrics", SimpleNamespace(enabled=False))
+    monkeypatch.setattr(site, "_load_artifact", lambda *a, **k: {})
+    monkeypatch.setattr(site, "_debuted_prospect_ids", lambda: {})
+    monkeypatch.setattr(site, "_call_up_pulse_keys", lambda: set())
+    monkeypatch.setattr(site, "_dynasty_metadata", lambda *a, **k: ({}, {}))
+    monkeypatch.setattr(site, "_dynasty_z_map", lambda: {})
+    monkeypatch.setattr(site, "_native_prospect_movers_strip", lambda: [])
+    monkeypatch.setattr(site, "_mlb_availability_by_id", lambda: {})
+    # The real tab and export both take their display limit from the dynasty context.
+    def context(args, *, full_export=False):
+        return {
+            "row_limit": None if full_export or args.get("limit") == "all" else 2,
+            "search": args.get("search", ""), "preset_rank_by_id": {},
+            "dd_schema_version": "1.1", "league_settings": site.parse_league_settings(args),
+        }
+
+    monkeypatch.setattr(site, "_build_dynasty_context", context)
+    monkeypatch.setitem(site.app.config, "TESTING", True)
+    return site.app.test_client()
+
+
+def rendered_rows(response):
+    assert response.status_code == 200
+    return dict(re.findall(
+        r'<tr class="player-row[^"]*"\s+data-player-id="([^"]+)"[^>]*>(.*?)</tr>',
+        response.get_data(as_text=True), re.S,
+    ))
+
+
+def cells(row, column):
+    match = re.search(r'<td class="' + column + r'\b[^"]*"[^>]*>(.*?)</td>', row, re.S)
+    assert match is not None
+    return " ".join(re.sub(r"<[^>]*>", " ", match[1]).split())
+
+
+@pytest.mark.parametrize(("source", "context", "scout", "score", "fantasy"), [
+    # Pre-V10 snapshots stored scouting results directly in value and prospect_rank.
+    ("prospect_model_v0_6", {}, 12, 43, None),
+    ("prospect_pedigree_v0_7", {}, 12, 43, None),
+    ("universal_fallback", {}, 12, 43, None),
+    ("identity_only_fallback", {}, 12, 43, None),
+    ("valucast_prospect_rank_curve_v10", {"prospect_model_score": 60}, 12, 60, None),
+    ("valucast_prospect_rank_curve_v10", {}, 12, None, None),
+    ("valucast_prospect_rank_curve_v10_1", {}, None, None, 12),
+    ("valucast_prospect_rank_curve_v10_1", {"prospect_model_rank": 33, "prospect_model_score": 0}, 33, 0, 12),
+    ("unrecognized_source", {}, None, None, 12),
+])
+def test_historical_ranks_and_scores_require_their_original_units(source, context, scout, score, fantasy):
+    row = PublicSnapshotRow.from_snapshot({
+        **prospect(14, "North Leader", 12, **context).metadata, "value_source": source,
+    })
+    assert (row.scouting_rank, row.prospect_score, row.fantasy_prospect_rank) == (scout, score, fantasy)
+    expected_value = None if source in {
+        "prospect_model_v0_6", "prospect_pedigree_v0_7", "universal_fallback", "identity_only_fallback",
+    } else 43
+    assert row.prospect_fantasy_value == expected_value
+
+
+def test_historical_scouting_value_keeps_an_explicit_separate_5x5_value():
+    row = PublicSnapshotRow.from_snapshot({
+        **prospect(14, "North Leader", 12).metadata,
+        "value_source": "prospect_model_v0_6", "value_by_preset": {"5x5": 0.0},
+    })
+    assert row.prospect_score == 43
+    assert row.prospect_fantasy_value == 0
+
+
+def test_draft_only_source_with_missing_estimate_does_not_publish_a_model_score():
+    row = PublicSnapshotRow.from_snapshot({
+        **prospect(14, "North Estimate", 12, prospect_model_rank=40, prospect_model_score=60).metadata,
+        "score_source": "draft_slot_only",
+    })
+    assert row.scouting_rank is row.draft_estimate_rank is row.prospect_score is None
+    assert row.fantasy_prospect_rank == 12
+
+
+def test_modeled_row_with_prior_slot_estimate_uses_its_scouting_rank():
+    row = PublicSnapshotRow.from_snapshot({
+        **prospect(14, "North Leader", 12, prospect_model_rank=18, prospect_model_score=60,
+                   draft_slot_rank=5).metadata,
+        "score_source": "prospect_model_v0_6",
+    })
+    assert (row.scouting_rank, row.prospect_score, row.draft_estimate_rank) == (18, 60, None)
+
+
+def test_prospects_open_in_global_scouting_order_before_display_limit(board):
+    response = board.get("/prospects")
+    rows = rendered_rows(response)
+    assert list(rows) == ["14", "13"]
+    assert cells(rows["14"], "col-rank") == "2"
+    assert cells(rows["14"], "col-fantasy-rank") == "4"
+    assert "5" in cells(rows["13"], "col-rank")
+    assert "est" in cells(rows["13"], "col-rank").lower()
+
+    updated = board.get("/rankings?mode=prospects&search=North&limit=all",
+                        headers={"HX-Request": "true"})
+    filtered = rendered_rows(updated)
+    assert list(filtered) == ["14", "13", "11"]
+    assert cells(filtered["11"], "col-rank") == "—"
+    assert cells(filtered["11"], "col-fantasy-rank") == "1"
+    assert "search=North" in updated.headers["HX-Replace-Url"]
+
+
+@pytest.mark.parametrize(("order", "expected_ids"), [
+    ("default", ["14", "13", "12", "11"]),
+    ("fantasy", ["11", "12", "13", "14"]),
+])
+def test_board_and_export_use_the_same_global_order_and_distinct_ranks(board, order, expected_ids):
+    rows = rendered_rows(board.get(f"/prospects?rank_by={order}"))
+    assert list(rows) == expected_ids[:2]
+    response = board.get(f"/export?mode=prospects&rank_by={order}")
+    assert response.status_code == 200
+    exported = list(csv.DictReader(io.StringIO(response.get_data(as_text=True))))
+    assert [row["MLBAM ID"] for row in exported] == expected_ids
+    by_id = {row["MLBAM ID"]: row for row in exported}
+    assert by_id["11"]["Scouting score"] == ""
+    assert by_id["11"]["Scouting rank"] == ""
+    assert by_id["11"]["5×5 fantasy rank"] == "1"
+    assert by_id["13"]["Scouting score"] == ""
+    assert by_id["13"]["Scouting rank"] == ""
+    assert by_id["13"]["Draft estimate rank"] == "5"
+    assert by_id["14"]["Scouting rank"] == "2"
+    assert by_id["14"]["5×5 fantasy rank"] == "4"
+
+
+def test_league_fit_can_reorder_scouting_without_overwriting_either_rank(board, monkeypatch):
+    monkeypatch.setattr(site, "_UNIVERSAL_PROSPECT_AVAILABLE", True)
+    monkeypatch.setattr(site, "_custom_prospect_ranks", lambda *args: {
+        "role_status": {role: {"status": "research_ranked"} for role in ("hitter", "pitcher")},
+        "ranks": {(12, "hitter"): {"adapter_rank": 1}, (14, "hitter"): {"adapter_rank": 2}},
+    })
+    response = board.get("/rankings?mode=prospects&rank_by=league&cats=HR",
+                         headers={"HX-Request": "true"})
+    rows = rendered_rows(response)
+    assert list(rows) == ["12", "14"]
+    assert cells(rows["12"], "col-rank") == "18"
+    assert cells(rows["12"], "col-fantasy-rank") == "2"
+    assert cells(rows["12"], "col-league-rank") == "H#1"
+
+
+@pytest.mark.parametrize(("query", "names"), [
+    ("limit=10", ["North Leader", "North Estimate", "South Veteran", "North Unrated"]),
+    ("limit=10&rank_by=fantasy", ["North Unrated", "South Veteran", "North Estimate", "North Leader"]),
+])
+def test_share_preview_svg_and_drawn_png_use_the_selected_order(board, monkeypatch, query, names):
+    from PIL import ImageDraw
+    from xml.etree import ElementTree
+
+    preview = board.get("/prospects/share-card?" + query)
+    assert preview.status_code == 200
+    assert "/prospects/share-card.png?" + query.replace("&", "&amp;") in preview.get_data(as_text=True)
+
+    svg = board.get("/prospects/share-card.svg?" + query)
+    assert svg.status_code == 200
+    rendered_names = [node.text for node in ElementTree.fromstring(svg.data).findall(".//{*}text")
+                      if node.text in names]
+    assert rendered_names == names
+
+    drawn_names = []
+    draw_text = ImageDraw.ImageDraw.text
+
+    def record_text(draw, position, text, *args, **kwargs):
+        if text in names:
+            drawn_names.append(text)
+        return draw_text(draw, position, text, *args, **kwargs)
+
+    monkeypatch.setattr(ImageDraw.ImageDraw, "text", record_text)
+    png = board.get("/prospects/share-card.png?" + query)
+    assert png.status_code == 200
+    assert png.data.startswith(b"\x89PNG\r\n\x1a\n")
+    assert drawn_names == names
+

@@ -64,10 +64,11 @@
             the underlying value for one season in your league's scoring, which can be negative.
             A Redraft share graphic converts that value to its own 0–100 scale.</dd>
             <dt id="valucast-rank">Rank</dt>
-            <dd>A player's place under the board's selected sort. The default Prospects board
-            orders prospects by dynasty value. Open the player's Prospects card to see the
-            scouting score and scouting rank. Those answer how the player rates in ValuCast's
-            prospect model. An MLB player's Dynasty rank can change with the scoring format.</dd>
+            <dd>The Prospects board opens in scouting order. Scouting rank shows where a player
+            stands in ValuCast's own prospect evaluation. A row marked “Draft estimate” uses
+            draft position until the player earns a scouting rank. The 5×5 fantasy rank orders
+            prospects by estimated long-term fantasy value in standard 5×5 leagues. Either rank
+            can be selected as the board order. Dynasty rank includes MLB players as well.</dd>
             <dt id="public-consensus">Public consensus</dt>
             <dd>The median rank from at least two eligible outside boards that ranked the
             player. With one board, the card shows the source count only. Outside lists
@@ -147,8 +148,9 @@
             <dt>Prospects</dt>
             <dd>ValuCast estimates what a prospect might earn in MLB from what earlier players
             at the same scouting rank and role earned. The fitted curve gives a pitcher about
-            half the value of a hitter at the same rank. The prospect board is ranked by dynasty value;
-            the scouting score and rank stay on each card.</dd>
+            half the value of a hitter at the same rank. If the player's MLB valuation is higher,
+            ValuCast uses that value. The 5×5 fantasy rank shows how the resulting value compares
+            with other prospects.</dd>
             <dt>Age</dt>
             <dd>Age shown is the player's age on the board date. MLB dynasty values use age on June 30, {{ target_season if preseason else served_season }}.</dd>
             <dt id="auction-value">Auction dollars</dt>

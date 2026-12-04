@@ -183,14 +183,16 @@
         {% include "partials/secondary_board_actions.html" %}
         {# Category presets re-rank by within-role league fit. #}
         <input type="hidden" name="rank_by" id="prospect-rank-by" value="{{ prospect_rank_by|default('league' if custom_cats_active else 'default') }}">
+        <input type="hidden" name="preset" id="prospect-league-preset" value="{{ prospect_preset if prospect_rank_by == 'league' else '' }}">
         <div class="board-control-row">
             <label class="board-option"><span>Order</span>
-                <select name="preset" id="prospect-preset" class="position-select" aria-label="Rank for your league"
+                <select id="prospect-preset" class="position-select" aria-label="Prospect board order"
                         onchange="prospectPresetChanged(this.value)">
-                    <option value="">Default order (P#)</option>
+                    <option value="" {{ 'selected' if prospect_rank_by|default('default') == 'default' else '' }}>Scouting rank</option>
+                    <option value="fantasy" {{ 'selected' if prospect_rank_by == 'fantasy' else '' }}>5×5 fantasy rank</option>
                     <option value="custom" disabled hidden {{ 'selected' if (prospect_rank_by == 'league' or custom_cats_active) and not prospect_preset else '' }}>Custom categories</option>
-                    <option value="ops_7x7" {{ 'selected' if prospect_preset == 'ops_7x7' else '' }}>7x7 OPS</option>
-                    <option value="roto_5x5" {{ 'selected' if prospect_preset == 'roto_5x5' else '' }}>Standard 5x5</option>
+                    <option value="ops_7x7" {{ 'selected' if prospect_rank_by == 'league' and prospect_preset == 'ops_7x7' else '' }}>League fit · 7×7 OPS</option>
+                    <option value="roto_5x5" {{ 'selected' if prospect_rank_by == 'league' and prospect_preset == 'roto_5x5' else '' }}>League fit · standard 5×5</option>
                 </select>
             </label>
             <button type="button" class="toolbar-filters-btn" aria-expanded="false" aria-controls="toolbar-secondary" onclick="toggleToolbarFilters(this)">Filter</button>
@@ -218,7 +220,7 @@
                     <span class="graphic-menu-label">{{ label }}</span>
                     <span class="graphic-menu-sizes">
                         {% for n in [20, 50, 100, 200] %}
-                        <a href="/prospects/share-card?limit={{ n }}{% if view %}&callups={{ view }}{% endif %}" target="_blank"
+                        <a href="/prospects/share-card?limit={{ n }}{% if prospect_rank_by == 'fantasy' %}&amp;rank_by=fantasy{% endif %}{% if view %}&amp;callups={{ view }}{% endif %}" target="_blank"
                            onclick="openProspectGraphic(event, {{ n }}, '{{ view }}'); this.closest('details').removeAttribute('open')">{{ n }}</a>
                         {% endfor %}
                     </span>
@@ -233,7 +235,7 @@
        selecting chips clears the preset and vice versa. #}
     <section id="setup-panel" class="setup-panel collapsed">
         <span class="config-summary-line">
-            <span class="config-summary"><strong>Default order.</strong> Ranked by dynasty value: what prospects at this scouting rank and role went on to earn in MLB, in the same unit as MLB players. The scouting score and rank are on each card.</span>
+            <span class="config-summary">Scouting rank is ValuCast's prospect order. The 5×5 fantasy rank compares their long-term fantasy values.</span>
             <span class="board-source">Board source: ValuCast public snapshot</span>
         </span>
         {% include "partials/prospect_category_fit.html" %}

@@ -57,8 +57,8 @@ class TestLaunchPolish(unittest.TestCase):
             html,
         )
         self.assertIn(
-            "Ranked by dynasty value: what prospects at this scouting rank and role went on to earn in MLB, "
-            "in the same unit as MLB players. The scouting score and rank are on each card.",
+            "Scouting rank is ValuCast's prospect order. "
+            "The 5×5 fantasy rank compares their long-term fantasy values.",
             html,
         )
         self.assertIn("Board source: ValuCast public snapshot", html)

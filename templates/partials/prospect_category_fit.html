@@ -4,7 +4,7 @@
    "not yet projected" hint names the recognized league cats the model can't do
    yet (W — no wins in the label seasons) so users understand why they're absent.
    Selecting any chip submits
-   cats/pcats and flips rank_by to league; P# stays in 5x5 dynasty-value order. #}
+   cats/pcats and flips rank_by to league. #}
 {% set cat_labels = {
     'PA':'PA','R':'R','HR':'HR','RBI':'RBI','SB':'SB','AVG':'AVG','OPS':'OPS','SO':'SO',
     'IP':'IP','K':'K','QS':'QS','SV':'SV','HLD':'HLD','SV_HLD':'SV + HLD','ERA':'ERA','WHIP':'WHIP',
@@ -14,9 +14,9 @@
     <div class="category-fit-intro">
         <div>
             <h3 id="prospect-fit-heading">Rank for your league</h3>
-            <p>Re-rank by league fit within hitters and pitchers separately, from ValuCast's factual prospect projections. Dynasty values stay in 5x5. Scouting scores stay the same.</p>
+            <p>Choose categories to see how each hitter or pitcher fits your league, compared with others in his role.</p>
         </div>
-        <button type="button" class="preset-btn reset-fit-btn" onclick="resetProspectFit()">Default order (P#)</button>
+        <button type="button" class="preset-btn reset-fit-btn" onclick="setProspectOrder('')">Reset to scouting rank</button>
     </div>
     <div class="fit-category-grid">
         <div>
@@ -52,6 +52,7 @@ function prospectFitChanged() {
     var any = panel && panel.querySelector('input[type=checkbox]:checked');
     var rankBy = document.getElementById('prospect-rank-by');
     var preset = document.getElementById('prospect-preset');
+    document.getElementById('prospect-league-preset').value = '';
     if (preset) { preset.value = any ? 'custom' : ''; }
     if (rankBy) { rankBy.value = any ? 'league' : 'default'; }
 }
@@ -60,11 +61,13 @@ function prospectPresetChanged(value) {
     document.querySelectorAll('#prospect-category-fit input:checked').forEach(function (input) {
         input.checked = false;
     });
-    document.getElementById('prospect-rank-by').value = value ? 'league' : 'default';
+    var leaguePreset = value && value !== 'fantasy';
+    document.getElementById('prospect-league-preset').value = leaguePreset ? value : '';
+    document.getElementById('prospect-rank-by').value = leaguePreset ? 'league' : (value || 'default');
 }
-function resetProspectFit() {
-    document.getElementById('prospect-preset').value = '';
-    prospectPresetChanged('');
-    if (window.htmx) { htmx.trigger(document.getElementById('league-setup'), 'change'); }
+function setProspectOrder(value) {
+    var select = document.getElementById('prospect-preset');
+    select.value = value;
+    select.dispatchEvent(new Event('change', {bubbles: true}));
 }
 </script>

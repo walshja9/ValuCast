@@ -70,6 +70,8 @@
 .secondary-board .rankings-table .player-row:hover { background: var(--surface); }
 .secondary-board .rankings-table .col-name strong { font-weight: 650; color: var(--c-text); }
 .secondary-board .rankings-table .col-rank { color: var(--c-muted); }
+.board-prospects .col-fantasy-rank { text-align: right; font-variant-numeric: tabular-nums; }
+.board-prospects .draft-rank-est, .board-prospects .draft-estimate-note { color: var(--c-muted); font-size: .78em; }
 .secondary-board .rankings-table .col-value:not(.val-neg) { color: var(--c-signal); }
 .secondary-board .rankings-table :is(.col-rank,.col-value,.col-dollars,.col-eta) { font-variant-numeric: tabular-nums; }
 .secondary-board .prospect-tools { margin-block: 1rem; }
@@ -92,6 +94,7 @@
     .secondary-board .rank-toolbar .toolbar-secondary.open { align-items: stretch; }
     .secondary-board .graphic-menu-list { max-width: 100%; }
     .secondary-board .rankings-table { --board-columns: 28px minmax(0,1fr) 62px 60px; }
+    .secondary-board.board-prospects .rankings-table { --board-columns: 44px 38px minmax(0,1fr) 47px 46px; }
     .secondary-board .rankings-table > thead { display: block; position: static; }
     .secondary-board .rankings-table > thead > tr, .secondary-board #rankings-container .rankings-table > tbody > tr.player-row {
         display: grid; grid-template-columns: var(--board-columns); align-items: center; gap: 0 3px;
@@ -116,6 +119,11 @@
     .secondary-board .rankings-table tr > .col-name { grid-area: 1 / 2; }
     .secondary-board .rankings-table tr > .col-value { grid-area: 1 / 3; }
     .secondary-board .rankings-table tr > :is(.col-eta,.col-dollars) { grid-area: 1 / 4; }
+    .board-prospects #rankings-container .rankings-table tr > .col-fantasy-rank { display: block; grid-area: 1 / 2; text-align: left; }
+    .board-prospects .rankings-table tr > .col-name { grid-area: 1 / 3; }
+    .board-prospects .rankings-table tr > .col-value { grid-area: 1 / 4; }
+    .board-prospects .rankings-table tr > .col-eta { grid-area: 1 / 5; }
+    .board-prospects .draft-rank-est { display: block; }
     .secondary-board .rankings-table td:is(.col-value,.col-eta,.col-dollars) {
         display: block; justify-self: end; text-align: right; color: var(--c-text); font: 500 15px/1.2 var(--font-mono); overflow-wrap: anywhere;
     }
@@ -128,7 +136,7 @@
     .secondary-board .rankings-table .col-name > strong { width: 100%; font: 650 16px/1.2 var(--font-body); letter-spacing: -.025em; }
     .secondary-board .rankings-table .col-name .detail-toggle { order: 1; width: 100%; min-height: 24px; height: auto; text-align: left; margin: 0; padding: 0; color: var(--c-muted); font: 12px/24px var(--font-body); transform: none; }
     .secondary-board .rankings-table .col-name > :not(strong,.detail-toggle) { order: 2; }
-    .secondary-board .player-row:not(:has(.detail-toggle[aria-expanded="true"])) .col-name > :not(strong,.detail-toggle,.no-ros-badge,.callup-chip,.watch-toggle[aria-pressed="true"]) { display: none; }
+    .secondary-board .player-row:not(:has(.detail-toggle[aria-expanded="true"])) .col-name > :not(strong,.detail-toggle,.draft-estimate-note,.no-ros-badge,.callup-chip,.watch-toggle[aria-pressed="true"]) { display: none; }
     .secondary-board .player-row > :is(.col-pos,.col-team,.col-confidence,.col-age,.col-compare) { display: none; }
     .secondary-board .player-row > .col-league-rank { grid-column: 2 / -1; padding-bottom: 4px; }
     .secondary-board.discover-comparing .player-row > .col-compare, .secondary-board .player-row:has(.detail-toggle[aria-expanded="true"]) > .col-compare {

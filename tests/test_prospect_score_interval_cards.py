@@ -157,6 +157,37 @@ def test_prospect_card_preview_bypasses_legacy_png_cache(prospect_card, monkeypa
     render.assert_called_once_with(prospect_card)
 
 
+@pytest.mark.parametrize("mode,headers", [("prospects", {"HX-Request": "true"}), ("dd_dynasty", {})])
+def test_card_explains_mlb_value_used_for_fantasy_rank(prospect_card, monkeypatch, mode, headers):
+    row = replace(prospect_card, value=44.08, value_by_preset={"5x5": 44.08}, prospect_rank=10,
+                  context={"prospect_model_rank": 75, "prospect_curve": {
+                      "curve_value_by_preset": {"5x5": 23.14},
+                      "mlb_layer_value_by_preset": {"5x5": 44.08},
+                  }})
+    monkeypatch.setattr(app_module.dd_store, "get_by_id", lambda _: row)
+    monkeypatch.setattr(app_module.dd_store, "get_all", lambda: [row])
+    response = app_module.app.test_client().get(f"/player/{row.id}?mode={mode}", headers=headers)
+    assert response.status_code == 200
+    body = response.get_data(as_text=True)
+    assert "Scouting rank #75" in body and "5×5 fantasy rank #10" in body
+    assert "The 5×5 fantasy rank uses the MLB-based dynasty value of 44.08" in body
+    assert "The prospect curve gives 23.14 on the same 0–100 scale." in body
+
+
+@pytest.mark.parametrize("curve,mlb,final", [
+    (23.14, 23.14, 23.14), (23.14, 18, 23.14), (23.14, 44.08, 29),
+    (None, 44.08, 44.08), (23.14, None, 44.08), (23.14, 44.08, None),
+    (float("nan"), 44.08, 44.08), (23.14, float("inf"), float("inf")), (0, True, True),
+])
+def test_fantasy_rank_source_needs_complete_winning_5x5_evidence(prospect_card, curve, mlb, final):
+    # A floor in points can set the shared flag independently of 5×5.
+    row = replace(prospect_card, value_by_preset={"5x5": final}, context={"prospect_curve": {
+        "curve_value_by_preset": {"5x5": curve, "points": 4},
+        "mlb_layer_value_by_preset": {"5x5": mlb, "points": 10}, "mlb_layer_floor": True,
+    }})
+    assert row.fantasy_rank_mlb_values is None
+
+
 @pytest.mark.parametrize("mode, expected_value, expected_rank, expected_preset", [
     # AUDIT: score headline P#7 -> scouting rank 12; 5x5 value P# stays 7.
     ("prospects", 75.88, 12, None),
