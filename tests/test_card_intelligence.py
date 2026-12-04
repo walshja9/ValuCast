@@ -1076,7 +1076,7 @@ class TestCardIntelligenceUI(unittest.TestCase):
             self.assertEqual(response.status_code, 200)
             self.assertIn(b'data-eta="2027"', response.data)
             self.assertIn(b'ETA 2027', response.data)
-            self.assertIn(b'class="col-prospect-context" colspan="7"', response.data)
+            self.assertIn(b'class="col-prospect-context" colspan="5"', response.data)
             self.assertNotIn(b'class="cutoff-row"', response.data)
             self.assertIn(b'class="movers-strip"', response.data)
 
@@ -1090,9 +1090,9 @@ class TestCardIntelligenceUI(unittest.TestCase):
     def test_prospect_card_has_identity_percentiles_and_pool_label(self):
         response = self.client.get("/player/dd_prospect_top?mode=prospects", headers={"HX-Request": "true"})
         self.assertEqual(response.status_code, 200)
-        self.assertIn(b'<span class="profile-card-kicker">Skill</span>', response.data)
-        self.assertIn(b"<h4>What his performance supports</h4>", response.data)
-        skill_pos = response.data.find(b'<span class="profile-card-kicker">Skill</span>')
+        self.assertIn(b'<h4><a href="/methodology#skill" aria-label="How ValuCast measures skill">Skill</a></h4>', response.data)
+        self.assertNotIn(b'class="detail-section prospect-profile-card"', response.data)
+        skill_pos = response.data.index(b'<h4><a href="/methodology#skill"')
         trend_pos = response.data.find(b"ValuCast Value Trend")
         if trend_pos != -1:
             self.assertLess(skill_pos, trend_pos)
@@ -1130,8 +1130,8 @@ class TestCardIntelligenceUI(unittest.TestCase):
     def test_pitcher_prospect_card_uses_pitcher_pool_label(self):
         response = self.client.get("/player/dd_prospect_arm?mode=prospects", headers={"HX-Request": "true"})
         self.assertEqual(response.status_code, 200)
-        self.assertIn(b'<span class="profile-card-kicker">Skill</span>', response.data)
-        self.assertIn(b"<h4>What his performance supports</h4>", response.data)
+        self.assertIn(b'<h4><a href="/methodology#skill" aria-label="How ValuCast measures skill">Skill</a></h4>', response.data)
+        self.assertNotIn(b'class="detail-section prospect-profile-card"', response.data)
         self.assertIn(b"pitcher pool", response.data)
         self.assertIn(b"20+ IP", response.data)
         self.assertNotIn(b"hitter pool", response.data)

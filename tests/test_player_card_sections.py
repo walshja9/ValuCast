@@ -53,7 +53,9 @@ def test_prospect_neighbors_keep_links_and_distinguish_missing_from_zero():
     rows = [SimpleNamespace(id=name, name=name, fantasy_prospect_rank=i, prospect_fantasy_value=value)
             for i, (name, value) in enumerate([("missing", None), ("current", 2), ("zero", 0)], 1)]
     rows.insert(1, SimpleNamespace(id="legacy", name="legacy", fantasy_prospect_rank=None, prospect_fantasy_value=None))
-    board = dict(mode="prospects", dd_rows=rows, dynasty_dollars={}, tiers={})
+    board = dict(mode="prospects", dd_rows=rows, dynasty_dollars={}, tiers={},
+                 prospect_valuation={"rows": {row.id: {"rank": row.fantasy_prospect_rank,
+                                                      "value": row.prospect_fantasy_value} for row in rows}})
     near = _card_board_metadata(board, "current")["card_neighbors"]
     macro = app.jinja_env.get_template("partials/_card_board_context.html").module.neighbors
     html = str(macro(near, "mode=prospects"))

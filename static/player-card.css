@@ -38,7 +38,15 @@
 .card-hero .card-compare[aria-pressed=true]::before { content: "✓ "; margin-right: 4px; }
 .card-columns { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
 .card-column { min-width: 0; padding: 20px 24px; display: flex; flex-direction: column; gap: 20px; }
-.night-game-card > section[aria-label="Why these ranks"] { padding-inline: 24px; }
+.prospect-detail .card-kpis { display: grid; gap: 10px; width: 100%; }
+.prospect-detail .card-kpis .headline-value > span { display: block; margin-bottom: 4px; }
+.card-rank-tiles.prospect-rank-tiles { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); grid-auto-flow: column; align-items: stretch; max-width: 62rem; }
+.prospect-rank-tiles > div { display: grid; grid-row: 1 / span 3; grid-template-rows: subgrid; row-gap: 0; min-width: 0; }
+.prospect-rank-tiles dt a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.prospect-rank-tiles .rank-pool { display: block; margin-top: 3px; font: 400 12px/1.25 var(--font-body); color: var(--muted); }
+.prospect-rank-tiles dd.rank-definition, .mobile-rank-definitions dd { margin: 7px 0 0; font: 400 13px/1.45 var(--font-body); color: var(--muted); }
+.mobile-rank-definitions { display: none; }
+.prospect-rank-read, .prospect-format-note { margin: 0; max-width: 75ch; }
 .card-column + .card-column { border-left: 1px solid var(--line); }
 .card-column .open-card-section { display: grid; gap: 18px; }
 .card-column .detail-section h4 { font-size: 12px; letter-spacing: .08em; color: var(--muted); }
@@ -84,6 +92,14 @@
     .card-columns { grid-template-columns: minmax(0,1fr); }
     .card-column + .card-column { border-left: 0; border-top: 1px solid var(--line); }
     .night-game-card .card-section { padding-inline: 14px; }
-    .night-game-card > section[aria-label="Why these ranks"] { padding-inline: 14px; }
+    .prospect-detail .card-kpis { justify-content: stretch; }
+    .prospect-rank-tiles .rank-definition { display: none; }
+    .prospect-rank-tiles > div { grid-row: 1 / span 2; }
+    .prospect-rank-tiles dt { align-self: start; }
+    .mobile-rank-definitions { display: block; font-size: 13px; }
+    .mobile-rank-definitions summary { width: fit-content; min-height: 30px; padding-block: 6px; cursor: pointer; }
+    .mobile-rank-definitions dl { margin: 2px 0 12px; }
+    .mobile-rank-definitions dt { margin-top: 8px; font-weight: 700; }
+    .mobile-rank-definitions dd { margin-top: 0; }
     .night-game-card .pct-row { gap: 6px; }
 }

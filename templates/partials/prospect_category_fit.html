@@ -45,6 +45,28 @@
     </div>
 </section>
 <script>
+function changeProspectFormat(select) {
+    const params = new URLSearchParams(new FormData(select.form));
+    try {
+        const settings = JSON.parse(localStorage.getItem('vc-league-settings') || '{}');
+        settings.preset = select.value;
+        localStorage.setItem('vc-league-settings', JSON.stringify(settings));
+    } catch {}
+    location.assign('/prospects?' + params.toString());
+}
+// A shared format or league-fit view takes precedence over browser preferences.
+(() => {
+    const params = new URLSearchParams(location.search);
+    if (params.has('format') || params.has('preset') || params.get('rank_by') === 'league') return;
+    const select = document.getElementById('prospect-value-format');
+    try {
+        const saved = JSON.parse(localStorage.getItem('vc-league-settings') || '{}').preset;
+        if (select && saved && saved !== select.value && Array.from(select.options).some(o => !o.disabled && o.value === saved)) {
+            params.set('format', saved);
+            location.replace('/prospects?' + params.toString());
+        }
+    } catch {}
+})();
 // Flip rank_by to league whenever any prospect category chip is selected, and
 // clear the preset (chips and presets are mutually exclusive entry points).
 function prospectFitChanged() {
@@ -53,6 +75,8 @@ function prospectFitChanged() {
     var rankBy = document.getElementById('prospect-rank-by');
     var preset = document.getElementById('prospect-preset');
     document.getElementById('prospect-league-preset').value = '';
+    const scoring = document.getElementById('prospect-value-format');
+    if (scoring) scoring.value = any ? 'custom' : '5x5';
     if (preset) { preset.value = any ? 'custom' : ''; }
     if (rankBy) { rankBy.value = any ? 'league' : 'default'; }
 }
@@ -62,6 +86,8 @@ function prospectPresetChanged(value) {
         input.checked = false;
     });
     var leaguePreset = value && value !== 'fantasy';
+    const scoring = document.getElementById('prospect-value-format');
+    if (leaguePreset && scoring) scoring.value = value === 'roto_5x5' ? '5x5' : 'custom';
     document.getElementById('prospect-league-preset').value = leaguePreset ? value : '';
     document.getElementById('prospect-rank-by').value = leaguePreset ? 'league' : (value || 'default');
 }

@@ -46,7 +46,7 @@ class TestMethodologyValidation(unittest.TestCase):
         flat = " ".join(self.html.split())
         self.assertIn("The Prospects board opens in <strong>VC Scout rank</strong> order", flat)
         self.assertIn("Dynasty Prospect Rank (5×5)", flat)
-        self.assertIn("Overall Dynasty rank compares the player with major leaguers as well", flat)
+        self.assertIn("His fantasy rank among all players, majors and minors.", flat)
         self.assertIn("steeper slope measured on organization lists from 2010-2017", flat)
         self.assertIn("checked to about rank 900", flat)
         self.assertIn("Deeper ranks continue that slope.", flat)

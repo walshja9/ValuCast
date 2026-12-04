@@ -357,7 +357,7 @@ class TestProspectDynastyValueBoard(unittest.TestCase):
             self.assertEqual([row.id for row in app_module._prospect_rows()], ["arm", "bat"])
             self.assertEqual(app_module._prospect_tiers(), {"bat": 1, "arm": 1})
 
-    def test_prospect_table_keeps_5x5_values_with_a_dynasty_preset_selected(self):
+    def test_prospect_table_defaults_to_published_5x5_without_a_format_valuation(self):
         from flask import render_template
 
         with flask_app.test_request_context("/rankings?mode=prospects&preset=sv_hld"):
@@ -369,7 +369,7 @@ class TestProspectDynastyValueBoard(unittest.TestCase):
             )
         # AUDIT: VC Scout grades 80/70 -> 5x5 dynasty values 47.93/43.21, rounded to one decimal.
         self.assertLess(body.index('data-player-id="arm"'), body.index('data-player-id="bat"'))
-        self.assertIn('Dynasty value (5x5)', body)
+        self.assertIn('Dynasty value (5×5)', body)
         self.assertIn('<td class="col-value val-pos">47.9</td>', body)
         self.assertIn('<td class="col-value val-pos">43.2</td>', body)
 
@@ -400,9 +400,9 @@ class TestProspectDynastyValueBoard(unittest.TestCase):
     def test_prospect_csv_keeps_5x5_values_and_separate_scouting_fields(self):
         context = {
             "dd_rows": app_module._prospect_rows(), "dynasty_dollars": {},
-            "active_preset": "sv_hld", "preset_rank_by_id": {},
+            "active_preset": "5x5", "preset_rank_by_id": {}, "prospect_valuation": app_module._prospect_valuation({}),
         }
-        with flask_app.test_request_context("/export?mode=prospects&preset=sv_hld"), \
+        with flask_app.test_request_context("/export?mode=prospects&preset=5x5"), \
              patch("app._build_dynasty_context", return_value=context), \
              patch("app._apply_prospect_board_context"):
             response = app_module.export_csv()
@@ -540,8 +540,9 @@ class TestProspectExportParity(unittest.TestCase):
             response = app_module.export_csv()
         rows = list(csv.DictReader(io.StringIO(response.get_data(as_text=True))))
         self.assertEqual([row["Player"] for row in rows], ["Gamma", "Beta"])
-        self.assertEqual([row["Prospect Rank"] for row in rows], ["3", "2"])
-        self.assertEqual([row["Dynasty Prospect Rank (5×5)"] for row in rows], ["3", "2"])
+        self.assertEqual([row["Prospect Rank"] for row in rows], ["", ""])
+        self.assertEqual([row["Dynasty Prospect Rank (Custom)"] for row in rows], ["", ""])
+        self.assertEqual([row["Dynasty Value"] for row in rows], ["", ""])
         self.assertEqual([row["VC Scout rank"] for row in rows], ["", ""])
         self.assertEqual([row["League Rank"] for row in rows], ["1", "2"])
 

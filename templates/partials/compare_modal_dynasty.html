@@ -6,10 +6,17 @@
     {% if r1 and r2 %}
     {% set c1 = r1.confidence if r1.confidence is mapping else {'level': r1.confidence} %}
     {% set c2 = r2.confidence if r2.confidence is mapping else {'level': r2.confidence} %}
+    {% if mode == 'prospects' %}
+    {% set first = prospect_valuation.rows.get(r1.id, {}) %}{% set second = prospect_valuation.rows.get(r2.id, {}) %}
+    {% set v1, v2 = first.get('value'), second.get('value') %}
+    {% set rank1, rank2 = first.get('overall'), second.get('overall') %}
+    {% set prospect1, prospect2 = first.get('rank'), second.get('rank') %}
+    {% else %}
     {% set v1 = r1.value_for(active_preset) if active_preset and r1.value_for is defined else r1.dynasty_value %}
     {% set v2 = r2.value_for(active_preset) if active_preset and r2.value_for is defined else r2.dynasty_value %}
     {% set rank1 = preset_rank_by_id.get(r1.id, r1.dynasty_rank) %}
     {% set rank2 = preset_rank_by_id.get(r2.id, r2.dynasty_rank) %}
+    {% endif %}
     <table class="compare-table">
         <thead>
             <tr>
@@ -26,7 +33,7 @@
         </thead>
         <tbody>
             <tr class="compare-total">
-                <td><strong>Dynasty Value</strong></td>
+                <td><strong>Dynasty Value{% if mode == 'prospects' %} ({{ prospect_valuation.label }}){% endif %}</strong></td>
                 <td class="{{ 'val-pos' if v1 is not none and v2 is not none and v1 > v2 else ('val-neg' if v1 is not none and v2 is not none and v1 < v2 else '') }}">
                     <strong>{% if v1 is not none %}{{ "%.1f" | format(v1) }}{% else %}&mdash;{% endif %}</strong>
                 </td>
@@ -45,12 +52,12 @@
             </tr>
             {% if mode == 'prospects' %}
             <tr>
-                <td>Prospect Rank</td>
-                <td class="{{ 'val-pos' if r1.prospect_rank is not none and r2.prospect_rank is not none and r1.prospect_rank < r2.prospect_rank else ('val-neg' if r1.prospect_rank is not none and r2.prospect_rank is not none and r1.prospect_rank > r2.prospect_rank else '') }}">
-                    {% if r1.prospect_rank is not none %}{{ r1.prospect_rank | int }}{% else %}&mdash;{% endif %}
+                <td>Dynasty Prospect Rank ({{ prospect_valuation.label }})</td>
+                <td class="{{ 'val-pos' if prospect1 is not none and prospect2 is not none and prospect1 < prospect2 else ('val-neg' if prospect1 is not none and prospect2 is not none and prospect1 > prospect2 else '') }}">
+                    {{ prospect1 if prospect1 is not none else '—' }}
                 </td>
-                <td class="{{ 'val-pos' if r1.prospect_rank is not none and r2.prospect_rank is not none and r2.prospect_rank < r1.prospect_rank else ('val-neg' if r1.prospect_rank is not none and r2.prospect_rank is not none and r2.prospect_rank > r1.prospect_rank else '') }}">
-                    {% if r2.prospect_rank is not none %}{{ r2.prospect_rank | int }}{% else %}&mdash;{% endif %}
+                <td class="{{ 'val-pos' if prospect1 is not none and prospect2 is not none and prospect2 < prospect1 else ('val-neg' if prospect1 is not none and prospect2 is not none and prospect2 > prospect1 else '') }}">
+                    {{ prospect2 if prospect2 is not none else '—' }}
                 </td>
             </tr>
             {% endif %}

@@ -142,13 +142,14 @@
         {# Category presets re-rank by within-role league fit. #}
         <input type="hidden" name="rank_by" id="prospect-rank-by" value="{{ prospect_rank_by|default('league' if custom_cats_active else 'default') }}">
         <input type="hidden" name="preset" id="prospect-league-preset" value="{{ prospect_preset if prospect_rank_by == 'league' else '' }}">
+        {% set format_label = prospect_valuation.label if prospect_valuation is defined else '5×5' %}
         <div id="toolbar-secondary" class="toolbar-secondary">
             <label class="board-option">Sort <select id="board-sort" onchange="event.stopPropagation(); sortTable(this)"></select></label>
             <label class="board-option"><span>Order</span>
                 <select id="prospect-preset" class="position-select" aria-label="Prospect board order"
                         onchange="prospectPresetChanged(this.value)">
                     <option value="" {{ 'selected' if prospect_rank_by|default('default') == 'default' else '' }}>VC Scout rank</option>
-                    <option value="fantasy" {{ 'selected' if prospect_rank_by == 'fantasy' else '' }}>Dynasty Prospect Rank (5×5)</option>
+                    <option value="fantasy" {{ 'selected' if prospect_rank_by == 'fantasy' else '' }}>Dynasty Prospect Rank ({{ format_label }})</option>
                     <option value="custom" disabled hidden {{ 'selected' if (prospect_rank_by == 'league' or custom_cats_active) and not prospect_preset else '' }}>Custom categories</option>
                     <option value="ops_7x7" {{ 'selected' if prospect_rank_by == 'league' and prospect_preset == 'ops_7x7' else '' }}>League fit · 7×7 OPS</option>
                     <option value="roto_5x5" {{ 'selected' if prospect_rank_by == 'league' and prospect_preset == 'roto_5x5' else '' }}>League fit · standard 5×5</option>
@@ -170,7 +171,7 @@
                     <span class="graphic-menu-label">{{ label }}</span>
                     <span class="graphic-menu-sizes">
                         {% for n in [10, 20, 50, 100, 200] %}
-                        <a href="/prospects/share-card?limit={{ n }}{% for key, val in request.args.items(multi=true) if key in ('pool', 'position', 'search', 'rank_by', 'preset', 'cats', 'pcats') %}&amp;{{ key }}={{ val|urlencode }}{% endfor %}{% if view %}&amp;callups={{ view }}{% endif %}" target="_blank"
+                        <a href="/prospects/share-card?limit={{ n }}{% for key, val in request.args.items(multi=true) if key in ('pool', 'position', 'search', 'rank_by', 'format', 'preset', 'cats', 'pcats') %}&amp;{{ key }}={{ val|urlencode }}{% endfor %}{% if view %}&amp;callups={{ view }}{% endif %}" target="_blank"
                            onclick="openProspectGraphic(event, {{ n }}, '{{ view }}'); this.closest('details').removeAttribute('open')">{{ n }}</a>
                         {% endfor %}
                     </span>
@@ -185,9 +186,19 @@
        selecting chips clears the preset and vice versa. #}
     <section id="setup-panel" class="setup-panel collapsed">
         <span class="config-summary-line">
-            <span class="config-summary">VC Scout rank orders prospects by our assessment of their MLB potential. Dynasty Prospect Rank (5×5) orders the same players by long-term fantasy value.</span>
+            <span class="config-summary">VC Scout rank orders prospects by our assessment of their MLB potential. Dynasty Prospect Rank ({{ format_label }}) orders the same players by long-term fantasy value.</span>
             <span class="board-source">Board source: ValuCast public snapshot</span>
         </span>
+            <label class="board-option">Scoring
+                <select name="format" aria-label="Prospect scoring format" id="prospect-value-format" onchange="event.stopPropagation(); changeProspectFormat(this)">
+                    {% if prospect_valuation is defined %}
+                    {% for key, label in prospect_valuation.formats.items() %}
+                    <option value="{{ key }}" {{ 'selected' if prospect_valuation.preset == key }}>{{ label }}</option>
+                    {% endfor %}
+                    <option value="custom" disabled hidden {{ 'selected' if not prospect_valuation.preset }}>Custom categories</option>
+                    {% else %}<option value="5x5">5×5</option>{% endif %}
+                </select>
+            </label>
         {% include "partials/prospect_category_fit.html" %}
     </section>
     {% endif %}

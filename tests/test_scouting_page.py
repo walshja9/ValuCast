@@ -115,8 +115,7 @@ def test_prospect_player_detail_surfaces_scouting_and_role_context():
     html = response.data.decode("utf-8")
 
     assert response.status_code == 200
-    assert '<span class="profile-card-kicker">Opportunity</span>' in html
-    assert "<h4>Role, playing time &amp; availability</h4>" in html
+    assert '<h4><a href="/methodology#opportunity" aria-label="How ValuCast assesses opportunity">Opportunity</a></h4>' in html
     assert 'href="/scouting' not in html
     assert "Peak Outlook" not in html
     assert "<b>Ceiling scenario</b>" not in html

@@ -3,6 +3,6 @@
     {% set scoring = 'Points' if mode == 'points' else ('Roto' if mode == 'roto' else 'H2H') ~ ' ' ~ cats|length ~ '×' ~ pcats|length %}
 {% else %}
     {% set settings = league_settings %}
-    {% set scoring = (prospect_preset_label if custom_cats_active else 'Standard 5×5') if horizon == 'prospects' else dynasty_scoring_label %}
+    {% set scoring = ('Standard 5×5' if prospect_valuation is not defined or prospect_valuation.preset == '5x5' else prospect_valuation.label) if horizon == 'prospects' else dynasty_scoring_label %}
 {% endif %}
 <span class="config-summary" id="board-league-summary"{% if replace_league_summary %} hx-swap-oob="outerHTML"{% endif %} title="{{ config_summary }}">{{ settings.teams }} teams · ${{ settings.budget }} · {{ scoring }}</span>

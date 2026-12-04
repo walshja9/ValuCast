@@ -129,9 +129,9 @@ def test_filtered_prospects_keep_global_ranks_and_omit_local_position_rank(board
     card = board.get("/player/14?mode=prospects&" + query)
     assert card.status_code == 200
     text = card.get_data(as_text=True)
-    assert "VC Scout rank #2" in text and "Dynasty Prospect Rank (5×5) #4" in text
+    assert 'href="/methodology#vc-scout-rank" aria-label="How VC Scout rank works">VC Scout</a></dt><dd>#2' in text
+    assert 'aria-label="How Dynasty Prospect Rank (5×5) works">Dynasty Prospect (5×5)</a></dt><dd>#4' in text
     assert "<dt>OF rank</dt>" not in text
-    assert "<dt>OF rank</dt>" in board.get("/player/14?mode=prospects").get_data(as_text=True)
     row = rendered_rows(board.get("/rankings?mode=prospects&" + query))["14"]
     assert re.search(r'class="position-pill">OF<sub>\s*</sub>', row)
 
@@ -205,8 +205,124 @@ def test_league_fit_can_reorder_scouting_without_overwriting_either_rank(board, 
     rows = rendered_rows(response)
     assert list(rows) == ["12", "14"]
     assert cells(rows["12"], "col-rank") == "18"
-    assert cells(rows["12"], "col-fantasy-rank") == "2"
+    assert cells(rows["12"], "col-fantasy-rank") == "—"
     assert cells(rows["12"], "col-league-rank") == "H#1"
+
+
+def test_selected_published_format_orders_the_full_mixed_pool_before_filters(board):
+    stored = site.dd_store
+    base = {row.id: row for row in stored._rows}
+    # 5x5 favors South over North. Points reverses them with two MLB players
+    # interleaved; the missing points value cannot inherit a 5x5 price.
+    points = {"11": None, "12": 24.0, "13": 18.0, "14": 33.0}
+    players = []
+    for row in base.values():
+        values = {} if points[row.id] is None else {"points": points[row.id]}
+        players.append(PublicSnapshotRow.from_snapshot({**row.metadata, "value_by_preset": values}))
+    for player_id, value in ((21, 48.0), (22, 30.0)):
+        players.append(PublicSnapshotRow.from_snapshot({
+            **base["12"].metadata, "id": str(player_id), "mlbam_id": player_id, "player_type": "mlb",
+            "name": f"Major {player_id}", "value_by_preset": {"points": value},
+        }))
+    stored._rows = players
+    stored._by_id = {row.id: row for row in players}
+
+    def export(query):
+        response = board.get("/export?mode=prospects&rank_by=fantasy&" + query)
+        assert response.status_code == 200
+        return {row["MLBAM ID"]: row for row in csv.DictReader(io.StringIO(response.get_data(as_text=True)))}
+
+    standard = export("format=5x5")
+    assert list(standard) == ["11", "12", "13", "14"]
+    assert standard["14"]["Overall Dynasty Rank"] == "204"
+    assert standard["14"]["Dynasty Prospect Rank (5×5)"] == "4"
+    selected = export("format=points")
+    assert list(selected) == ["14", "12", "13", "11"]
+    assert selected["14"]["Dynasty Prospect Rank (Points)"] == "1"
+    assert selected["14"]["Overall Dynasty Rank"] == "2"
+    assert selected["14"]["Dynasty Value"] == "33.0"
+    assert (selected["12"]["Dynasty Prospect Rank (Points)"], selected["12"]["Overall Dynasty Rank"]) == ("2", "4")
+    assert selected["11"]["Dynasty Value"] == selected["11"]["Dynasty Prospect Rank (Points)"] == ""
+    assert selected["11"]["Overall Dynasty Rank"] == selected["11"]["Dynasty $"] == ""
+    from xml.etree import ElementTree
+    graphic_query = "rank_by=fantasy&format=points&limit=50"
+    preview = board.get("/prospects/share-card?" + graphic_query).get_data(as_text=True)
+    assert re.search(r'/prospects/share-card\.png\?[^"]*format=points', preview)
+    graphic = board.get("/prospects/share-card.svg?" + graphic_query)
+    labels = [node.text for node in ElementTree.fromstring(graphic.data).findall(".//{*}text")]
+    assert [label for label in labels if label in ("33.0", "24.0", "18.0", "--")] == ["33.0", "24.0", "18.0", "--"]
+    assert not set(labels) & {"51.0", "52.0", "53.0", "54.0"}
+    single = export("preset=points&search=South+Veteran")["12"]
+    for key in ("Dynasty Value", "Dynasty Prospect Rank (Points)", "Overall Dynasty Rank"):
+        assert single[key] == selected["12"][key]
+    with site.app.test_request_context("/player/12?mode=prospects&format=points&search=South"):
+        card = site._build_dynasty_player_detail_context("12", site.request.args, prospect_score_mode=True)
+    assert (card["card_prospect_format_label"], card["card_format_prospect_rank"],
+            card["card_format_overall_rank"], card["card_format_prospect_value"]) == ("Points", 2, 4, 24)
+    assert card["card_fantasy_pool_size"] == 3 and card["card_fantasy_pool_label"] == "prospects"
+    assert card["card_overall_pool_size"] == 5 and card["card_overall_pool_label"] == "players"
+    assert card["card_scout_pool_size"] is None  # Only raw ranks 2 and 18 survive in this fixture.
+    compare = board.get("/compare?mode=prospects&format=points&p1=14&p2=12")
+    assert compare.status_code == 200
+    from html.parser import HTMLParser
+    class ComparisonRows(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.result = []
+        def handle_starttag(self, tag, attrs):
+            if tag == "tr":
+                self.result.append([])
+        def handle_data(self, data):
+            if self.result and data.strip():
+                self.result[-1].append(data.strip())
+    parsed = ComparisonRows()
+    parsed.feed(compare.get_data(as_text=True))
+    assert ["Dynasty Value (Points)", "33.0", "24.0"] in parsed.result
+    assert ["Overall Dynasty Rank", "2", "4"] in parsed.result
+    assert ["Dynasty Prospect Rank (Points)", "1", "2"] in parsed.result
+
+
+def test_format_and_role_fit_are_independent_and_custom_stays_unpriced(board):
+    for query in ("preset=ops_7x7&rank_by=league", "cats=HR&pcats=K", "format=custom", "format=unknown",
+                  "preset=points&pt_HR=8", "preset=obp&cats=SB", "rules=HR:8"):
+        with site.app.test_request_context("/prospects?" + query):
+            valuation = site._prospect_valuation(site.request.args)
+        assert valuation["preset"] is None and valuation["rows"] == {}
+    with site.app.test_request_context("/prospects?format=5x5&preset=ops_7x7&rank_by=league"):
+        valuation = site._prospect_valuation(site.request.args)
+    assert valuation["preset"] == "5x5" and valuation["rows"]["12"]["rank"] == 2
+
+
+@pytest.mark.parametrize(("query", "hitters", "pitchers"), [
+    ("format=5x5", {"R", "HR", "RBI", "SB", "AVG"}, {"W", "SV", "K", "ERA", "WHIP"}),
+    ("format=obp", {"R", "HR", "RBI", "SB", "OBP"}, {"W", "SV", "K", "ERA", "WHIP"}),
+    ("format=7x7_ops", {"R", "HR", "RBI", "SB", "AVG", "SO", "OPS"},
+     {"W", "QS", "SV_HLD", "K", "ERA", "WHIP", "K_BB"}),
+    ("format=custom&cats=SB&pcats=K_BB", {"SB"}, {"K_BB"}),
+    ("format=points", set(), set()),
+])
+def test_selected_format_supplies_the_actual_hitter_and_pitcher_categories(query, hitters, pitchers):
+    with site.app.test_request_context("/prospects?" + query):
+        picked = site._prospect_production_cats(site.request.args)
+    assert list(map(set, picked)) == [hitters, pitchers]
+
+
+def test_unrounded_order_only_breaks_ties_and_keeps_best_two_way_row(board):
+    original = site.dd_store._rows[0]
+    metadata = {**original.metadata, "value_by_preset": {"obp": 40}, "context": {"order_by_preset": {"obp": 18.1}}}
+    # Equal display prices reverse the base order using comparable unrounded units.
+    weaker = PublicSnapshotRow.from_snapshot({**metadata, "id": "same-arm", "rank": 1,
+                                             "role": "pitcher", "positions": ["SP"]})
+    stronger = PublicSnapshotRow.from_snapshot({**metadata, "id": "same-bat", "rank": 2,
+                                               "context": {"order_by_preset": {"obp": 18.2}}})
+    site.dd_store._rows = [weaker, stronger]
+    with site.app.test_request_context("/prospects?format=obp&rank_by=fantasy"):
+        valuation = site._prospect_valuation(site.request.args)
+        rows = site._prospect_rows(limit=None, scouting=False, valuation=valuation)
+    assert [row.id for row in rows] == ["same-bat"]
+    assert valuation["rows"]["same-bat"] == {"rank": 1, "overall": 1, "value": 40}
+    assert (valuation["fantasy_pool_size"], valuation["fantasy_pool_label"]) == (2, "prospect entries")
+    assert (valuation["overall_pool_size"], valuation["overall_pool_label"]) == (2, "player entries")
 
 
 @pytest.mark.parametrize(("query", "names"), [

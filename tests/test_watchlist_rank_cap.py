@@ -80,6 +80,8 @@ def test_watchlist_dynasty_branch_requests_full_board(monkeypatch, mode):
 
     def apply_prospects(context, args):
         context["dd_rows"] = rows[:context["row_limit"]]
+        context["prospect_valuation"] = {"rows": {
+            row.id: {"rank": row.prospect_rank, "value": row.dynasty_value} for row in rows}}
 
     apply = Mock(side_effect=apply_prospects)
     monkeypatch.setattr(app_module, "dd_store", SimpleNamespace(is_available=True))

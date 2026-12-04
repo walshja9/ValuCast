@@ -42,7 +42,7 @@ class TestProspectLeagueAdapterRoute(unittest.TestCase):
         # never shows it.
         self.assertIn("Your League #", league_html)
         self.assertNotIn("Your League #", default_html)
-        self.assertIn("Dynasty value (5x5)", league_html)
+        self.assertIn("Dynasty Prospect Rank (Custom)", league_html)
         self.assertIn(
             "VC Scout rank orders prospects by our assessment of their MLB potential. "
             "Dynasty Prospect Rank (5×5) orders the same players by long-term fantasy value.",
@@ -56,7 +56,8 @@ class TestProspectLeagueAdapterRoute(unittest.TestCase):
         common_players = default_values.keys() & league_values.keys()
         self.assertTrue(common_players)
         for player in common_players:
-            self.assertEqual(default_values[player], league_values[player], player)
+            self.assertEqual(league_values[player], "—", player)
+        self.assertTrue(any(value != "—" for value in default_values.values()))
         # Independence/anchor caption is surfaced to the user.
         self.assertRegex(league_html, r'class="col-league-rank">[HP]#\d+')
         self.assertIn("ranks hitters and pitchers separately for your selected categories.", league_html)

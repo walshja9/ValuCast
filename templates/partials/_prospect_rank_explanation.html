@@ -1,43 +1,16 @@
 {% set scout = row.scouting_rank|default(none) %}
-{% set grade = row.prospect_score|default(none) %}
-{% set draft = row.draft_estimate_rank|default(none) %}
-{% set fantasy = row.fantasy_prospect_rank|default(none) %}
-{% set mlb_values = row.fantasy_rank_mlb_values|default(none) %}
-{% set curve = row.fantasy_rank_curve_input|default(none) %}
-{% set evidence = row.factual_current_context|default({}) %}
-{% set components = row.prospect_components|default({}) %}
-{% set source = (row.context|default({})).get('prospect_model_score_source') or (row.metadata|default({})).get('score_source') %}
-<section class="detail-section" aria-label="Why these ranks">
-    <h4>Why these ranks</h4>
-    <p class="sample-context-note">
-        {% if draft %}
-        <strong>Draft estimate #{{ draft }}.</strong> Draft position supplies his starting place while he awaits a VC Scout grade.
-        {% elif scout %}
-        <strong>VC Scout rank #{{ scout }}.</strong>
-        {% if source in ("prospect_model_v0_6", "prospect_model_v0_8", "prospect_model_v0_9") and components.model_score is number and 0 <= components.model_score <= 100 %}
-        The main model scored him {{ "%.1f"|format(components.model_score) }} out of 100.
+{% set fantasy = card_format_prospect_rank|default(none) %}
+{% set label = card_prospect_format_label|default(none) %}
+{# Display the note for a gap of at least 25 places between the two prospect ranks. #}
+{% if scout and fantasy and label and (scout - fantasy)|abs >= 25 and row.fantasy_rank_source is defined %}
+    {% set source = row.fantasy_rank_source(card_prospect_format|default(none), card_format_prospect_value|default(none)) %}
+    {% if source and (source != "mlb" or card_rank_projection_note|default(none)) %}
+    <p class="profile-note prospect-rank-read">
+        {% if source == "mlb" %}
+        {{ card_rank_projection_note }}
+        {% else %}
+        His {{ label }} rank reflects what similarly ranked {{ "hitters" if source == "hitter" else "pitchers" }} have earned in fantasy leagues.
         {% endif %}
-        {% if grade is number %}His VC Scout grade of {{ "%.1f"|format(grade) }}
-        {%- if components.factual_investment_missing_penalty is sameas true and components.factual_investment_missing_score is number and components.factual_investment_context|default(none) is none %} includes a default because the model had no usable draft pick or signing bonus.{% else %} places him here among prospects.{% endif %}
-        {% endif %}
-        {% if source in ("universal_fallback", "prospect_pedigree_v0_7", "identity_only_fallback") %}ValuCast used its fallback formula for this ranking.{% endif %}
-        {% if evidence.source_kind == "current_season" and evidence.level %}
-            {% if evidence.role == "hitter" and evidence.ops_milb is number and evidence.sample is number and evidence.sample_unit == "PA" %}
-            At {{ evidence.level }}, he recorded a {{ ("%.3f"|format(evidence.ops_milb)).removeprefix("0") }} OPS in {{ evidence.sample|int }} PA.
-            {% elif evidence.role == "pitcher" and evidence.era is number and evidence.whip is number %}
-            At {{ evidence.level }}, he recorded a {{ "%.2f"|format(evidence.era) }} ERA and {{ "%.2f"|format(evidence.whip) }} WHIP.
-            {% endif %}
-        {% endif %}
-        {% else %}This board has no published VC Scout rank for him.{% endif %}
     </p>
-    <p class="sample-context-note">
-        {% if mlb_values %}
-        The Dynasty Prospect Rank (5×5) uses the MLB-based dynasty value of {{ "%.2f"|format(mlb_values[0]) }}. The prospect curve gives {{ "%.2f"|format(mlb_values[1]) }} on the same 0–100 scale.
-        The higher score places him <strong>#{{ fantasy }} among prospects</strong> in standard 5×5.
-        {% elif fantasy %}
-        <strong>Dynasty Prospect Rank (5×5) #{{ fantasy }}.</strong>
-        {% if curve %}ValuCast uses historical fantasy earnings for {{ "hitters" if curve[1] == "hitter" else "pitchers" }} at overall prospect rank #{{ curve[0] }} to assign a 5×5 value of {{ "%.2f"|format(curve[2]) }} out of 100.{% endif %}
-        This is his place among prospects by standard 5×5 dynasty value.
-        {% else %}This board has no separate 5×5 fantasy rank for him.{% endif %}
-    </p>
-</section>
+    {% endif %}
+{% endif %}

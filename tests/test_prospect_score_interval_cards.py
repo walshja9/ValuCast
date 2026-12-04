@@ -1,4 +1,5 @@
 """Prospect model intervals travel with model scores, never dynasty values."""
+import re
 from dataclasses import replace
 from types import SimpleNamespace
 
@@ -7,6 +8,12 @@ from werkzeug.datastructures import MultiDict
 
 import app as app_module
 from web.public_snapshot_models import PublicSnapshotRow
+
+
+def _rank_tiles(body):
+    tiles = re.search(r'<dl class="card-rank-tiles prospect-rank-tiles">(.*?)</dl>', body, re.S)
+    assert tiles
+    return re.findall(r'<div><dt><a[^>]*>([^<]+)</a></dt><dd>([^<]+)', tiles[1])
 
 
 @pytest.fixture
@@ -154,13 +161,18 @@ def test_prospect_card_preview_bypasses_legacy_png_cache(prospect_card, monkeypa
     assert cold.mimetype == warm.mimetype == "image/png"
     assert cold.data.startswith(b"\x89PNG\r\n\x1a\n")
     assert cold.data == warm.data
-    render.assert_called_once_with(prospect_card)
+    render.assert_called_once()
+    assert render.call_args.args == (prospect_card,)
+    valuation = render.call_args.kwargs["valuation"]
+    assert valuation["preset"] == "5x5" and valuation["rows"][prospect_card.id]["rank"] == 7
 
 
 @pytest.mark.parametrize("mode,headers", [("prospects", {"HX-Request": "true"}), ("dd_dynasty", {})])
 def test_card_explains_mlb_value_used_for_fantasy_rank(prospect_card, monkeypatch, mode, headers):
     row = replace(prospect_card, value=44.08, value_by_preset={"5x5": 44.08}, prospect_rank=10,
+                  role="hitter", mlb_stat_line={"pa": 40},
                   context={"prospect_model_rank": 75, "prospect_curve": {
+                      "method": "v10_1_prospect_rank_curve", "rank": 75, "role": "hitter",
                       "curve_value_by_preset": {"5x5": 23.14},
                       "mlb_layer_value_by_preset": {"5x5": 44.08},
                   }})
@@ -169,9 +181,9 @@ def test_card_explains_mlb_value_used_for_fantasy_rank(prospect_card, monkeypatc
     response = app_module.app.test_client().get(f"/player/{row.id}?mode={mode}", headers=headers)
     assert response.status_code == 200
     body = response.get_data(as_text=True)
-    assert "VC Scout rank #75" in body and "Dynasty Prospect Rank (5×5) #10" in body
-    assert "The Dynasty Prospect Rank (5×5) uses the MLB-based dynasty value of 44.08" in body
-    assert "The prospect curve gives 23.14 on the same 0–100 scale." in body
+    assert _rank_tiles(body) == [("VC Scout", "#75"), ("Dynasty Prospect (5×5)", "#10"), ("Overall Dynasty", "#101")]
+    note = re.search(r'<p class="profile-note prospect-rank-read">([^<]+)</p>', body)
+    assert note and note[1].strip() == "He has already logged 40 MLB plate appearances, and this fantasy rank includes his big-league projection."
 
 
 @pytest.mark.parametrize("curve,mlb,final", [
@@ -182,10 +194,11 @@ def test_card_explains_mlb_value_used_for_fantasy_rank(prospect_card, monkeypatc
 def test_fantasy_rank_source_needs_complete_winning_5x5_evidence(prospect_card, curve, mlb, final):
     # A floor in points can set the shared flag independently of 5×5.
     row = replace(prospect_card, value_by_preset={"5x5": final}, context={"prospect_curve": {
+        "method": "v10_1_prospect_rank_curve", "role": "hitter", "rank": 12,
         "curve_value_by_preset": {"5x5": curve, "points": 4},
         "mlb_layer_value_by_preset": {"5x5": mlb, "points": 10}, "mlb_layer_floor": True,
     }})
-    assert row.fantasy_rank_mlb_values is None
+    assert row.fantasy_rank_source("5x5", final) != "mlb"
 
 
 @pytest.mark.parametrize("mode, expected_value, expected_rank, expected_preset", [
@@ -215,12 +228,9 @@ def test_player_detail_explicitly_selects_score_or_dynasty_headline(
     assert rendered["preset_label"] == expected_preset
 
 
-@pytest.mark.parametrize("mode, expected_label, expected_value", [
-    ("prospects", "5×5 dynasty value", "68.5"),
-    ("dd_dynasty", "ValuCast Value", "64.0"),
-])
+@pytest.mark.parametrize("mode", ["prospects", "dd_dynasty"])
 def test_rendered_player_detail_keeps_interval_only_with_prospect_score(
-    prospect_card, mode, expected_label, expected_value,
+    prospect_card, mode,
 ):
     response = app_module.app.test_client().get(
         f"/player/{prospect_card.id}?mode={mode}&preset=sv_hld",
@@ -229,32 +239,26 @@ def test_rendered_player_detail_keeps_interval_only_with_prospect_score(
 
     assert response.status_code == 200
     body = response.get_data(as_text=True)
-    headline = body.split('<span class="headline-value">', 1)[1].split(
-        '<span class="headline-context">', 1,
-    )[0]
-    assert expected_label in headline
-    assert f"</span>{expected_value}</span>" in headline
+    assert '<span class="headline-value"><span>SV+HLD dynasty value</span>64.0</span>' in body
+    assert _rank_tiles(body) == [("VC Scout", "#12"), ("Dynasty Prospect (SV+HLD)", "#1"), ("Overall Dynasty", "#1")]
+    assert "prospect-rank-read" not in body
     assert "Medium confidence" in body
-    assert "VC Scout rank #12" in body
     assert "VC Scout grade uncertainty" in body
     assert "This medium VC Scout grade range shows confidence in the prospect model" in body
+    for interval_text in ("68.9", "82.9", "68.88", "82.88", "Range 69", "14.0", "plus/minus", "±"):
+        assert interval_text not in body
     if mode == "prospects":
-        assert "VC Scout grade 75.9" in body
-        assert '<span class="card-chip">Dynasty Prospect Rank (5×5) #7</span>' in body
-        assert '<dt>Overall Dynasty</dt><dd>#101</dd>' in body
-        assert "VC Scout grade range 68.9-82.9" in body
-        assert f'href="/prospects/player-card/{prospect_card.id}"' in body
+        assert f'href="/prospects/player-card/{prospect_card.id}?format=sv_hld"' in body
         assert 'class="detail-section form-curve-section"' not in body
     else:
         assert f'href="/dynasty/player-card/{prospect_card.id}?preset=sv_hld"' in body
-        for interval_text in ("68.9", "82.9", "68.88", "82.88", "Range 69", "14.0", "plus/minus", "±"):
-            assert interval_text not in body
 
 
-@pytest.mark.parametrize("curve_value, latest, chart", [
-    (68.55, 68.55, True), (55.0, 68.55, False), (68.55, 75.88, False),
+@pytest.mark.parametrize("curve_value, latest, preset, chart", [
+    (68.55, 68.55, "5x5", True), (55.0, 68.55, "5x5", False), (68.55, 75.88, "5x5", False),
+    (68.55, 68.55, "sv_hld", False), (68.55, 68.55, "ops_7x7", False),
 ])
-def test_prospect_history_uses_only_comparable_dated_dynasty_values(prospect_card, monkeypatch, curve_value, latest, chart):
+def test_prospect_history_uses_only_comparable_dated_dynasty_values(prospect_card, monkeypatch, curve_value, latest, preset, chart):
     row = replace(prospect_card, value_history=tuple(
         (f"2026-11-{day}", latest) for day in range(23, 30)
     ), context={**prospect_card.context, "prospect_curve": {
@@ -262,7 +266,7 @@ def test_prospect_history_uses_only_comparable_dated_dynasty_values(prospect_car
     }})
     monkeypatch.setattr(app_module.dd_store, "get_by_id", lambda _: row)
     body = app_module.app.test_client().get(
-        f"/player/{row.id}?mode=prospects&preset=ops_7x7", headers={"HX-Request": "true"},
+        f"/player/{row.id}?mode=prospects&preset={preset}", headers={"HX-Request": "true"},
     ).get_data(as_text=True)
     assert ('<svg class="form-curve"' in body) is chart
     assert ("Dated VC Scout ranks priced on the current 5×5 dynasty curve" in body) is chart

@@ -181,35 +181,29 @@ class PublicSnapshotRow:
     def fantasy_prospect_rank(self) -> int | None:
         return self.prospect_rank if self.is_prospect and not self._legacy_scouting_order else None
 
-    @property
-    def fantasy_rank_mlb_values(self) -> tuple[float, float] | None:
-        """The winning MLB score and the prospect curve score in standard 5×5."""
+    def fantasy_rank_source(self, preset: str | None, selected_value: float | None) -> str | None:
+        """Identify the source only when it reproduces the selected format's published value."""
         trace = self.context.get("prospect_curve")
-        if self.fantasy_prospect_rank is None or not isinstance(trace, dict):
+        if not preset or not isinstance(trace, dict) or trace.get("method") != "v10_1_prospect_rank_curve":
             return None
         curve_values = trace.get("curve_value_by_preset")
-        mlb_values = trace.get("mlb_layer_value_by_preset")
+        mlb_values = trace.get("mlb_layer_value_by_preset") or {}
         if not isinstance(curve_values, dict) or not isinstance(mlb_values, dict):
             return None
-        curve, mlb, final = curve_values.get("5x5"), mlb_values.get("5x5"), self.value_by_preset.get("5x5")
-        if not all(type(value) in (float, int) and 0 <= value <= 100 for value in (curve, mlb, final)):
+        curve, mlb, final = curve_values.get(preset), mlb_values.get(preset), self.value_by_preset.get(preset)
+        if not all(type(v) in (float, int) and 0 <= v <= 100 for v in (selected_value, curve, final)):
             return None
-        return (mlb, curve) if mlb > curve and final == mlb else None
-
-    @property
-    def fantasy_rank_curve_input(self) -> tuple[int, str, float] | None:
-        """Return the saved curve inputs only when they reproduce the published 5×5 score."""
-        trace = self.context.get("prospect_curve")
-        if self.fantasy_prospect_rank is None or not isinstance(trace, dict):
+        if final != selected_value:
             return None
-        rank, role, values = trace.get("rank"), trace.get("role"), trace.get("curve_value_by_preset")
-        if (trace.get("method") != "v10_1_prospect_rank_curve" or type(rank) is not int or rank < 1
-                or role not in ("hitter", "pitcher") or not isinstance(values, dict)):
-            return None
-        score, final = values.get("5x5"), self.value_by_preset.get("5x5")
-        if type(score) not in (int, float) or type(final) not in (int, float) or not 0 <= score <= 100 or final != score:
-            return None
-        return rank, role, score
+        if mlb is not None:
+            if type(mlb) not in (float, int) or not 0 <= mlb <= 100:
+                return None
+            if mlb > curve:
+                return "mlb" if mlb == final else None
+        if curve == final and type(trace.get("rank")) is int and trace["rank"] == self.scouting_rank:
+            role = trace.get("role")
+            return role if role in ("hitter", "pitcher") else None
+        return None
 
     @property
     def prospect_fantasy_value(self) -> float | None:

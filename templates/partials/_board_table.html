@@ -2,6 +2,7 @@
 {% set board = board_table() %}
 {% set dd = mode in ('dd_dynasty', 'prospects') %}
 {% set prospect = mode == 'prospects' %}
+{% set format_label = prospect_valuation.label if prospect_valuation is defined else '5×5' %}
 {% set show_fit = mode == 'dd_dynasty' and dd_schema_version == '1.1' and not preset_value_enabled %}
 {% set show_now = mode == 'dd_dynasty' and custom_cats_active|default(false) %}
 {% set show_league = prospect and custom_cats_active|default(false) %}
@@ -16,7 +17,7 @@
         <th class="col-tier" aria-label="Tier"></th>
         {% if prospect %}
         <th class="col-rank sortable" aria-sort="{{ 'ascending' if prospect_rank_by|default('default') == 'default' else 'none' }}"><button type="button" class="sort-btn" onclick="setProspectOrder('')" aria-label="Order by VC Scout rank">VC Scout rank</button></th>
-        <th class="col-fantasy-rank sortable" aria-sort="{{ 'ascending' if prospect_rank_by == 'fantasy' else 'none' }}"><button type="button" class="sort-btn" onclick="setProspectOrder('fantasy')" aria-label="Order by Dynasty Prospect Rank (5×5)">Dynasty Prospect Rank (5×5)</button></th>
+        <th class="col-fantasy-rank sortable" aria-sort="{{ 'ascending' if prospect_rank_by == 'fantasy' else 'none' }}"><button type="button" class="sort-btn" onclick="setProspectOrder('fantasy')" aria-label="Order by Dynasty Prospect Rank ({{ format_label }})">Dynasty Prospect Rank ({{ format_label }})</button></th>
         {% else %}
         {{ heading('rank', '#', 'valucast-rank') }}
         {% endif %}
@@ -25,7 +26,7 @@
         <th class="col-pos">Pos</th>
         {{ heading('team', 'Team') }}
         {{ heading('age', 'Age', note=('Age on the board date. MLB values use age on June 30, ' ~ (target_season if preseason else served_season) ~ '.') if dd else 'Age on the board date') }}
-        {{ heading('value', 'Value', 'dynasty-value' if dd else '', 'Dynasty value (5x5)' if prospect else 'Player value') }}
+        {{ heading('value', 'Value', 'dynasty-value' if dd else '', 'Dynasty value (' ~ format_label ~ ')' if prospect else 'Player value') }}
         {{ heading('dollar' if dd else 'dollars', '$', 'auction-value') }}
         {% if show_now %}
         {{ heading('now-dollar', 'Now $', 'auction-value',
@@ -60,7 +61,7 @@
             {% if item.span %}<td class="col-tier" rowspan="{{ item.span }}"><span>{% if item.tier %}Tier {{ item.tier }}{% endif %}</span></td>{% endif %}
             {% if prospect %}
             <td class="col-rank" aria-label="VC Scout rank">{% if row.draft_estimate_rank %}{{ row.draft_estimate_rank }} <abbr title="Draft estimate">est.</abbr>{% else %}{{ scout_rank or '—' }}{% endif %}</td>
-            <td class="col-fantasy-rank" aria-label="Dynasty Prospect Rank (5×5)">{{ row.fantasy_prospect_rank or '—' }}</td>
+            <td class="col-fantasy-rank" data-mobile-label="Dynasty {{ format_label }}" aria-label="Dynasty Prospect Rank ({{ format_label }})">{{ item.rank or '—' }}</td>
             {% else %}
             <td class="col-rank">{{ item.rank or '—' }}</td>
             {% endif %}
@@ -81,7 +82,7 @@
             {% if show_now %}{% set nd = now_dollars.get(row.id) %}<td class="col-now-dollar">{{ ('$%.0f'|format(nd)) if nd is not none else '—' }}</td>{% endif %}
             {% if show_fit %}<td class="col-fit"><span class="fit-score">—</span></td>{% endif %}
             {% if show_league %}<td class="col-league-rank">{% set lr = (league_adapter_ranks or {}).get(row.id) %}{% if lr %}{{ 'P' if item.role == 'pitcher' else 'H' }}#{{ lr }}{% else %}—{% endif %}</td>{% endif %}
-            {% if pure_prospect %}
+            {% if pure_prospect and board.nstats %}
             <td class="col-prospect-context" colspan="{{ board.nstats }}">{{ row.level or 'Level unknown' }}{% if row.eta_display %} · ETA {{ row.eta_display }}{% endif %}{% if scout_rank and not prospect %} · VC Scout rank #{{ scout_rank }}{% endif %}</td>
             {% else %}
             {% for cell in item.cells %}
@@ -98,5 +99,5 @@
     {% endfor %}
     </tbody>
 </table>
-<p class="board-legend">Below league average <i aria-hidden="true"></i> Above league average, by category</p>
+{% if board.nstats %}<p class="board-legend">Below league average <i aria-hidden="true"></i> Above league average, by category</p>{% endif %}
 {% else %}<div class="no-results"><p>No players found. Try adjusting your filters.</p></div>{% endif %}

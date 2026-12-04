@@ -326,10 +326,9 @@ class TestPlayerCardDecisionHierarchy(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         body = response.data.decode()
         self.assertTrue(row.has_peak_projection)
-        self.assertIn('<span class="profile-card-kicker">Skill</span>', body)
-        self.assertIn("<h4>What his performance supports</h4>", body)
-        self.assertIn('<span class="profile-card-kicker">Opportunity</span>', body)
-        self.assertIn("<h4>Role, playing time &amp; availability</h4>", body)
+        self.assertIn('<h4><a href="/methodology#skill" aria-label="How ValuCast measures skill">Skill</a></h4>', body)
+        self.assertIn('<h4><a href="/methodology#opportunity" aria-label="How ValuCast assesses opportunity">Opportunity</a></h4>', body)
+        self.assertNotIn('class="detail-section prospect-profile-card"', body)
         self.assertIn("<h4>Confidence</h4>", body)
         self.assertIn(
             "scouting reference only, never used in ValuCast rank or value",
