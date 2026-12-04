@@ -11,18 +11,26 @@ from mlb.value_table import cached_value_table, score
 TEMPLATES = Path(__file__).resolve().parents[1] / "templates"
 
 
-@pytest.fixture(scope="module")
-def page():
+def render_article(target=2027, published=2026):
     # Render just the article, without opening any board, market data or outcome files.
     env = Environment(loader=ChoiceLoader([
         DictLoader({"base.html": "{% block content %}{% endblock %}"}),
         FileSystemLoader(TEMPLATES),
     ]))
     return env.get_template("methodology.html").render(
-        preseason=True, hp_paused=True, target_season=2027,
-        hp_season_context={"target_season": 2027, "in_house_season": 2026},
+        preseason=True, hp_paused=target != published, target_season=target,
+        hp_season_context={"target_season": target, "in_house_season": published},
         worked={"ex": [(3, 90), (4, 100), (5, 110)], "weights": [3, 2, 1]},
+        methodology_changelog=[
+            {"date": "2026-11-30", "title": "Prospect board ranked by dynasty value", "detail": "Visible change."},
+            {"date": "2026-07-02", "title": "Ahead-of-the-Curve scorecard v2", "detail": "Retired feature."},
+        ],
     )
+
+
+@pytest.fixture(scope="module")
+def page():
+    return render_article()
 
 
 def test_scale_examples_match_the_published_5x5_curve(page):
@@ -50,5 +58,32 @@ def test_card_and_board_help_destinations_resolve_once(page):
 
 def test_default_projection_source_and_pause_are_explicit(page):
     assert "The default MLB board uses these projections as inputs." in page
-    assert "the main board currently shows Steamer only" in page
+    assert "Steamer is the only projection source on the public Redraft board for 2027." in page
+    assert "ValuCast froze its private 2027 H+P preseason forecast on December 3, 2026." in page
+    assert "Its accuracy against 2027 results has yet to be evaluated." in page
     assert "Steamer board</td>" not in page
+
+
+@pytest.mark.parametrize(("target", "published"), [(2028, 2026), (2027, 2027)])
+def test_private_2027_note_does_not_leak_into_other_states(target, published):
+    page = render_article(target, published)
+    assert "private 2027 H+P preseason forecast" not in page
+    assert f"The latest published H+P forecast covers {published}." in page
+    if target == published:
+        assert "ValuCast H+P is available as an opt-in projection source" in page
+    else:
+        assert f"Steamer is the only projection source on the public Redraft board for {target}." in page
+
+
+def test_discipline_rates_name_their_denominators(page):
+    rows = re.findall(r'<th scope="row">([^<]+)</th><td>([^<]+)</td><td>([^<]+)</td>', page)
+    assert dict((rate, denominator) for rate, _, denominator in rows) == {
+        "Swing%": "All pitches", "Whiff%": "All swings", "SwStr%": "All pitches",
+        "Chase%": "Pitches outside the zone", "Z-Swing%": "Pitches in the zone",
+        "Z-Contact%": "Swings in the zone", "Zone%": "Pitches with a usable location",
+    }
+
+
+def test_changelog_shows_current_board_changes_without_retired_features(page):
+    assert "Visible change." in page
+    assert "Retired feature." not in page

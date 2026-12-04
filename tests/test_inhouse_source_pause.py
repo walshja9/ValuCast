@@ -183,23 +183,17 @@ def test_paused_pages_do_not_offer_the_source_choice(client, paused):
     assert PAUSED_LINE not in client.get("/redraft").get_data(as_text=True)
 
 
-def test_paused_methodology_says_h_and_p_returns_when_the_run_is_built(client, paused):
+def test_paused_methodology_distinguishes_the_private_forecast_from_the_public_source(client, paused):
     html = " ".join(client.get("/methodology").get_data(as_text=True).split())
     assert (
-        "ValuCast H+P is paused until ValuCast's 2027 projections are built; its last run "
-        "covers 2026. The scorecard below does not control the pause: H+P returns as an "
-        "option when the new run is ready."
+        "Steamer is the only projection source on the public Redraft board for 2027."
     ) in html
+    assert "The latest published H+P forecast covers 2026." in html
+    assert "ValuCast froze its private 2027 H+P preseason forecast on December 3, 2026." in html
+    assert "Its accuracy against 2027 results has yet to be evaluated." in html
     assert "available as an opt-in" not in html
     assert "The default MLB board uses these projections as inputs." in html
-    assert (
-        "ValuCast H+P is paused until ValuCast's 2027 projections are built, so the main "
-        "board currently shows Steamer only."
-    ) in html
-    assert (
-        "projection and is an option that returns when the new run is ready. "
-        "A side-by-side look is useful for eyeballing differences"
-    ) in html
+    assert "H+P will not become the default without a separate evaluation against Steamer." in html
     # The pause is tied to the missing run, not to the calendar.
     assert "between seasons" not in html
     assert "Flipping the toggle" not in html
@@ -226,11 +220,11 @@ def test_current_source_is_offered_and_honoured(client, current):
     assert app_module._redraft_share_labels({"mode": "categories"}, {"source": "valucast"}) == (
         "Categories", "Valucast")
     methodology = " ".join(client.get("/methodology").get_data(as_text=True).split())
-    assert "ValuCast H+P is available as an opt-in" in methodology
-    assert "is paused until" not in methodology
-    assert "returns when the new run is ready" not in methodology
-    assert "projection. Flipping the toggle is useful" in methodology
-    assert "projection source so users can compare it directly." in methodology
+    assert "ValuCast H+P is available as an opt-in projection source on Redraft." in methodology
+    assert "Steamer is the only projection source" not in methodology
+    assert "private 2027 H+P preseason forecast" not in methodology
+    assert "Choose it to see how the in-house forecast changes player values." in methodology
+    assert "H+P will not become the default without a separate evaluation against Steamer." in methodology
     assert "The default MLB board uses these projections as inputs." in methodology
     for path in ("/intelligence", "/scouting"):
         assert client.get(path, follow_redirects=False).status_code == 404
