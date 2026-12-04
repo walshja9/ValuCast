@@ -1,0 +1,368 @@
+name: PR 129 full refresh rehearsal
+on:
+  push:
+    branches: [verify/pr129-refresh-ab211189]
+permissions:
+  contents: read
+concurrency:
+  group: pr129-isolated-refresh
+  cancel-in-progress: false
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    outputs:
+      proceed: ${{ steps.check.outputs.proceed }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          proceed=true
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            # Any commit today carrying the refresh marker counts — checking only
+            # HEAD meant one feature push after the morning refresh made every
+            # fallback cron re-run the full ~55-min pipeline (7/2 audit).
+            today=$(date -u +%F)
+            marker="data: daily public refresh $today"
+            # `|| echo 0` = fail OPEN: this check only skips redundant work, so a
+            # transient gh/API error must default to running the refresh, not
+            # killing the step under bash -e and skipping the day's publish.
+            hits=$(gh api "repos/${{ github.repository }}/commits?sha=master&since=${today}T00:00:00Z&per_page=100"               --jq "[.[].commit.message | select(. == \"$marker\")] | length" || echo 0)
+            if [ "${hits:-0}" -gt 0 ]; then
+              proceed=false
+              echo "Today's refresh already published ($hits marker commit(s)) — fallback skipping."
+            fi
+          fi
+          echo "proceed=$proceed" >> "$GITHUB_OUTPUT"
+
+  refresh:
+    needs: preflight
+    if: needs.preflight.outputs.proceed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      REPAIR_SHA: ab21118952367f790dfa874ec67a068e21c83699
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ab21118952367f790dfa874ec67a068e21c83699
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Use a disposable publication destination
+        run: |
+          test "$(git rev-parse HEAD)" = "$REPAIR_SHA"
+          sink="$RUNNER_TEMP/pr129-publication.git"
+          git clone --bare --shared . "$sink"
+          git --git-dir="$sink" update-ref refs/heads/master "$REPAIR_SHA"
+          git remote set-url origin "$sink"
+          test "$(git remote get-url --push --all origin)" = "$sink"
+      - name: Sync to latest origin/master
+        # checkout pins the SHA that triggered this run, but a serialized earlier
+        # run (concurrency only serializes execution, not the checkout ref) may have
+        # pushed since. Build on the absolute latest so the post-build push is a
+        # fast-forward and never has to merge generated artifacts across runs.
+        run: |
+          git fetch origin
+          git checkout -B master origin/master
+
+      - name: Pin refresh date
+        # Keep one date across a long run so crossing UTC midnight cannot make
+        # validation disagree with the artifacts built earlier in this job.
+        run: echo "VALUCAST_REFRESH_DATE=$(date -u +%F)" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Restore plate-discipline event cache
+        id: plate-discipline-cache
+        uses: actions/cache/restore@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: |
+            data/prospects/raw/pitch_discipline_pitch_cache.json
+            data/prospects/raw/.pitch_discipline_cache_ready
+          key: plate-discipline-v1-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: |
+            plate-discipline-v1-${{ runner.os }}-
+
+      # AAA-Statcast pitch cache: SEPARATE key prefix from plate-discipline so an
+      # eviction/recovery of one layer can never disrupt the other. Without this
+      # restore the runner starts cold every morning, refresh_aaa_statcast.py hits
+      # its cold-cache no-op, and the committed artifact silently stales (F4:
+      # served as_of 2026-07-14 for 16 days).
+      - name: Restore AAA-Statcast pitch cache
+        id: aaa-statcast-cache
+        uses: actions/cache/restore@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: |
+            data/prospects/raw/aaa_statcast_pitch_cache.json
+            data/prospects/raw/.aaa_statcast_cache_ready
+          key: aaa-statcast-v1-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: |
+            aaa-statcast-v1-${{ runner.os }}-
+
+      - name: Restore LLM scouting cache
+        id: scouting-llm-cache
+        uses: actions/cache/restore@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: data/models/valucast_scouting_llm_cache.json
+          key: scouting-llm-v1-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: |
+            scouting-llm-v1-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt -e . pytest
+
+      - name: Refresh MLB actuals and Steamer ROS
+        run: python -m scraper.refresh
+
+      - name: Refresh Baseball Savant player-card data
+        run: python scripts/fetch_statcast_percentiles.py
+
+      - name: Refresh affiliated MiLB season stats
+        run: python scripts/refresh_milb_season_stats.py
+
+      - name: Refresh trailing-window MiLB stats (recent form)
+        run: python scripts/refresh_milb_season_stats.py --stats-type byDateRange --window-days 30 --output data/prospects/raw/milb_recent_stats.json
+
+      - name: Refresh prospect current-org cache (trade-lag fix)
+        run: python scripts/refresh_prospect_orgs.py --write
+
+      - name: Build ValuCast canonical prospect input contract
+        run: python scripts/build_valucast_prospect_inputs.py --refresh-service-cache
+
+      - name: Build ValuCast public snapshot gate
+        env:
+          VALUCAST_BUYS_REVIEW_APPROVED: ${{ (github.event_name == 'schedule' || inputs.approve_valucast_buys) && '1' || '0' }}
+          # Scouting V2 shadow writer: generates `report_llm` only when the secret is
+          # present (offline-safe no-op otherwise). Adding the secret = turning it on.
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          VALUCAST_SCOUTING_LLM: "1"
+          # 200->970 (6/30 evening) caused every run that day to take 1.5-2hrs, which
+          # piled up multiple scheduled triggers on top of each other (see run history
+          # around 2026-07-01 10:00-13:00 UTC) -- and every one of those runs still
+          # failed on an unrelated governor-gate bug before it could commit, so the
+          # backlog never actually cleared despite the cost. Dialed to 300: clears the
+          # ~963-entry Haiku->Sonnet backlog over a few days without risking another
+          # multi-hour-run pileup. Raise again only with a real reason, not as a default.
+          VALUCAST_SCOUTING_LLM_MAX_GENERATE: "300"
+          # 8->10: small bump so Sonnet's longer reads have a bit more room than the
+          # original Haiku-tuned ceiling, without the 6/30 emergency's full jump to 12.
+          VALUCAST_SCOUTING_LLM_TIMEOUT_SECONDS: "10"
+        run: python scripts/run_daily_public_build.py --only build
+
+      - name: Save plate-discipline event cache
+        if: always()
+        uses: actions/cache/save@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: |
+            data/prospects/raw/pitch_discipline_pitch_cache.json
+            data/prospects/raw/.pitch_discipline_cache_ready
+          key: ${{ steps.plate-discipline-cache.outputs.cache-primary-key }}
+
+      - name: Save AAA-Statcast pitch cache
+        if: always()
+        uses: actions/cache/save@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: |
+            data/prospects/raw/aaa_statcast_pitch_cache.json
+            data/prospects/raw/.aaa_statcast_cache_ready
+          key: ${{ steps.aaa-statcast-cache.outputs.cache-primary-key }}
+
+      - name: Save LLM scouting cache
+        if: always()
+        uses: actions/cache/save@0400d5f644dc74513175e3cd8d07132dd4860809 # v4.2.4
+        with:
+          path: data/models/valucast_scouting_llm_cache.json
+          key: ${{ steps.scouting-llm-cache.outputs.cache-primary-key }}
+
+      # Rolls the dated peak-projection rank archive (written by the build step above,
+      # which archives today's rank_v1_rank into
+      # data/prediction_archive/valucast_prospect_peak_projection_v1/) into a compact
+      # per-player rank-history artifact for the prospect cards. DISPLAY-ONLY: never a
+      # model/rank/buy input. Must run AFTER the build step so today's archive file
+      # exists; the committed artifact below MUST be in the git-add list or it is
+      # silently discarded.
+      - name: Build prospect rank-history artifact
+        run: python scripts/build_prospect_rank_history.py
+
+      - name: Validate public artifacts
+        run: python scripts/run_daily_public_build.py --only validate
+
+      - name: Commit and publish refreshed data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add \
+            data/actuals/current.json \
+            data/prospects/prospect_model_inputs.json \
+            data/prospects/raw \
+            data/mlb/mlb_track_record_cache.json \
+            data/mlb/mlb_availability_transactions_cache.json \
+            data/mlb/mlb_roster_status_cache.json \
+            data/models/valucast_mlb_availability.json \
+            data/models/valucast_hp_promotion_sanity_report.json \
+            data/models/valucast_playing_time_role_tracker.json \
+            data/models/valucast_mlb_roster_status.json \
+            data/models/valucast_mlb_dynasty_layer.json \
+            data/models/valucast_mlb_dynasty_layer_marcel_shadow.json \
+            data/models/valucast_mlb_projection_source_comparison.json \
+            data/models/valucast_mlb_track_record.json \
+            data/models/valucast_quality_governor.json \
+            data/models/valucast_prospect_movers.json \
+            data/models/valucast_prospect_comps.json \
+            data/models/valucast_pooled_shadow.json \
+            data/models/valucast_call_up_receipts.json \
+            data/models/valucast_gaps_claim_ledger.json \
+            data/models/valucast_prospect_buys.json \
+            data/models/valucast_prospect_buys_monitor.json \
+            data/models/valucast_prospect_buys_review.json \
+            data/models/valucast_prospect_availability.json \
+            data/models/valucast_prospect_model.json \
+            data/prediction_archive/valucast_prospect_model \
+            data/models/valucast_prospect_coverage_audit.json \
+            data/models/valucast_prospect_calibration_report.json \
+            data/models/valucast_prospect_peak_projection_v1.json \
+            data/models/valucast_prospect_rank_history.json \
+            data/models/valucast_prospect_peak_projection_calibration.json \
+            data/models/valucast_prospect_forward_validation.json \
+            data/models/valucast_prospect_model_v0_7.json \
+            data/models/valucast_prospect_outcome_backtest.json \
+            data/models/valucast_prospect_cross_role_shadow.json \
+            data/models/valucast_prospect_shadow_promotion.json \
+            data/models/valucast_front_office_failures.json \
+            data/models/valucast_raw_data_independence_audit.json \
+            data/models/valucast_milb_stat_freshness_audit.json \
+            data/models/valucast_prospect_card_data_audit.json \
+            data/models/valucast_recent_signal_report.json \
+            data/models/valucast_recent_form_signal.json \
+            data/models/valucast_call_up_pulse.json \
+            data/fangraphs/fg_fv_snapshot.json \
+            data/sts/sts_consensus_snapshot.json \
+            data/prospectslive/prospectslive_consensus_snapshot.json \
+            data/hkb/hkb_source.csv \
+            data/hkb/hkb_consensus_snapshot.json \
+            data/models/valucast_ahead_of_consensus.json \
+            data/models/valucast_ahead_of_consensus_scorecard.json \
+            data/models/valucast_consensus_gap.json \
+            data/models/valucast_pipeline_observability.json \
+            data/models/valucast_front_office_report.json \
+            data/models/valucast_scouting_reports.json \
+            data/models/valucast_prospect_dynasty_backtest.json \
+            data/models/valucast_prospect_dynasty_layer.json \
+            data/models/valucast_prospect_forward_shadow.json \
+            data/models/valucast_prospect_universe.json \
+            data/models/valucast_prospect_rank_v1.json \
+            data/models/valucast_universal_prospect_index.json \
+            data/models/valucast_universal_prospect_index_backtest.json \
+            data/models/valucast_universal_prospect_model.json \
+            data/models/valucast_prospect_league_adapters.json \
+            data/prediction_archive/valucast_prospect_league_adapters \
+            data/prediction_archive/valucast_mlb_dynasty_layer \
+            data/prediction_archive/valucast_mlb_dynasty_layer_marcel_shadow \
+            data/prediction_archive/valucast_mlb_projection_source_freeze \
+            data/prediction_archive/valucast_mlb_projection_source_comparison \
+            data/prediction_archive/valucast_actuals_snapshot \
+            data/prediction_archive/valucast_mlb_availability \
+            data/prediction_archive/valucast_mlb_roster_status \
+            data/prediction_archive/valucast_mlb_track_record \
+            data/prediction_archive/valucast_playing_time_role_tracker \
+            data/prediction_archive/valucast_prospect_movers \
+            data/prediction_archive/valucast_call_up_receipts \
+            data/prediction_archive/valucast_gaps_claim_ledger \
+            data/prediction_archive/valucast_prospect_buys \
+            data/prediction_archive/valucast_prospect_dynasty_layer \
+            data/prediction_archive/valucast_prospect_peak_projection_v1 \
+            data/prediction_archive/valucast_prospect_shadow_promotion \
+            data/prediction_archive/valucast_prospect_forward_shadow \
+            data/prediction_archive/valucast_prospect_rank_v1 \
+            data/prediction_archive/valucast_projection_scorecard/ \
+            data/prediction_archive/valucast_universal_prospect_index \
+            data/prediction_archive/valucast_universal_prospect_model \
+            data/projections/current.json \
+            data/projections/metadata.json \
+            data/projections/ros.json \
+            data/public/public_dynasty_snapshot.json \
+            data/statcast/percentiles.json \
+            data/validation/methodology_scorecard.json \
+            projections/runs/valucast_hp_2026_v2/projections.json \
+            projections/runs/valucast_hp_2026_v2/run_manifest.json \
+            projections/runs/valucast_hp_2026_v2/metadata.json \
+            projections/data/identity.json
+          if [ -f data/models/valucast_scouting_llm_cache.json ]; then
+            git add data/models/valucast_scouting_llm_cache.json
+          fi
+          # Forward-ledger scoreboard (plan 030 S3): guarded add — the artifact is
+          # not yet tracked and a failed build aborts the job before this step, so an
+          # unconditional pathspec would fail the whole publish on any run where the
+          # scoreboard build produced nothing. Guard it like the other new artifacts.
+          if [ -f data/models/valucast_forward_scoreboard.json ]; then
+            git add data/models/valucast_forward_scoreboard.json
+          fi
+          # Plate-discipline artifact: guarded add — absent until the first full
+          # backfill lands (and on any cold-cache/no-op morning at HEAD without
+          # it), and an unconditional pathspec would fail the whole publish step.
+          if [ -f data/models/valucast_pitch_discipline.json ]; then
+            git add data/models/valucast_pitch_discipline.json
+          fi
+          # AAA-Statcast feature artifact: same guarded add — absent until the first
+          # backfill lands (the pitch cache is uncommitted, so a cold-cache CI morning
+          # produces no artifact) and an unconditional pathspec would fail the publish.
+          if [ -f data/models/valucast_aaa_statcast_features.json ]; then
+            git add data/models/valucast_aaa_statcast_features.json
+          fi
+          # Season-stamped AAA-Statcast vintage archive: append-only, hash-skipped, so
+          # most nights add nothing. Guarded add — the directory does not exist until the
+          # first vintage lands (cold-cache CI mornings never build the features artifact
+          # to archive), and an unconditional pathspec would fail the whole publish step.
+          if [ -d data/aaa_statcast_archive ]; then
+            git add data/aaa_statcast_archive/
+          fi
+          if [ -d data/milb_observation_archive ]; then
+            git add data/milb_observation_archive/*.json
+          fi
+          git diff --cached --quiet && exit 0
+          git commit -m "data: daily public refresh $VALUCAST_REFRESH_DATE"
+          # We synced to the latest origin/master right after checkout and built on
+          # it, so this push is normally a fast-forward. If something pushed during
+          # the ~25-min build, FAIL LOUD instead of rebase-merging: the old
+          # `rebase -X theirs origin/master` silently dropped this run's freshly
+          # built artifacts. No conflict ever fired (the generated JSON auto-merged
+          # cleanly), so the -X tiebreaker never engaged and the clean 3-way merge
+          # just kept origin's side of every file the racing run had already
+          # written -- publishing an internally inconsistent board (fresh model,
+          # stale rank_v1). A failed job is recoverable and the next synced run
+          # republishes a complete set; a silently corrupt board is not.
+          git push origin master
+
+      - name: Report post-draft availability
+        run: python scripts/build_post_drafts.py
+
+      - name: Verify local publication and the Buy hold
+        run: |
+          destination="$RUNNER_TEMP/pr129-publication.git"
+          published=$(git --git-dir="$destination" rev-parse refs/heads/master)
+          test "$published" = "$(git rev-parse HEAD)"
+          test "$REPAIR_SHA" = "$(git rev-parse HEAD^)"
+          test "$(git log -1 --format=%s)" = "data: daily public refresh $VALUCAST_REFRESH_DATE"
+          echo "Rehearsed repair $REPAIR_SHA; local publication $published."
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          def data(path):
+              return json.loads(Path(path).read_bytes())
+          board = data("data/public/public_dynasty_snapshot.json")
+          estimates = [row for row in board["players"] if row.get("score_source") == "draft_slot_only"]
+          governor = data("data/models/valucast_quality_governor.json")
+          monitor = data("data/models/valucast_prospect_buys_monitor.json")["monitoring"]
+          blockers = [row["id"] for row in governor["checks"] if row["status"] == "blocked"]
+          assert len(estimates) == 19
+          assert sum(str(row.get("mlbam_id")) == "800604" for row in estimates) == 1
+          assert governor["surface_readiness"]["prospects"] and not governor["ready_for_buys_promotion"]
+          assert blockers == ["buy_promotion_gate"], blockers
+          assert monitor["next_action"] == "await_second_draft_ranking_date" and not monitor["feeds_live_buys"]
+          print(f'{len(board["players"])} board entries, {len(estimates)} draft estimates, Buy promotion held.')
+          PY
