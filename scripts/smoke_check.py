@@ -3,12 +3,12 @@
 
 Usage: python scripts/smoke_check.py <base_url> [expected_commit_sha]
 
-Asserts the live site serves the Dynasty + Prospects tabs, that /health/ready
-reports all stores available, and (optionally) that the deployed revision matches
-the expected HEAD. Exits non-zero on any failure.
+Checks the three board links, the retired Trade URL, readiness and (when supplied)
+the expected revision. Exits non-zero on any failure.
 """
 import json
 import sys
+import urllib.error
 import urllib.request
 
 
@@ -29,14 +29,22 @@ def main() -> int:
     try:
         _, home = _get(base + "/")
         # Horizon tabs are navigation links (not radios) since the UI pass.
-        if 'href="/?mode=dd_dynasty"' not in home:
-            problems.append("Dynasty tab missing from nav")
-        if 'href="/?mode=prospects"' not in home:
-            problems.append("Prospects tab missing from nav")
+        for board in ("dynasty", "prospects", "redraft"):
+            if f'href="/{board}"' not in home:
+                problems.append(f"{board.title()} link missing from home")
         if "Dynasty data is not available" in home:
             problems.append("home shows DD-unavailable fallback notice")
     except Exception as exc:  # noqa: BLE001
         problems.append(f"GET / failed: {exc}")
+
+    try:
+        status, _ = _get(base + "/trade")
+        problems.append(f"retired /trade returned HTTP {status}, expected 404")
+    except urllib.error.HTTPError as exc:
+        if exc.code != 404 or exc.geturl() != base + "/trade":
+            problems.append(f"retired /trade resolved to {exc.geturl()} (HTTP {exc.code}), expected a direct 404")
+    except Exception as exc:  # noqa: BLE001
+        problems.append(f"GET /trade failed: {exc}")
 
     try:
         status, body = _get(base + "/health/ready")

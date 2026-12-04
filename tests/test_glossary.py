@@ -4,6 +4,7 @@ import importlib.util
 import json
 import re
 from pathlib import Path
+from types import SimpleNamespace
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -93,48 +94,58 @@ def test_coverage_gate_fails_hard_and_honors_visible_exemptions(tmp_path):
     assert "warn" not in coverage.main.__code__.co_varnames
 
 
-def test_glossary_route_is_fail_soft_and_cross_linked(monkeypatch):
+def test_retired_glossary_bookmarks_return_404():
     import app as app_module
 
     client = app_module.app.test_client()
-    response = client.get("/methodology/glossary")
-    body = response.data.decode()
-    assert response.status_code == 200
-    assert "ValuCast Glossary" in body
-    assert "Missing data stays missing" in body
-    assert 'href="/models"' in body
-    assert 'href="/methodology"' in body
+    for url in ("/methodology/glossary", "/glossary"):
+        response = client.get(url, follow_redirects=False)
+        assert response.status_code == 404
+        assert "Location" not in response.headers
 
+
+def test_methodology_and_player_help_links_resolve(monkeypatch):
+    import app as app_module
+    from web.dynasty_models import DynastyRankingRow
+
+    client = app_module.app.test_client()
+    load_artifact = app_module._load_artifact
+    changelog = {"changelog": [{"date": "2026-07-10", "title": "Example methodology revision",
+                                "detail": "Editorial note for this fixture."}]}
     monkeypatch.setattr(
-        app_module, "GLOSSARY_PATH", ROOT / "data" / "manual" / "__missing__.json"
+        app_module, "_load_artifact",
+        lambda path: changelog if path == app_module.GLOSSARY_PATH else load_artifact(path),
     )
-    response = client.get("/methodology/glossary")
-    assert response.status_code == 200
-    assert "Glossary unavailable" in response.data.decode()
-
-
-def test_methodology_footer_and_player_help_links_resolve():
-    import app as app_module
-
-    client = app_module.app.test_client()
     methodology = client.get("/methodology").data.decode()
     assert "methodology-principle" in methodology
-    assert "2026-07-10" in methodology
+    assert "2026-07-10" in methodology and "Example methodology revision" in methodology
     assert "max_tokens" not in methodology
-    assert 'href="/glossary"' in methodology
-    assert b'href="/glossary"' in client.get("/methodology/historical-calls").data
+    assert 'href="/glossary' not in methodology
+    assert 'href="/methodology/glossary' not in methodology
 
-    player = client.get(
-        "/player/vc_prospect_806956_hitter?mode=prospects",
-        follow_redirects=True,
-    ).data.decode()
-    anchors = set(re.findall(r'href="/glossary#([a-z0-9-]+)"', player))
-    terms = {
-        term["id"]
-        for term in json.loads(GLOSSARY.read_text(encoding="utf-8"))["terms"]
-    }
-    assert anchors
-    assert anchors <= terms
+    prospect = DynastyRankingRow(
+        id="glossary-example", name="Example Prospect", player_type="prospect",
+        positions=("SS",), team="TST", age=20, dynasty_rank=12, dynasty_value=51.0,
+        status="minors", mlbam_id="900010", prospect_rank=5, level="AA",
+    )
+    monkeypatch.setattr(app_module, "dd_store", SimpleNamespace(is_available=True))
+    monkeypatch.setattr(
+        app_module, "_build_dynasty_player_detail_context",
+        lambda player_id, args, *, prospect_score_mode: (
+            {"row": prospect} if player_id == prospect.id and prospect_score_mode else None
+        ),
+    )
+    response = client.get(
+        f"/player/{prospect.id}?mode=prospects",
+        headers={"HX-Request": "true"},
+    )
+    assert response.status_code == 200
+    player = response.get_data(as_text=True)
+    assert 'href="/glossary' not in player
+    anchors = set(re.findall(r'href="/methodology#([a-z0-9-]+)"', player))
+    assert {"dynasty-value", "skill", "opportunity", "confidence"} <= anchors
+    for anchor in anchors:
+        assert methodology.count(f'id="{anchor}"') == 1, anchor
 
 
 def test_glossary_validators_are_daily_build_gates():

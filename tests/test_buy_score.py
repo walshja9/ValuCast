@@ -337,43 +337,6 @@ class _RealAppCase(unittest.TestCase):
 
 
 class TestBuysRoute(_RealAppCase):
-    def test_page_renders_list_and_graphic(self):
-        with mock.patch.object(app_module, "AHEAD_OF_THE_CURVE_HOLD", False), \
-             mock.patch.object(app_module, "dynasty_data_source", "valucast_public_snapshot"):
-            r = self.client.get("/prospects/buys")
-        self.assertEqual(r.status_code, 200)
-        html = r.data.decode("utf-8")
-        self.assertIn('class="buys-list', html)
-        self.assertIn("Ahead of the Curve | ValuCast", html)
-        self.assertIn('class="buys-heading-arc"', html)
-        self.assertIn("The 40 best prospect buys by signal, not reputation", html)
-        self.assertIn("html2canvas.min.js", html)
-        self.assertIn("AHEAD OF THE CURVE", html)
-        self.assertIn("Source:</strong> ValuCast buy signal", html)
-        self.assertIn('class="bg-mark"', html)
-        # Phase 2 retune: poster team-logo watermark removed from the share graphic.
-        self.assertNotIn('class="bg-team-mark', html)
-        self.assertIn("Top 40 prospect buys by signal, not reputation", html)
-        self.assertIn("Ranks prospects by model strength, momentum, buy window, and runway", html)
-        self.assertIn("buy score = model strength + momentum + buy window + runway", html)
-        # Graphic node included twice: 5 featured + 35 compact each.
-        self.assertEqual(html.count('class="bg-featured-card'), 10)
-        self.assertEqual(html.count('class="bg-cell"'), 70)
-        # Phase 2 retune: monogram/headshot avatars removed; cards lead with the name.
-        self.assertEqual(html.count('class="bg-face bg-headshot-candidate"'), 0)
-        self.assertEqual(html.count('class="bg-monogram"'), 0)
-        self.assertEqual(html.count('class="bg-hero-name"'), 2)
-        self.assertEqual(html.count('class="bg-support-name"'), 8)
-        self.assertEqual(html.count('class="buys-row"'), 40)
-
-    def test_n_shrinks_list_but_never_the_graphic(self):
-        with mock.patch.object(app_module, "AHEAD_OF_THE_CURVE_HOLD", False), \
-             mock.patch.object(app_module, "dynasty_data_source", "valucast_public_snapshot"):
-            html = self.client.get("/prospects/buys?n=10").data.decode("utf-8")
-        self.assertEqual(html.count('class="buys-row"'), 10)
-        self.assertEqual(html.count('class="bg-featured-card'), 10)
-        self.assertEqual(html.count('class="bg-cell"'), 70)
-
     def test_buys_context_fineprint_reach_tracks_selected_window(self):
         # The fineprint reach must equal the pill window (not a hardcoded 14),
         # and the false "June 13 / tracked value history" copy must be gone.
@@ -393,75 +356,6 @@ class TestBuysRoute(_RealAppCase):
         for row in self.dd_rows:
             if row.level == "MLB" or not row.is_prospect:
                 self.assertNotIn(row.id, ids)
-
-    def test_dd_unavailable_fallback(self):
-        stub = SimpleNamespace(is_available=False, generated_at=None)
-        with mock.patch.object(app_module, "AHEAD_OF_THE_CURVE_HOLD", False), \
-             mock.patch.object(app_module, "dd_store", stub), \
-             mock.patch.object(app_module, "valucast_buy_store", stub):
-            r = self.client.get("/prospects/buys")
-        self.assertEqual(r.status_code, 200)
-        html = r.data.decode("utf-8")
-        self.assertIn("unavailable", html)
-        self.assertNotIn('class="bg-cell"', html)
-
-    def test_nav_links_present(self):
-        page = self.client.get("/prospects").get_data(as_text=True)
-        self.assertIn('href="/prospects/backfields#call-up-desk"', page)
-        self.assertNotIn('href="/buys"', page)
-
-    def test_aotc_hold_renders_intentional_hold_state(self):
-        with mock.patch.object(app_module, "AHEAD_OF_THE_CURVE_HOLD", True), \
-             mock.patch.object(app_module, "dynasty_data_source", "valucast_public_snapshot"):
-            r = self.client.get("/prospects/buys")
-
-        self.assertEqual(r.status_code, 200)
-        html = r.data.decode("utf-8")
-        self.assertIn("Ahead of the Curve returns later this week", html)
-        self.assertIn("Ahead of the Curve | ValuCast", html)
-        self.assertNotIn('class="buys-row"', html)
-        self.assertNotIn('class="bg-cell"', html)
-        self.assertNotIn("Boston Bateman", html)
-        self.assertNotIn("Juneiker Caceres", html)
-
-    def test_aotc_hold_hides_public_navigation_and_backfields_surface(self):
-        import re
-
-        with mock.patch.object(app_module, "AHEAD_OF_THE_CURVE_HOLD", True):
-            map_html = self.client.get("/dynasty/map").data.decode("utf-8")
-            backfields_html = self.client.get("/prospects/backfields").data.decode("utf-8")
-
-        map_nav = re.search(r'<nav class="site-nav".*?</nav>', map_html, re.S).group(0)
-        backfields_main = backfields_html[
-            backfields_html.index("<main>"):backfields_html.index("</main>")
-        ]
-        self.assertNotIn('href="/buys"', map_nav)
-        self.assertNotIn('href="/buys"', backfields_main)
-        # The held surface is the /buys "Ahead of the Curve" buy-signals board (its
-        # risers section + the /buys link). The Backfields divergence list is a
-        # separate, live surface intentionally branded "Ahead of the Curve", so the
-        # hold gates the buy-board section -- not the brand string outright.
-        self.assertNotIn('id="ahead-of-the-curve"', backfields_html)
-        self.assertNotIn("Full Ahead of the Curve board", backfields_html)
-
-    def test_aotc_hold_is_reversible_by_single_flag(self):
-        if (
-            not app_module.valucast_buy_store.is_available
-            or not app_module.valucast_buy_store.ready_for_live_consumers
-        ):
-            self.skipTest("ValuCast buys feed not available")
-
-        with mock.patch.object(app_module, "AHEAD_OF_THE_CURVE_HOLD", False), \
-             mock.patch.object(app_module, "dynasty_data_source", "valucast_public_snapshot"):
-            buys_html = self.client.get("/prospects/buys").data.decode("utf-8")
-            map_html = self.client.get("/dynasty/map").data.decode("utf-8")
-            backfields_html = self.client.get("/prospects/backfields").data.decode("utf-8")
-
-        self.assertIn('class="buys-row"', buys_html)
-        self.assertNotIn('href="/buys"', map_html)
-        self.assertIn('id="ahead-of-the-curve"', backfields_html)
-        self.assertIn("Full Ahead of the Curve board", backfields_html)
-
 
 if __name__ == "__main__":
     unittest.main()

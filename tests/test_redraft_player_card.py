@@ -301,7 +301,7 @@ def test_dynasty_player_detail_uses_selected_preset_value_and_share_link(client,
     assert headline[1] == f"{row.value_for('7x7_ops'):.1f}"
     context = html.split('<span class="headline-context">', 1)[1].split('</span>', 1)[0]
     assert context.startswith("Dynasty")
-    assert "7x7 OPS" in context
+    assert "7x7 OPS" not in context
     assert f'href="/dynasty/player-card/{row.id}?preset=7x7_ops"' in html
 
     base_response = client.get(

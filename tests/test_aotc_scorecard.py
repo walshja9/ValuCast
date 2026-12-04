@@ -1,7 +1,6 @@
 """Ahead-of-the-Curve scorecard v2: exit-accounted funnel, noise floor,
 matched controls, decided-rate, pre-registered targets, gate."""
 import json
-import re
 
 from scripts.build_ahead_of_consensus_scorecard import build_scorecard
 
@@ -237,56 +236,6 @@ def test_empty_archive_is_safe(tmp_path):
     assert payload["gate"]["publishable"] is False
 
 
-def test_ledger_page_renders_full_ledger():
-    """/ledger is the human-readable ledger — funnel tiles, every call with an
-    honest status chip — while the headline still honors the publish gate."""
-    from app import app
-
-    app.config["TESTING"] = True
-    client = app.test_client()
-    html = client.get("/methodology/historical-calls").data.decode("utf-8")
-
-    assert "<h1>Historical calls</h1>" in html
-    assert "We backed off" in html                      # misses are on the page
-    assert "Our retreats" in html                       # ...and in the funnel tiles
-    assert "/aotc-scorecard.json" in html               # raw artifact still linked
-
-    # 7/9 claims-register gap (c): the leading tile must NOT sum provisional
-    # open_toward into a bare green "Wins" number. It splits final vs trending
-    # so the headline stops implying 31 final wins when 23 are still provisional.
-    # (Assert on the TILE label span, not a bare ">Wins<" -- the outcome filter
-    # pill legitimately still says "Wins".)
-    assert '<span class="ledger-tile-label">Leading</span>' in html
-    assert '<span class="ledger-tile-label">Wins</span>' not in html
-    assert "caught up" in html and "trending our way" in html  # both counts distinct
-    # 7/12 audit F6: the ledger must disclose the field-consensus vintage — the
-    # scorecard restamps daily while source boards age on their own schedules.
-    assert "Field-consensus vintage" in html
-    # 7/12 audit: statuses recompute every build and can reopen — the page must
-    # never promise a finality the code cannot deliver (King/Bitonti flapped
-    # closed->open in the real archive while the copy said "final").
-    assert "are final" not in html
-    assert '"final"' not in html and "5 final" not in html
-    assert "nothing is hand-frozen" in html
-    assert "no call ever leaves this page silently" in html.lower()
-    assert 'data-ledger-filter="retreat"' in html       # outcome filter pills
-    assert 'data-ledger-filter="resolved"' in html      # resolved != undecided
-    assert "conviction, not evidence" in html           # worked-example explainer
-    # The decided-rate and matched-control lift use different populations. The
-    # public sentence must not make the lift look derived from wins/decided.
-    assert "matured decided calls" in html
-    assert "Separately, among still-open matured calls" in html
-    assert "matched controls" in html
-    # 7/3 retention-cohort disclosure: policy-change entries are labeled,
-    # never silent — and never curated out (scoring fields stay frozen).
-    assert "Board policy change 2026-07-02" in html
-    assert "ledger-chip-mlb" in html
-
-    # Legacy route redirects permanently.
-    r = client.get("/track-record")
-    assert r.status_code == 308
-    assert r.headers["Location"].endswith("/methodology/historical-calls")
-
 def test_streak_anchor_resets_after_a_lapse(tmp_path):
     # Day 1 guarded (gap 75), day 2 the gap collapses below the 25-spot guard
     # (still on the board), day 3 guarded again. Scoring stays pinned to the
@@ -474,12 +423,8 @@ def test_track_record_context_rejects_partial_forward_artifact(monkeypatch):
     })
 
     context = app_module._track_record_context()
-    html = app_module.app.test_client().get("/methodology/historical-calls").data.decode("utf-8")
 
     assert context["forward_sc"] is None
-    assert "None%" not in html
-    assert "None clean retractions" not in html
-    assert "Held or collecting; no metrics published." in html
 
 
 def test_receipts_context_rejects_partial_nonempty_artifact(monkeypatch):
@@ -494,7 +439,6 @@ def test_receipts_context_rejects_partial_nonempty_artifact(monkeypatch):
     })
 
     context = app_module._build_receipts_page_context()
-    html = app_module.app.test_client().get("/methodology/historical-calls").data.decode("utf-8")
 
     assert context["receipts_available"] is False
     assert context["receipts"] == []
@@ -503,20 +447,12 @@ def test_receipts_context_rejects_partial_nonempty_artifact(monkeypatch):
     assert context["receipt_count"] == context["miss_count"] == 0
     assert context["no_claim_call_up_count"] == 0
     assert context["maturation"] == {"pending": 0, "confirmed": 0, "decayed": 0}
-    assert "0–0" not in html
-    assert "12 without a large enough ranking gap" not in html
 
 
 def test_track_record_fail_closes_consensus_without_hiding_other_lanes(monkeypatch):
     import app as app_module
 
     monkeypatch.setitem(app_module.app.config, "TESTING", True)
-    drawn_text = []
-    monkeypatch.setattr(
-        app_module,
-        "_graphic_fit_text",
-        lambda draw, value, font, max_width: drawn_text.append(str(value)) or str(value),
-    )
     monkeypatch.setattr(app_module, "SCOREBOARD_HOLD", False)
     monkeypatch.setattr(app_module, "RECEIPTS_HOLD", False)
     monkeypatch.setattr(app_module, "_load_forward_scoreboard_payload", lambda: {
@@ -547,28 +483,23 @@ def test_track_record_fail_closes_consensus_without_hiding_other_lanes(monkeypat
             lambda scorecard=scorecard: scorecard,
         )
         context = app_module._track_record_context()
-        page = app_module.app.test_client().get("/methodology/historical-calls")
-        png = app_module.app.test_client().get("/ledger/share-card.png")
-
         assert context["sc"] is None
-        assert page.status_code == 200
-        assert "1–1 across 2 scored calls (50%)" in page.data.decode("utf-8")
-        assert "1 clearly ahead" in page.data.decode("utf-8")
-        assert "Collecting until the registered publication gate matures." in page.data.decode("utf-8")
-        assert png.status_code == 200
-        assert png.mimetype == "image/png"
-
-    assert "50% of 2 scored" in drawn_text
-    assert "collecting" in drawn_text
-    assert "0 no scoreable gap" in drawn_text
+        assert context["forward_sc"]["pool_size"] == 2
+        assert context["receipt_count"] == 1
 
 
-def test_track_record_rejects_incomplete_stabilized_aggregate_without_hiding_forward(monkeypatch):
-    from copy import deepcopy
+def _example_scorecard(tmp_path):
+    _board(tmp_path, "2026-06-01", [_row(1, 10, {"first": 80, "second": 90})])
+    _board(tmp_path, "2026-06-20", [_row(1, 10, {"first": 50, "second": 60})])
+    return build_scorecard(archive_dir=tmp_path, generated_at="2026-06-20T00:00:00+00:00")
+
+
+def test_track_record_rejects_incomplete_stabilized_aggregate_without_hiding_forward(monkeypatch, tmp_path):
 
     import app as app_module
 
-    scorecard = deepcopy(app_module._load_scorecard_payload())
+    scorecard = _example_scorecard(tmp_path)
+    assert app_module._track_record_scorecard(scorecard) is scorecard
     scorecard["summary"]["stabilized"] = {
         "publishable": True,
         "window_days": 14,
@@ -589,26 +520,8 @@ def test_track_record_rejects_incomplete_stabilized_aggregate_without_hiding_for
     })
 
     context = app_module._track_record_context()
-    response = app_module.app.test_client().get("/methodology/historical-calls")
-    html = response.data.decode("utf-8")
-
     assert context["sc"] is None
-    assert response.status_code == 200
-    assert "1–1 across 2 scored calls (50%)" in html
-    assert "Collecting until the registered publication gate matures." in html
-    assert "lift ranged" not in html
-
-
-def test_track_record_share_card_404s_only_when_all_lanes_are_unavailable(monkeypatch):
-    import app as app_module
-
-    monkeypatch.setitem(app_module.app.config, "TESTING", True)
-    monkeypatch.setattr(app_module, "SCOREBOARD_HOLD", True)
-    monkeypatch.setattr(app_module, "RECEIPTS_HOLD", True)
-    monkeypatch.setattr(app_module, "_load_scorecard_payload", lambda: None)
-
-    assert app_module.app.test_client().get("/methodology/historical-calls").status_code == 200
-    assert app_module.app.test_client().get("/ledger/share-card.png").status_code == 404
+    assert context["forward_sc"]["pool_size"] == 2
 
 
 def test_track_record_rejects_mismatched_forward_denominator(monkeypatch):
@@ -628,13 +541,9 @@ def test_track_record_rejects_mismatched_forward_denominator(monkeypatch):
 
     view = app_module._scoreboard_view(app_module._load_forward_scoreboard_payload())
     context = app_module._track_record_context()
-    html = app_module.app.test_client().get("/methodology/historical-calls").data.decode("utf-8")
 
     assert view["win_rate_pct"] == 57  # 39 / (39 + 30), not 39 / artifact pool 70
     assert context["forward_sc"] is None
-    assert "Held or collecting; no metrics published." in html
-    assert "39–30" not in html
-    assert "57%" not in html
 
 
 def test_receipts_context_requires_integer_maturation_buckets(monkeypatch):
@@ -652,231 +561,17 @@ def test_receipts_context_requires_integer_maturation_buckets(monkeypatch):
     })
 
     context = app_module._build_receipts_page_context()
-    html = app_module.app.test_client().get("/methodology/historical-calls").data.decode("utf-8")
 
     assert context["receipts_available"] is False
     assert context["receipt_count"] == 0
-    assert "LEAKED RECEIPT" not in html
-    assert "Ahead-side maturation:" not in html
 
 
-def test_track_record_umbrella_copy_metadata_and_heading_semantics(monkeypatch):
-    import app as app_module
-
-    html = app_module.app.test_client().get("/methodology/historical-calls").data.decode("utf-8")
-    preview = app_module.app.test_client().get("/ledger/share-card").data.decode("utf-8")
-
-    assert "Three separately scored evidence lanes" in html
-    assert "Consensus Movement:</strong>" in html
-    assert "calls tracked since" in html
-    assert "This is one lane, not a Track Record total." in html
-    assert "Consensus Movement details" in html
-    assert '<h2 class="ledger-tile-label">Forward Calls</h2>' in html
-    assert '<h2 class="ledger-tile-label">Consensus Movement</h2>' in html
-    assert '<h2 class="ledger-tile-label">Call-Up Timing</h2>' in html
-    assert "Ahead-side maturation:" in html
-    assert "Maturation:" not in html
-    assert 'download="valucast-track-record.png"' in html
-    assert "three separately scored evidence lanes" in preview.lower()
-    assert "Back to Track Record" in preview
-    assert "Back to The Ledger" not in preview
-    assert re.findall(r"<h1\b[^>]*>(.*?)</h1>", html) == ["Historical calls"]
-    assert "Each record carries its own date." in html
-    records = re.search(r'<nav\b[^>]*aria-label="Historical records"[^>]*>(.*?)</nav>', html, re.S)
-    assert records
-    assert set(re.findall(r'<a\b[^>]*href="([^"]+)"', records.group(1))) == {
-        "/methodology/historical-calls/receipts",
-        "/methodology/historical-calls/disagreements",
-        "/methodology#aotc-rules",
-    }
-    assert html.count('aria-label="Primary navigation"') == 1
-    assert 'aria-label="Track Record navigation"' not in html
-    assert 'aria-label="Ledger navigation"' not in html
-
-
-def test_track_record_png_footer_defines_separate_denominators(monkeypatch):
-    import app as app_module
-
-    monkeypatch.setitem(app_module.app.config, "TESTING", True)
-    notes = []
-    monkeypatch.setattr(
-        app_module,
-        "_graphic_footer",
-        lambda draw, **kwargs: notes.append(kwargs.get("right_note")),
-    )
-
-    response = app_module.app.test_client().get("/ledger/share-card.png")
-
-    assert response.status_code == 200
-    assert notes
-    assert "definitions" in notes[0].lower()
-    assert "denominators" in notes[0].lower()
-    assert "score separately" in notes[0].lower()
-    assert "success rate" not in notes[0].lower()
-
-
-def test_track_record_png_distinguishes_unavailable_consensus_from_empty_ledger(monkeypatch):
-    from PIL import ImageDraw
-
-    import app as app_module
-
-    monkeypatch.setitem(app_module.app.config, "TESTING", True)
-    drawn_text = []
-    original_text = ImageDraw.ImageDraw.text
-
-    def capture_text(draw, xy, value, *args, **kwargs):
-        drawn_text.append(str(value))
-        return original_text(draw, xy, value, *args, **kwargs)
-
-    monkeypatch.setattr(ImageDraw.ImageDraw, "text", capture_text)
-    forward = {
-        "wins": 1,
-        "losses": 1,
-        "pool_size": 2,
-        "win_rate_pct": 50,
-        "clean_retractions": 4,
-        "open": 3,
-        "provisional": True,
-    }
-    monkeypatch.setattr(app_module, "_track_record_context", lambda: {
-        "sc": None,
-        "forward_sc": forward,
-        "receipts_available": False,
-    })
-
-    assert app_module.app.test_client().get("/ledger/share-card.png").status_code == 200
-    assert "Consensus call detail unavailable" in drawn_text
-    assert "No calls on the ledger yet." not in drawn_text
-
-    drawn_text.clear()
-    app_module._ledger_share_card_png({"gate": {"publishable": False}, "summary": {}, "calls": []})
-    assert "No calls on the ledger yet." in drawn_text
-    assert "Consensus call detail unavailable" not in drawn_text
-
-
-def test_track_record_share_card_uses_all_three_lanes(monkeypatch):
-    import inspect
-    import app as app_module
-
-    monkeypatch.setitem(app_module.app.config, "TESTING", True)
-    drawn_text = []
-    monkeypatch.setattr(
-        app_module,
-        "_graphic_fit_text",
-        lambda draw, value, font, max_width: drawn_text.append(str(value)) or str(value),
-    )
-    monkeypatch.setattr(app_module, "_track_record_context", lambda: {
-        "sc": {
-            "gate": {"publishable": True},
-            "summary": {
-                "wins": 6,
-                "decided_count": 10,
-                "decided_rate": 0.6,
-                "matured_open_rates": {"toward": 4, "n": 8},
-                "control_matured_rates": {"toward": 3, "n": 9},
-            },
-            "calls": [],
-        },
-        "forward_sc": {
-            "wins": 39, "losses": 31, "pool_size": 70, "win_rate_pct": 56,
-            "clean_retractions": 86, "open": 102, "provisional": True,
-        },
-        "receipts_available": True,
-        "receipt_count": 7,
-        "miss_count": 0,
-        "no_claim_call_up_count": 33,
-        "maturation": {"confirmed": 0, "pending": 7, "decayed": 0},
-    })
-
-    response = app_module.app.test_client().get("/ledger/share-card.png")
-    source = inspect.getsource(app_module._ledger_share_card_png)
-
-    assert response.status_code == 200
-    assert response.mimetype == "image/png"
-    assert len(response.data) > 10_000
-    assert 'headline="TRACK RECORD"' in source
-    assert '"FORWARD CALLS"' in source
-    assert '"CONSENSUS MOVEMENT"' in source
-    assert '"CALL-UP TIMING"' in source
-    assert "NEWEST CONSENSUS CALLS" in source
-    assert "56% of 70 scored" in drawn_text
-    assert "86 clean retractions - 102 open" in drawn_text
-    assert "60% of 10 mature" in drawn_text
-    assert "still-open 4/8 vs 3/9 controls" in drawn_text
-    assert "33 no scoreable gap" in drawn_text
-    assert "arrival evidence, not career value" in drawn_text
-
-
-def test_track_record_explains_three_evidence_lanes_with_denominators(monkeypatch):
-    import app as app_module
-
-    monkeypatch.setattr(app_module, "SCOREBOARD_HOLD", False)
-    monkeypatch.setattr(app_module, "RECEIPTS_HOLD", False)
-    monkeypatch.setattr(app_module, "_load_forward_scoreboard_payload", lambda: {
-        "anticipation_score": {"pool_size": 70, "provisional": True},
-        "funnel": {
-            "wins": 39,
-            "losses": 31,
-            "open": 102,
-            "total_claims": 258,
-            "excluded_from_pool": 188,
-            "unscored_or_unclassified": 0,
-            "buckets": {"clean_retraction": 86},
-            "self_retraction_rate": {"retracted": 117, "total": 258, "rate": 117 / 258},
-        },
-        "cohorts": {"cohort_count": 4},
-    })
-    monkeypatch.setattr(app_module, "_load_receipts_payload", lambda: {
-        "receipts": [{"name": str(i)} for i in range(7)],
-        "misses": [],
-        "no_claim_rows": [{"name": str(i)} for i in range(33)],
-        "summary": {
-            "no_claim_call_up_count": 33,
-            "maturation": {"pending": 7, "confirmed": 0, "decayed": 0},
-        },
-    })
-
-    html = app_module.app.test_client().get("/methodology/historical-calls").data.decode("utf-8")
-
-    assert "<h1>Historical calls</h1>" in html
-    assert "Forward Calls" in html
-    assert "39–31 across 70 scored calls (56%)" in html
-    assert "86 clean retractions" in html and "102 open" in html
-    assert "Consensus Movement" in html
-    assert "mature decisions" in html and "matched controls" in html
-    assert "Call-Up Timing" in html
-    assert "7 clearly ahead" in html and "0 clearly behind" in html
-    assert "33 without a large enough ranking gap to score" in html
-
-
-def test_track_record_discloses_exact_call_up_thresholds():
-    from app import app
-    from prospects.ahead_of_consensus import (
-        CONSENSUS_RANK_CAP,
-        MAX_VALUCAST_RANK,
-        MIN_BOARDS,
-        MIN_DIVERGENCE,
-    )
-    from prospects.call_up_receipts import FIELD_UNRANKED_MAX_VALUCAST_RANK
-
-    html = app.test_client().get("/methodology/historical-calls").data.decode("utf-8")
-
-    assert f"at least {MIN_BOARDS} public boards" in html
-    assert f"inside the top {CONSENSUS_RANK_CAP}" in html
-    assert f"top {MAX_VALUCAST_RANK}" in html
-    assert f"{MIN_DIVERGENCE} places" in html
-    assert f"top-{FIELD_UNRANKED_MAX_VALUCAST_RANK}" in html
-    assert "no scoreable ranking gap" in html
-    assert "eligible prior call" not in html
-
-
-def test_track_record_publishes_decided_rate_when_control_lift_is_unavailable_or_zero(monkeypatch):
+def test_scorecard_preserves_decided_rate_when_control_lift_is_unavailable_or_zero(tmp_path):
     from copy import deepcopy
 
     import app as app_module
 
-    base_scorecard = app_module._load_scorecard_payload()
-    assert base_scorecard
+    base_scorecard = _example_scorecard(tmp_path)
 
     for control_lift in (None, 0):
         scorecard = deepcopy(base_scorecard)
@@ -890,17 +585,7 @@ def test_track_record_publishes_decided_rate_when_control_lift_is_unavailable_or
             "control_matured_rates": {"toward": 3, "n": 10, "toward_rate": 0.3},
             "stabilized": {},
         })
-        monkeypatch.setattr(app_module, "_load_scorecard_payload", lambda scorecard=scorecard: scorecard)
-
-        html = app_module.app.test_client().get("/methodology/historical-calls").data.decode("utf-8")
-
-        assert "6 of 10 mature decisions (60%)" in html
-        assert "Collecting until the registered publication gate matures." not in html
-        assert "<strong>0 of 10 (0%)</strong> of the time vs" in html
-        assert "<strong>3 of 10 (30%)</strong> for matched players" in html
-        if control_lift is None:
-            assert "The separate matched-control comparison is unavailable for this build." in html
-        else:
-            assert "Separate still-open comparison: 0/10 vs 3/10 matched controls (0x)." in html
-            assert "The separate matched-control comparison is unavailable for this build." not in html
-
+        checked = app_module._track_record_scorecard(scorecard)
+        assert checked["summary"]["decided_rate"] == 0.6
+        assert checked["summary"]["control_lift"] == control_lift
+        assert checked["summary"]["control_matured_rates"]["n"] == 10

@@ -115,10 +115,9 @@
         </span>
         <input type="search" name="search" id="search-input" class="search-input" aria-label="Search Dynasty players" placeholder="Search players" value="{{ search }}">
         <button type="button" id="dynasty-compare-action" class="preset-btn" aria-controls="compare-bar" onclick="beginCompare(this)"><span class="discovery-icon icon-compare" aria-hidden="true"></span>Compare players</button>
-        <a id="dynasty-trade-action" class="discovery-phone" href="{{ trade_nav_url|default('/trade', true) }}"><span class="discovery-icon icon-trade" aria-hidden="true">⇄</span>Trade calculator</a>
         <div class="discovery-settings">
         {% if dynasty_editor %}
-        {% set scoring_label = 'Standard 5×5' if (active_preset or '5x5') == '5x5' else dynasty_value_preset_labels[active_preset]|replace('x', '×') %}
+        {% set scoring_label = dynasty_scoring_label %}
         <button type="button" class="customize-toggle primary-action" id="open-dynasty-league" data-open-league="scoring" aria-haspopup="dialog" aria-controls="dynasty-league-editor">
             <span class="discovery-desktop">{% if 'preset' in request.args or 'league_scoring' in request.args or 'teams' in request.args %}Edit league{% else %}Set my league{% endif %}</span>
             <span class="discovery-phone"><span class="scoring-caption">Scoring</span> <span id="dynasty-scoring-label">{{ scoring_label }}</span> <span aria-hidden="true" class="discovery-chevron"></span></span>
@@ -249,25 +248,8 @@
     {% include "partials/rankings_table.html" %}
     {% endif %}
 </div>
-{% if horizon == 'prospects' %}
-<details class="prospect-tools"><summary>Prospect tools</summary>
-<nav class="feature-links" aria-label="Prospect tools">
-    <a href="/prospects/movers">Prospect movers</a>
-    <a href="/farms">Farm systems</a>
-    <a href="/prospects/backfields#call-up-desk">Call-up desk</a>
-    <a href="/prospects/archive">Prospect board archive</a>
-    <a href="/scouting">Scouting reports</a>
-    <a href="/discipline-leaders">Plate-discipline leaders</a>
-</nav>
-</details>
-{% endif %}
 {% if horizon == 'redraft' %}{% include "partials/_welcome_strip.html" %}{% endif %}
 </form>
-{% if horizon == 'dynasty' %}
-<nav class="feature-links" aria-label="Dynasty tools">
-    <a href="/dynasty/map">Age vs. dynasty score (5×5)</a>
-</nav>
-{% endif %}
 {% if dynasty_editor %}{% include "partials/dynasty_mobile_settings.html" %}{% endif %}
 
 <div id="compare-bar" class="compare-bar glass" style="display:none;">
