@@ -10063,8 +10063,7 @@ def _prospect_mlb_projection_note(row, matches, args):
                 number = f"{stat:.3f}".removeprefix("0") if key in ("OBP", "OPS") else f"{stat:.0f}"
                 amount = f"{number} {label} in {amount}"
                 break
-            start = "He has already reached MLB and projects" if debuted else "He projects"
-            return f"{start} for {amount} in {store.target_season}, giving him near-term fantasy value."
+            return f"His dynasty rank includes his MLB projection of {amount} in {store.target_season}."
     if debuted:
         sample = f"{actual:.0f} MLB plate appearances" if hitter else "time on a major-league mound"
         return f"He has already logged {sample}, and this fantasy rank includes his big-league projection."

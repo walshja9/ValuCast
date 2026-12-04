@@ -10,7 +10,7 @@ from web.public_snapshot_models import PublicSnapshotRow
 
 
 def card(scout=108, rank=10, preset="5x5", selected=44.09, role="hitter", trace=None, source="prospect_model_v0_6",
-         projection_note="He has already reached MLB and projects for 8 home runs in 303 plate appearances in 2027, giving him near-term fantasy value."):
+         projection_note="His dynasty rank includes his MLB projection of 8 home runs in 303 plate appearances in 2027."):
     if trace is None:
         trace = {
             "method": "v10_1_prospect_rank_curve", "rank": scout, "role": role,
@@ -55,7 +55,7 @@ def test_future_stat_matches_role_format_and_season(monkeypatch, preset, role, s
     pool = site.PlayerPool.HITTER if role == "hitter" else site.PlayerPool.STARTER
     match = NS(metadata={"mlbam_id": 42}, pool=pool, stats=stats)
     assert site._prospect_mlb_projection_note(row, [match], {"format": preset}) == (
-        f"He has already reached MLB and projects for {expected} in 2027, giving him near-term fantasy value.")
+        f"His dynasty rank includes his MLB projection of {expected} in 2027.")
     # A matching name, wrong role, or ambiguous identity cannot supply the projected numbers.
     wrong_id = NS(metadata={"mlbam_id": 24}, pool=pool, stats=stats)
     wrong_role = NS(metadata=match.metadata, pool=site.PlayerPool.RELIEVER if role == "hitter" else site.PlayerPool.HITTER, stats=stats)
