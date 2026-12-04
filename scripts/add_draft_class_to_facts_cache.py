@@ -1,7 +1,7 @@
 """Add signed Rule 4 picks from a saved MLB draft feed to the draft facts cache.
 
 Save https://statsapi.mlb.com/api/v1/draft/<year> to a local JSON file, then run:
-python scripts/add_draft_class_to_facts_cache.py <feed.json> [--cache PATH] [--dry-run]
+python scripts/add_draft_class_to_facts_cache.py <feed.json> [--cache PATH] [--dry-run] [--missing-only]
 """
 import argparse
 import json
@@ -83,12 +83,16 @@ def rows_from_draft_feed(feed: dict) -> tuple[dict[str, dict], list[dict]]:
     return rows, skipped
 
 
-def merge_rows(cache: dict, new_rows: dict) -> dict:
+def differing_ids(cache: dict, new_rows: dict) -> list[str]:
     # Compare JSON types too: Python considers True, 1 and 1.0 equal.
-    conflicts = sorted(
+    return sorted(
         key for key in cache.keys() & new_rows.keys()
         if json.dumps(cache[key], sort_keys=True) != json.dumps(new_rows[key], sort_keys=True)
     )
+
+
+def merge_rows(cache: dict, new_rows: dict) -> dict:
+    conflicts = differing_ids(cache, new_rows)
     if conflicts:
         raise ValueError(f"conflicting cache ids: {', '.join(conflicts)}")
     return cache | new_rows
@@ -99,11 +103,17 @@ def main() -> None:
     parser.add_argument("feed", type=Path)
     parser.add_argument("--cache", type=Path, default=DRAFT_FACTS_PATH)
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--missing-only", action="store_true",
+                        help="Add missing IDs and report differing existing rows without changing them.")
     args = parser.parse_args()
     feed = json.loads(args.feed.read_bytes())
     cache = json.loads(args.cache.read_bytes())
     rows, skipped = rows_from_draft_feed(feed)
-    merged = merge_rows(cache, rows)
+    if args.missing_only:
+        conflicts = differing_ids(cache, rows)
+        merged = cache | {key: row for key, row in rows.items() if key not in cache}
+    else:
+        merged = merge_rows(cache, rows)
     added = len(merged) - len(cache)
     if added and not args.dry_run:
         _write_json(args.cache, merged)
@@ -114,6 +124,8 @@ def main() -> None:
     for reason in ("unsigned", "pass"):
         print(f"picks skipped ({reason}): {sum(p['reason'] == reason for p in skipped)}")
     print(f"cache rows: {len(cache)} before, {len(merged)} after")
+    if args.missing_only:
+        print(f"rows present but different (left unchanged): {len(conflicts)} [{', '.join(conflicts)}]")
 
 
 if __name__ == "__main__":
