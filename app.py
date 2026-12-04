@@ -173,7 +173,7 @@ _CSP_POLICY = (
     "connect-src 'self'; "
     "form-action 'self'"
 )
-_PROSPECT_CARD_VERSION = "current-skills-3"
+_PROSPECT_CARD_VERSION = "vc-scout-1"
 _RECEIPTS_CARD_VERSION = "aggregate-1"
 _PNG_CACHE_MAX = 32  # ~32 x ~0.5MB PNGs: bound worst-case RAM on the 512MB Render box
 _PNG_CACHE: OrderedDict[tuple, tuple[bytes, dict[str, str]]] = OrderedDict()
@@ -2117,7 +2117,8 @@ def _apply_prospect_board_context(ctx, args):
     # the gate at all — unknown gate means no banner, never a crash.
     ctx["prospect_gate_notice"] = _prospect_gate_notice()
     ctx["dd_rows"] = rows[:ctx.get("row_limit", 200)]
-    ctx["listed_position_ranks"] = _listed_position_ranks(ctx["dd_rows"])
+    filtered = ctx.get("search") or ctx.get("position") or ctx.get("pool") in ("hitter", "pitcher") or callups
+    ctx["listed_position_ranks"] = {} if filtered else _listed_position_ranks(ctx["dd_rows"])
     ctx["player_link_query"] = urlencode({"mode": "prospects", **_board_link_params(args)}, doseq=True)
 
 
@@ -2391,7 +2392,7 @@ def _prospect_graphic_png(
 
     def overall_label(row):
         if getattr(row, "fantasy_prospect_rank", None) is not None:
-            return f"5×5 #{row.fantasy_prospect_rank}"
+            return f"Dynasty Prospect Rank (5×5) #{row.fantasy_prospect_rank}"
         return None
 
     def draw_chip(x, y, label, *, fill=None, fg=None, outline=None, fnt=None):
@@ -2538,7 +2539,7 @@ def _prospect_graphic_png(
         draw.rounded_rectangle((650, 320, 990, 462), radius=10, fill=_GRAPHIC_PALETTE["card_2"], outline=_GRAPHIC_PALETTE["border"], width=1)
         draw.text((672, 342), "VALUCAST VALUE", fill=muted, font=font(15, bold=True))
         draw.text((672, 366), value or "--", fill=green, font=font(46, bold=True, mono=True))
-        draw_chip(810, 350, overall_label(hero), fill=card, fg=muted, outline=border)
+        draw_chip(70, 469, overall_label(hero), fill=card, fg=muted, outline=border)
         draw_chip(810, 392, "current board", fill=card, fg=muted, outline=border, fnt=font(14, bold=True))
         spark = spark_points(hero, 670, 484, 260, 34)
         if spark:
@@ -2660,7 +2661,7 @@ def _prospect_graphic_png(
             rest_val_font = font(20, bold=True, mono=True)
             draw.text((x + cell_w - 14 - text_width(draw, rest_val, rest_val_font), y + 82), rest_val, fill=green, font=rest_val_font)
 
-    footer = footer_note or "ValuCast Prospect Rank - stats + age/level + investment + availability"
+    footer = footer_note or "VC Scout evaluates MLB potential. Dynasty Prospect Rank (5×5) reflects long-term fantasy value."
     _graphic_footer(
         draw, right_note=footer, card_height=height,
         prospects=(noun != "Redraft" and
@@ -3727,7 +3728,7 @@ def _prospect_player_card_png(row):
     generated = _editorial_date(dd_store.generated_at)
     if generated:
         subtitle = f"{subtitle} - {generated}"
-    # The recorded history is a dynasty value. The dated scouting rank below is
+    # The recorded history is a dynasty value. The dated VC Scout rank below is
     # the available series for this scouting card.
     _graphic_header(img, draw, headline="AHEAD OF THE CURVE", subtitle=subtitle, decorative_curve=False)
 
@@ -3746,16 +3747,19 @@ def _prospect_player_card_png(row):
         ]
         if piece
     )
-    draw.text((76, 314), _graphic_fit_text(draw, meta, _graphic_font(22, mono=True), 600), fill=muted, font=_graphic_font(22, mono=True))
-    draw.text((76, 350), _graphic_fit_text(draw, pool_label, _graphic_font(18, mono=True), 600), fill=muted, font=_graphic_font(18, mono=True))
+    draw.text((76, 305), _graphic_fit_text(draw, meta, _graphic_font(20, mono=True), 600), fill=muted, font=_graphic_font(20, mono=True))
+    draw.text((76, 332), _graphic_fit_text(draw, pool_label, _graphic_font(17, mono=True), 600), fill=muted, font=_graphic_font(17, mono=True))
+    fantasy_rank = getattr(row, "fantasy_prospect_rank", None)
+    if fantasy_rank is not None:
+        draw.text((76, 355), f"Dynasty Prospect Rank (5×5) #{fantasy_rank}", fill=text, font=_graphic_font(15, bold=True))
 
     draw.rounded_rectangle((718, 250, 984, 368), radius=8, fill=_GRAPHIC_PALETTE["card_2"], outline=_GRAPHIC_PALETTE["border"], width=1)
-    draw.text((736, 266), "SCOUTING SCORE", fill=muted, font=_graphic_font(13, bold=True))
+    draw.text((736, 266), "VC SCOUT GRADE", fill=muted, font=_graphic_font(13, bold=True))
     prospect_score = getattr(row, "prospect_score", None)
     draw.text((736, 286), f"{prospect_score:.1f}" if prospect_score is not None else "—", fill=green, font=_graphic_font(38, bold=True, mono=True))
     scouting_rank = getattr(row, "scouting_rank", None)
     estimate = getattr(row, "draft_estimate_rank", None)
-    rank_text = f"Scouting rank #{scouting_rank}" if scouting_rank is not None else "Scouting rank n/a"
+    rank_text = f"VC Scout rank #{scouting_rank}" if scouting_rank is not None else "VC Scout rank n/a"
     if estimate is not None:
         rank_text = f"Draft estimate #{estimate}"
     draw.text((736, 332), rank_text, fill=muted, font=_graphic_font(16, bold=True, mono=True))
@@ -3816,8 +3820,8 @@ def _prospect_player_card_png(row):
         fx, fy = 74, 414
         lf = _graphic_font(13, bold=True, mono=True)
         vf = _graphic_font(15, bold=True, mono=True)
-        draw.text((fx, fy + 1), "RANKS BY FORMAT", fill=muted, font=lf)
-        fx += draw.textbbox((0, 0), "RANKS BY FORMAT", font=lf)[2] + 18
+        draw.text((fx, fy + 1), "FANTASY RANKS WITHIN ROLE", fill=muted, font=lf)
+        fx += draw.textbbox((0, 0), "FANTASY RANKS WITHIN ROLE", font=lf)[2] + 18
         for item in fr:
             draw.text((fx, fy), item["label"], fill=text, font=vf)
             fx += draw.textbbox((0, 0), item["label"], font=vf)[2] + 6
@@ -10075,8 +10079,7 @@ def _card_board_metadata(board, player_id):
     if prospect:
         # The card says "Nearest by value" even when the board is in scouting order.
         rows = sorted(
-            (row for row in rows if getattr(row, "fantasy_prospect_rank", None) is not None
-             and getattr(row, "prospect_fantasy_value", None) is not None),
+            (row for row in rows if getattr(row, "fantasy_prospect_rank", None) is not None),
             key=lambda row: row.fantasy_prospect_rank,
         )
     near = []
@@ -10269,7 +10272,7 @@ def export_csv():
                   "Board Rank", "MLBAM ID", "Role", "As Of", "Publication Status",
                   "Publication Note", "League Rank", "Valued Age"]
         if mode == "prospects":
-            header += ["Scouting score", "Scouting rank", "Draft estimate rank", "5×5 fantasy rank"]
+            header += ["VC Scout grade", "VC Scout rank", "Draft estimate rank", "Dynasty Prospect Rank (5×5)"]
         writer.writerow(header)
         for board_rank, row in enumerate(rows, 1):
             confidence = row.confidence or {}
@@ -10405,10 +10408,10 @@ def _prospect_share_rows(args, limit, position, search, row_filter):
     if args.get("rank_by") == "league":
         ctx = {"position": position, "search": search, "pool": args.get("pool"), "row_limit": limit}
         _apply_prospect_board_context(ctx, args)
-        return ctx["dd_rows"], "League fit" if ctx["custom_cats_active"] else "Scouting rank"
+        return ctx["dd_rows"], "League fit" if ctx["custom_cats_active"] else "VC Scout rank"
     scouting = args.get("rank_by") != "fantasy"
     rows = _prospect_rows(position, search, row_filter, limit, scouting=scouting, pool=args.get("pool"))
-    return rows, "Scouting rank" if scouting else "5×5 fantasy rank"
+    return rows, "VC Scout rank" if scouting else "Dynasty Prospect Rank (5×5)"
 
 
 def _prospect_graphic_payload():
@@ -10433,7 +10436,7 @@ def prospects_share_card():
     limit = _prospect_share_limit(request.args)
     position = request.args.get("position") or None
     search = request.args.get("search") or None
-    _, debut_view = _prospect_share_debut_view(request.args)
+    row_filter, debut_view = _prospect_share_debut_view(request.args)
     params = {"limit": limit}
     if position:
         params["position"] = position
@@ -10451,6 +10454,11 @@ def prospects_share_card():
     filename = f"valucast-top-{limit}-{scope}{view_slug}-prospects.png"
     noun = _DEBUT_VIEW_NOUN.get(debut_view, "Prospects")
     title = f"Top {limit} {position + ' ' if position else ''}{noun}"
+    if request.args.get("rank_by") == "league":
+        _, order_label = _prospect_share_rows(request.args, 1, position, search, row_filter)
+    else:
+        order_label = "Dynasty Prospect Rank (5×5)" if request.args.get("rank_by") == "fantasy" else "VC Scout rank"
+    title += f" · {order_label}"
     if search:
         title = f"{title} | {search}"
     html = build_share_preview_html(

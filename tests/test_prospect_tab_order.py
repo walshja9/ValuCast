@@ -31,6 +31,7 @@ def board(monkeypatch, tmp_path):
         prospect(13, "North Estimate", 3, draft_slot_rank=5),
         prospect(14, "North Leader", 4, prospect_model_rank=2, prospect_model_score=88),
     ]
+    snapshot._by_id = {row.id: row for row in snapshot._rows}
     snapshot._is_available = True
     snapshot._generated_at = "2026-12-03"
     monkeypatch.setattr(site, "dd_store", snapshot)
@@ -47,7 +48,7 @@ def board(monkeypatch, tmp_path):
     def context(args, *, full_export=False):
         return {
             "row_limit": None if full_export or args.get("limit") == "all" else 2,
-            "search": args.get("search", ""), "pool": args.get("pool"), "preset_rank_by_id": {},
+            "search": args.get("search", ""), "position": args.get("position"), "pool": args.get("pool"), "preset_rank_by_id": {},
             "dd_schema_version": "1.1", "league_settings": site.parse_league_settings(args),
         }
 
@@ -109,8 +110,8 @@ def test_early_snapshot_csv_keeps_original_rank_and_leaves_fantasy_units_blank(b
     site.dd_store._rows = [legacy]
     response = board.get("/export?mode=prospects")
     [row] = csv.DictReader(io.StringIO(response.get_data(as_text=True)))
-    assert row["Prospect Rank"] == row["Scouting rank"] == "12"
-    assert row["5×5 fantasy rank"] == row["Dynasty Value"] == ""
+    assert row["Prospect Rank"] == row["VC Scout rank"] == "12"
+    assert row["Dynasty Prospect Rank (5×5)"] == row["Dynasty Value"] == ""
 
 
 def test_card_neighbors_follow_5x5_value_with_the_board_in_scouting_order(board):
@@ -121,6 +122,18 @@ def test_card_neighbors_follow_5x5_value_with_the_board_in_scouting_order(board)
     }, "14")
     assert card["card_prospect_rank"] == 4
     assert [row["rank"] for row in card["card_neighbors"]] == [2, 3]
+
+
+@pytest.mark.parametrize("query", ["search=North+Leader", "position=OF", "pool=hitter", "callups=undebuted"])
+def test_filtered_prospects_keep_global_ranks_and_omit_local_position_rank(board, query):
+    card = board.get("/player/14?mode=prospects&" + query)
+    assert card.status_code == 200
+    text = card.get_data(as_text=True)
+    assert "VC Scout rank #2" in text and "Dynasty Prospect Rank (5×5) #4" in text
+    assert "<dt>OF rank</dt>" not in text
+    assert "<dt>OF rank</dt>" in board.get("/player/14?mode=prospects").get_data(as_text=True)
+    row = rendered_rows(board.get("/rankings?mode=prospects&" + query))["14"]
+    assert re.search(r'class="position-pill">OF<sub>\s*</sub>', row)
 
 
 def test_draft_only_source_with_missing_estimate_does_not_publish_a_model_score():
@@ -171,14 +184,14 @@ def test_board_and_export_use_the_same_global_order_and_distinct_ranks(board, or
     exported = list(csv.DictReader(io.StringIO(response.get_data(as_text=True))))
     assert [row["MLBAM ID"] for row in exported] == expected_ids
     by_id = {row["MLBAM ID"]: row for row in exported}
-    assert by_id["11"]["Scouting score"] == ""
-    assert by_id["11"]["Scouting rank"] == ""
-    assert by_id["11"]["5×5 fantasy rank"] == "1"
-    assert by_id["13"]["Scouting score"] == ""
-    assert by_id["13"]["Scouting rank"] == ""
+    assert by_id["11"]["VC Scout grade"] == ""
+    assert by_id["11"]["VC Scout rank"] == ""
+    assert by_id["11"]["Dynasty Prospect Rank (5×5)"] == "1"
+    assert by_id["13"]["VC Scout grade"] == ""
+    assert by_id["13"]["VC Scout rank"] == ""
     assert by_id["13"]["Draft estimate rank"] == "5"
-    assert by_id["14"]["Scouting rank"] == "2"
-    assert by_id["14"]["5×5 fantasy rank"] == "4"
+    assert by_id["14"]["VC Scout rank"] == "2"
+    assert by_id["14"]["Dynasty Prospect Rank (5×5)"] == "4"
 
 
 def test_league_fit_can_reorder_scouting_without_overwriting_either_rank(board, monkeypatch):

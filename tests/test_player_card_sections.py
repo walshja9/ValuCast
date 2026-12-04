@@ -50,11 +50,13 @@ def test_card_neighbors_follow_board_order_and_keep_canonical_labels(index, expe
 def test_prospect_neighbors_keep_links_and_distinguish_missing_from_zero():
     from app import _card_board_metadata, app
 
-    rows = [SimpleNamespace(id=name, name=name, prospect_rank=i, dynasty_value=value)
+    rows = [SimpleNamespace(id=name, name=name, fantasy_prospect_rank=i, prospect_fantasy_value=value)
             for i, (name, value) in enumerate([("missing", None), ("current", 2), ("zero", 0)], 1)]
+    rows.insert(1, SimpleNamespace(id="legacy", name="legacy", fantasy_prospect_rank=None, prospect_fantasy_value=None))
     board = dict(mode="prospects", dd_rows=rows, dynasty_dollars={}, tiers={})
     near = _card_board_metadata(board, "current")["card_neighbors"]
     macro = app.jinja_env.get_template("partials/_card_board_context.html").module.neighbors
     html = str(macro(near, "mode=prospects"))
     assert 'href="/player/missing?mode=prospects"' in html and "<span>missing</span><strong>—</strong>" in html
     assert 'href="/player/zero?mode=prospects"' in html and "<span>zero</span><strong>0.0</strong>" in html
+    assert 'href="/player/legacy?' not in html

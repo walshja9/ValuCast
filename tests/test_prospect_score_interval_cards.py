@@ -86,7 +86,7 @@ def test_public_player_card_shows_only_qualified_consensus(
             assert response.status_code == 200
             body = response.get_data(as_text=True)
             assert ('<article class="player-page"' in body) == (not headers)
-            assert "Scouting rank" in body
+            assert "VC Scout rank" in body
             if count:
                 assert "scouting reference only, never used in ValuCast rank or value" in body
             for text in (*prohibited, "Individual external boards", "public-board-details",
@@ -169,8 +169,8 @@ def test_card_explains_mlb_value_used_for_fantasy_rank(prospect_card, monkeypatc
     response = app_module.app.test_client().get(f"/player/{row.id}?mode={mode}", headers=headers)
     assert response.status_code == 200
     body = response.get_data(as_text=True)
-    assert "Scouting rank #75" in body and "5×5 fantasy rank #10" in body
-    assert "The 5×5 fantasy rank uses the MLB-based dynasty value of 44.08" in body
+    assert "VC Scout rank #75" in body and "Dynasty Prospect Rank (5×5) #10" in body
+    assert "The Dynasty Prospect Rank (5×5) uses the MLB-based dynasty value of 44.08" in body
     assert "The prospect curve gives 23.14 on the same 0–100 scale." in body
 
 
@@ -189,7 +189,7 @@ def test_fantasy_rank_source_needs_complete_winning_5x5_evidence(prospect_card, 
 
 
 @pytest.mark.parametrize("mode, expected_value, expected_rank, expected_preset", [
-    # AUDIT: score headline P#7 -> scouting rank 12; 5x5 value P# stays 7.
+    # AUDIT: score headline P#7 -> VC Scout rank 12; 5x5 value P# stays 7.
     ("prospects", 75.88, 12, None),
     ("dd_dynasty", 64.0, 1, "SV+HLD"),
 ])
@@ -235,14 +235,14 @@ def test_rendered_player_detail_keeps_interval_only_with_prospect_score(
     assert expected_label in headline
     assert f"</span>{expected_value}</span>" in headline
     assert "Medium confidence" in body
-    assert "Scouting rank #12" in body
-    assert "Scouting score uncertainty" in body
-    assert "This medium scouting score range shows confidence in the prospect model" in body
+    assert "VC Scout rank #12" in body
+    assert "VC Scout grade uncertainty" in body
+    assert "This medium VC Scout grade range shows confidence in the prospect model" in body
     if mode == "prospects":
-        assert "Scouting score 75.9" in body
-        assert '<span class="card-chip">5×5 fantasy rank #7</span>' in body
-        assert '<dt>Overall</dt><dd>#101</dd>' in body
-        assert "Scouting score range 68.9-82.9" in body
+        assert "VC Scout grade 75.9" in body
+        assert '<span class="card-chip">Dynasty Prospect Rank (5×5) #7</span>' in body
+        assert '<dt>Overall Dynasty</dt><dd>#101</dd>' in body
+        assert "VC Scout grade range 68.9-82.9" in body
         assert f'href="/prospects/player-card/{prospect_card.id}"' in body
         assert 'class="detail-section form-curve-section"' not in body
     else:
@@ -265,7 +265,7 @@ def test_prospect_history_uses_only_comparable_dated_dynasty_values(prospect_car
         f"/player/{row.id}?mode=prospects&preset=ops_7x7", headers={"HX-Request": "true"},
     ).get_data(as_text=True)
     assert ('<svg class="form-curve"' in body) is chart
-    assert ("Dated scouting ranks priced on the current 5×5 dynasty curve" in body) is chart
+    assert ("Dated VC Scout ranks priced on the current 5×5 dynasty curve" in body) is chart
     assert ("Comparable daily dynasty values are unavailable" in body) is (not chart)
 
 
@@ -329,20 +329,21 @@ def test_prospect_png_labels_its_model_score_and_range(prospect_card, monkeypatc
 
     assert png[:8] == b"\x89PNG\r\n\x1a\n"
     # AUDIT: model score and rank get scouting labels, rather than value-order P#7.
-    assert "SCOUTING SCORE" in rendered
+    assert "VC SCOUT GRADE" in rendered
     assert not any(text.startswith(("FORM  ", "VALUE  ")) for text in rendered)
-    assert "Scouting rank #12" in rendered
+    assert "VC Scout rank #12" in rendered
+    assert "Dynasty Prospect Rank (5×5) #7" in rendered
     assert "75.9" in rendered
     assert f"{prospect_card.dynasty_value:.1f}" not in rendered
-    assert "Scouting score range 68.9-82.9" in rendered
+    assert "VC Scout grade range 68.9-82.9" in rendered
     assert len(range_boxes) == 1
     assert range_boxes[0][2] <= 984
     assert range_boxes[0][3] <= 368
 
 
 @pytest.mark.parametrize("scouting_rank, rank_text", [
-    (12, "Scouting rank #12"),
-    (None, "Scouting rank n/a"),
+    (12, "VC Scout rank #12"),
+    (None, "VC Scout rank n/a"),
 ])
 def test_prospect_png_keeps_full_dated_rank_receipt_with_consensus_chip(
     prospect_card, monkeypatch, scouting_rank, rank_text,

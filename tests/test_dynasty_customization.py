@@ -367,7 +367,7 @@ class TestProspectDynastyValueBoard(unittest.TestCase):
                 dd_schema_version="1.1", active_preset="sv_hld", dyn_z_map={},
                 prospect_movers=[], dynasty_dollars={}, callups="",
             )
-        # AUDIT: scouting scores 80/70 -> 5x5 dynasty values 47.93/43.21, rounded to one decimal.
+        # AUDIT: VC Scout grades 80/70 -> 5x5 dynasty values 47.93/43.21, rounded to one decimal.
         self.assertLess(body.index('data-player-id="arm"'), body.index('data-player-id="bat"'))
         self.assertIn('Dynasty value (5x5)', body)
         self.assertIn('<td class="col-value val-pos">47.9</td>', body)
@@ -395,7 +395,7 @@ class TestProspectDynastyValueBoard(unittest.TestCase):
         self.assertIn('>47.9</td>', bodies["prospects"])
         self.assertIn('>47.9</td>', bodies["dd_dynasty"])
         self.assertNotIn("68.9-82.9", bodies["dd_dynasty"])
-        self.assertNotIn("Scouting score range", bodies["dd_dynasty"])
+        self.assertNotIn("VC Scout grade range", bodies["dd_dynasty"])
 
     def test_prospect_csv_keeps_5x5_values_and_separate_scouting_fields(self):
         context = {
@@ -410,8 +410,8 @@ class TestProspectDynastyValueBoard(unittest.TestCase):
         # AUDIT: model order/scores bat80/arm70 -> P# order arm47.93/bat43.21 with separate scouting fields.
         self.assertEqual([row["Player"] for row in rows], ["Curve Arm", "Curve Bat"])
         self.assertEqual([row["Dynasty Value"] for row in rows], ["47.93", "43.21"])
-        self.assertEqual([row["Scouting score"] for row in rows], ["70.0", "80.0"])
-        self.assertEqual([row["Scouting rank"] for row in rows], ["2", "1"])
+        self.assertEqual([row["VC Scout grade"] for row in rows], ["70.0", "80.0"])
+        self.assertEqual([row["VC Scout rank"] for row in rows], ["2", "1"])
 
     def test_low_value_note_uses_model_score_instead_of_dynasty_curve(self):
         from web import prospect_percentiles
@@ -541,8 +541,8 @@ class TestProspectExportParity(unittest.TestCase):
         rows = list(csv.DictReader(io.StringIO(response.get_data(as_text=True))))
         self.assertEqual([row["Player"] for row in rows], ["Gamma", "Beta"])
         self.assertEqual([row["Prospect Rank"] for row in rows], ["3", "2"])
-        self.assertEqual([row["5×5 fantasy rank"] for row in rows], ["3", "2"])
-        self.assertEqual([row["Scouting rank"] for row in rows], ["", ""])
+        self.assertEqual([row["Dynasty Prospect Rank (5×5)"] for row in rows], ["3", "2"])
+        self.assertEqual([row["VC Scout rank"] for row in rows], ["", ""])
         self.assertEqual([row["League Rank"] for row in rows], ["1", "2"])
 
 

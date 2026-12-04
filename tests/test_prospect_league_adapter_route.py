@@ -44,8 +44,8 @@ class TestProspectLeagueAdapterRoute(unittest.TestCase):
         self.assertNotIn("Your League #", default_html)
         self.assertIn("Dynasty value (5x5)", league_html)
         self.assertIn(
-            "Scouting rank is ValuCast's prospect order. "
-            "The 5×5 fantasy rank compares their long-term fantasy values.",
+            "VC Scout rank orders prospects by our assessment of their MLB potential. "
+            "Dynasty Prospect Rank (5×5) orders the same players by long-term fantasy value.",
             default_html,
         )
         default_values = _player_values(default_html)

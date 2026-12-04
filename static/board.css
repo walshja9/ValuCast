@@ -54,6 +54,7 @@ html[data-vc-shell] main:has(#league-setup) { max-width: none; padding: 0 20px 2
 #rankings-container .game-board > thead .col-tier { width: 22px; }
 #rankings-container .game-board > thead .col-rank { width: 48px; }
 #rankings-container .prospect-board > thead :is(.col-rank,.col-fantasy-rank) { width: 7.2em; text-align: right; }
+#rankings-container .prospect-board > thead .col-fantasy-rank { width: 10em; }
 #rankings-container .prospect-board > thead :is(.col-rank,.col-fantasy-rank) .sort-btn {
     display: inline-block; max-width: 100%; white-space: normal; line-height: 1.1; text-align: right;
 }
@@ -150,13 +151,13 @@ html[data-vc-shell] main:has(#league-setup) { max-width: none; padding: 0 20px 2
     #league-setup #rankings-container .game-board .player-row:has(.detail-toggle[aria-expanded=true]) > td.col-compare { grid-column: 4; grid-row: 1 / span 2; align-self: center; }
     #league-setup #rankings-container .game-board .player-row > td.col-compare { grid-column: 3; }
     #league-setup #rankings-container .game-board .player-row > td > :is(.watch-toggle,.compare-cb) { width: 44px; height: 44px; }
-    #league-setup #rankings-container .prospect-board > tbody > tr.player-row { grid-template-columns: 34px 32px minmax(0,1fr) 44px; }
+    #league-setup #rankings-container .prospect-board > tbody > tr.player-row { grid-template-columns: 44px 64px minmax(0,1fr) 44px; }
     #league-setup #rankings-container .prospect-board > tbody > tr.player-row > td.col-fantasy-rank { display: block; grid-area: auto / 2 / span 2; color: var(--muted); }
-    #league-setup #rankings-container .prospect-board .player-row > td:is(.col-rank,.col-fantasy-rank)::before { display: block; content: "Scout"; font: 600 10px/1.2 var(--font-body); color: var(--muted); }
-    #league-setup #rankings-container .prospect-board .player-row > td.col-fantasy-rank::before { content: "5×5"; }
+    #league-setup #rankings-container .prospect-board .player-row > td:is(.col-rank,.col-fantasy-rank)::before { display: block; content: "VC Scout"; font: 600 10px/1.2 var(--font-body); color: var(--muted); }
+    #league-setup #rankings-container .prospect-board .player-row > td.col-fantasy-rank::before { content: "Dynasty 5×5"; }
     #league-setup #rankings-container .prospect-board > tbody > tr.player-row > td.col-name { grid-column: 3; }
     #league-setup #rankings-container .prospect-board > tbody > tr.player-row > :is(.col-value,.col-dollar) { grid-column: 4; }
-    #league-setup #rankings-container .prospect-board > tbody > tr.player-row:has(.detail-toggle[aria-expanded=true]) { grid-template-columns: 34px 32px minmax(0,1fr) 44px 44px; }
+    #league-setup #rankings-container .prospect-board > tbody > tr.player-row:has(.detail-toggle[aria-expanded=true]) { grid-template-columns: 44px 64px minmax(0,1fr) 44px 44px; }
     #league-setup #rankings-container .prospect-board .player-row:has(.detail-toggle[aria-expanded=true]) > td.col-watch { grid-column: 4; }
     #league-setup #rankings-container .prospect-board .player-row:has(.detail-toggle[aria-expanded=true]) > td.col-compare { grid-column: 5; }
     #league-setup.discover-comparing #rankings-container .prospect-board .player-row > td.col-compare { grid-column: 4; }

@@ -59,16 +59,19 @@
             at that level.</dd>
             <dt id="dynasty-value">ValuCast Value</dt>
             <dd>On Dynasty, this is a 0–100 display score for long-term fantasy value. MLB scores
-            depend on the selected format. Prospect values start from scouting rank and role.
+            depend on the selected format. Prospect values start from VC Scout rank and role.
             <a href="#dynasty-value-scale">See the Dynasty scale.</a> Redraft player cards show
             the underlying value for one season in your league's scoring, which can be negative.
             A Redraft share graphic converts that value to its own 0–100 scale.</dd>
             <dt id="valucast-rank">Rank</dt>
-            <dd>The Prospects board opens in scouting order. Scouting rank shows where a player
-            stands in ValuCast's own prospect evaluation. A row marked “Draft estimate” uses
-            draft position until the player earns a scouting rank. The 5×5 fantasy rank orders
-            prospects by estimated long-term fantasy value in standard 5×5 leagues. Either rank
-            can be selected as the board order. Dynasty rank includes MLB players as well.</dd>
+            <dd>The Prospects board opens in <strong>VC Scout rank</strong> order. VC Scout grades
+            a player's MLB potential from the evidence on record. Its 0–100 grade determines his
+            place among eligible prospects. A “Draft estimate” marks a provisional place based
+            on draft position until the player earns a VC Scout grade.</dd>
+            <dt>Dynasty Prospect Rank (5×5)</dt>
+            <dd>A player's place among prospects by long-term fantasy value in standard 5×5 scoring.
+            You can select this order on the Prospects board. Overall Dynasty rank compares the player
+            with major leaguers as well.</dd>
             <dt id="public-consensus">Public consensus</dt>
             <dd>The median rank from at least two eligible outside boards that ranked the
             player. With one board, the card shows the source count only. Outside lists
@@ -79,7 +82,7 @@
             <dt id="value-trend">Value trend</dt>
             <dd>The change in published Dynasty display score over the dates shown. The value
             chart currently needs at least two compatible standard 5×5 observations. A flat line
-            means the displayed score held steady. The separate scouting-rank chart tracks a
+            means the displayed score held steady. The separate VC Scout rank chart tracks a
             prospect's position relative to other prospects.</dd>
             <dt id="league-context">League settings</dt>
             <dd>The scoring format tells you which categories or points rules the board uses.
@@ -87,7 +90,7 @@
             which players are above replacement. Changing only the budget leaves the score intact.</dd>
             <dt id="category-fit">Category Fit</dt>
             <dd>A separate view of which players contribute to the categories you select. A change in
-            this order leaves the published prospect scouting rank intact.</dd>
+            this order leaves the published VC Scout rank intact.</dd>
         </dl>
     </section>
 
@@ -107,7 +110,7 @@
         <h2>What ValuCast is</h2>
         <p><strong>Steamer</strong> forecasts each MLB player's statistics for the default board.
         <strong>ValuCast</strong> prices those statistics for your fantasy league and ranks the players.
-        ValuCast also produces its own prospect scouting scores. Outside rankings on a prospect card
+        VC Scout grades prospect MLB potential from baseball data. Outside rankings on a prospect card
         show how other boards rated that player.</p>
         <p><strong>ValuCast H+P</strong> is our separate projection system for MLB hitters and pitchers.
         It forecasts baseball statistics from player performance. Outside rankings and market values
@@ -147,9 +150,9 @@
         <dl class="methodology-measures">
             <dt>Prospects</dt>
             <dd>ValuCast estimates what a prospect might earn in MLB from what earlier players
-            at the same scouting rank and role earned. The fitted curve gives a pitcher about
+            at the same VC Scout rank and role earned. The fitted curve gives a pitcher about
             half the value of a hitter at the same rank. If the player's MLB valuation is higher,
-            ValuCast uses that value. The 5×5 fantasy rank shows how the resulting value compares
+            ValuCast uses that value. Dynasty Prospect Rank (5×5) shows how the resulting value compares
             with other prospects.</dd>
             <dt>Age</dt>
             <dd>Age shown is the player's age on the board date. MLB dynasty values use age on June 30, {{ target_season if preseason else served_season }}.</dd>
@@ -169,25 +172,25 @@
     </section>
 
     <section id="prospect-rank">
-        <h2>Prospect Rank v1</h2>
-        <p>ValuCast's prospect model produces the scouting score and rank shown on each card.
+        <h2>How VC Scout grades prospects</h2>
+        <p>The VC Scout grade is a 0–100 statistical assessment of MLB potential.
         It weighs current performance against the player's age, level and playing time.
         Two prospects with the same batting line can receive different grades if one is younger,
         played at a higher level, or had far fewer chances.</p>
 
         <details>
-            <summary>How scouting grades and ranks are assigned</summary>
+            <summary>How the grade leads to a VC Scout rank</summary>
             <p>For each player in the eligible prospect universe, the model combines his
             performance, age/level context and draft/signing investment with historical outcome
             patterns. It accounts for availability/sample risk, including time missed and
-            how much evidence a short stint provides. We order the final scores to assign scouting ranks.</p>
+            how much evidence a short stint provides. We order the final grades to assign VC Scout ranks.</p>
             <p>Group adjustments are applied by rule, not by name. They temper the influence of
             draft or signing pedigree in the lower minors and account for upper-level pitchers
             with small samples and upper-level
             hitters with a full sample but limited game impact.</p>
             <p><strong>Category Fit</strong> reorders players for the categories you select.
-            It does not generate the public scouting rank. On the cards, outside dynasty rankings,
-            outside values and public prospect rankings provide comparison context only.</p>
+            On the cards, each format's league-fit rank compares players within their hitter or pitcher
+            group. Outside dynasty rankings, values and prospect rankings provide comparison context.</p>
         </details>
 
         <details>

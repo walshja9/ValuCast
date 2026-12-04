@@ -782,8 +782,8 @@ class TestDynastyMode(unittest.TestCase):
             self.skipTest("DD feed not available")
         response = self.client.get("/?mode=prospects")
         html = response.get_data(as_text=True)
-        self.assertLess(html.index('aria-label="Order by scouting rank"'),
-                        html.index('aria-label="Order by 5×5 fantasy rank"'))
+        self.assertLess(html.index('aria-label="Order by VC Scout rank"'),
+                        html.index('aria-label="Order by Dynasty Prospect Rank (5×5)"'))
 
     def test_prospects_count_copy(self):
         from app import dd_store

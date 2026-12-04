@@ -1,7 +1,7 @@
-{% macro tiles(rank, position, position_rank, dollars) %}
+{% macro tiles(rank, position, position_rank, dollars, overall_label='Overall', show_position=true) %}
 <dl class="card-rank-tiles">
-    <div><dt>Overall</dt><dd>{{ '#' ~ rank if rank else '—' }}</dd></div>
-    <div><dt>{{ position or 'Position' }} rank</dt><dd>{{ '#' ~ position_rank if position_rank else '—' }}</dd></div>
+    <div><dt>{{ overall_label }}</dt><dd>{{ '#' ~ rank if rank else '—' }}</dd></div>
+    {% if show_position %}<div><dt>{{ position or 'Position' }} rank</dt><dd>{{ '#' ~ position_rank if position_rank else '—' }}</dd></div>{% endif %}
     <div><dt>Auction</dt><dd>{{ '$' ~ (dollars|round|int) if dollars is number else '—' }}</dd></div>
 </dl>
 {% endmacro %}

@@ -155,7 +155,7 @@ class TestDynastyRankingRow(unittest.TestCase):
             "uncertainty": {"band": "moderate", "lower": 68.88, "upper": 82.88},
         }))
         self.assertEqual(row.uncertainty_label, "Moderate")
-        self.assertEqual(row.prospect_score_range_label, "Scouting score range 68.9-82.9")
+        self.assertEqual(row.prospect_score_range_label, "VC Scout grade range 68.9-82.9")
         self.assertIn("prospect model score", row.uncertainty_note)
         self.assertFalse(any(char.isdigit() for char in row.uncertainty_note))
         incomplete = self._row(dict(SAMPLE_PROSPECT, components={

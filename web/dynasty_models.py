@@ -239,7 +239,7 @@ class DynastyRankingRow:
         upper = _clean_float(context.get("upper"))
         if lower is None or upper is None:
             return None
-        return f"Scouting score range {lower:.1f}-{upper:.1f}"
+        return f"VC Scout grade range {lower:.1f}-{upper:.1f}"
 
     @property
     def uncertainty_driver_items(self) -> tuple[dict[str, str], ...]:

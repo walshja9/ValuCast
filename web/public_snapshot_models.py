@@ -197,6 +197,21 @@ class PublicSnapshotRow:
         return (mlb, curve) if mlb > curve and final == mlb else None
 
     @property
+    def fantasy_rank_curve_input(self) -> tuple[int, str, float] | None:
+        """Return the saved curve inputs only when they reproduce the published 5×5 score."""
+        trace = self.context.get("prospect_curve")
+        if self.fantasy_prospect_rank is None or not isinstance(trace, dict):
+            return None
+        rank, role, values = trace.get("rank"), trace.get("role"), trace.get("curve_value_by_preset")
+        if (trace.get("method") != "v10_1_prospect_rank_curve" or type(rank) is not int or rank < 1
+                or role not in ("hitter", "pitcher") or not isinstance(values, dict)):
+            return None
+        score, final = values.get("5x5"), self.value_by_preset.get("5x5")
+        if type(score) not in (int, float) or type(final) not in (int, float) or not 0 <= score <= 100 or final != score:
+            return None
+        return rank, role, score
+
+    @property
     def prospect_fantasy_value(self) -> float | None:
         if not self.is_prospect:
             return None
@@ -624,7 +639,7 @@ class PublicSnapshotRow:
         upper = _clean_float(context.get("upper"))
         if lower is None or upper is None:
             return None
-        return f"Scouting score range {lower:.1f}-{upper:.1f}"
+        return f"VC Scout grade range {lower:.1f}-{upper:.1f}"
 
     @property
     def uncertainty_driver_items(self) -> tuple[dict[str, str], ...]:

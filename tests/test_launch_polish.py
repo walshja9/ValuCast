@@ -56,8 +56,8 @@ class TestLaunchPolish(unittest.TestCase):
             html,
         )
         self.assertIn(
-            "Scouting rank is ValuCast's prospect order. "
-            "The 5×5 fantasy rank compares their long-term fantasy values.",
+            "VC Scout rank orders prospects by our assessment of their MLB potential. "
+            "Dynasty Prospect Rank (5×5) orders the same players by long-term fantasy value.",
             html,
         )
         self.assertIn("Board source: ValuCast public snapshot", html)

@@ -38,6 +38,7 @@
 .card-hero .card-compare[aria-pressed=true]::before { content: "✓ "; margin-right: 4px; }
 .card-columns { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
 .card-column { min-width: 0; padding: 20px 24px; display: flex; flex-direction: column; gap: 20px; }
+.night-game-card > section[aria-label="Why these ranks"] { padding-inline: 24px; }
 .card-column + .card-column { border-left: 1px solid var(--line); }
 .card-column .open-card-section { display: grid; gap: 18px; }
 .card-column .detail-section h4 { font-size: 12px; letter-spacing: .08em; color: var(--muted); }
@@ -83,5 +84,6 @@
     .card-columns { grid-template-columns: minmax(0,1fr); }
     .card-column + .card-column { border-left: 0; border-top: 1px solid var(--line); }
     .night-game-card .card-section { padding-inline: 14px; }
+    .night-game-card > section[aria-label="Why these ranks"] { padding-inline: 14px; }
     .night-game-card .pct-row { gap: 6px; }
 }

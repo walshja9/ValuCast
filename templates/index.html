@@ -147,8 +147,8 @@
             <label class="board-option"><span>Order</span>
                 <select id="prospect-preset" class="position-select" aria-label="Prospect board order"
                         onchange="prospectPresetChanged(this.value)">
-                    <option value="" {{ 'selected' if prospect_rank_by|default('default') == 'default' else '' }}>Scouting rank</option>
-                    <option value="fantasy" {{ 'selected' if prospect_rank_by == 'fantasy' else '' }}>5×5 fantasy rank</option>
+                    <option value="" {{ 'selected' if prospect_rank_by|default('default') == 'default' else '' }}>VC Scout rank</option>
+                    <option value="fantasy" {{ 'selected' if prospect_rank_by == 'fantasy' else '' }}>Dynasty Prospect Rank (5×5)</option>
                     <option value="custom" disabled hidden {{ 'selected' if (prospect_rank_by == 'league' or custom_cats_active) and not prospect_preset else '' }}>Custom categories</option>
                     <option value="ops_7x7" {{ 'selected' if prospect_rank_by == 'league' and prospect_preset == 'ops_7x7' else '' }}>League fit · 7×7 OPS</option>
                     <option value="roto_5x5" {{ 'selected' if prospect_rank_by == 'league' and prospect_preset == 'roto_5x5' else '' }}>League fit · standard 5×5</option>
@@ -185,7 +185,7 @@
        selecting chips clears the preset and vice versa. #}
     <section id="setup-panel" class="setup-panel collapsed">
         <span class="config-summary-line">
-            <span class="config-summary">Scouting rank is ValuCast's prospect order. The 5×5 fantasy rank compares their long-term fantasy values.</span>
+            <span class="config-summary">VC Scout rank orders prospects by our assessment of their MLB potential. Dynasty Prospect Rank (5×5) orders the same players by long-term fantasy value.</span>
             <span class="board-source">Board source: ValuCast public snapshot</span>
         </span>
         {% include "partials/prospect_category_fit.html" %}
