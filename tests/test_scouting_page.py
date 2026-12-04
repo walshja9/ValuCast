@@ -172,8 +172,8 @@ def test_prospect_card_renders_vc_rank_trend_block():
     html = response.data.decode("utf-8")
 
     assert response.status_code == 200
-    # AUDIT: VC Rank Trend -> Scouting rank trend; the archived numbers are model ranks.
-    assert "Scouting rank trend" in html
+    # The dated series is the model's scouting order.
+    assert "VC Scout rank trend" in html
     assert "vc-rank-trend-spark" in html          # the SVG sparkline rendered
     assert "vc-rank-trend-line" in html           # the polyline path rendered
     assert "Best #1 (Jun 18)" in html             # caption anchors on the #1 peak
@@ -196,5 +196,5 @@ def test_prospect_card_survives_missing_rank_history_artifact(monkeypatch):
 
     assert response.status_code == 200
     # AUDIT: the renamed scouting-history block still hides when history is unavailable.
-    assert "Scouting rank trend" not in html
+    assert "VC Scout rank trend" not in html
     assert "vc-rank-trend-spark" not in html

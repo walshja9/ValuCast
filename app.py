@@ -1824,6 +1824,10 @@ def _prospect_valuation(args):
             "rows": priced, **totals}
 
 
+def _prospect_uses_fantasy_order(args, valuation):
+    return args.get("rank_by") == "fantasy" and any(item["rank"] is not None for item in valuation["rows"].values())
+
+
 def _prospect_rows(position=None, search=None, row_filter=None, limit=200, *, scouting=None, pool=None,
                    valuation=None):
     """Sort before choosing each asset's best role and applying the display limit."""
@@ -2133,8 +2137,7 @@ def _apply_prospect_board_context(ctx, args):
     valuation = _prospect_valuation(args)
     ctx["prospect_valuation"] = valuation
     ctx["prospect_production_cats"] = _prospect_production_cats(args)
-    fantasy_order = args.get("rank_by") == "fantasy" and any(
-        item["rank"] is not None for item in valuation["rows"].values())
+    fantasy_order = _prospect_uses_fantasy_order(args, valuation)
     rows = _prospect_rows(
         position=ctx.get("position") or None,
         search=ctx.get("search") or None,
@@ -10332,9 +10335,10 @@ def player_detail(player_id):
             _apply_prospect_board_context(board, request.args)
         context.update(_card_board_metadata(board, player_id))
         row = context["row"]
-        preset = context["card_prospect_format"] if mode == "prospects" else context["active_preset"]
+        preset = board["prospect_valuation"]["preset"] if mode == "prospects" else context["active_preset"]
         history = chart_value_history(row, preset) or ()
-        value = context["card_format_prospect_value"] if mode == "prospects" else context["headline_value"]
+        value = (board["prospect_valuation"]["rows"].get(player_id, {}).get("value")
+                 if mode == "prospects" else context["headline_value"])
         if row.is_prospect:
             # The producer reconstructs historical 5x5 curve values from dated ranks.
             # They cannot describe a price boosted by the MLB layer or another scoring preset.
@@ -10408,8 +10412,9 @@ def compare():
         preset = _active_value_preset(request.args) if mode == "dd_dynasty" else None
         if mode == "prospects":
             valuation = _prospect_valuation(request.args)
-            selected = [row for row in (dd_store.get_by_id(player_id) for player_id in ids)
-                        if row is not None and row.is_prospect]
+            scouting = not _prospect_uses_fantasy_order(request.args, valuation)
+            selected = [row for row in _prospect_rows(limit=None, scouting=scouting, valuation=valuation)
+                        if row.id in ids]
             dynasty_dollars, tiers = {}, {}
         else:
             selected = [dd_store.get_by_id(player_id) for player_id in ids]
@@ -10617,7 +10622,7 @@ def _prospect_share_rows(args, limit, position, search, row_filter):
         _apply_prospect_board_context(ctx, args)
         return ctx["dd_rows"], "League fit" if ctx["custom_cats_active"] else "VC Scout rank"
     valuation = _prospect_valuation(args)
-    scouting = args.get("rank_by") != "fantasy" or not any(item["rank"] is not None for item in valuation["rows"].values())
+    scouting = not _prospect_uses_fantasy_order(args, valuation)
     rows = _prospect_rows(position, search, row_filter, limit, scouting=scouting, pool=args.get("pool"), valuation=valuation)
     return rows, "VC Scout rank" if scouting else f"Dynasty Prospect Rank ({valuation['label']})"
 
