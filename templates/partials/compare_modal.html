@@ -1,3 +1,4 @@
+{% from "partials/_mlb_images.html" import team_logo %}
 {% if not request.headers.get('HX-Request') %}<h2>Player Comparison</h2>{% endif %}
 <div class="compare-result">
 
@@ -8,11 +9,11 @@
                 <th></th>
                 <th class="compare-player">
                     <strong>{{ r1.player.name }}</strong><br>
-                    <span class="detail-meta">{{ r1.player.positions | join(', ') or 'DH' }} | {{ r1.player.metadata.get('team', '') }}</span>
+                    <span class="detail-meta">{{ r1.player.positions | join(', ') or 'DH' }} &middot; {{ team_logo(r1.player.metadata.get('team')) }} {{ r1.player.metadata.get('team', '') }}</span>
                 </th>
                 <th class="compare-player">
                     <strong>{{ r2.player.name }}</strong><br>
-                    <span class="detail-meta">{{ r2.player.positions | join(', ') or 'DH' }} | {{ r2.player.metadata.get('team', '') }}</span>
+                    <span class="detail-meta">{{ r2.player.positions | join(', ') or 'DH' }} &middot; {{ team_logo(r2.player.metadata.get('team')) }} {{ r2.player.metadata.get('team', '') }}</span>
                 </th>
             </tr>
         </thead>

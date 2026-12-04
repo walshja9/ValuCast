@@ -23,6 +23,8 @@ def card(monkeypatch):
                     "chart_value_history": [["2026-12-02", 92.7], ["2026-12-03", 94.7]]},
     })
     monkeypatch.setattr(app.dd_store, "get_by_id", lambda _: row)
+    monkeypatch.setattr(app.dd_store, "get_all", lambda: [row])
+    monkeypatch.setattr(app.dd_store, "filter", lambda **kwargs: [row])
     monkeypatch.setattr(type(app.dd_store), "is_available", property(lambda self: True))
     monkeypatch.setattr(app, "_preset_rank_by_id", lambda _: {row.id: 6})
     monkeypatch.setattr(app, "_artifact_context_for_row", lambda _: {})
@@ -51,9 +53,10 @@ def test_expanded_card_and_share_use_same_score_and_history(card, preset, score,
     detail = fragment.get_data(as_text=True)
     assert f"</span>{score}</span>" in detail
     assert "7x7 OPS" not in re.search(r'<span class="headline-context">([^<]+)', detail)[1]
-    assert ('class="detail-section form-curve-section"' in detail) is chart
+    assert '<svg class="form-curve"' not in detail
+    assert ('7 days of history' if chart else 'unavailable for this scoring preset') in detail
     if chart:
-        assert f'<span class="fc-now">now <strong>{score}</strong>' in detail
+        assert "Range 92" in detail
     else:
         assert 'class="trend-chip ' not in detail
         assert "Range 92" not in detail
@@ -82,9 +85,9 @@ def test_expanded_card_and_share_use_same_score_and_history(card, preset, score,
         image = card.get(f"{png.path}?{png.query}")
     assert image.status_code == 200 and image.data.startswith(b"\x89PNG")
     assert card.get(f"{png.path}?{png.query}").data == image.data
-    assert line.called is chart
-    kwargs = header.call_args.kwargs
-    assert bool(kwargs["value_history"]) is chart
+    # The Dynasty export shows percentile bubbles and omits the history curve.
+    line.assert_not_called()
+    header.assert_not_called()
     values = app._card_value_fields(*fields.call_args.args)
     assert values["value"] == float(score)
     assert f"at {score}" in values["read_text"]

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from base64 import b64encode
 from bisect import bisect_left, insort
 from collections import OrderedDict
 import csv
@@ -23,6 +24,7 @@ import secrets
 from urllib.parse import quote, urlencode, urlparse
 
 from flask import Flask, abort, render_template, request, make_response, jsonify, redirect
+from jinja2 import pass_context
 
 from dataclasses import replace as dc_replace
 
@@ -40,6 +42,7 @@ from scripts.validate_playing_time_role_tracker import validate_playing_time_rol
 from scouting.voice import supported_scouting_sentences, uncalibrated_projection_claims
 
 from web.projection_catalog import ProjectionCatalog
+from web.position_matching import has_hitter_position, has_pitcher_position
 from web.category_registry import (
     HITTING_CATEGORIES,
     PITCHING_CATEGORIES,
@@ -76,6 +79,8 @@ from web.player_links import build_player_links
 from web.search_fold import fold as fold_search
 from web.prospect_league_ranks import format_ranks_for
 from web.value_spark import build_spark, chart_value_history, movement_value_history
+from web.mlb_images import TEAM_ALIASES as _TEAM_BOARD_ORG_ALIASES, TEAM_NAMES as _TEAM_BOARD_ORG_NAMES
+from web.mlb_images import headshot_id, initials, team_info
 from web import buy_score
 from web import prospect_percentiles
 from web.field_comparison import public_comparison_rows, public_field_comparison
@@ -88,6 +93,9 @@ from prospects.universe import MINOR_TEAM_MLB_AFFILIATES
 from scouting.mlb_read import build_mlb_scouting_read, stat_line_stats
 
 app = Flask(__name__)
+app.config["MLB_IMAGES"] = os.environ.get("VALUCAST_MLB_IMAGES", "on").strip().lower() not in {"0", "false", "off", "no"}
+app.jinja_env.globals.update(team_info=team_info, headshot_id=headshot_id, player_initials=initials,
+                             mlb_images_enabled=lambda: app.config["MLB_IMAGES"])
 PUBLIC_BASE_URL = os.environ.get("VALUCAST_PUBLIC_URL", "https://valucast.app").rstrip("/")
 # Deliberate public hold of the buys/AOTC surface until release; flip to False (and redeploy) to re-enable.
 AHEAD_OF_THE_CURVE_HOLD = False
@@ -155,7 +163,7 @@ _CSP_POLICY = (
     "base-uri 'self'; "
     "object-src 'none'; "
     "frame-ancestors 'none'; "
-    "img-src 'self' data: https:; "
+    "img-src 'self' data: https://img.mlbstatic.com https://www.mlbstatic.com https://midfield.mlbstatic.com; "
     "script-src 'self' 'unsafe-inline'; "
     "style-src 'self' 'unsafe-inline'; "
     "font-src 'self' data:; "
@@ -590,24 +598,19 @@ _MONTH_NAMES = (
     "JANUARY", "FEBRUARY", "MARCH", "APRIL", "MAY", "JUNE",
     "JULY", "AUGUST", "SEPTEMBER", "OCTOBER", "NOVEMBER", "DECEMBER",
 )
-_BRAND_MARK_PATH = Path(__file__).parent / "static" / "brand" / "valucast-mark-192.png"
 
 
 def _paste_brand_mark(img, x, y, size=58):
-    """Paste the ValuCast mark into a PIL graphic if the static asset exists."""
-    if not _BRAND_MARK_PATH.exists():
-        return
-    from PIL import Image
-
-    mark = Image.open(_BRAND_MARK_PATH).convert("RGBA").resize(
-        (size, size), Image.Resampling.LANCZOS
-    )
-    # Bare emblem — paste on its own alpha, no box/tile (matches the glass-V previews).
-    img.paste(mark, (x, y), mark)
+    """Draw the same outlined diamond used in the site masthead."""
+    from PIL import ImageDraw
+    half = size // 2
+    points = [(x + half, y), (x + size, y + half), (x + half, y + size),
+              (x, y + half), (x + half, y)]
+    ImageDraw.Draw(img).line(points, fill=_GRAPHIC_PALETTE["brand"], width=max(2, size // 7))
 
 
-def _editorial_date(value):
-    """Return the same uppercase editorial date used by the buys graphic macro."""
+def _editorial_date(value, *, short=False):
+    """Format feed dates for share graphics."""
     date_text = (value or "")[:10]
     try:
         month = int(date_text[5:7])
@@ -615,7 +618,8 @@ def _editorial_date(value):
     except (TypeError, ValueError):
         return date_text
     if 1 <= month <= 12 and len(date_text) >= 10:
-        return f"{_MONTH_NAMES[month - 1]} {day}, {date_text[:4]}"
+        name = _MONTH_NAMES[month - 1]
+        return f"{name[:3].title() if short else name} {day}, {date_text[:4]}"
     return date_text
 
 
@@ -1470,6 +1474,8 @@ DYNASTY_CATEGORY_PRESETS = {
     **CATEGORY_PRESETS,
 }
 _FIT_STAT_SPACE_FLIP = frozenset({"SO", "ERA", "WHIP", "L", "BB_9"})
+BOARD_HITTER_CATS = ("R", "HR", "RBI", "SB", "AVG", "OPS", "SO")
+BOARD_PITCHER_CATS = ("K", "QS", "SV", "HLD", "ERA", "WHIP", "K_BB")
 # Canonical id -> display label for board column headers (SV_HLD -> SV+HLD).
 _CAT_DISPLAY_LABELS = {v: k for k, v in FIT_QUERY_ALIASES.items()}
 _DYN_Z_CACHE = {"key": None, "map": {}, "stats": {}}
@@ -1483,6 +1489,127 @@ def _dynasty_stats_map():
     """Raw projected stats per dynasty row — same matched projections as the
     z map, so the board's stat line always agrees with the card."""
     return _dynasty_match_maps()[1]
+
+
+def _listed_position_ranks(players):
+    counts, ranks = {}, {}
+    for player in players:
+        if player.positions:
+            primary = player.positions[0]
+            counts[primary] = counts.get(primary, 0) + 1
+            ranks[player.id] = counts[primary]
+    return ranks
+
+
+def _dynasty_board_cells(cats, stats, stat_z):
+    cells = []
+    for cat in cats:
+        # The board's fit payload is in stat space. Undo that conversion to
+        # recover the engine's fantasy-value orientation used on the card.
+        z = stat_z.get(cat)
+        if not isinstance(z, (int, float)) or not math.isfinite(z):
+            z = None
+        cells.append(dict(id=cat, label=_CAT_DISPLAY_LABELS.get(cat, cat), raw=stats.get(cat),
+                          z=-z if z is not None and cat in _FIT_STAT_SPACE_FLIP else z))
+    return cells
+
+
+def _redraft_board_cells(result, cats, columns, display):
+    cells = []
+    for cat in cats:
+        col = columns.get(cat)
+        raw = result.player.stats.get(cat)
+        z = None
+        if col:
+            ids = [c.id for c in col["categories"] if c.applies_to(result.player.pool)]
+            use_id = next((i for i in ids if result.raw_values.get(i) is not None), next(iter(ids), cat))
+            raw = result.raw_values.get(use_id)
+            z = result.z_scores.get(use_id)
+            if display == "values":
+                raw = sum(result.category_values.get(i, 0) for i in ids) if _category_applies(result, col["categories"]) else None
+        cells.append(dict(id=cat, label=_CAT_DISPLAY_LABELS.get(cat, cat), raw=raw, z=z,
+                          description=col["label"] if col else cat))
+    return cells
+
+
+@app.template_global()
+@pass_context
+def board_table(ctx):
+    """Present the selected board without changing its scores, export or rank order."""
+    mode = ctx.get("mode")
+    dd = mode in ("dd_dynasty", "prospects")
+    prospect = mode == "prospects"
+    pool = ctx.get("pool")
+    source = ctx.get("dd_rows" if dd else "results", [])
+    if dd:
+        hit = list(ctx.get("cats") or BOARD_HITTER_CATS)
+        pit = list(ctx.get("pcats") or BOARD_PITCHER_CATS)
+        if set(hit) == set(BOARD_HITTER_CATS):
+            hit = list(BOARD_HITTER_CATS)
+        if set(pit) == set(BOARD_PITCHER_CATS):
+            pit = list(BOARD_PITCHER_CATS)
+    else:
+        columns = {col["id"]: col for col in ctx.get("display_columns", [])}
+        hit = [cat for cat in ctx.get("cats", []) if cat in columns] or list(BOARD_HITTER_CATS)
+        pit = [cat for cat in ctx.get("pcats", []) if cat in columns] or list(BOARD_PITCHER_CATS)
+        identities = _dynasty_snapshot_identity_index()
+    rows = []
+    group_start = 0
+    preset = ctx.get("active_preset")
+    reordered = ((ctx.get("callups") or ctx.get("custom_cats_active")) if prospect
+                 else (preset or ctx.get("rank_by") == "now"))
+    previous_rank = 0
+    for index, item in enumerate(source, 1):
+        player = item if dd else item.player
+        pid = player.id
+        role = ("hitter" if has_hitter_position(player) else "pitcher") if dd else _watch_role_for_pool(player.pool)
+        cats = pit if role == "pitcher" else hit
+        headline_ids = ("K", "ERA", "WHIP") if role == "pitcher" else ("HR", "SB", "OPS")
+        tier = (ctx.get("tiers") or {}).get(pid)
+        if dd:
+            snapshot = player
+            z = (ctx.get("dyn_z_map") or {}).get(pid) or player.z_scores or {}
+            stats = (ctx.get("dyn_stats_map") or {}).get(pid) or {}
+            cells = _dynasty_board_cells(cats, stats, z)
+            rank = ((ctx.get("preset_rank_by_id") or {}).get(pid) or player.dynasty_rank)
+            value = player.value_for(preset) if not prospect and hasattr(player, "value_for") else player.dynasty_value
+            if prospect:
+                rank = index if ctx.get("callups") and not ctx.get("custom_cats_active") else player.prospect_rank or rank
+            tier = tier if prospect else player.tier or tier
+            dollars = (ctx.get("dynasty_dollars") or {}).get(pid, 0)
+            headline = [(cat, stats.get(cat)) for cat in headline_ids]
+            mlbam_id = getattr(player, "mlbam_id", None)
+            team = player.team
+        else:
+            mlbam_id = _mlbam_id(player)
+            snapshot = identities.get((mlbam_id, role))
+            rank = (ctx.get("overall_ranks") or {}).get(pid)
+            eligible = pid in ctx.get("canonical_ids", {pid})
+            value = item.total_value if eligible else None
+            dollars = (ctx.get("dollar_values") or {}).get(pid)
+            cells = _redraft_board_cells(item, cats, columns, ctx.get("display"))
+            headline = [(cat, item.raw_values.get(cat, player.stats.get(cat))) for cat in headline_ids]
+            stats, z = player.stats, {}
+            team = player.metadata.get("team")
+        confidence = getattr(snapshot, "confidence", None)
+        if isinstance(confidence, dict):
+            confidence = confidence.get("level")
+        cutoff_rank = index if reordered else rank
+        cutoff = ctx.get("cutoff_rank")
+        divider = bool(dd and cutoff and cutoff_rank and previous_rank and previous_rank <= cutoff < cutoff_rank)
+        previous_rank = cutoff_rank
+        row = dict(player=player, team=team, age=getattr(snapshot, "age", None), rank=rank,
+                   tier=tier, span=0, divider=divider, value=value, dollars=dollars, cells=cells, z=z,
+                   headshot_id=mlbam_id or (pid if pid.startswith("vc_mlb_") else None),
+                   confidence=confidence, role=role, headline=headline,
+                   no_projection=dd and player.is_prospect and not stats)
+        rows.append(row)
+        if len(rows) == 1 or divider or tier != rows[-2]["tier"]:
+            group_start = len(rows) - 1
+        rows[group_start]["span"] += 2  # each player owns an inline detail row
+    headers = hit if pool == "hitter" else pit if pool == "pitcher" else []
+    nstats = max([len(headers)] + [len(row["cells"]) for row in rows])
+    return dict(rows=rows, headers=headers, nstats=nstats, labels=_CAT_DISPLAY_LABELS)
 
 
 def _dynasty_match_maps():
@@ -1874,6 +2001,10 @@ def _apply_prospect_board_context(ctx, args):
         row_filter=row_filter,
         limit=None,
     )
+    if ctx.get("pool") == "hitter":
+        rows = [row for row in rows if has_hitter_position(row)]
+    elif ctx.get("pool") == "pitcher":
+        rows = [row for row in rows if has_pitcher_position(row)]
     ctx["total_rows"] = len(rows)
     ctx["callups"] = callups
     settings = parse_league_settings(args)
@@ -1975,6 +2106,8 @@ def _apply_prospect_board_context(ctx, args):
     # the gate at all — unknown gate means no banner, never a crash.
     ctx["prospect_gate_notice"] = _prospect_gate_notice()
     ctx["dd_rows"] = rows[:ctx.get("row_limit", 200)]
+    ctx["listed_position_ranks"] = _listed_position_ranks(ctx["dd_rows"])
+    ctx["player_link_query"] = urlencode({"mode": "prospects", **_board_link_params(args)}, doseq=True)
 
 
 def _prospect_gate_notice():
@@ -2059,32 +2192,34 @@ def _prospect_graphic_svg(rows, *, limit, position=None, search=None, noun="Pros
         return " ".join(pieces)
 
     parts = [
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}" role="img" aria-label="{escape(title)}">',
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}" font-family="Archivo, sans-serif" role="img" aria-label="{escape(title)}">',
         "<defs>",
+        '<style>@font-face {font-family:Archivo;font-weight:100 900;font-stretch:62% 125%;'
+        f'src:url(data:font/woff2;base64,{_graphic_svg_font()}) format("woff2")}}</style>',
         '<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">',
-        '<stop offset="0%" stop-color="#0b0c0f"/>',
-        '<stop offset="55%" stop-color="#15161b"/>',
-        '<stop offset="100%" stop-color="#0a0b0e"/>',
+        '<stop offset="0%" stop-color="#0a1220"/>',
+        '<stop offset="55%" stop-color="#101b2e"/>',
+        '<stop offset="100%" stop-color="#0a1220"/>',
         "</linearGradient>",
         '<linearGradient id="card" x1="0" y1="0" x2="1" y2="0">',
-        '<stop offset="0%" stop-color="#1d1f26"/>',
-        '<stop offset="100%" stop-color="#15161b"/>',
+        '<stop offset="0%" stop-color="#18263d"/>',
+        '<stop offset="100%" stop-color="#101b2e"/>',
         "</linearGradient>",
         "</defs>",
         '<rect width="1080" height="100%" fill="url(#bg)"/>',
-        '<path d="M828 70 C912 30 996 28 1052 64" fill="none" stroke="#34e2c4" stroke-width="3" opacity=".55"/>',
-        '<path d="M828 100 C916 60 996 58 1052 92" fill="none" stroke="#1c7a6c" stroke-width="2" opacity=".5"/>',
-        '<text x="64" y="58" fill="#34e2c4" font-family="Space Grotesk,system-ui,Segoe UI,Helvetica,Arial,sans-serif" font-size="26" font-weight="700" letter-spacing="4">VALUCAST</text>',
-        '<text x="64" y="90" fill="#9197a6" font-family="Space Grotesk,system-ui,Segoe UI,Helvetica,Arial,sans-serif" font-size="18" font-weight="700" letter-spacing="0">Top Prospects</text>',
-        f'<text x="68" y="174" fill="#e8e9ee" font-family="Space Grotesk,system-ui,Segoe UI,Helvetica,Arial,sans-serif" font-size="32" font-weight="600">{escape(title)}</text>',
-        f'<text x="68" y="207" fill="#9197a6" font-family="system-ui,Segoe UI,Helvetica,Arial,sans-serif" font-size="17" font-weight="500">Filtered from the current prospect board | Updated {escape(updated)}</text>',
+        '<path d="M828 70 C912 30 996 28 1052 64" fill="none" stroke="#eef1f7" stroke-width="3" opacity=".55"/>',
+        '<path d="M828 100 C916 60 996 58 1052 92" fill="none" stroke="#42557a" stroke-width="2" opacity=".5"/>',
+        '<text x="64" y="58" fill="#eef1f7" font-size="26" font-weight="700" letter-spacing="4">VALUCAST</text>',
+        '<text x="64" y="90" fill="#8c9ab3" font-size="18" font-weight="700" letter-spacing="0">Top Prospects</text>',
+        f'<text x="68" y="174" fill="#eef1f7" font-size="32" font-weight="600">{escape(title)}</text>',
+        f'<text x="68" y="207" fill="#8c9ab3" font-size="17" font-weight="500">Filtered from the current prospect board | Updated {escape(updated)}</text>',
     ]
 
     if not rows:
         parts.extend([
             '<rect x="72" y="255" width="952" height="108" rx="10" fill="#000000" opacity=".20"/>',
-            '<rect x="64" y="245" width="952" height="108" rx="10" fill="url(#card)" stroke="#2a2c34" stroke-width="1"/>',
-            '<text x="112" y="310" fill="#9197a6" font-family="Space Grotesk,system-ui,Segoe UI,Helvetica,Arial,sans-serif" font-size="30" font-weight="600">No prospects found for this filter.</text>',
+            '<rect x="64" y="245" width="952" height="108" rx="10" fill="url(#card)" stroke="#22324c" stroke-width="1"/>',
+            '<text x="112" y="310" fill="#8c9ab3" font-size="30" font-weight="600">No prospects found for this filter.</text>',
         ])
     elif dense:
         cols = 2 if limit <= 50 else 5
@@ -2094,38 +2229,38 @@ def _prospect_graphic_svg(rows, *, limit, position=None, search=None, noun="Pros
         table_h = n_rows * cell_h
         start_x, start_y = 48, header_height
         parts.append(
-            f'<rect x="{start_x}" y="{start_y}" width="984" height="{table_h}" fill="#0b0c0f" stroke="#2a2c34" stroke-width="1"/>'
+            f'<rect x="{start_x}" y="{start_y}" width="984" height="{table_h}" fill="#0a1220" stroke="#22324c" stroke-width="1"/>'
         )
         for i, row in enumerate(rows):
             # Column-major: 1..n_rows down the first column, then the next.
             col, r = i // n_rows, i % n_rows
             x, y = start_x + col * cell_w, start_y + r * cell_h
-            fill = "#1c1e25" if r % 2 == 0 else "#0b0c0f"
+            fill = "#101b2e" if r % 2 == 0 else "#0a1220"
             parts.append(
                 f'<rect x="{x:.1f}" y="{y}" width="{cell_w:.1f}" height="{cell_h}" fill="{fill}"/>'
             )
             if col:
                 parts.append(
-                    f'<line x1="{x:.1f}" y1="{y}" x2="{x:.1f}" y2="{y + cell_h}" stroke="#2a2c34" stroke-width="1"/>'
+                    f'<line x1="{x:.1f}" y1="{y}" x2="{x:.1f}" y2="{y + cell_h}" stroke="#22324c" stroke-width="1"/>'
                 )
             if r:
                 parts.append(
-                    f'<line x1="{x:.1f}" y1="{y}" x2="{x + cell_w:.1f}" y2="{y}" stroke="#2a2c34" stroke-width="1"/>'
+                    f'<line x1="{x:.1f}" y1="{y}" x2="{x + cell_w:.1f}" y2="{y}" stroke="#22324c" stroke-width="1"/>'
                 )
             rank = i + 1
             value = svg_value_label(row)
             if cols == 2:
                 parts.extend([
-                    f'<text x="{x + 12:.1f}" y="{y + 27}" fill="#8a92a8" font-family="Space Grotesk,system-ui,Segoe UI,Helvetica,Arial,sans-serif" font-size="15" font-weight="700">#{rank}</text>',
-                    f'<text x="{x + 68:.1f}" y="{y + 27}" fill="#e8e9ee" font-family="Space Grotesk,system-ui,Segoe UI,Helvetica,Arial,sans-serif" font-size="16" font-weight="600">{escape(svg_clip(row.name, 26))}</text>',
-                    f'<text x="{x + 292:.1f}" y="{y + 27}" fill="#9197a6" font-family="JetBrains Mono,Consolas,monospace" font-size="12" font-weight="500">{escape(svg_clip(svg_tag(row), 12))}</text>',
-                    f'<text x="{x + cell_w - 12:.1f}" y="{y + 27}" text-anchor="end" fill="#34e2c4" font-family="JetBrains Mono,Consolas,monospace" font-size="16" font-weight="700">{escape(value)}</text>',
+                    f'<text x="{x + 12:.1f}" y="{y + 27}" fill="#8c9ab3" font-size="15" font-weight="700">#{rank}</text>',
+                    f'<text x="{x + 68:.1f}" y="{y + 27}" fill="#eef1f7" font-size="16" font-weight="600">{escape(svg_clip(row.name, 26))}</text>',
+                    f'<text x="{x + 292:.1f}" y="{y + 27}" fill="#8c9ab3" font-size="12" font-weight="500">{escape(svg_clip(svg_tag(row), 12))}</text>',
+                    f'<text x="{x + cell_w - 12:.1f}" y="{y + 27}" text-anchor="end" fill="#eef1f7" font-size="16" font-weight="700">{escape(value)}</text>',
                 ])
             else:
                 parts.extend([
-                    f'<text x="{x + 10:.1f}" y="{y + 30}" fill="#8a92a8" font-family="Space Grotesk,system-ui,Segoe UI,Helvetica,Arial,sans-serif" font-size="13" font-weight="700">#{rank}</text>',
-                    f'<text x="{x + 48:.1f}" y="{y + 30}" fill="#e8e9ee" font-family="Space Grotesk,system-ui,Segoe UI,Helvetica,Arial,sans-serif" font-size="13" font-weight="600">{escape(svg_clip(svg_abbrev_name(row.name), 12))}</text>',
-                    f'<text x="{x + cell_w - 10:.1f}" y="{y + 30}" text-anchor="end" fill="#34e2c4" font-family="JetBrains Mono,Consolas,monospace" font-size="13" font-weight="700">{escape(value)}</text>',
+                    f'<text x="{x + 10:.1f}" y="{y + 30}" fill="#8c9ab3" font-size="13" font-weight="700">#{rank}</text>',
+                    f'<text x="{x + 48:.1f}" y="{y + 30}" fill="#eef1f7" font-size="13" font-weight="600">{escape(svg_clip(svg_abbrev_name(row.name), 12))}</text>',
+                    f'<text x="{x + cell_w - 10:.1f}" y="{y + 30}" text-anchor="end" fill="#eef1f7" font-size="13" font-weight="700">{escape(value)}</text>',
                 ])
     else:
         for i, row in enumerate(rows):
@@ -2141,25 +2276,25 @@ def _prospect_graphic_svg(rows, *, limit, position=None, search=None, noun="Pros
             rank_box = card_h - 12
             parts.extend([
                 f'<rect x="70" y="{y + 7}" width="952" height="{card_h}" rx="10" fill="#000000" opacity=".18"/>',
-                f'<rect x="64" y="{y}" width="952" height="{card_h}" rx="10" fill="url(#card)" stroke="#2a2c34" stroke-width="1"/>',
-                f'<rect x="82" y="{y + 6}" width="{rank_box}" height="{rank_box}" rx="8" fill="#23252c"/>',
-                f'<text x="{82 + rank_box / 2}" y="{y + card_h / 2 + 9}" text-anchor="middle" fill="#cfd3e0" font-family="JetBrains Mono,Consolas,monospace" font-size="{18 if limit == 20 else 22}" font-weight="700">#{rank}</text>',
-                f'<text x="154" y="{y + (31 if limit == 10 else 24)}" fill="#e8e9ee" font-family="Space Grotesk,system-ui,Segoe UI,Helvetica,Arial,sans-serif" font-size="{name_size}" font-weight="600">{escape(row.name)}</text>',
-                f'<text x="154" y="{y + (57 if limit == 10 else 41)}" fill="#9197a6" font-family="JetBrains Mono,Consolas,monospace" font-size="{detail_size}" font-weight="500">{escape(detail)}</text>',
-                f'<text x="842" y="{y + card_h / 2 + 8}" fill="#9197a6" font-family="JetBrains Mono,Consolas,monospace" font-size="{18 if limit == 20 else 21}" font-weight="600">{escape(rank_kind)}</text>',
+                f'<rect x="64" y="{y}" width="952" height="{card_h}" rx="10" fill="url(#card)" stroke="#22324c" stroke-width="1"/>',
+                f'<rect x="82" y="{y + 6}" width="{rank_box}" height="{rank_box}" rx="8" fill="#18263d"/>',
+                f'<text x="{82 + rank_box / 2}" y="{y + card_h / 2 + 9}" text-anchor="middle" fill="#eef1f7" font-size="{18 if limit == 20 else 22}" font-weight="700">#{rank}</text>',
+                f'<text x="154" y="{y + (31 if limit == 10 else 24)}" fill="#eef1f7" font-size="{name_size}" font-weight="600">{escape(row.name)}</text>',
+                f'<text x="154" y="{y + (57 if limit == 10 else 41)}" fill="#8c9ab3" font-size="{detail_size}" font-weight="500">{escape(detail)}</text>',
+                f'<text x="842" y="{y + card_h / 2 + 8}" fill="#8c9ab3" font-size="{18 if limit == 20 else 21}" font-weight="600">{escape(rank_kind)}</text>',
             ])
 
     if (_prospect_publication_status() == "preliminary"
             and noun != "Redraft"
             and (noun != "Dynasty" or any(getattr(row, "is_prospect", False) for row in rows))):
         parts.append(
-            f'<text x="1016" y="{height - 20}" text-anchor="end" fill="#34e2c4" '
-            'font-family="system-ui,Segoe UI,Helvetica,Arial,sans-serif" font-size="20" '
+            f'<text x="1016" y="{height - 20}" text-anchor="end" fill="#eef1f7" '
+            'font-size="20" '
             'font-weight="600">Preliminary</text>'
         )
     parts.extend([
-        f'<text x="64" y="{height - 44}" fill="#9197a6" font-family="system-ui,Segoe UI,Helvetica,Arial,sans-serif" font-size="16" font-weight="500">Generated from the Prospects tab filters. Rank numbers are local to this graphic.</text>',
-        f'<text x="64" y="{height - 20}" fill="#34e2c4" font-family="JetBrains Mono,Consolas,monospace" font-size="14" font-weight="600">valucast.app</text>',
+        f'<text x="64" y="{height - 44}" fill="#8c9ab3" font-size="16" font-weight="500">Generated from the Prospects tab filters. Rank numbers are local to this graphic.</text>',
+        f'<text x="64" y="{height - 20}" fill="#eef1f7" font-size="14" font-weight="600">valucast.app</text>',
         "</svg>",
     ])
     return "".join(parts)
@@ -2249,7 +2384,7 @@ def _prospect_graphic_png(
     def draw_chip(x, y, label, *, fill=None, fg=None, outline=None, fnt=None):
         if not label:
             return x
-        fill = fill or (24, 26, 32)
+        fill = fill or _GRAPHIC_PALETTE["card_2"]
         fg = fg or muted
         outline = outline or border
         fnt = fnt or font(15, bold=True)
@@ -2387,7 +2522,7 @@ def _prospect_graphic_png(
         draw.text((70, 386 + (len(hero_name_lines) - 1) * 44), fit_text(draw, tag(hero, age=True), font(20, mono=True), 540), fill=muted, font=font(20, mono=True))
 
         value = value_label(hero)
-        draw.rounded_rectangle((650, 320, 990, 462), radius=10, fill=(14, 29, 30), outline=(20, 59, 55), width=1)
+        draw.rounded_rectangle((650, 320, 990, 462), radius=10, fill=_GRAPHIC_PALETTE["card_2"], outline=_GRAPHIC_PALETTE["border"], width=1)
         draw.text((672, 342), "VALUCAST VALUE", fill=muted, font=font(15, bold=True))
         draw.text((672, 366), value or "--", fill=green, font=font(46, bold=True, mono=True))
         draw_chip(810, 350, overall_label(hero), fill=card, fg=muted, outline=border)
@@ -2524,46 +2659,30 @@ def _prospect_graphic_png(
 
 
 _GRAPHIC_PALETTE = {
-    # Phase 2 Broadcast Board — neutral cool-black base, teal = the one signal,
-    # slate = structure/ranks (no functional blue in a static graphic), clay = decline.
-    "bg": (18, 19, 31),       # cool-black #12131F (glass pass)
-    "card": (28, 31, 44),     # dark glass, faint cool tint
-    "card_2": (36, 40, 54),
-    "border": (54, 59, 76),   # hairline, cooler
-    "green": (52, 226, 196),   # legacy key, now teal — repaints every old green accent
-    "teal": (52, 226, 196),
-    "blue": (138, 146, 168),   # legacy key, now slate — ranks/monograms are structural
-    "slate": (94, 102, 120),
-    "clay": (208, 116, 92),   # matches --c-clay #d0745c — redder than backfields gold
-    "text": (231, 233, 240),
-    "muted": (150, 151, 166),
+    "bg": (10, 18, 32),
+    "card": (16, 27, 46),
+    "card_2": (24, 38, 61),
+    "border": (34, 50, 76),
+    "line_strong": (66, 85, 122),
+    "text": (238, 241, 247),
+    "muted": (140, 154, 179),
+    "brand": (255, 107, 107),
+    "hot": (240, 86, 92),
+    "cold": (91, 156, 240),
+    "mid": (139, 149, 163),
+    "pct_ink": (11, 15, 20),
 }
+# Existing share layouts use these names for emphasis and secondary text.
+_GRAPHIC_PALETTE.update({
+    key: _GRAPHIC_PALETTE[token] for key, token in (
+        ("green", "text"), ("teal", "text"), ("blue", "muted"),
+        ("slate", "muted"), ("clay", "muted"), ("amber", "text"),
+    )
+})
 
 
 def _graphic_fill_background(img):
-    from PIL import Image, ImageDraw, ImageFilter
-
-    width, height = img.size
-    draw = ImageDraw.Draw(img)
-    top, bot = (18, 19, 31), (12, 13, 21)          # #12131F -> deeper
-    for y in range(height):
-        t = y / height
-        draw.line([(0, y), (width, y)], fill=(
-            round(top[0] + (bot[0] - top[0]) * t),
-            round(top[1] + (bot[1] - top[1]) * t),
-            round(top[2] + (bot[2] - top[2]) * t),
-        ))
-    # Soft teal/silver light blooms drifting through (teal top-right, silver bottom-left,
-    # faint mid teal). Panels draw opaque on top, so the blooms read through the header
-    # and the margins/gutters only.
-    glow = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-    gd = ImageDraw.Draw(glow)
-    gd.ellipse((width - 520, -260, width + 200, 360),   fill=(52, 226, 196, 46))   # teal, top-right
-    gd.ellipse((-260, height - 440, 380, height + 220), fill=(176, 205, 232, 30))  # silver, bottom-left
-    gd.ellipse((int(width * 0.34), int(height * 0.46), int(width * 0.86), int(height * 0.9)),
-               fill=(19, 180, 156, 15))                                            # faint mid teal
-    glow = glow.filter(ImageFilter.GaussianBlur(110))
-    img.alpha_composite(glow) if img.mode == "RGBA" else img.paste(glow, (0, 0), glow)
+    img.paste(_GRAPHIC_PALETTE["bg"], (0, 0, *img.size))
 
 
 def _graphic_glass_panel(img, draw, box, *, radius=14, fill=None, border=None, shadow=True):
@@ -2579,7 +2698,7 @@ def _graphic_glass_panel(img, draw, box, *, radius=14, fill=None, border=None, s
         sh = sh.filter(ImageFilter.GaussianBlur(18))
         img.paste(sh, (0, 0), sh)
     draw.rounded_rectangle(box, radius=radius, fill=fill, outline=border, width=1)
-    draw.line([(x0 + radius, y0 + 1), (x1 - radius, y0 + 1)], fill=(60, 66, 86), width=1)  # top bevel
+    draw.line([(x0 + radius, y0 + 1), (x1 - radius, y0 + 1)], fill=_GRAPHIC_PALETTE["line_strong"], width=1)  # top bevel
 
 
 def _aa_strokes(img, pts, lines, *, node_fill=None, node_r=0, ring=None, ring_r=0, ring_w=0, ss=4):
@@ -2629,18 +2748,19 @@ def _glow_polyline(img, draw, pts, color, *, body=4, core=1.6, blur=8, node=True
                 node_fill=(hot if node else None), node_r=(5 if node else 0))
 
 
-def _graphic_brand_curve(img, draw, *, value_history=None, x0=560, y0=130, x1=1016, y1=42, power=2.4, color=(52, 226, 196)):
+def _graphic_brand_curve(img, draw, *, value_history=None, x0=560, y0=130, x1=1016, y1=42, power=2.4, color=None):
     """The rising 'value curve' brand motif in the top-right of the header band. When a
     player's value_history is supplied (the "Ahead of the Curve" player cards), it draws
     that player's REAL rolling form curve here — green rising, clay falling — so the motif
     becomes the player's movement. Otherwise the default decorative accelerating arc."""
     from PIL import Image, ImageDraw, ImageFilter
 
+    color = color or _GRAPHIC_PALETTE["text"]
     pts = None
     spark = build_spark(value_history, width=(x1 - x0), height=(y0 - y1)) if value_history else None
     if spark and spark.get("points"):
         if spark.get("direction") == "down":
-            color = _GRAPHIC_PALETTE.get("clay", (208, 116, 92))
+            color = _GRAPHIC_PALETTE["clay"]
         elif spark.get("direction") == "flat":
             color = _GRAPHIC_PALETTE.get("muted", color)
         try:
@@ -2668,57 +2788,9 @@ def _graphic_brand_curve(img, draw, *, value_history=None, x0=560, y0=130, x1=10
                 node_fill=hot, node_r=6, ring=color, ring_r=12, ring_w=2)
 
 
-def _draw_glass_text(img, draw, xy, text, font, *, glow=(36, 168, 156)):
-    """Glossy 'liquid glass' wordmark matching the brand logo: a horizontal teal->chrome
-    fill with a vertical glass sheen and a soft teal outer glow on the dark surface.
-    Pure Pillow (no numpy) — Render's deploy is deliberately lean and numpy isn't installed."""
-    import math
-    from PIL import Image, ImageDraw, ImageFilter
-
-    x0, y0, x1, y1 = draw.textbbox(xy, text, font=font)
-    w, h = x1 - x0, y1 - y0
-    if w <= 0 or h <= 0:
-        draw.text(xy, text, fill=(180, 246, 234), font=font)
-        return
-    # Pad scales with font size: the glyph ink sits below the draw anchor by a gap that
-    # grows with size, so a fixed 10px clipped letter bottoms at large sizes (the banner).
-    pad = max(10, int(getattr(font, "size", 28) * 0.28))
-    width, height = w + pad * 2, h + pad * 2
-    ox, oy = x0 - pad, y0 - pad
-    mask = Image.new("L", (width, height), 0)
-    ImageDraw.Draw(mask).text((pad, pad), text, fill=255, font=font)
-
-    # 0) beveled depth: dark drop below + bright top highlight (reads as glass relief)
-    bevel = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-    bd = ImageDraw.Draw(bevel)
-    bd.text((pad, pad + 2), text, fill=(0, 0, 0, 150), font=font)        # dark drop = depth
-    bd.text((pad, pad - 1), text, fill=(255, 255, 255, 90), font=font)   # top highlight
-    img.paste(bevel, (ox, oy), bevel)
-
-    # 1) soft teal outer glow (the "glowing glass on black" feel)
-    glow_layer = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-    glow_layer.paste(Image.new("RGBA", (width, height), glow + (255,)), (0, 0), mask)
-    glow_layer = glow_layer.filter(ImageFilter.GaussianBlur(8))
-    img.paste(glow_layer, (ox, oy), glow_layer)
-
-    # 2) glass fill: horizontal teal->chrome-silver x vertical sheen (bright near the top).
-    # ponytail: pure-Python pixel build, fine at wordmark size (~width*height ≈ 10k px).
-    teal, silver = (120, 236, 214), (224, 232, 244)
-    denom_x, denom_y = max(width - 1, 1), max(height - 1, 1)
-    px = []
-    for j in range(height):
-        ty = j / denom_y
-        sheen = 0.92 + 0.30 * math.exp(-((ty - 0.30) ** 2) / (2 * 0.16 ** 2)) - 0.10 * ty
-        for i in range(width):
-            tx = i / denom_x
-            px.append((
-                min(255, int((teal[0] * (1 - tx) + silver[0] * tx) * sheen)),
-                min(255, int((teal[1] * (1 - tx) + silver[1] * tx) * sheen)),
-                min(255, int((teal[2] * (1 - tx) + silver[2] * tx) * sheen)),
-            ))
-    fill = Image.new("RGB", (width, height))
-    fill.putdata(px)
-    img.paste(fill, (ox, oy), mask)
+def _draw_glass_text(img, draw, xy, text, font):
+    """Paint the wordmark for share images and the site preview banner."""
+    draw.text(xy, text, font=font, fill=_GRAPHIC_PALETTE["text"])
 
 
 def _graphic_header(
@@ -2747,7 +2819,7 @@ def _graphic_header(
     draw.text((118, 86), tagline, fill=muted, font=_graphic_font(18, bold=True))
     # When the brand curve is a real form curve, caption its movement.
     if spark:
-        accent = green if spark.get("direction") == "up" else _GRAPHIC_PALETTE.get("clay", (208, 116, 92)) if spark.get("direction") == "down" else muted
+        accent = green if spark.get("direction") == "up" else _GRAPHIC_PALETTE["clay"] if spark.get("direction") == "down" else muted
         draw.text((560, 132), f'VALUE  {spark["delta"]:+.1f} over {spark["window_days"]}d', fill=accent, font=_graphic_font(14, bold=True))
     sub_font = _graphic_font(22)
     draw.text((48, 152), _graphic_fit_text(draw, subtitle, sub_font, 940), fill=text, font=sub_font)
@@ -2779,12 +2851,18 @@ def _graphic_footer(draw, *, right_note=None, card_height=1350, prospects=False)
         )
 
 
+@lru_cache(maxsize=1)
+def _graphic_svg_font():
+    """SVGs shared as images cannot load a separately hosted web font."""
+    return b64encode((_GRAPHIC_FONT_DIR / "Archivo[wdth,wght].woff2").read_bytes()).decode("ascii")
+
+
 def _graphic_monogram(draw, cx, cy, r, name, *, size=None):
     blue = _GRAPHIC_PALETTE["blue"]
     initials = buy_score.graphic_initials(name or "")
     mono = _graphic_font(size or max(12, int(r * 0.8)), bold=True, mono=True)
 
-    draw.ellipse((cx - r, cy - r, cx + r, cy + r), fill=(24, 26, 32), outline=(44, 46, 54), width=2)
+    draw.ellipse((cx - r, cy - r, cx + r, cy + r), fill=_GRAPHIC_PALETTE["card_2"], outline=_GRAPHIC_PALETTE["border"], width=2)
     box = draw.textbbox((0, 0), initials, font=mono)
     draw.text(
         (cx - (box[2] - box[0]) / 2, cy - (box[3] - box[1]) / 2),
@@ -2795,30 +2873,19 @@ def _graphic_monogram(draw, cx, cy, r, name, *, size=None):
 
 
 _GRAPHIC_FONT_DIR = Path(__file__).parent / "static" / "fonts"
-_GRAPHIC_BRAND_FONTS = {
-    "display": _GRAPHIC_FONT_DIR / "SpaceGrotesk[wght].ttf",
-    "mono": _GRAPHIC_FONT_DIR / "JetBrainsMono[wght].ttf",
-}
+_GRAPHIC_FONT = _GRAPHIC_FONT_DIR / "Archivo[wdth,wght].ttf"
 
 
 @lru_cache(maxsize=128)
-def _graphic_font(size, *, bold=False, serif=False, mono=False):
+def _graphic_font(size, *, bold=False, serif=False, mono=False, width=100):
     from PIL import ImageFont
 
-    # Brand fonts first — Broadcast Board parity (Space Grotesk display / JetBrains Mono figures).
-    # Variable TTFs: set the weight axis numerically (robust across instance-name sets);
-    # fall back silently to the system/DejaVu stack if the font or axis is unavailable.
-    brand = _GRAPHIC_BRAND_FONTS["mono" if mono else "display"]
-    if brand.exists():
-        try:
-            font = ImageFont.truetype(str(brand), size)
-            try:
-                font.set_variation_by_axes([700 if bold else 500])
-            except Exception:
-                pass
-            return font
-        except OSError:
-            pass
+    try:
+        font = ImageFont.truetype(str(_GRAPHIC_FONT), size)
+        font.set_variation_by_axes([800 if bold else 500, width])
+        return font
+    except OSError:
+        pass
 
     candidates = []
     if sys.platform.startswith("win"):
@@ -3632,11 +3699,10 @@ def _prospect_player_card_png(row):
     card_2 = _GRAPHIC_PALETTE["card_2"]
     border = _GRAPHIC_PALETTE["border"]
     green = _GRAPHIC_PALETTE["green"]
-    amber = (251, 191, 36)
-    # ValuCast ramp — matches the site percentile bars: teal = elite, slate = average, clay = low.
-    bar_elite = green
-    bar_mid = _GRAPHIC_PALETTE["slate"]
-    bar_low = _GRAPHIC_PALETTE["clay"]
+    amber = _GRAPHIC_PALETTE["text"]
+    bar_elite = _GRAPHIC_PALETTE["hot"]
+    bar_mid = _GRAPHIC_PALETTE["mid"]
+    bar_low = _GRAPHIC_PALETTE["cold"]
     text = _GRAPHIC_PALETTE["text"]
     muted = _GRAPHIC_PALETTE["muted"]
 
@@ -3670,7 +3736,7 @@ def _prospect_player_card_png(row):
     draw.text((76, 314), _graphic_fit_text(draw, meta, _graphic_font(22, mono=True), 600), fill=muted, font=_graphic_font(22, mono=True))
     draw.text((76, 350), _graphic_fit_text(draw, pool_label, _graphic_font(18, mono=True), 600), fill=muted, font=_graphic_font(18, mono=True))
 
-    draw.rounded_rectangle((718, 250, 984, 368), radius=8, fill=(14, 29, 30), outline=(20, 59, 55), width=1)
+    draw.rounded_rectangle((718, 250, 984, 368), radius=8, fill=_GRAPHIC_PALETTE["card_2"], outline=_GRAPHIC_PALETTE["border"], width=1)
     draw.text((736, 266), "SCOUTING SCORE", fill=muted, font=_graphic_font(13, bold=True))
     prospect_score = getattr(row, "prospect_score", row.dynasty_value)
     draw.text((736, 286), f"{prospect_score:.1f}", fill=green, font=_graphic_font(38, bold=True, mono=True))
@@ -3704,7 +3770,7 @@ def _prospect_player_card_png(row):
         cx = receipt_box[0]
         for label, value, value_fill in chips:
             box = (cx, receipt_box[1], cx + slot_w, receipt_box[3])
-            draw.rounded_rectangle(box, radius=7, fill=card_2, outline=(44, 46, 54), width=1)
+            draw.rounded_rectangle(box, radius=7, fill=card_2, outline=_GRAPHIC_PALETTE["border"], width=1)
             draw.text((box[0] + 14, box[1] + 7), label, fill=muted, font=receipt_font)
             lx = box[0] + 14 + draw.textbbox((0, 0), label, font=receipt_font)[2]
             draw.text(
@@ -3722,8 +3788,8 @@ def _prospect_player_card_png(row):
         draw.rounded_rectangle(
             (76, 378, 76 + (bbox[2] - bbox[0]) + 24, 404),
             radius=6,
-            fill=(46, 36, 28),
-            outline=(150, 110, 78),
+            fill=_GRAPHIC_PALETTE["card_2"],
+            outline=_GRAPHIC_PALETTE["line_strong"],
             width=1,
         )
         draw.text((88, 382), avail_badge, fill=amber, font=badge_font)
@@ -3758,11 +3824,11 @@ def _prospect_player_card_png(row):
             value = _graphic_stat_value(item["value"], item["key"])
             draw.text((82, y + 6), label, fill=muted, font=_graphic_font(18, bold=True))
             x0, y0, x1, y1 = 190, y + 9, 762, y + 23
-            draw.rounded_rectangle((x0, y0, x1, y1), radius=4, fill=(30, 32, 40))
+            draw.rounded_rectangle((x0, y0, x1, y1), radius=4, fill=_GRAPHIC_PALETTE["card_2"])
             fill = bar_elite if pct >= 75 else bar_mid if pct > 25 else bar_low
             draw.rounded_rectangle((x0, y0, x0 + int((x1 - x0) * pct / 100), y1), radius=4, fill=fill)
             knob_x = max(x0 + 14, min(x1 - 14, x0 + int((x1 - x0) * pct / 100)))
-            draw.rounded_rectangle((knob_x - 18, y0 - 3, knob_x + 18, y1 + 3), radius=4, fill=(10, 11, 15))
+            draw.rounded_rectangle((knob_x - 18, y0 - 3, knob_x + 18, y1 + 3), radius=4, fill=_GRAPHIC_PALETTE["bg"])
             draw.text((knob_x - 10, y0 - 2), str(pct), fill=text, font=_graphic_font(14, bold=True))
             draw.text((792, y + 1), value, fill=text, font=_graphic_font(20, bold=True, mono=True))
             y += 39
@@ -3798,7 +3864,7 @@ def _prospect_player_card_png(row):
                 if metric["pct"] is not None:
                     pct = metric["pct"]
                     chip_x = tx + _graphic_text_width(draw, metric["label"], pd_label_font) + 8
-                    draw.rounded_rectangle((chip_x, pd_row_y - 2, chip_x + 32, pd_row_y + 14), radius=4, fill=(10, 11, 15))
+                    draw.rounded_rectangle((chip_x, pd_row_y - 2, chip_x + 32, pd_row_y + 14), radius=4, fill=_GRAPHIC_PALETTE["bg"])
                     chip_color = _discipline_chip_color(
                         pct, metric.get("positional"), bar_elite, bar_mid, bar_low, muted,
                     )
@@ -3838,8 +3904,8 @@ def _prospect_player_card_png(row):
         draw.rounded_rectangle(
             (48, stats_top, 1032, stats_top + 38),
             radius=10,
-            fill=(14, 29, 30),
-            outline=(20, 59, 55),
+            fill=_GRAPHIC_PALETTE["card_2"],
+            outline=_GRAPHIC_PALETTE["border"],
             width=1,
         )
         draw.text((74, stats_top + 10), "2026 SEASON", fill=green, font=_graphic_font(20, bold=True))
@@ -3907,7 +3973,7 @@ def _prospect_player_card_png(row):
                 draw.rounded_rectangle(
                     (64, row_y - 3, 1016, row_y + 20),
                     radius=5,
-                    fill=(18, 20, 25),
+                    fill=_GRAPHIC_PALETTE["card"],
                 )
             for key, _label, x, col_width, align in columns:
                 value = _season_display(stats_row, key)
@@ -3935,7 +4001,7 @@ def _prospect_player_card_png(row):
                   fill=muted, font=_graphic_font(18, bold=True))
     for idx, skill in enumerate(skill_grades[:4]):
         x = 74 + idx * 235
-        draw.rounded_rectangle((x, 1278 + body_shift, x + 205, 1324 + body_shift), radius=10, fill=card_2, outline=(44, 46, 54), width=1)
+        draw.rounded_rectangle((x, 1278 + body_shift, x + 205, 1324 + body_shift), radius=10, fill=card_2, outline=_GRAPHIC_PALETTE["border"], width=1)
         grade = int(skill["grade"])
         color = bar_elite if grade >= 60 else bar_low if grade <= 40 else text
         draw.text((x + 14, 1288 + body_shift), _graphic_fit_text(draw, skill["label"], _graphic_font(15, bold=True), 120), fill=muted, font=_graphic_font(15, bold=True))
@@ -4297,9 +4363,9 @@ def _card_value_fields(mode, row, context):
     """Mode-switched values for the shared player card renderer."""
     if mode == "dynasty":
         subtitle = "Dynasty value"
-        generated = _editorial_date(dd_store.generated_at)
+        generated = _editorial_date(dd_store.generated_at, short=True)
         if generated:
-            subtitle = f"{subtitle} - {generated}"
+            subtitle = f"{subtitle} · {generated}"
         meta = " - ".join(
             piece for piece in [
                 row.team or "FA",
@@ -4370,6 +4436,9 @@ def _player_value_card_png(row, context, mode):
     """Render a single player value card from a dynasty or redraft context."""
     from PIL import Image, ImageDraw
 
+    if mode == "dynasty":
+        return _dynasty_player_card_png(row, context)
+
     category_items = _dynasty_category_card_items(context)
     # Categories wrap 4-per-row so every category in the active league format is
     # shown (not just the top 4) — the card grows downward to fit extra rows and
@@ -4383,9 +4452,9 @@ def _player_value_card_png(row, context, mode):
     card_2 = _GRAPHIC_PALETTE["card_2"]
     border = _GRAPHIC_PALETTE["border"]
     green = _GRAPHIC_PALETTE["green"]
-    bar_elite = green
-    bar_mid = _GRAPHIC_PALETTE["slate"]
-    bar_low = _GRAPHIC_PALETTE["clay"]
+    bar_elite = _GRAPHIC_PALETTE["hot"]
+    bar_mid = _GRAPHIC_PALETTE["mid"]
+    bar_low = _GRAPHIC_PALETTE["cold"]
     text = _GRAPHIC_PALETTE["text"]
     muted = _GRAPHIC_PALETTE["muted"]
 
@@ -4395,14 +4464,13 @@ def _player_value_card_png(row, context, mode):
     fields = _card_value_fields(mode, row, context)
     statcast_items = _dynasty_statcast_card_items(context)
 
-    history = chart_value_history(row, context.get("active_preset")) if mode == "dynasty" else movement_value_history(row)
+    history = movement_value_history(row)
     _graphic_header(
         img,
         draw,
         headline=fields["headline"],
         subtitle=fields["subtitle"],
         value_history=history,
-        decorative_curve=mode != "dynasty",
     )
 
     _graphic_glass_panel(img, draw, (48, 218, 1032, 410), radius=12)
@@ -4413,7 +4481,7 @@ def _player_value_card_png(row, context, mode):
     if statcast_items:
         draw.text((76, 350), "vs MLB Statcast", fill=muted, font=_graphic_font(18, mono=True))
 
-    draw.rounded_rectangle((760, 244, 1002, 402), radius=8, fill=(14, 29, 30), outline=(20, 59, 55), width=1)
+    draw.rounded_rectangle((760, 244, 1002, 402), radius=8, fill=_GRAPHIC_PALETTE["card_2"], outline=_GRAPHIC_PALETTE["border"], width=1)
     draw.text((780, 262), "VALUCAST VALUE", fill=muted, font=_graphic_font(13, bold=True))
     value = fields["value"]
     value_text = f"{float(value):.1f}" if isinstance(value, (int, float)) else "-"
@@ -4428,7 +4496,7 @@ def _player_value_card_png(row, context, mode):
         chip_text = _graphic_fit_text(draw, momentum_label, chip_font, 176)
         chip_w = min(198, _graphic_text_width(draw, chip_text, chip_font) + 22)
         accent = bar_low if momentum_label.startswith("DOWN") else green if momentum_label.startswith("UP") else muted
-        draw.rounded_rectangle((780, 324, 780 + chip_w, 348), radius=7, fill=(16, 35, 34), outline=(20, 59, 55), width=1)
+        draw.rounded_rectangle((780, 324, 780 + chip_w, 348), radius=7, fill=_GRAPHIC_PALETTE["card_2"], outline=_GRAPHIC_PALETTE["border"], width=1)
         draw.text((791, 329), chip_text, fill=accent, font=chip_font)
         note_y = 356
     value_notes = fields["value_notes"]
@@ -4449,11 +4517,11 @@ def _player_value_card_png(row, context, mode):
             pct = int(item["percentile"])
             draw.text((lx, ry + 6), _graphic_fit_text(draw, item["label"], lf, lw), fill=muted, font=lf)
             y0b, y1b = ry + 9, ry + 23
-            draw.rounded_rectangle((x0, y0b, x1, y1b), radius=4, fill=(30, 32, 40))
+            draw.rounded_rectangle((x0, y0b, x1, y1b), radius=4, fill=_GRAPHIC_PALETTE["card_2"])
             fill = _discipline_chip_color(pct, item.get("positional"), bar_elite, bar_mid, bar_low, muted)
             draw.rounded_rectangle((x0, y0b, x0 + int((x1 - x0) * pct / 100), y1b), radius=4, fill=fill)
             knob_x = max(x0 + 14, min(x1 - 14, x0 + int((x1 - x0) * pct / 100)))
-            draw.rounded_rectangle((knob_x - 18, y0b - 3, knob_x + 18, y1b + 3), radius=4, fill=(10, 11, 15))
+            draw.rounded_rectangle((knob_x - 18, y0b - 3, knob_x + 18, y1b + 3), radius=4, fill=_GRAPHIC_PALETTE["bg"])
             draw.text((knob_x - 10, y0b - 2), str(pct), fill=text, font=_graphic_font(14, bold=True))
             draw.text((vx, ry + 2), _graphic_fit_text(draw, item["value"] or "-", vf, vw), fill=text, font=vf)
         # All available percentiles. <=6 (thin samples): one full-width column. More
@@ -4499,7 +4567,7 @@ def _player_value_card_png(row, context, mode):
             box_y0 = category_y0 + 40 + row_num * 54
             z = float(item["z"] or 0)
             z_color = green if z > 0 else bar_low if z < 0 else text
-            draw.rounded_rectangle((x, box_y0, x + 205, box_y0 + 46), radius=8, fill=card_2, outline=(44, 46, 54), width=1)
+            draw.rounded_rectangle((x, box_y0, x + 205, box_y0 + 46), radius=8, fill=card_2, outline=_GRAPHIC_PALETTE["border"], width=1)
             draw.text((x + 14, box_y0 + 5), _graphic_fit_text(draw, item["label"], _graphic_font(12, bold=True), 176), fill=muted, font=_graphic_font(12, bold=True))
             draw.text((x + 14, box_y0 + 22), f"{z:+.1f}", fill=z_color, font=_graphic_font(18, bold=True, mono=True))
 
@@ -4514,8 +4582,86 @@ def _player_value_card_png(row, context, mode):
 
 
 def _dynasty_player_card_png(row, context):
-    """Render a single dynasty player card from the dynasty detail context."""
-    return _player_value_card_png(row, context, "dynasty")
+    """Draw a 4:5 Night game graphic from the same projections and read as the card."""
+    from PIL import Image, ImageDraw
+    from web.statcast_store import percentile_color
+
+    colors = _GRAPHIC_PALETTE
+    ink, muted = colors["text"], colors["muted"]
+    image = Image.new("RGB", (1080, 1350), colors["bg"])
+    draw = ImageDraw.Draw(image)
+    team = team_info(row.team)
+    draw.rectangle((0, 0, 1079, 16), fill=team["color"])
+    _paste_brand_mark(image, 54, 59, size=35)
+    wordmark = _graphic_font(38, bold=True, width=70)
+    draw.text((104, 74), "VALU", anchor="lm", fill=ink, font=wordmark)
+    draw.text((104 + draw.textlength("VALU", font=wordmark), 74), "CAST", anchor="lm", fill=muted, font=wordmark)
+    fields = _card_value_fields("dynasty", row, context)
+    draw.text((1026, 74), fields["subtitle"], anchor="rm", fill=muted, font=_graphic_font(26))
+
+    name_lines = row.name.upper().split(maxsplit=1) or ["—"]
+    name_font = _graphic_font(112, bold=True, width=66)
+    longest = max(_graphic_text_width(draw, line, name_font) for line in name_lines)
+    if longest > 682:
+        name_font = _graphic_font(max(20, int(112 * 682 / longest)), bold=True, width=66)
+    for index, line in enumerate(name_lines):
+        draw.text((54, 154 + index * 102), line, anchor="lt", fill=ink, font=name_font)
+    value = fields["value"]
+    value_text = f"{value:.1f}" if isinstance(value, (int, float)) else "—"
+    draw.text((1026, 185), "VALUE", anchor="rt", fill=muted, font=_graphic_font(24, bold=True))
+    draw.text((1026, 229), value_text, anchor="rt", fill=ink, font=_graphic_font(125, bold=True, width=75))
+    meta = ["/".join(row.positions[:2]), team["name"]]
+    if row.age is not None:
+        meta.append(f"Age {row.age}")
+    if fields["rank"] is not None:
+        meta.append(f'Dynasty #{fields["rank"]}')
+    draw.text((54, 390), " · ".join(filter(None, meta)), anchor="lm", fill=muted, font=_graphic_font(29))
+
+    metrics = _dynasty_statcast_card_items(context)[:8]
+    y = 480
+    for metric in metrics:
+        pct = metric["percentile"]
+        tone = colors["mid"] if metric["positional"] else percentile_color(pct)
+        cx = 337 + round(470 * pct / 100)
+        draw.text((54, y), metric["label"], anchor="lm", fill=ink, font=_graphic_font(28))
+        draw.line((312, y, 832, y), fill=colors["border"], width=5)
+        draw.ellipse((cx - 25, y - 25, cx + 25, y + 25), fill=tone)
+        draw.text((cx, y), str(pct), anchor="mm", fill=colors["pct_ink"], font=_graphic_font(24, bold=True))
+        draw.text((1026, y), metric["value"] or "—", anchor="rm", fill=muted, font=_graphic_font(28))
+        y += 61
+
+    read = _READ_SENTENCE_SPLIT.split(fields["read_text"], 1)[0]
+    read_font = _graphic_font(31)
+    for line in _graphic_wrap_read_text(draw, read, read_font, 972, max_lines=4):
+        draw.text((54, y + 13), line, anchor="lt", fill=ink, font=read_font)
+        y += 40
+
+    result = context.get("dyn_result")
+    if result is not None:
+        pool = PlayerPool.HITTER if has_hitter_position(row) else PlayerPool.PITCHER
+        preferred = BOARD_HITTER_CATS if pool == PlayerPool.HITTER else BOARD_PITCHER_CATS
+        chosen = [cat.id for cat in context["dyn_categories"] if cat.applies_to(pool)]
+        # Match the mixed board's seven slots, including a two-way player's hitting side.
+        ids = [cat for cat in dict.fromkeys((*preferred, *chosen)) if cat in chosen][:7]
+        for index, cat in enumerate(ids):
+            left = 54 + index * 140
+            z = result.z_scores.get(cat, 0)
+            end = colors["cold"] if z < 0 else colors["hot"]
+            amount = min(abs(z), 3.5) / 3.5 * .42
+            tint = tuple(round(a + (b - a) * amount) for a, b in zip(colors["bg"], end))
+            draw.rounded_rectangle((left, y + 48, left + 131, y + 132), radius=8, fill=tint)
+            draw.text((left + 66, y + 72), _CAT_DISPLAY_LABELS.get(cat, cat), anchor="mm", fill=ink, font=_graphic_font(21, bold=True))
+            draw.text((left + 66, y + 106), format_stat(result.raw_values.get(cat), cat), anchor="mm", fill=ink, font=_graphic_font(34, bold=True))
+
+    preliminary = row.is_prospect and _prospect_publication_status() == "preliminary"
+    draw.line((54, 1266, 1026, 1266), fill=colors["border"], width=2)
+    draw.text((54, 1300), "valucast.app · Preliminary" if preliminary else "valucast.app",
+              anchor="lm", fill=muted, font=_graphic_font(24))
+    if metrics:
+        draw.text((1026, 1300), "Statcast bubbles are MLB percentiles", anchor="rm", fill=muted, font=_graphic_font(24))
+    output = io.BytesIO()
+    image.save(output, format="PNG", optimize=True)
+    return output.getvalue()
 
 
 def _build_dynasty_context(args, *, full_export=False):
@@ -4567,6 +4713,7 @@ def _build_dynasty_context(args, *, full_export=False):
         "position": position,
         "search": search,
         "dd_rows": rows,
+        "listed_position_ranks": _listed_position_ranks(rows),
         "total_rows": total_rows,
         "row_limit": row_limit,
         "dyn_z_map": _dynasty_z_map(),
@@ -5025,6 +5172,8 @@ def _build_context(args, *, full_export=False):
         "weights": weights,
         "results": results,
         "canonical_results": all_results,
+        "listed_position_ranks": _listed_position_ranks(r.player for r in results if r.player.id in canonical_ids),
+        "player_link_query": urlencode({"mode": mode, **_board_link_params(args)}, doseq=True),
         "active_categories": active_categories,
         "display_columns": display_columns,
         "hitting_categories": HITTING_CATEGORIES,
@@ -5064,6 +5213,9 @@ def _watch_identity_for_player(player) -> str | None:
 
 def _watch_identity_for_row(row) -> str | None:
     role = str(getattr(row, "role", "") or "").lower()
+    # The combined two-way row uses its hitter identity on the Redraft board too.
+    if role == "two_way":
+        role = "hitter"
     if role not in {"hitter", "pitcher"}:
         return None
     key = _identity_key(getattr(row, "mlbam_id", None), role)
@@ -5093,7 +5245,7 @@ def _watch_context_args(args):
 def _my_players_fallbacks(active_store) -> dict[str, dict]:
     fallbacks: dict[str, dict] = {}
     for row in dd_store.get_all():
-        key = _row_identity_key(row)
+        key = _watch_identity_for_row(row)
         if not key:
             continue
         mode = "prospects" if row.is_prospect else "dd_dynasty"
@@ -5126,7 +5278,7 @@ def _my_players_context(args, watch_keys) -> dict:
         active_store = store
         active_preset = ctx.get("active_preset")
         for index, row in enumerate(ctx.get("dd_rows") or [], 1):
-            key = _row_identity_key(row)
+            key = _watch_identity_for_row(row)
             if not key or key not in wanted:
                 continue
             # Sort position and displayed board rank are intentionally distinct.
@@ -5844,46 +5996,7 @@ def _artifact_context_for_row(row) -> dict:
     }
 
 
-_TEAM_BOARD_ORG_ALIASES = {
-    "KCR": "KC",
-    "SD": "SDP",
-    "SF": "SFG",
-    "TB": "TBR",
-    "WSH": "WSN",
-}
 _TEAM_BOARD_EXCLUDED_ORGS = {"FA"}
-_TEAM_BOARD_ORG_NAMES = {
-    "ARI": "Arizona Diamondbacks",
-    "ATH": "Athletics",
-    "ATL": "Atlanta Braves",
-    "BAL": "Baltimore Orioles",
-    "BOS": "Boston Red Sox",
-    "CHC": "Chicago Cubs",
-    "CHW": "Chicago White Sox",
-    "CIN": "Cincinnati Reds",
-    "CLE": "Cleveland Guardians",
-    "COL": "Colorado Rockies",
-    "DET": "Detroit Tigers",
-    "HOU": "Houston Astros",
-    "KC": "Kansas City Royals",
-    "LAA": "Los Angeles Angels",
-    "LAD": "Los Angeles Dodgers",
-    "MIA": "Miami Marlins",
-    "MIL": "Milwaukee Brewers",
-    "MIN": "Minnesota Twins",
-    "NYM": "New York Mets",
-    "NYY": "New York Yankees",
-    "PHI": "Philadelphia Phillies",
-    "PIT": "Pittsburgh Pirates",
-    "SDP": "San Diego Padres",
-    "SEA": "Seattle Mariners",
-    "SFG": "San Francisco Giants",
-    "STL": "St. Louis Cardinals",
-    "TBR": "Tampa Bay Rays",
-    "TEX": "Texas Rangers",
-    "TOR": "Toronto Blue Jays",
-    "WSN": "Washington Nationals",
-}
 _TEAM_BOARD_FANTRAX_FILES = (
     Path(__file__).parent / "data" / "prospects" / "raw" / "fantrax" / "Fantrax-Players-Diamond Dynasties-OwnedHitters.csv",
     Path(__file__).parent / "data" / "prospects" / "raw" / "fantrax" / "Fantrax-Players-Diamond Dynasties-OwnedPitchers.csv",
@@ -7205,11 +7318,11 @@ def _team_board_share_card_png(board, *, limit):
     teal = palette["teal"]
     clay = palette["clay"]
     slate = palette["slate"]
-    amber = (200, 146, 63)
-    warm_card = (17, 16, 14)
-    warm_card_2 = (22, 21, 18)
-    warm_border = (58, 45, 28)
-    warm_rule = (42, 32, 21)
+    amber = _GRAPHIC_PALETTE["text"]
+    warm_card = _GRAPHIC_PALETTE["card"]
+    warm_card_2 = _GRAPHIC_PALETTE["card_2"]
+    warm_border = _GRAPHIC_PALETTE["line_strong"]
+    warm_rule = _GRAPHIC_PALETTE["border"]
 
     draw.text((48, 226), "BACKFIELDS TEAM BOARD", fill=amber, font=label_font)
     draw.text((48, 256), selected["name"], fill=text, font=title_font)
@@ -7393,13 +7506,13 @@ def _positional_share_card_png(rows, *, position, limit):
     text, muted, teal, slate = (
         palette["text"], palette["muted"], palette["teal"], palette["slate"],
     )
-    amber = (200, 146, 63)
-    warm_card, warm_card_2 = (17, 16, 14), (22, 21, 18)
-    warm_border, warm_rule = (58, 45, 28), (42, 32, 21)
+    amber = _GRAPHIC_PALETTE["text"]
+    warm_card, warm_card_2 = _GRAPHIC_PALETTE["card"], _GRAPHIC_PALETTE["card_2"]
+    warm_border, warm_rule = _GRAPHIC_PALETTE["line_strong"], _GRAPHIC_PALETTE["border"]
 
     draw.text((48, 226), f"TOP {len(rows)} {label.upper()}", fill=amber, font=label_font)
     draw.text((48, 256), f"{label} Prospects", fill=text, font=title_font)
-    deck = "ValuCast board" + (f" · {date_label}" if date_label else "") + " · teal = ahead of consensus"
+    deck = "ValuCast board" + (f" · {date_label}" if date_label else "") + " · + = places ahead of consensus"
     draw.text((48, 314), _graphic_fit_text(draw, deck, meta_font, 900), fill=muted, font=meta_font)
 
     # Divergence map (mlbam_role -> +N) so the brand marker rides on the card.
@@ -7942,7 +8055,7 @@ def _trade_share_card_png(
     card_2 = palette["card_2"]
     border = palette["border"]
     green = palette["green"]
-    clay = palette.get("clay", (208, 116, 92))
+    clay = palette["clay"]
     blue = palette["blue"]
     text = palette["text"]
     muted = palette["muted"]
@@ -8100,14 +8213,14 @@ def _value_map_share_card_png(players, *, pool="all", position=None):
     bg = _GRAPHIC_PALETTE["bg"]
     text = _GRAPHIC_PALETTE["text"]
     muted = _GRAPHIC_PALETTE["muted"]
-    grid = (30, 32, 40)
+    grid = _GRAPHIC_PALETTE["card_2"]
     # Restrained cool family — teal is the one signal (prospects/future); the rest
     # are muted slate tones so the scatter reads as structure, not a rainbow.
     group_colors = {
-        "hitter": (110, 124, 152),
-        "sp": (150, 130, 116),
-        "rp": (96, 142, 150),
-        "prospect": (52, 226, 196),
+        "hitter": _GRAPHIC_PALETTE["muted"],
+        "sp": _GRAPHIC_PALETTE["mid"],
+        "rp": _GRAPHIC_PALETTE["line_strong"],
+        "prospect": _GRAPHIC_PALETTE["text"],
     }
     legend_order = [("hitter", "Hitters"), ("sp", "SP"), ("rp", "RP"), ("prospect", "Prospects")]
 
@@ -8871,7 +8984,7 @@ def _receipts_share_card_png(receipts, misses=None, *, generated_at=None, no_cla
     card_2 = palette["card_2"]
     border = palette["border"]
     green = palette["green"]
-    clay = palette.get("clay", "#c98a6a")
+    clay = palette["clay"]
     blue = palette["blue"]
     text = palette["text"]
     muted = palette["muted"]
@@ -8997,7 +9110,7 @@ def _ledger_share_card_png(sc, forward_sc=None, receipts_context=None):
     card_2 = palette["card_2"]
     border = palette["border"]
     green = palette["green"]
-    clay = palette.get("clay", "#c98a6a")
+    clay = palette["clay"]
     blue = palette["blue"]
     text = palette["text"]
     muted = palette["muted"]
@@ -9217,11 +9330,11 @@ def _forward_scoreboard_share_card_png(view):
     card = palette["card"]
     border = palette["border"]
     green = palette["green"]
-    clay = palette.get("clay", "#c98a6a")
+    clay = palette["clay"]
     blue = palette["blue"]
     text = palette["text"]
     muted = palette["muted"]
-    amber = palette.get("amber", (251, 191, 36))  # --c-amber #fbbf24
+    amber = palette["amber"]
 
     v = view or {}
     img = Image.new("RGB", (width, height), bg)
@@ -9938,6 +10051,43 @@ def _build_dynasty_player_detail_context(player_id, args, *, prospect_score_mode
     return context
 
 
+def _card_board_metadata(board, player_id):
+    """Read ranks, dollars and neighbours from the same filtered rows as the board."""
+    dynasty = "dd_rows" in board
+    rows = board["dd_rows"] if dynasty else board["results"]
+    near = []
+    prospect_rank = None
+    for index, item in enumerate(rows):
+        if (item.id if dynasty else item.player.id) != player_id:
+            continue
+        if dynasty and board["mode"] == "prospects":
+            prospect_rank = index + 1 if board.get("callups") and not board.get("custom_cats_active") else item.prospect_rank
+        for offset in range(max(0, index - 2), min(len(rows), index + 3)):
+            if offset == index:
+                continue
+            other = rows[offset]
+            if dynasty:
+                preset = board.get("active_preset") if board["mode"] == "dd_dynasty" else None
+                value = other.value_for(preset) if preset else other.dynasty_value
+                rank = (other.prospect_rank if board["mode"] == "prospects"
+                        else board.get("preset_rank_by_id", {}).get(other.id) or other.dynasty_rank)
+                player = other
+            else:
+                player, value = other.player, other.total_value
+                rank = board["overall_ranks"].get(player.id)
+                if rank is None:
+                    continue
+            near.append(dict(id=player.id, name=player.name, rank=rank or offset + 1, value=value))
+        break
+    return {
+        "card_prospect_rank": prospect_rank,
+        "card_neighbors": near,
+        "card_position_rank": board.get("listed_position_ranks", {}).get(player_id),
+        "card_dollars": board["dynasty_dollars" if dynasty else "dollar_values"].get(player_id),
+        "card_tier": board["tiers"].get(player_id),
+    }
+
+
 @app.route("/player/<player_id>")
 def player_detail(player_id):
     mode = request.args.get("mode")
@@ -9952,10 +10102,30 @@ def player_detail(player_id):
         )
         if context is None:
             abort(404)
-        return _render_player_detail("partials/player_detail_dynasty.html", mode, context["row"].name, context)
+        board = _build_dynasty_context(request.args, full_export=True)
+        if mode == "prospects":
+            _apply_prospect_board_context(board, request.args)
+        context.update(_card_board_metadata(board, player_id))
+        row = context["row"]
+        preset = None if mode == "prospects" else context["active_preset"]
+        history = chart_value_history(row, preset) or ()
+        value = row.dynasty_value if mode == "prospects" else context["headline_value"]
+        if row.is_prospect:
+            # The producer reconstructs historical 5x5 curve values from dated ranks.
+            # They cannot describe a price boosted by the MLB layer or another scoring preset.
+            curve = (getattr(row, "context", None) or {}).get("prospect_curve") or {}
+            standard = (curve.get("curve_value_by_preset") or {}).get("5x5")
+            comparable = (preset in (None, "5x5") and curve.get("method") == "v10_1_prospect_rank_curve"
+                          and standard is not None and standard == value
+                          and (not history or round(history[-1][1], 1) == round(value, 1)))
+            context["prospect_curve_history"] = comparable
+            context["spark"] = build_spark(history) if comparable else None
+        context["history_is_flat"] = len(history) == 1 and value is not None and round(history[0][1], 1) == round(value, 1)
+        context["card_watch_key"] = _watch_identity_for_row(row)
+        return _render_player_detail("partials/player_detail_dynasty.html", mode, row.name, context)
     # _build_context resolves + guards the source first (SourceError -> 400), then we
     # look the player up in the ACTIVE store so detail honors ?source=.
-    ctx = _build_context(request.args)
+    ctx = _build_context(request.args, full_export=True)
     active = ctx["active_store"]
     player_proj = active.get_by_id(player_id)
     if not player_proj:
@@ -9976,19 +10146,26 @@ def player_detail(player_id):
         projection for projection in active.get_all()
         if (projection.metadata.get("base_id") or projection.id) == base_id
     ]
-    projection_split = split_outlook(siblings)[0]
+    projection_split, actual_split, ros_split = split_outlook(siblings)
+    row = _dynasty_snapshot_row_for(_mlbam_id(player_proj), _watch_role_for_pool(player_proj.pool))
+    extras = _card_extras(player_proj.name, player_proj.pool, player_proj.metadata)
 
     return _render_player_detail("partials/player_detail.html", mode, player_proj.name, {
         "player": player_proj, "result": result, "active_categories": ctx["active_categories"],
-        "projection_split": projection_split, **_card_extras(player_proj.name, player_proj.pool, player_proj.metadata),
+        "projection_split": projection_split, "actual_split": actual_split, "ros_split": ros_split,
+        "card_age": player_proj.metadata.get("age") or getattr(row, "age", None),
+        "card_watch_key": _watch_identity_for_player(player_proj),
+        "headline_rank": ctx["overall_ranks"].get(player_id), **_card_board_metadata(ctx, player_id),
+        "scouting_read": _redraft_card_read(player_proj, {**extras, "redraft_dynasty_row": row}), **extras,
     })
 
 
 def _render_player_detail(card_template, mode, name, context):
+    context.update(mode=mode, board_return_url=_board_url(mode, request.args),
+                   card_link_query=urlencode({"mode": mode, **_board_link_params(request.args)}, doseq=True))
     if request.headers.get("HX-Request") == "true":
-        return render_template(card_template, **context)
+        return render_template(card_template, inline_card=True, **context)
     context.update(card_template=card_template, mode=mode, horizon=_horizon_of(mode), player_name=name,
-                   board_return_url=_board_url(mode, request.args),
                    prospect_surface=mode == "prospects" or getattr(context.get("row"), "is_prospect", False))
     return render_template("player_page.html", **context)
 

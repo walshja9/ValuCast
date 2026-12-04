@@ -13,8 +13,10 @@ class TestTokens(unittest.TestCase):
 
     def test_root_token_block_exists(self):
         css = self.client.get("/static/style.css").data.decode("utf-8")
+        theme = self.client.get("/static/site-theme.css").get_data(as_text=True)
         self.assertIn(":root", css)
-        self.assertIn("--c-blue", css)
+        self.assertRegex(theme, r":root\s*\{[^}]*--ink:\s*light-dark\(#[0-9a-f]{6}, #[0-9a-f]{6}\);")
+        self.assertRegex(theme, r":root\s*\{[^}]*--c-blue:\s*var\(--ink\);")
         self.assertIn("var(--c-blue", css)  # actually used, not just declared
 
 

@@ -1,0 +1,66 @@
+{% macro projection_table(rows, heading='') %}
+{% set keys = namespace(all=[]) %}
+{% for key in ['PA','IP','HR','R','RBI','SB','AVG','OBP','SLG','OPS','K','QS','SV','HLD','ERA','WHIP','K_BB'] %}
+    {% if rows|map(attribute=1)|select|selectattr(key, 'defined')|list %}{% set keys.all = keys.all + [key] %}{% endif %}
+{% endfor %}
+{% for label, stats in rows if stats %}
+    {% for key in stats if key not in keys.all and key not in ['TB','NSB','G','GDP','IBB','SH','SF','HBP','GS'] %}
+        {% set keys.all = keys.all + [key] %}
+    {% endfor %}
+{% endfor %}
+{% if keys.all %}
+{% if heading %}<h5>{{ heading }}</h5>{% endif %}
+<div class="projection-scroll{{ ' two-way-stats' if heading }}" tabindex="0" role="region" aria-label="{{ heading or 'Season' }} projections and actual statistics">
+<table class="projection-comparison">
+    <thead><tr><th scope="col">Season</th>{% for key in keys.all %}<th scope="col">{{ key|replace('_','/') }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for label, stats in rows if stats %}
+        <tr><th scope="row">{{ label }}</th>
+            {% for key in keys.all %}
+            {% set value = strikeout_walk_ratio(stats) if key == 'K_BB' and key in stats else stats.get(key) %}
+            <td data-stat="{{ key }}">{% if value is none %}—{% elif key in ['AVG','OBP','SLG','OPS','ISO'] %}{{ ('%.3f'|format(value)).lstrip('0') }}{% elif key in ['ERA','WHIP','K_BB','K_9','BB_9'] %}{{ '%.2f'|format(value) }}{% elif value is number and value == value|int %}{{ value|int }}{% else %}{{ value }}{% endif %}</td>
+            {% endfor %}
+        </tr>
+    {% endfor %}</tbody>
+</table>
+</div>
+{% endif %}
+{% endmacro %}
+
+{% macro projections(projected, actual, ros, split, actual_split, ros_split, target, season) %}
+{% if projected or actual or ros %}
+<section class="detail-section season-comparison">
+    <h4>Projection and last season</h4>
+    {% set labels = [(target ~ ' projected') if target else 'Projected', (season ~ ' actual') if season else 'Actual', 'Rest-of-Season Projection (Steamer)'] %}
+    {% if split and split.hitting and split.pitching %}
+        {% for side in ['hitting', 'pitching'] %}
+            {{ projection_table([(labels[0], split[side]), (labels[1], actual_split[side] if actual_split else none), (labels[2], ros_split[side] if ros_split else none)], side|title) }}
+        {% endfor %}
+    {% else %}
+        {{ projection_table([(labels[0], projected), (labels[1], actual), (labels[2], ros)]) }}
+    {% endif %}
+    <p class="profile-note"><strong>Opportunity:</strong> PA/IP show projected playing time. If role or availability is absent, ValuCast has not rated it.</p>
+</section>
+{% endif %}
+{% endmacro %}
+
+{% macro value_breakdown(result, categories, source='') %}
+{% if result and categories and category_applies(result, categories) %}
+<section class="detail-section">
+    <h4>Where the value comes from</h4>
+    {% if source %}<p class="profile-note">{{ source }}</p>{% endif %}
+    <table class="card-contributions" aria-label="Category values relative to league average">
+        <thead class="sr-only"><tr><th>Category</th><th>Impact</th><th>Value</th></tr></thead>
+        <tbody>{% for cat in categories if category_applies(result, [cat]) %}
+            {% set value = result.category_values.get(cat.id) %}
+            {% if value is number %}
+            <tr>
+                <td>{{ cat.label }}</td>
+                <td aria-hidden="true"><div class="contribution-track"><i class="{{ 'negative' if value < 0 else 'positive' }}" style="width:{{ [value|abs / 3.5 * 50, 50]|min }}%"></i></div></td>
+                <td>{{ '%+.2f'|format(value) }}</td>
+            </tr>
+            {% endif %}
+        {% endfor %}</tbody>
+    </table>
+</section>
+{% endif %}
+{% endmacro %}

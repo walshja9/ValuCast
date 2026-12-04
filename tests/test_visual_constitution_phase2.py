@@ -7,7 +7,6 @@ CSS = (ROOT / "static" / "style.css").read_text(encoding="utf-8")
 DYNASTY_TEMPLATE = (
     ROOT / "templates" / "partials" / "player_detail_dynasty.html"
 ).read_text(encoding="utf-8")
-STATCAST_STORE = (ROOT / "web" / "statcast_store.py").read_text(encoding="utf-8")
 
 
 def _blocks(selector: str) -> list[str]:
@@ -36,40 +35,47 @@ def _template_block(source: str, class_name: str) -> str:
     return match.group(1)
 
 
-def test_active_controls_use_mode_tint_not_signal_or_function_blue():
-    selectors = [
+def test_active_controls_use_palette_tint():
+    retired = [
         ".mode-btn:has(input:checked)",
         ".htab.on",
         ".htab-prospects.on",
         ".seg-opt:has(input:checked) > span",
+        ".mode-btn-prospects:has(input:checked)",
+    ]
+    live = [
         ".source-opt:has(input:checked) > span",
         ".pool-btn:has(input:checked)",
         ".preset-btn.active",
-        ".mode-btn-prospects:has(input:checked)",
         ".rank-by-toggle input:checked + span",
     ]
 
-    for selector in selectors:
+    for selector in retired + live:
         block = _last_block(selector)
-        assert "var(--c-dynasty)" in block, selector
-        assert "rgba(167, 139, 250, .14)" in block, selector
+        if selector in retired:
+            assert "var(--c-dynasty)" in block, selector
+            assert "rgba(167, 139, 250, .14)" in block, selector
+            assert "var(--c-signal)" not in block, selector
+        else:
+            assert "background: var(--active-fill)" in block, selector
+            assert "border-color: var(--c-signal)" in block, selector
+            assert "color: var(--c-signal)" in [rule.strip() for rule in block.split(";")], selector
         assert "background: var(--c-dynasty)" not in block, selector
         assert "color: #fff" not in block, selector
         assert "var(--c-blue)" not in block, selector
         assert "var(--c-blue-strong)" not in block, selector
         assert "var(--c-prospect)" not in block, selector
-        assert "var(--c-signal)" not in block, selector
 
 
 def test_functional_buttons_are_slate_not_signal_or_filled_blue():
-    selectors = [
-        ".rank-toolbar .graphic-btn",
-        ".rank-toolbar .graphic-btn:hover",
-    ]
+    fills = {
+        ".rank-toolbar .graphic-btn": "--surface-2",
+        ".rank-toolbar .graphic-btn:hover": "--hover-fill",
+    }
 
-    for selector in selectors:
+    for selector, fill in fills.items():
         block = _last_block(selector)
-        assert "var(--surface-2)" in block or "#23252c" in block, selector
+        assert f"background: var({fill})" in block, selector
         assert "var(--c-border-strong)" in block, selector
         assert "var(--c-text)" in block, selector
         assert "var(--c-signal)" not in block, selector
@@ -97,34 +103,19 @@ def test_secondary_badges_are_slate_not_signal():
         assert "52,226,196" not in block.replace(" ", ""), selector
 
 
-def test_value_and_movement_keep_the_signal_lane():
+def test_value_uses_signal_and_upward_movement_uses_positive():
     assert "var(--c-signal)" in _last_block(".rankings-table td.col-value")
     assert "var(--c-signal)" in _last_block(".fc-line")
     assert "var(--c-signal)" in _last_block(".fc-dot")
-    assert "var(--c-signal)" in _last_block(".mover-chip.up") or "var(--c-pos)" in _last_block(
-        ".mover-chip.up"
-    )
+    assert "color: var(--c-positive)" in _last_block(".mover-chip.up")
 
 
-def test_tier_is_a_left_edge_luminance_tick_not_a_colored_badge():
-    # Wave 2C: tier reads as a 3px left-edge luminance ramp, T1 brightest → T5 darkest.
-    # box-shadow, not a ::before pseudo-element — a generated-content box on a <tr>
-    # gets folded into the table's auto-layout column model and shifts every <td>
-    # one column off from its <th>. box-shadow is pure paint, so it can't do that.
-    ladder = {
-        ".player-row.tier-1": "#e6eaf1",
-        ".player-row.tier-2": "#b9c0ce",
-        ".player-row.tier-3": "#8a93a4",
-        ".player-row.tier-4": "#5e6678",
-        ".player-row.tier-5": "#3e465a",
-    }
-    for selector, hex_value in ladder.items():
-        assert hex_value in _last_block(selector), selector
-
-    base = _last_block(".player-row")
-    assert "box-shadow: inset 3px 0 0 0" in base
+def test_row_tiers_have_no_inset_stripe_or_phantom_column():
+    for selector in [".player-row", *(f".player-row.tier-{tier}" for tier in range(1, 6))]:
+        for block in _blocks(selector):
+            assert not re.search(r"box-shadow:\s*[^;]*inset", block), selector
+    assert "background: var(--surface)" in _last_block_containing(".player-row", "background:")
     assert not _blocks(".player-row::before"), "regressed to a <tr> pseudo-element"
-    # the in-name colored tier chip stays hidden — tier is the tick, not a badge
     assert "display: none" in _last_block(".rankings-table td.col-name > .tier-badge")
 
 
@@ -152,8 +143,10 @@ def test_redraft_detail_value_is_the_hero_not_muted():
 
 
 def test_bar_grammar_tokens_are_defined():
-    for token in ["--bar-h", "--bar-h-rail", "--bar-radius", "--bar-rail"]:
-        assert token in CSS
+    for token in ["--bar-h", "--bar-h-rail", "--bar-radius"]:
+        assert f"{token}:" in CSS
+    theme = (ROOT / "static/site-theme.css").read_text(encoding="utf-8")
+    assert "--bar-rail: var(--surface-2);" in theme
 
 
 def test_data_bar_tracks_share_bar_grammar_tokens():
@@ -177,11 +170,18 @@ def test_data_bar_tracks_share_bar_grammar_tokens():
 
 
 def test_statcast_percentile_ramp_matches_bar_palette_tokens():
-    for token_tuple in ["(52, 226, 196)", "(94, 102, 120)", "(208, 116, 92)"]:
-        assert token_tuple in STATCAST_STORE
+    from jinja2 import Environment, FileSystemLoader
 
-    for retired in ["(52, 211, 153)", "#34d399", "(91, 102, 122)", "#5b667a"]:
-        assert retired not in STATCAST_STORE
+    env = Environment(loader=FileSystemLoader(ROOT / "templates"))
+    bars = env.get_template("partials/_statcast_bars.html")
+    for pct, positional, endpoint, weight in [
+        (0, False, "cold", 100), (25, False, "cold", 50), (50, False, "hot", 0),
+        (75, False, "hot", 50), (100, False, "hot", 100), (95, True, "hot", 0),
+    ]:
+        metric = dict(label="Example", pct=pct, positional=positional, raw=None, color="#34e2c4")
+        html = bars.render(statcast_groups=[dict(metrics=[metric])])
+        assert f"color-mix(in srgb, var(--{endpoint}) {weight}%, var(--mid))" in html
+        assert not re.search(r"background:\s*#", html)
 
 
 def test_prospect_profile_badges_only_hold_share_graphic_link():
@@ -196,26 +196,13 @@ def test_prospect_profile_badges_only_hold_share_graphic_link():
     assert "T{{ row.tier" not in block
 
 
-def test_dynasty_headline_uses_one_context_line_for_secondary_metadata():
-    block = _template_block(DYNASTY_TEMPLATE, "dynasty-headline")
-
-    assert 'class="headline-value"' in block
-    assert 'class="headline-context"' in block
-    assert "headline-range" not in block
-    assert "headline-tier" not in block
-    assert "confidence-chip" not in block
-    assert "row.eta" in block
-    assert "  ·  " in block
-    assert "–" in block
-    assert '<span class="stat-label">ETA</span>' not in DYNASTY_TEMPLATE
-
-    css = _last_block(".headline-context")
-    assert "font-family: var(--font-mono)" in css
-    assert "color: var(--c-muted)" in css
-    assert "font-size: .74rem" in css
-    assert "background" not in css
-    assert "border:" not in css
-    assert "border-radius" not in css
+def test_dynasty_header_keeps_context_chips_and_rank_tiles_separate_from_value():
+    kpis = _template_block(DYNASTY_TEMPLATE, "card-kpis")
+    assert 'class="headline-value"' in kpis
+    assert "tiles(row.dynasty_rank if prospect_score_mode else headline_rank" in kpis
+    identity = DYNASTY_TEMPLATE.split('<div class="card-identity">', 1)[1].split(kpis, 1)[0]
+    assert 'class="headline-context"' in identity and "row.eta_display" in identity
+    assert 'class="card-chip">Tier' in identity and " confidence</span>" in identity
 
 
 def test_numeric_header_labels_right_align_over_their_values():

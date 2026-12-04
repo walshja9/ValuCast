@@ -178,7 +178,7 @@ def test_real_card_omits_buy_reason_and_external_lead_time(monkeypatch):
     assert "Ahead of the field for" not in html
     assert "Young runway" not in html
     assert "Buy Board" not in html
-    assert 'class="player-detail dynasty-detail prospect-detail"' in html
+    assert 'class="player-detail night-game-card dynasty-detail prospect-detail"' in html
 
 
 # ---------------------------------------------------------------------------
@@ -217,7 +217,7 @@ def test_aaa_sample_line_shows_ev_sample_when_present():
 
 def test_aaa_card_shows_artifact_as_of():
     html = _render_detail(_prospect_row(), aaa_contact_quality=_contact_quality())
-    assert "through 2026-07-14" in html
+    assert "through Jul 14, 2026" in html
 
 
 def test_aaa_card_omits_as_of_when_absent():

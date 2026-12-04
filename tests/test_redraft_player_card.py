@@ -543,8 +543,12 @@ def test_offseason_hold_on_dynasty_card(client, monkeypatch, player_type, held, 
         }} if player_type == "prospect" else {},
     )
     monkeypatch.setattr(app_module, "dd_store", SimpleNamespace(is_available=True))
-    # AUDIT: positional-only mock -> accept the route's explicit prospect_score_mode keyword.
-    monkeypatch.setattr(app_module, "_build_dynasty_player_detail_context", lambda *_, **kwargs: {"row": row})
+    monkeypatch.setattr(app_module, "_build_dynasty_context", lambda *_, **kwargs: {
+        "mode": "dd_dynasty", "dd_rows": [row], "dynasty_dollars": {}, "tiers": {},
+    })
+    monkeypatch.setattr(app_module, "_build_dynasty_player_detail_context", lambda *_, **kwargs: {
+        "row": row, "active_preset": None, "headline_value": row.dynasty_value,
+    })
     monkeypatch.setattr(app_module, "_mlb_availability_by_id", lambda: {
         "1": {"status": "injured", "offseason_hold": held, "hold_note": note},
     })
@@ -585,6 +589,47 @@ def test_dynasty_player_card_still_renders_after_shared_renderer_refactor(client
     assert response.data[:8] == PNG_MAGIC
     assert "image/png" in response.content_type
     assert len(response.data) > 1000
+
+
+def test_dynasty_share_paints_eight_bubbles_seven_stats_and_one_sentence(monkeypatch):
+    from io import BytesIO
+    from PIL import Image, ImageColor, ImageDraw
+
+    row = _card_dynasty_row()
+    row.positions = ("DH", "SP")
+    row.is_prospect = False
+    row.dna = "Contact quality drives the projection. Other context follows."
+    cats = app_module.BOARD_HITTER_CATS
+    config = app_module.build_config(cats=list(cats), pcats=["ERA"])
+    context = {
+        "dyn_categories": config.categories,
+        "dyn_result": SimpleNamespace(
+            raw_values=dict(zip(cats, [91, 42, 100, 5, .280, .906, 120])),
+            z_scores={"HR": 5., "SO": -4.},
+        ),
+        "statcast_groups": [{"label": "Batting", "metrics": [
+            {"label": f"Metric {i}", "pct": i * 10, "display": f"Raw {i}"}
+            for i in range(9)
+        ]}],
+    }
+    rendered = []
+    paint = ImageDraw.ImageDraw.text
+
+    def record(draw, xy, value, *args, **kwargs):
+        rendered.append(value)
+        return paint(draw, xy, value, *args, **kwargs)
+
+    monkeypatch.setattr(ImageDraw.ImageDraw, "text", record)
+    png = app_module._player_value_card_png(row, context, "dynasty")
+    with Image.open(BytesIO(png)) as img:
+        assert img.size == (1080, 1350)
+        assert img.getpixel((0, 0)) == ImageColor.getrgb(app_module.team_info("BOS")["color"])
+        assert img.getpixel((0, 40)) == app_module._GRAPHIC_PALETTE["bg"]
+    assert [value for value in rendered if value.startswith("Metric ")] == [f"Metric {i}" for i in range(8)]
+    assert [value for value in rendered if value in cats] == list(cats)
+    assert ".906" in rendered and "ERA" not in rendered
+    assert "Contact quality drives the projection." in rendered
+    assert not any("Other context" in value for value in rendered)
 
 
 def test_redraft_player_card_shows_every_category_not_just_top_four(client):

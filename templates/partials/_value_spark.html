@@ -3,36 +3,40 @@
    on-field form; the "Recent form" chip elsewhere on the card is the on-field
    stat-momentum signal. Context: spark (build_spark output or None), row.
    No JS — server SVG. #}
-{% if spark %}
+{% if spark and spark.observed_days >= 7 and (not row.is_prospect or prospect_curve_history) %}
+{% from "partials/_editorial_date.html" import editorial_date %}
+{% set first, last = editorial_date(spark.first_date), editorial_date(spark.last_date) %}
 {% set fc_id = "fc-" ~ (row.id if row is defined and row.id else spark.last_date) %}
 <div class="detail-section form-curve-section">
     <div class="form-curve-head">
-        <div class="form-curve-title">
-            <h4>ValuCast Value Trend</h4>
-            <span class="form-curve-sub">rolling daily ValuCast value — not on-field form</span>
-        </div>
+        <h4 aria-label="ValuCast Value Trend"><span>ValuCast </span>Value Trend</h4>
         <div class="form-curve-delta {{ spark.direction }}">
             <span class="fc-delta-num">{{ "%+.1f" | format(spark.delta) }}</span>
-            <span class="fc-delta-label">over {{ spark.window_days }}d</span>
         </div>
+        <span class="fc-range">{{ first }} → {{ last }}</span>
     </div>
     <svg class="form-curve" viewBox="0 0 {{ spark.width }} {{ spark.height }}"
          preserveAspectRatio="none" role="img"
-         aria-label="Dynasty value {{ spark.first_date }} to {{ spark.last_date }}: range {{ spark.min }} to {{ spark.max }}, change {{ spark.delta }}">
+         aria-label="Dynasty value {{ first }} to {{ last }}: range {{ spark.min }} to {{ spark.max }}, change {{ spark.delta }}">
         <defs>
             <linearGradient id="{{ fc_id }}" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stop-color="var(--c-signal)" stop-opacity=".26" />
                 <stop offset="100%" stop-color="var(--c-signal)" stop-opacity="0" />
             </linearGradient>
         </defs>
-        <line class="fc-baseline" x1="0" y1="{{ spark.start_y }}" x2="{{ spark.width }}" y2="{{ spark.start_y }}" />
+        <line class="fc-baseline" x1="0" y1="{{ spark.start_y }}" x2="{{ spark.width }}" y2="{{ spark.start_y }}" vector-effect="non-scaling-stroke" />
         <path class="fc-area" d="{{ spark.area }}" fill="url(#{{ fc_id }})" />
         <polyline class="fc-line" points="{{ spark.points }}" fill="none" vector-effect="non-scaling-stroke" />
-        <circle class="fc-dot" cx="{{ spark.last_x }}" cy="{{ spark.last_y }}" r="3" />
+        <path class="fc-dot" d="M{{ spark.last_x }},{{ spark.last_y }}h0" vector-effect="non-scaling-stroke" />
     </svg>
     <div class="form-curve-foot">
-        <span class="fc-range">{{ spark.first_date }} → {{ spark.last_date }}</span>
+        <span>{% if row.is_prospect %}Dated scouting ranks priced on the current 5×5 dynasty curve{% else %}rolling daily ValuCast value — not on-field form{% endif %} · over {{ spark.window_days }}d</span>
         <span class="fc-now">now <strong>{{ spark.last_value }}</strong></span>
     </div>
 </div>
+{% else %}
+<section class="detail-section short-value-history">
+    <h4>Value trend</h4>
+    <p>{% if row.is_prospect and not prospect_curve_history %}Comparable daily dynasty values are unavailable for this player in this format.{% elif not prospect_score_mode and active_preset and active_preset != '5x5' %}Daily value history is unavailable for this scoring preset.{% else %}{% if spark and spark.min == spark.max %}Flat at {{ spark.last_value }}. {% elif history_is_flat and card_value is number %}Flat at {{ '%.1f'|format(card_value) }}. {% endif %}The chart appears once there are 7 days of history to draw.{% endif %}</p>
+</section>
 {% endif %}

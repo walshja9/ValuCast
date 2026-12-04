@@ -1,3 +1,3 @@
 {% from "partials/_editorial_date.html" import editorial_date %}
-{% set vintage = dd_generated_at if horizon == 'prospects' and dd_generated_at else as_of %}
-<span id="secondary-board-date" class="board-date"{% if replace_board_date %} hx-swap-oob="outerHTML"{% endif %}>{% if vintage %}Updated <time datetime="{{ vintage[:10] }}">{% if vintage|length >= 10 and vintage[4] == '-' and 1 <= vintage[5:7]|int <= 12 %}{{ editorial_date(vintage)[:3]|title }} {{ vintage[8:10]|int }}, {{ vintage[:4] }}{% else %}{{ editorial_date(vintage) }}{% endif %}</time>{% endif %}</span>
+{% set vintage = dd_generated_at if horizon in ('dynasty', 'prospects') and dd_generated_at else as_of %}
+<span id="secondary-board-date" class="board-date"{% if replace_board_date %} hx-swap-oob="outerHTML"{% endif %}>{% if vintage %}Updated <time datetime="{{ vintage[:10] }}">{{ editorial_date(vintage) }}</time>{% endif %}</span>

@@ -39,7 +39,8 @@
             var key = button.getAttribute("data-watch-key");
             var active = !!followed[key];
             var name = button.getAttribute("data-watch-name") || "player";
-            button.textContent = active ? "★" : "☆";
+            button.textContent = button.classList.contains("card-watch")
+                ? (active ? "★ Watching" : "☆ Watch") : (active ? "★" : "☆");
             button.setAttribute("aria-pressed", active ? "true" : "false");
             button.setAttribute("aria-label", (active ? "Unfollow " : "Follow ") + name + (active ? " from" : " in") + " My Players");
             button.setAttribute("data-metric", active ? "unwatch_player" : "watch_player");
@@ -47,9 +48,8 @@
         });
     }
 
-    function announceLimit() {
-        var target = panel();
-        if (!target) { return; }
+    function announceLimit(button) {
+        var target = panel() || button.parentElement;
         var notice = target.querySelector(".my-players-limit-notice");
         if (!notice) {
             notice = document.createElement("p");
@@ -105,7 +105,7 @@
         var keys = readKeys();
         var index = keys.indexOf(key);
         if (index >= 0) { keys.splice(index, 1); }
-        else if (keys.length >= MAX_ITEMS) { announceLimit(); return; }
+        else if (keys.length >= MAX_ITEMS) { announceLimit(button); return; }
         else { keys.push(key); }
         if (!writeKeys(keys)) { return; }
         syncControls();
@@ -127,7 +127,10 @@
     // follow/unfollow never also toggles the row detail underneath it.
     document.addEventListener("click", handleClick, true);
     document.addEventListener("DOMContentLoaded", start);
-    document.addEventListener("htmx:afterSwap", function () { syncControls(); refreshPanel(); });
+    document.addEventListener("htmx:afterSwap", function (event) {
+        syncControls();
+        if (event.detail.target.id === "rankings-container") { refreshPanel(); }
+    });
     window.addEventListener("storage", function (event) {
         if (event.key !== STORAGE_KEY) { return; }
         syncControls();

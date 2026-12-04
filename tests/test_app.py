@@ -18,7 +18,7 @@ from app import app, _valuation_players, store
 def projection_heading():
     """The card's projection heading names the projected season when the store knows it."""
     season = store.target_season
-    return f"<h4>{season} projection</h4>" if season else "<h4>Projected performance</h4>"
+    return f'<th scope="row">{season} projected</th>' if season else '<th scope="row">Projected</th>'
 
 
 @contextmanager
@@ -203,7 +203,14 @@ class TestPlayerDetail(unittest.TestCase):
         page_title = f"<h1>{escape(row.name)}</h1>"
         self.assertEqual(fragment.count(inline_title), 1)
         self.assertEqual(body.count(page_title), 1)
-        self.assertIn(fragment.replace(inline_title, page_title, 1), body)
+        inline_action = re.search(r'<button type="button" class="card-compare"[^>]*>Compare</button>', fragment)
+        page_action = re.search(r'<a class="card-compare" href="([^"]+)">Compare</a>', body)
+        self.assertIsNotNone(inline_action)
+        self.assertIsNotNone(page_action)
+        self.assertIn(f'data-compare-id="{row.id}"', inline_action[0])
+        self.assertEqual(unescape(page_action[1]), unescape(link[1]) + "#compare=" + row.id)
+        shared = fragment.replace(inline_title, page_title, 1).replace(inline_action[0], page_action[0], 1)
+        self.assertIn(" ".join(shared.split()), " ".join(body.split()))
 
     def test_projected_rotation_starter_phrase_uses_a_rotation(self):
         phrase = app_module._projected_role_phrase({"projected_role": "rotation_starter"})
@@ -369,7 +376,7 @@ class TestPlayerCardDecisionHierarchy(unittest.TestCase):
             body,
         )
         self.assertIn('<span class="headline-context">Dynasty', body)
-        self.assertIn('<span class="profile-card-kicker">Skill</span>', body)
+        self.assertIn("<h4>Projection and last season</h4>", body)
         self.assertIn(projection_heading(), body)
         self.assertIn(
             "<strong>Opportunity:</strong> PA/IP show projected playing time. "
@@ -384,15 +391,15 @@ class TestPlayerCardDecisionHierarchy(unittest.TestCase):
     def test_mlb_dynasty_card_rates_pa_as_opportunity_without_role_or_availability(self):
         body = self.render_mlb_without_role_or_availability()
 
-        self.assertIn('<span class="profile-card-kicker">Skill</span>', body)
+        self.assertIn("<h4>Projection and last season</h4>", body)
         self.assertIn(projection_heading(), body)
         self.assertIn(
             "<strong>Opportunity:</strong> PA/IP show projected playing time. "
             "If role or availability is absent, ValuCast has not rated it.",
             body,
         )
-        self.assertIn('<span class="stat-label">PA</span>', body)
-        self.assertRegex(body, r'<span class="stat-value">\s*500\s*</span>')
+        self.assertIn('<th scope="col">PA</th>', body)
+        self.assertRegex(body, r'<td data-stat="PA">500</td>')
         self.assertNotIn('<span class="stat-label">Projected Role</span>', body)
         self.assertNotIn('<span class="stat-label">Roster Context</span>', body)
 
@@ -406,10 +413,10 @@ class TestPlayerCardDecisionHierarchy(unittest.TestCase):
             )
         self.assertEqual(response.status_code, 200)
         body = response.data.decode()
-        self.assertIn("ValuCast Value: ", body)
+        self.assertIn('<span class="headline-value"><span>ValuCast Value</span>', body)
         self.assertIn('<span class="profile-card-kicker">ValuCast Value</span>', body)
         self.assertIn("<h4>What this means in your league</h4>", body)
-        self.assertIn('<span class="profile-card-kicker">Skill</span>', body)
+        self.assertIn("<h4>Projection and last season</h4>", body)
         self.assertIn(projection_heading(), body)
         self.assertIn(
             "<strong>Opportunity:</strong> PA/IP show projected playing time. "
@@ -434,8 +441,8 @@ class TestPlayerCardDecisionHierarchy(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         body = response.data.decode()
         self.assertNotIn("Rest-of-Season Projection (Steamer)", body)
-        self.assertIn(f"<h4>{app_module.context_season()} Actual Stats", body)
-        self.assertIn("ValuCast Value: ", body)
+        self.assertIn(f'<th scope="row">{app_module.context_season()} actual</th>', body)
+        self.assertIn('<span class="headline-value"><span>ValuCast Value</span>', body)
         self.assertIn('<span class="profile-card-kicker">ValuCast Value</span>', body)
         self.assertIn(projection_heading(), body)
         self.assert_reading_guide(body)
@@ -612,9 +619,9 @@ class TestDynastyMode(unittest.TestCase):
         html = response.data.decode("utf-8")
         for cat in DYNASTY_DEFAULT_CATS + DYNASTY_DEFAULT_PCATS:
             label = _CAT_DISPLAY_LABELS.get(cat, cat)
-            self.assertIn(f'full-season line">{label}</th>', html)
+            self.assertIn(f'<small>{label}</small>', html)
         # At least one row renders real numbers, not just em-dash placeholders.
-        self.assertIn('<td class="col-cat">', html)
+        self.assertRegex(html, r'data-stat="HR" data-sort-value="[0-9]+')
 
     def test_dynasty_stat_columns_follow_category_selection(self):
         # 7/2: swapping presets left the stat columns frozen -- they were pinned
@@ -625,9 +632,9 @@ class TestDynastyMode(unittest.TestCase):
         response = self.client.get(
             "/?mode=dd_dynasty&cats=R,HR,RBI,SB,AVG&pcats=W,SV,K,ERA,WHIP")
         html = response.data.decode("utf-8")
-        self.assertIn('full-season line">W</th>', html)
-        self.assertNotIn('full-season line">OPS</th>', html)
-        self.assertNotIn('full-season line">K/BB</th>', html)
+        self.assertIn('data-stat="W"', html)
+        self.assertNotIn('data-stat="OPS"', html)
+        self.assertNotIn('data-stat="K_BB"', html)
 
     def test_dynasty_scoring_summary_matches_visible_ranking(self):
         from app import dd_store
@@ -693,8 +700,8 @@ class TestDynastyMode(unittest.TestCase):
         for label, phase, target, year in valued_age_years():
             header = (
                 '<button type="button" class="sort-btn" '
-                f'title="Age on the board date. MLB values use age on June 30, {year}." '
-                'onclick="sortTable(4)">Age</button>'
+                'onclick="sortTable(this)" '
+                f'title="Age on the board date. MLB values use age on June 30, {year}.">Age</button>'
             )
             with published_phase(phase, target):
                 for mode in ("dd_dynasty", "prospects"):
@@ -1275,7 +1282,7 @@ class TestDynastyMode(unittest.TestCase):
         )
         self.assertEqual(detail.status_code, 200)
         read_heading = b"<h4>What this means in your league</h4>"
-        breakdown_heading = b"<summary>Category breakdown</summary>"
+        breakdown_heading = b"<h4>Where the value comes from</h4>"
         self.assertIn(read_heading, detail.data)
         self.assertIn(breakdown_heading, detail.data)
         self.assertLess(detail.data.index(read_heading), detail.data.index(breakdown_heading))
@@ -1877,6 +1884,10 @@ class TestInputHardening(unittest.TestCase):
         self.assertEqual(r.headers.get("X-Frame-Options"), "DENY")
         csp = r.headers.get("Content-Security-Policy", "")
         self.assertIn("default-src 'self'", csp)
+        img_policy = next(rule for rule in csp.split("; ") if rule.startswith("img-src"))
+        self.assertIn("https://img.mlbstatic.com", img_policy.split())
+        self.assertIn("https://www.mlbstatic.com", img_policy.split())
+        self.assertNotIn("https:", img_policy.split())
         # Fonts are self-hosted (plan 008): no Google origins anywhere in the CSP.
         self.assertNotIn("fonts.googleapis.com", csp)
         self.assertNotIn("fonts.gstatic.com", csp)
@@ -1885,7 +1896,7 @@ class TestInputHardening(unittest.TestCase):
         self.assertIn("font-src 'self' data:", csp)
 
     def test_self_hosted_font_is_served(self):
-        r = self.client.get("/static/fonts/Archivo[wght].woff2")
+        r = self.client.get("/static/fonts/Archivo[wdth,wght].woff2")
         self.assertEqual(r.status_code, 200)
         self.assertIn("font", r.headers.get("Content-Type", ""))
 

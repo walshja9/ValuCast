@@ -20,7 +20,7 @@ def test_roto_selector_names_the_player_pool_scale():
         assert ("selected" in option.group(1).split()) == (selected_mode == "roto")
 
 
-def test_empty_z_scores_card_shows_dash_without_zbar():
+def test_roto_card_shows_measured_value_without_claiming_a_z_score():
     template = Environment(
         loader=FileSystemLoader(ROOT / "templates"), autoescape=True,
     ).get_template("partials/player_detail.html")
@@ -35,6 +35,6 @@ def test_empty_z_scores_card_shows_dash_without_zbar():
         category_applies=lambda *_: True,
     )
 
-    assert re.search(r"<td>Home Runs</td>\s*<td>20\.00</td>\s*<td[^>]*>\s*&mdash;", page)
-    assert 'class="zbar"' not in page
-    assert 'class="zbar-fill' not in page
+    assert '<td data-stat="HR">20</td>' in page
+    assert re.search(r"<td>Home Runs</td>.*?contribution-track.*?<td>\+2\.00</td>", page, re.S)
+    assert "Z-Score" not in page and "zbar-fill" not in page

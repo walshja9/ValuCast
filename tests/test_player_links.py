@@ -62,9 +62,10 @@ class TestCardRoutes(unittest.TestCase):
         self.assertIn("savant-player/592450", html)
         self.assertIn("fangraphs.com/players/aaron-judge/15640", html)
 
-    def test_redraft_card_has_zscore_bars(self):
+    def test_redraft_card_has_category_value_bars(self):
         html = self.client.get("/player/15640", headers={"HX-Request": "true"}).data.decode("utf-8")
-        self.assertIn("zbar-fill", html)
+        self.assertIn("Where the value comes from", html)
+        self.assertIn('class="contribution-track"', html)
 
     def test_prospect_card_has_neither(self):
         from app import dd_store

@@ -21,8 +21,8 @@ def test_install_manifest_contract_and_icons():
         "start_url": "/",
         "scope": "/",
         "display": "standalone",
-        "background_color": "#12131f",
-        "theme_color": "#12131f",
+        "background_color": "#0a1220",
+        "theme_color": "#0a1220",
         "icons": [
             {
                 "src": "/static/brand/valucast-mark-192.png",

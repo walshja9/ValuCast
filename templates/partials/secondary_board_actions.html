@@ -1,5 +1,10 @@
 <label class="board-search">
-    <input type="search" name="search" id="search-input" class="search-input" aria-label="Search {{ 'prospects' if horizon == 'prospects' else 'redraft players' }}" placeholder="{{ 'Search prospects' if horizon == 'prospects' else 'Search players' }}" value="{{ search }}">
+    <input type="search" form="league-setup" name="search" id="search-input" class="search-input" aria-label="Search {{ 'prospects' if horizon == 'prospects' else 'Dynasty players' if horizon == 'dynasty' else 'redraft players' }}" placeholder="{{ 'Search prospects' if horizon == 'prospects' else 'Search players' }}" value="{{ search }}">
+    <kbd aria-hidden="true">/</kbd>
 </label>
-<button type="button" id="board-compare-action" class="board-action" aria-controls="compare-bar" onclick="beginCompare(this)"><span class="board-compare-icon" aria-hidden="true"></span>Compare players</button>
-<button type="button" class="board-action customize-toggle" aria-controls="setup-panel" aria-expanded="false" onclick="toggleSetup(this)">{{ 'Category fit' if horizon == 'prospects' else 'League settings' }}</button>
+<button type="button" id="{{ 'dynasty-compare-action' if horizon == 'dynasty' else 'board-compare-action' }}" class="board-action" aria-label="Compare players" aria-controls="compare-bar" onclick="beginCompare(this)">Compare</button>
+{% if horizon == 'dynasty' and preset_value_enabled and dd_schema_version == '1.1' %}
+<button type="button" class="board-action primary-action" data-open-league="scoring" aria-haspopup="dialog" aria-controls="dynasty-league-editor">Set my league</button>
+{% else %}
+<button type="button" class="board-action primary-action" aria-controls="setup-panel" aria-expanded="false" onclick="toggleSetup(this)">Set my league</button>
+{% endif %}
