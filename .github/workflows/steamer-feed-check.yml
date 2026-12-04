@@ -18,7 +18,7 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Check full-season Steamer feed
+      - name: Check for the 2027 Steamer season flip
         id: feed
         run: python scripts/check_steamer_season.py
 
@@ -29,10 +29,6 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          preseason=$(python -c "from scraper.season import is_preseason; print(is_preseason())")
-          if [ "$preseason" != "False" ]; then
-            exit 0
-          fi
           title="Steamer 2027 looks live: review the season flip"
           issue=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
           if [ -z "$issue" ]; then
