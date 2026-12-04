@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from scraper import season  # noqa: E402
 from scraper.fangraphs import fetch_projections  # noqa: E402
 
 # A draft class shows up in bulk only after its first full pro season: 30 of the
@@ -34,7 +35,15 @@ def verdict(rows: list[dict], draftee_ids: set) -> str:
     return "live" if _draftee_count(rows, draftee_ids) >= LIVE_MIN_ROWS else "not_live"
 
 
-def main() -> None:
+def check_2027_flip() -> str:
+    # The 2025 class and its 250-row threshold were checked for this flip only.
+    if (season.CONTEXT_SEASON, season.TARGET_SEASON) != (2026, 2026):
+        print(
+            "Skipping the 2026 to 2027 Steamer flip check "
+            f"(context={season.CONTEXT_SEASON}, target={season.TARGET_SEASON})."
+        )
+        return "skipped"
+
     with urlopen(DRAFT_URL, timeout=30) as response:
         draft = json.load(response)
     draftee_ids = {
@@ -45,10 +54,14 @@ def main() -> None:
     hitters = fetch_projections("steamer", "bat")
     pitchers = fetch_projections("steamer", "pit")
     rows = hitters + pitchers
-    result = verdict(rows, draftee_ids)
     print(f"Steamer hitter rows: {len(hitters)}")
     print(f"Steamer pitcher rows: {len(pitchers)}")
     print(f"2025 draftee rows: {_draftee_count(rows, draftee_ids)}")
+    return verdict(rows, draftee_ids)
+
+
+def main() -> None:
+    result = check_2027_flip()
     print(f"verdict={result}")
     if output_path := os.environ.get("GITHUB_OUTPUT"):
         with open(output_path, "a", encoding="utf-8") as output:
