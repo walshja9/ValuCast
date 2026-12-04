@@ -1074,9 +1074,9 @@ class TestCardIntelligenceUI(unittest.TestCase):
         ):
             response = self.client.get("/?mode=prospects&teams=4&pslots=1")
             self.assertEqual(response.status_code, 200)
-            self.assertIn(b'class="col-eta sortable"', response.data)
-            self.assertIn(b">2027</td>", response.data)
-            self.assertIn(b'colspan="9"', response.data)  # confidence + compare columns
+            self.assertIn(b'data-eta="2027"', response.data)
+            self.assertIn(b'ETA 2027', response.data)
+            self.assertIn(b'class="col-prospect-context" colspan="7"', response.data)
             self.assertIn(b'class="movers-strip"', response.data)
 
             htmx = self.client.get("/rankings?mode=prospects&teams=4&pslots=1")
@@ -1135,9 +1135,9 @@ class TestCardIntelligenceUI(unittest.TestCase):
         self.assertIn(b"20+ IP", response.data)
         self.assertNotIn(b"hitter pool", response.data)
 
-    def test_index_has_glass_toolbar_and_welcome_strip(self):
+    def test_index_has_board_toolbar_and_welcome_strip(self):
         response = self.client.get("/redraft")
-        self.assertIn(b'class="rank-toolbar rank-toolbar-redraft glass"', response.data)
+        self.assertIn(b'id="rank-toolbar" class="game-toolbar"', response.data)
         self.assertIn(b'class="welcome-strip glass"', response.data)
 
 

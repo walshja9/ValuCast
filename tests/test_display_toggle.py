@@ -14,7 +14,7 @@ class TestDisplayToggle(unittest.TestCase):
 
     def test_default_shows_projected_stats(self):
         html = self.client.get("/rankings").data.decode("utf-8")
-        self.assertRegex(html, r'col-cat[^>]*>\s*\.\d{3}\s*<')
+        self.assertRegex(html, r'<small>AVG</small>\.\d{3}</span>')
 
     def test_value_view_uses_value_headers(self):
         html = self.client.get("/rankings?display=values").data.decode("utf-8")

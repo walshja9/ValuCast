@@ -2,6 +2,8 @@
 import sys
 from html.parser import HTMLParser
 from pathlib import Path
+from types import SimpleNamespace
+from urllib.parse import urlsplit
 
 import pytest
 from jinja2 import ChainableUndefined, Environment, FileSystemLoader
@@ -11,19 +13,24 @@ ROOT = Path(__file__).resolve().parents[1]
 CATEGORIES = "R HR RBI SB AVG OPS SO K QS SV HLD ERA WHIP K/BB".split()
 
 
-def table_html(*, schema="1.1", preset=True, custom=False, mode="dd_dynasty", count=2):
+def table_html(*, schema="1.1", preset=True, custom=False, mode="dd_dynasty", count=2,
+               position="3B", stats=None, scores=None, tiers=None, cutoff_rank=1):
     env = Environment(loader=FileSystemLoader(ROOT / "templates"), undefined=ChainableUndefined)
+    from app import board_table
+    env.globals["board_table"] = board_table
     env.filters["format_stat"] = lambda value, category: value
     rows = [
-        dict(id=str(i), name=f"Example {i}", dynasty_rank=i, prospect_rank=i, dynasty_value=50,
-             tier=None, positions=["3B"], team="TBR", age=23, confidence={"level": "high"})
+        SimpleNamespace(id=str(i), name=f"Example {i}", dynasty_rank=i, prospect_rank=i, dynasty_value=50,
+             mlbam_id=None, metadata={}, is_prospect=False, z_scores={}, value=50,
+             tier=None, positions=[position], team="TBR", age=23, confidence={"level": "high"})
         for i in range(1, count + 1)
     ]
     return env.get_template("partials/rankings_table_dynasty.html").render(
         request=dict(endpoint="index"), mode=mode, dd_schema_version=schema, dd_rows=rows,
-        active_preset="5x5", preset_value_enabled=preset, custom_cats_active=custom, tiers={},
-        dynasty_dollars={}, now_dollars={}, cutoff_rank=1, dyn_stats_map={"1": {"HR": 42}},
-        dyn_stat_cats=CATEGORIES, watch_identity_for_row=lambda row: row["id"],
+        active_preset="5x5", preset_value_enabled=preset, custom_cats_active=custom, tiers=tiers or {},
+        dynasty_dollars={}, now_dollars={}, cutoff_rank=cutoff_rank, dyn_stats_map={"1": stats or {"HR": 42}},
+        dyn_z_map={"1": scores or {}},
+        dyn_stat_cats=CATEGORIES, watch_identity_for_row=lambda row: row.id,
         offseason_hold_note=lambda row: None, exceptionally_young_for_level=lambda age, level: False,
     )
 
@@ -38,7 +45,7 @@ class Columns(HTMLParser):
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
         if tag == "th":
-            self.headings.append(attrs.get("class", "").split()[0])
+            self.headings.extend([attrs.get("class", "").split()[0]] * int(attrs.get("colspan", 1)))
         if tag == "td" and "colspan" in attrs:
             self.spans.append(int(attrs["colspan"]))
         if tag == "a" and attrs.get("title"):
@@ -53,8 +60,8 @@ class Columns(HTMLParser):
 def test_detail_and_cutoff_span_visible_columns(schema, preset, custom, mode):
     columns = Columns()
     columns.feed(table_html(schema=schema, preset=preset, custom=custom, mode=mode))
-    expected = sum(not (preset and column == "col-fit") for column in columns.headings)
-    assert columns.spans == [expected, expected, expected]
+    expected = len(columns.headings)
+    assert columns.spans == [expected - 1, expected, expected - 1]
     assert all(link.startswith("/methodology#") for link in columns.help_links)
 
 
@@ -67,9 +74,11 @@ def test_desktop_grid_with_a_card_open():
         except playwright.Error as error:
             pytest.skip(f"Chromium unavailable: {error}")
         page = browser.new_page(viewport={"width": 1388, "height": 924})
+        table = table_html(count=3, tiers={"1": 1, "2": 1, "3": 2}, cutoff_rank=None)
         page.set_content('<html data-vc-shell data-vc-board="dynasty" data-vc-mobile-board>'
-                         '<main><section id="rankings-container">' + table_html() + '</section></main></html>')
-        for name in ("style.css", "site-theme.css", "dynasty-board.css"):
+                         '<main><form id="league-setup"><select id="board-sort"></select>'
+                         '<section id="rankings-container">' + table + '</section></form></main></html>')
+        for name in ("style.css", "site-theme.css", "dynasty-board.css", "board.css"):
             page.add_style_tag(path=str(ROOT / "static" / name))
         page.evaluate("""() => {
             const detail = document.querySelector('.detail-row');
@@ -84,29 +93,79 @@ def test_desktop_grid_with_a_card_open():
             const visible = [...head.cells].filter(c => c.offsetWidth);
             return {
                 headers: visible.every(c => getComputedStyle(c).whiteSpace === 'nowrap'),
-                cells: visible.every(c => equal(box(c).left, box(row.cells[c.cellIndex]).left)
-                                      && equal(box(c).right, box(row.cells[c.cellIndex]).right)),
+                cells: visible.every((c,i) => {
+                    const start = visible.slice(0,i).reduce((n,h) => n+h.colSpan, 0);
+                    return equal(box(c).left, box(row.cells[start]).left)
+                        && equal(box(c).right, box(row.cells[start + c.colSpan - 1]).right);
+                }),
                 player: equal(box(head.querySelector('.col-name button')).left,
                               box(row.querySelector('.player-name-link')).left),
                 rowVisible: box(row).top >= box(head).bottom-1,
-                span: table.querySelector('.detail-row td').colSpan === visible.length
+                span: table.querySelector('.detail-row td').colSpan + 1 === visible.reduce((n,h) => n+h.colSpan,0)
             };
         }""")
         assert all(geometry.values()), geometry
+        # Each tier spans a mix of collapsed zero-height rows and expanded cards.
+        # Sorting the paired rows must also rebuild the spans and leave ranks aligned.
+        source = (ROOT / "templates/index.html").read_text(encoding="utf-8")
+        page.add_script_tag(content=source[source.index("function refreshTierLabels"):source.index("function exportCsv")]
+                            + source[source.index("function pairedAppend"):source.index("function updateCategoryFit")])
+        for expected in (["1", "2", "3"], ["3", "2", "1"]):
+            page.locator("th.col-name button").click()
+            assert page.locator("tr.player-row").evaluate_all("rows => rows.map(r => r.dataset.playerId)") == expected
+            assert page.evaluate("""() => {
+                const rankX = document.querySelector('th.col-rank').getBoundingClientRect().x;
+                return [...document.querySelectorAll('tr.player-row')].every(row =>
+                    Math.abs(rankX - row.querySelector('.col-rank').getBoundingClientRect().x) < 1
+                    && row.nextElementSibling.id === 'detail-' + row.dataset.playerId);
+            }""")
         page.set_viewport_size({"width": 360, "height": 800})
-        assert page.locator(".dynasty-rankings > thead th:visible").count() == 4
+        assert page.locator(".dynasty-rankings > thead th:visible").count() == 0
         assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
         # Watchlist JS reveals the usable action after browser storage is available.
         page.locator(".player-row .watch-toggle").first.evaluate("button => button.hidden = false")
-        row = page.locator(".player-row").first
-        assert row.bounding_box()["height"] == 64
+        row = page.locator(".player-row").last
+        assert row.bounding_box()["height"] == 56
         row.locator(".detail-toggle").evaluate("button => button.setAttribute('aria-expanded','true')")
+        row.locator(".watch-toggle").evaluate("button => button.hidden = false")
         watch = row.locator(".watch-toggle").bounding_box()
         compare = row.locator(".compare-cb").bounding_box()
         assert row.bounding_box()["height"] <= 72
         assert min(watch["width"], watch["height"], compare["width"], compare["height"]) >= 44
         assert watch["y"] == compare["y"] and watch["x"] + watch["width"] <= compare["x"]
 
+        # Exercise the actual board chrome, including Filter-only controls, in both phone viewports.
+        from app import app
+        client = app.test_client()
+        phone = browser.new_page()
+
+        def serve_local(route):
+            url = urlsplit(route.request.url)
+            if url.hostname != "valucast.test":
+                return route.abort()
+            response = client.get(url.path + ("?" + url.query if url.query else ""))
+            route.fulfill(status=response.status_code, content_type=response.content_type, body=response.data)
+
+        phone.route("**/*", serve_local)
+        for width, height in ((390, 844), (360, 800)):
+            phone.set_viewport_size({"width": width, "height": height})
+            for horizon in ("dynasty", "prospects", "redraft"):
+                phone.goto(f"http://valucast.test/{horizon}")
+                phone.evaluate("document.fonts.ready")
+                rows = phone.locator(".game-board .player-row")
+                assert rows.first.bounding_box()["y"] <= 300
+                assert rows.evaluate_all("rows => rows.filter(r => r.getBoundingClientRect().bottom <= innerHeight).length") >= 9
+                assert phone.evaluate("document.documentElement.scrollWidth === innerWidth")
+                assert rows.first.locator(".player-name-link").is_visible()
+                assert rows.first.locator(".phone-stats").is_visible()
+                phone.locator("#board-filter").click()
+                assert phone.locator("#toolbar-secondary").is_visible()
+                assert phone.locator(".board-positions").is_visible()
+                assert phone.locator("#board-sort").is_visible()
+                assert phone.evaluate("document.documentElement.scrollWidth === innerWidth")
+                phone.locator("#board-filter").click()
+                phone.locator(".board-league").click()
+                assert phone.locator("#dynasty-league-editor" if horizon == "dynasty" else "#setup-panel").is_visible()
         browser.close()
 
 def test_one_filtered_player_has_a_singular_result_count():
@@ -114,3 +173,24 @@ def test_one_filtered_player_has_a_singular_result_count():
     assert "1 of 1 player<" in html
     assert '>1 player</span>' in html
     assert "1 players" not in html
+
+
+@pytest.mark.parametrize("category,raw,stat_z,card_value", [
+    ("SO", 160, 2.0, -2.0),
+    ("ERA", 2.65, -2.5, 2.5),
+])
+def test_board_category_tint_matches_card_value(category, raw, stat_z, card_value):
+    from app import _dynasty_category_card_items
+    from web.category_registry import _ALL_CATEGORIES
+    from league_values.models import PlayerPool
+
+    cat = _ALL_CATEGORIES[category]
+    player = SimpleNamespace(pool=PlayerPool.HITTER if category == "SO" else PlayerPool.STARTER, metadata={})
+    result = SimpleNamespace(player=player, raw_values={category: raw}, z_scores={category: card_value},
+                             category_values={category: card_value})
+    card = _dynasty_category_card_items({"dyn_result": result, "dyn_categories": [cat]})[0]
+    html = table_html(count=1, position="3B" if category == "SO" else "SP",
+                      stats=result.raw_values, scores={category: stat_z})
+    cell = html.split(f'data-stat="{category}"', 1)[1].split("</td>", 1)[0]
+    assert f'{card["z"]:+.2f} vs league average' in cell
+    assert f'--stat-tone:var(--{"hot" if card["value"] > 0 else "cold"})' in cell

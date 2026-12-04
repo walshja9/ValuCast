@@ -43,7 +43,8 @@ def test_old_snapshot_shows_date_and_age_instead_of_today_claim():
         response = site.app.test_client().get('/?mode=prospects')
         html = response.get_data(as_text=True)
         assert '21 days old' in html
-        assert old[:10] in html
+        day = site.date.fromisoformat(old)
+        assert f"Latest snapshot: <strong>{day:%b} {day.day}, {day.year}</strong>" in html
         assert "today's refresh hasn't published yet" not in html
         assert 'Daily refresh overdue. Latest snapshot:' in html
         assert 'Latest on ValuCast' not in html

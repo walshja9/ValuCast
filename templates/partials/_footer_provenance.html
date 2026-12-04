@@ -13,6 +13,7 @@
         Player values, rankings and auction prices are all built in-house by ValuCast.
     {% endif %}
     Data: {% if mode in ('dd_dynasty', 'prospects') %}Dynasty model + prospect feed - MLB stats from {% endif %}{% if source == 'valucast' %}ValuCast projections{% elif preseason %}FanGraphs Steamer {{ target_season }} full-season projections{% elif ros_retained %}Final {{ served_season }} MLB season totals{% else %}FanGraphs Steamer rest-of-season{% endif %} + MLB Stats API.
-    {% if as_of %}Updated {{ editorial_date(as_of) }} · {% endif %}<a href="/methodology">How ValuCast works</a>
+    {% if as_of %}Updated {{ editorial_date(as_of) }}{% endif %}
+    <a href="/methodology">How ValuCast works</a>
 </p>
 {% endif %}

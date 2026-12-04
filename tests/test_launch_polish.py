@@ -30,9 +30,8 @@ class TestLaunchPolish(unittest.TestCase):
         self.assertIn(f'<meta property="og:description" content="{description}">', html)
         self.assertIn(f'<meta name="twitter:description" content="{description}">', html)
 
-        heading = re.search(r'<header class="secondary-board-heading vc-page-heading">(.*?)</header>', html, re.S).group(1)
-        self.assertIn('<h1><span class="board-wide">Prospect rankings</span>', heading)
-        self.assertIn('<span class="board-phone">Prospect board', heading)
+        heading = re.search(r'<div id="rank-toolbar" class="game-toolbar">(.*?)</div>', html, re.S).group(1)
+        self.assertEqual(heading.count("<h1>Prospects</h1>"), 1)
         self.assertIn('id="secondary-board-date"', heading)
         self.assertNotIn('aria-label="Prospect tools"', html)
 
@@ -65,8 +64,8 @@ class TestLaunchPolish(unittest.TestCase):
         self.assertIn('href="/methodology">How ValuCast works</a>', html)
         self.assertNotIn('href="/receipts"', html)
 
-        css = self.html("/static/secondary-boards.css")
-        heading_rules = re.findall(r"\.secondary-board-heading\s*\{([^}]*)\}", css)
+        css = self.html("/static/board.css")
+        heading_rules = re.findall(r"\.game-toolbar h1\s*\{([^}]*)\}", css)
         self.assertTrue(heading_rules)
         self.assertTrue(all("min-height:" not in rules for rules in heading_rules))
 
@@ -86,7 +85,10 @@ class TestLaunchPolish(unittest.TestCase):
         font = app_module._graphic_font(22)
         gap = font.getlength("A A") - font.getlength("AA")
 
-        self.assertGreaterEqual(gap, 8)
+        # Archivo's native word space is about .22 em at body width.
+        self.assertEqual(font.getname()[0], "Archivo")
+        self.assertGreaterEqual(gap, .20 * font.size)
+        self.assertAlmostEqual(gap, font.getlength(" "), delta=.5)
 
     def test_welcome_strip_only_renders_on_redraft(self):
         html = self.html("/redraft")
@@ -118,7 +120,7 @@ class TestLaunchPolish(unittest.TestCase):
         with patch.object(app_module, "_inhouse_source_current", return_value=True):
             html = self.html("/redraft")
         self.assertIn(
-            '<button type="button" class="toolbar-filters-btn" aria-expanded="false" '
+            '<button type="button" id="board-filter" class="toolbar-filters-btn" aria-expanded="false" '
             'aria-controls="toolbar-secondary" onclick="toggleToolbarFilters(this)">'
             "Filter</button>",
             html,
@@ -128,10 +130,11 @@ class TestLaunchPolish(unittest.TestCase):
 
         form = html[html.index('<form id="league-setup"'):html.index("</form>")]
         secondary = re.search(r'<div id="toolbar-secondary" class="toolbar-secondary">(.*?)</details>\s*</div>', form, re.S).group(1)
-        for marker in ('name="source"', 'name="pool"', 'name="position"', 'name="display"', "Export CSV", "Share graphic"):
+        for marker in ('name="source"', 'name="display"', "Export CSV", "Share graphic"):
             self.assertIn(marker, secondary)
         primary = form[:form.index('<div id="toolbar-secondary"')]
-        self.assertRegex(primary, r'<button[^>]+aria-controls="setup-panel"[^>]*>League settings</button>')
+        for marker in ('name="pool"', 'name="position"', 'class="board-league"', 'aria-controls="setup-panel"'):
+            self.assertIn(marker, primary)
         self.assertIn('id="setup-panel" class="setup-panel collapsed', form)
 
     def test_mobile_disclosure_renders_on_all_board_horizons(self):
@@ -142,10 +145,10 @@ class TestLaunchPolish(unittest.TestCase):
             self.assertIn('id="toolbar-secondary"', html)
 
     def test_secondary_board_filter_disclosure_at_phone_and_desktop_widths(self):
-        css = self.html("/static/secondary-boards.css")
-        self.assertRegex(css, r"\.secondary-board \.rank-toolbar \.toolbar-secondary:not\(\.open\) \{ display: none;")
-        self.assertRegex(css, r"\.secondary-board \.rank-toolbar \.toolbar-secondary\.open \{ display: flex;")
-        self.assertRegex(css, r"\.secondary-board \.board-control-row \.toolbar-filters-btn \{\s*display: inline-flex;")
+        css = self.html("/static/board.css")
+        self.assertRegex(css, r"#league-setup #toolbar-secondary:not\(\.open\) \{ display: none;")
+        self.assertRegex(css, r"#league-setup #toolbar-secondary\.open \{ display: flex;")
+        self.assertRegex(css, r"\.game-toolbar \.toolbar-filters-btn \{\s*display: inline-flex;")
         self.assertIn("@media (max-width: 640px)", css)
 
     def test_dynasty_rankings_replace_url_keeps_league_settings(self):
@@ -178,29 +181,26 @@ class TestLaunchPolish(unittest.TestCase):
         self.assertNotIn('class="customize-toggle primary-action"', prospects)
         self.assertNotIn('class="toolbar-how-link"', prospects)
 
-    def test_empty_category_dashes_use_dimmed_na_class(self):
-        html = self.html("/?pool=pitcher")
-        self.assertIn('class="col-cat na"', html)
-        css = self.html("/static/style.css")
-        self.assertIn(".rankings-table td.col-cat.na { opacity: .35; }", css)
+    def test_empty_category_cells_keep_their_label_and_border(self):
+        html = self.html("/dynasty?pool=pitcher")
+        self.assertIn('data-sort-field="stat-ERA"', html)
+        self.assertIn('data-sort-field="stat-WHIP"', html)
+        self.assertNotIn('data-sort-field="stat-HR"', html)
+        css = self.html("/static/board.css")
+        self.assertRegex(css, r'tr\.player-row > td\s*\{[^}]*border-bottom: 1px solid var\(--line\)')
+        self.assertNotRegex(css, r"\.col-cat\.na\s*\{[^}]*\bopacity\s*:")
 
     def test_mobile_cards_surface_compact_stat_strip(self):
-        html = self.html("/?pool=hitter")
-        rows = re.findall(r'<tr class="player-row.*?</tr>', html, re.S)
-        self.assertGreater(len(rows), 0)
-        strip = re.search(r'<div class="mobile-stat-strip".*?</div>', rows[0], re.S)
-
-        self.assertIsNotNone(strip)
-        self.assertGreaterEqual(strip.group(0).count('class="mobile-stat '), 3)
-        self.assertLessEqual(strip.group(0).count('class="mobile-stat '), 4)
-        self.assertIn("mobile-stat-label", strip.group(0))
-        self.assertIn("mobile-stat-value", strip.group(0))
-
-        css = self.html("/static/style.css")
-        self.assertIn(".mobile-stat-strip { display: none; }", css)
-        self.assertIn("padding: 0.55rem 0.65rem", css)
-        self.assertIn("display: inline-flex", css)
-        self.assertIn("flex-wrap: wrap", css)
+        for pool, categories in (('hitter', ('HR','SB','OPS')), ('pitcher', ('K','ERA','WHIP'))):
+            html = self.html('/dynasty?pool=' + pool)
+            rows = re.findall(r'<tr class="player-row.*?</tr>', html, re.S)
+            row = next(row for row in rows if 'class="two-way-label"' not in row)
+            strip = re.search(r'<span class="phone-stats">(.*?)</span>', row, re.S).group(1)
+            self.assertEqual(re.findall(r'</b> ([A-Z]+)', strip), list(categories))
+            self.assertEqual(strip.count('<b>'), 3)
+        css = self.html("/static/board.css")
+        self.assertIn('.phone-meta,.phone-stats) { display: none; }', css)
+        self.assertIn('.phone-meta,.phone-stats) { display: block; }', css)
 
     def test_small_phone_breakpoint_tightens_dense_surfaces(self):
         css = self.html("/static/style.css")

@@ -1,3 +1,4 @@
+{% from "partials/_mlb_images.html" import team_logo %}
 {% if watch_rows %}
 {% if watch_rows | selectattr("is_prospect") | list %}{% include "partials/_prospect_notice.html" %}{% endif %}
 <div class="my-players-card glass">
@@ -14,7 +15,7 @@
                 {% elif row.name %}<strong>{{ row.name }}</strong>
                 {% else %}<strong>Player no longer available</strong>{% endif %}
                 {% if row.is_prospect %}{% include "partials/_prospect_tag.html" %}{% endif %}
-                {% if row.team or row.positions %}<span>{{ row.team or '—' }} · {{ row.positions or '—' }}</span>{% endif %}
+                {% if row.team or row.positions %}<span>{% if row.team %}{{ team_logo(row.team) }} {% endif %}{{ row.team or '—' }} · {{ row.positions or '—' }}</span>{% endif %}
                 {% if row.status_label %}<span class="my-player-status">{{ row.status_label }}</span>{% endif %}
                 {% if row.movement_label %}<span class="my-player-movement">{{ row.movement_label }}</span>{% endif %}
             </div>

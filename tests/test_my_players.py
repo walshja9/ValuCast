@@ -222,6 +222,11 @@ def test_watch_controls_reject_malformed_feed_identities():
     assert app_module._watch_identity_for_row(bad_row) is None
 
 
+def test_combined_two_way_row_has_one_resolvable_watch_key():
+    row = SimpleNamespace(mlbam_id=660271, role="two_way")
+    assert app_module._watch_identity_for_row(row) == "660271_hitter"
+
+
 def test_hitter_and_pitcher_roles_do_not_collapse_in_partial():
     response = app_module.app.test_client().get(
         "/my-players",
@@ -239,30 +244,27 @@ def test_hitter_and_pitcher_roles_do_not_collapse_in_partial():
     assert 'data-watch-key="9999999999_pitcher"' in body
 
 
-def test_index_places_hidden_live_panel_immediately_before_rankings():
+def test_index_links_to_hidden_live_panel_after_rankings():
     source = (Path(__file__).parent.parent / "templates" / "index.html").read_text(
         encoding="utf-8"
     )
     panel = '<section id="my-players" class="my-players" aria-live="polite" hidden></section>'
 
     assert panel in source
-    assert source.index(panel) < source.index('<div id="rankings-container"')
-    assert not source[source.index(panel) + len(panel):source.index('<div id="rankings-container"')].strip()
+    assert source.index(panel) > source.index('<div id="rankings-container"')
+    partials = Path(__file__).parent.parent / "templates" / "partials"
+    for name in ("rankings_table.html", "rankings_table_dynasty.html"):
+        table = (partials / name).read_text(encoding="utf-8")
+        assert 'href="#my-players"' in table
+        assert '{% include "partials/_board_table.html" %}' in table
 
 
-def test_board_templates_expose_dormant_watch_buttons_beside_names():
-    root = Path(__file__).parent.parent / "templates" / "partials"
-    redraft = (root / "rankings_table.html").read_text(encoding="utf-8")
-    dynasty = (root / "rankings_table_dynasty.html").read_text(encoding="utf-8")
-
-    for source in (redraft, dynasty):
-        assert 'class="watch-toggle"' in source
-        assert 'data-watch-key="{{ watch_key }}"' in source
-        assert 'aria-pressed="false"' in source
-        assert "Follow" in source
-        assert " hidden" in source
-    assert redraft.index('class="watch-toggle"') < redraft.index("mobile-stat-strip")
-    assert dynasty.index('class="watch-toggle"') < dynasty.index("mobile-stat-strip")
+def test_board_template_exposes_dormant_watch_buttons_before_names():
+    table = (Path(__file__).parent.parent / "templates/partials/_board_table.html").read_text(encoding="utf-8")
+    star = table.split('<button type="button" class="watch-toggle"', 1)[1].split('>', 1)[0]
+    for field in ('data-watch-key="{{ watch_key }}"', 'aria-pressed="false"', 'aria-label="Follow', ' hidden'):
+        assert field in star
+    assert table.index('class="watch-toggle"') < table.index('class="player-name-link"')
 
 
 def test_base_loads_watchlist_controller_and_controller_contract_is_fail_soft():

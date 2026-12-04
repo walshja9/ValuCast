@@ -221,7 +221,7 @@ class TestDynastyCategories(_RealAppCase):
     def test_default_board_has_no_now_column(self):
         html = self.client.get("/?mode=dd_dynasty").data.decode("utf-8")
         self.assertNotIn("col-now-dollar", html)
-        self.assertIn('id="dynasty-scoring-label">Standard 5×5</span>', html)
+        self.assertRegex(html, r'id="board-league-summary"[^>]*>[^<]*Standard 5×5</span>')
         self.assertIn('<option value="5x5" selected>', html)
 
     def test_default_dynasty_categories_are_not_redraft_5x5(self):
@@ -313,7 +313,7 @@ class TestDynastyCategories(_RealAppCase):
         self.assertIn("rank_by=now", push)
 
     def breakdown_labels(self, html):
-        table = html.split("<h4>Category Breakdown", 1)[1].split("</table>", 1)[0]
+        table = html.split("<h4>Where the value comes from", 1)[1].split("</table>", 1)[0]
         return re.findall(r"<tr>\s*<td>([^<]+)</td>", table)
 
     def test_dynasty_detail_uses_active_category_state(self):
@@ -381,14 +381,14 @@ class TestDynastyCategories(_RealAppCase):
 
 
 class TestGlassAndMap(_RealAppCase):
-    def test_ambient_layer_and_glass_tokens_in_stylesheet(self):
+    def test_page_and_toolbar_share_the_palette_background(self):
         css = (Path(app_module.__file__).parent / "static" / "style.css").read_text(
             encoding="utf-8")
-        self.assertIn("body::before", css)
-        self.assertIn("body::after", css)
-        self.assertIn("radial-gradient", css)
+        self.assertRegex(css, r"(?m)^body\s*\{[^}]*background: var\(--bg\)")
+        self.assertNotIn("body::after", css)
+        self.assertRegex(css, r"\.rank-toolbar\.glass\s*\{[^}]*background: var\(--bg\)")
         self.assertIn("blur(28px) saturate(185%)", css)
-        self.assertIn("ambient-drift", css)
+        self.assertNotIn("ambient-drift", css)
 
     def test_map_payload_drops_rows_missing_age_or_value(self):
         class _Row:

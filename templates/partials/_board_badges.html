@@ -1,0 +1,32 @@
+{% set hold_note = offseason_hold_note(row) %}
+{% if hold_note %}<span class="no-ros-badge" title="{{ hold_note }}">Injury hold</span>{% endif %}
+{% if mode == 'prospects' %}
+<span class="pos-rank">#{{ row.dynasty_rank }} overall</span>
+{% elif row.is_prospect and row.prospect_rank %}
+<span class="prospect-rank-badge">P#{{ row.prospect_rank }}</span>
+{% endif %}
+{% if mode == 'prospects' and row.why_rank_chips %}
+<span class="why-rank-chips" aria-label="Why this prospect ranks here">
+    {% for chip in row.why_rank_chips %}
+    <span class="sample-risk-badge rank-context {{ chip.kind }}" title="{{ chip.title }}">{{ chip.label }}</span>
+    {% endfor %}
+</span>
+{% endif %}
+{% set cu = call_up_by_id.get(row.id) if call_up_by_id else None %}
+{% if cu %}
+<span class="callup-chip" title="On an MLB active roster ({{ cu.mlb_team or 'MLB' }}) -- stays ranked until he crosses the rookie limits (130 AB / 50 IP), then graduates off the board">Called up{% if cu.mlb_team %} · {{ cu.mlb_team }}{% endif %}</span>
+{% elif row.active_mlb_callup %}
+<span class="callup-chip" title="On an MLB active roster but still rookie-eligible -- he stays ranked until he crosses the rookie limits (130 AB / 50 IP), then graduates off the board">In MLB · rookie-eligible</span>
+{% elif mode == 'prospects' and mlb_debut_by_id and mlb_debut_by_id.get(row.id) %}
+<span class="callup-chip" title="Already logged MLB time on a prior call-up, since optioned back down -- still rookie-eligible under MLB's service-time rule">MLB taste · {{ mlb_debut_by_id.get(row.id) }}</span>
+{% endif %}
+{% set mo = momentum_by_id.get(row.id) if momentum_by_id else None %}
+{% if mo and mo.momentum_label in ['Heating Up', 'Cooling Off'] %}
+<span class="momentum-chip {{ 'heating' if mo.momentum_label == 'Heating Up' else 'cooling' }}" title="Recent {{ mo.window_days or 30 }}-day MiLB form vs season line">{{ '▲' if mo.momentum_label == 'Heating Up' else '▼' }} {{ mo.momentum_label }}</span>
+{% endif %}
+{% if mode == 'prospects' and row.graduation_context_label %}
+<span class="sample-risk-badge rank-context graduation" title="{{ row.graduation_context_note or 'Near MLB rookie-limit graduation.' }}">{{ row.graduation_context_label }}</span>
+{% endif %}
+{% if mode == 'prospects' and exceptionally_young_for_level(row.age, row.level) %}
+<span class="sample-risk-badge rank-context positive" title="{{ row.age }} at {{ row.level }} — a full year inside the young-for-level line. Age vs level is one of the most durable prospect signals.">Young for {{ row.level }}</span>
+{% endif %}

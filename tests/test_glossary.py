@@ -118,7 +118,7 @@ def test_methodology_and_player_help_links_resolve(monkeypatch):
     )
     methodology = client.get("/methodology").data.decode()
     assert "methodology-principle" in methodology
-    assert "2026-07-10" in methodology and "Example methodology revision" in methodology
+    assert "Jul 10, 2026" in methodology and "Example methodology revision" in methodology
     assert "max_tokens" not in methodology
     assert 'href="/glossary' not in methodology
     assert 'href="/methodology/glossary' not in methodology
@@ -128,11 +128,15 @@ def test_methodology_and_player_help_links_resolve(monkeypatch):
         positions=("SS",), team="TST", age=20, dynasty_rank=12, dynasty_value=51.0,
         status="minors", mlbam_id="900010", prospect_rank=5, level="AA",
     )
-    monkeypatch.setattr(app_module, "dd_store", SimpleNamespace(is_available=True))
+    monkeypatch.setattr(app_module, "dd_store", SimpleNamespace(
+        is_available=True, generated_at="glossary-fixture", schema_version="1.1",
+        get_all=lambda: [prospect], filter=lambda **_: [prospect],
+    ))
     monkeypatch.setattr(
         app_module, "_build_dynasty_player_detail_context",
         lambda player_id, args, *, prospect_score_mode: (
-            {"row": prospect} if player_id == prospect.id and prospect_score_mode else None
+            {"row": prospect, "active_preset": None, "headline_value": prospect.dynasty_value,
+             "prospect_score_mode": True} if player_id == prospect.id and prospect_score_mode else None
         ),
     )
     response = client.get(

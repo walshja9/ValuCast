@@ -54,7 +54,7 @@ def test_html_hx_and_card_keep_zero_walk_category_contribution(board):
     response = client.get("/rankings", query_string=args(display="values", search="Invented A"), headers={"HX-Request": "true"})
     assert response.status_code == 200
     html = response.get_data(as_text=True)
-    assert 'class="mobile-stat-label">K_BB</span>' in html
+    assert '<small>K/BB value</small>' in html
     assert 'col-cat val-pos' in html
     context, status = app_module._build_redraft_player_card_context("a", args())
     assert status == 200
@@ -71,7 +71,7 @@ def test_detail_projection_actual_ros_never_display_zero_for_undefined_ratio(boa
     html = response.get_data(as_text=True)
     from re import findall
     from html import unescape
-    values = findall(r'<span class="stat-label">K_BB</span>\s*<span class="stat-value">\s*([^<]+)', html)
+    values = findall(r'<td data-stat="K_BB">([^<]+)</td>', html)
     assert [unescape(v.strip()) for v in values] == ["—", "—", "—"]
     assert '<td>K/BB</td>' in html
 
@@ -127,7 +127,7 @@ def test_dynasty_detail_category_and_all_stat_grids_use_count_ratio(board):
                 dyn_categories=context["active_categories"], mlb_stats=stats, mlb_stats_actual=stats,
                 mlb_stats_ros=stats, spark=None)
     assert '<td>K/BB</td>' in html
-    values = findall(r'<span class="stat-label">K_BB</span>\s*<span class="stat-value">\s*([^<]+)', html)
+    values = findall(r'<td data-stat="K_BB">([^<]+)</td>', html)
     assert [unescape(v.strip()) for v in values] == ["—", "—", "—"]
 
 

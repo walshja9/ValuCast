@@ -1,0 +1,24 @@
+{% macro tiles(rank, position, position_rank, dollars) %}
+<dl class="card-rank-tiles">
+    <div><dt>Overall</dt><dd>{{ '#' ~ rank if rank else '—' }}</dd></div>
+    <div><dt>{{ position or 'Position' }} rank</dt><dd>{{ '#' ~ position_rank if position_rank else '—' }}</dd></div>
+    <div><dt>Auction</dt><dd>{{ '$' ~ (dollars|round|int) if dollars is number else '—' }}</dd></div>
+</dl>
+{% endmacro %}
+
+{% macro actions(id, name, watch_key, board_url, inline) %}
+{% if inline %}<button type="button" class="card-compare" data-compare-id="{{ id }}" aria-pressed="false" aria-label="Compare {{ name }}" onclick="pickCardForCompare(this.dataset.compareId, this)">Compare</button>
+{% elif board_url %}<a class="card-compare" href="{{ board_url }}#compare={{ id|urlencode }}">Compare</a>{% endif %}
+{% if watch_key %}<button type="button" class="watch-toggle card-watch" data-watch-key="{{ watch_key }}" data-watch-name="{{ name }}" data-metric="watch_player" aria-pressed="false" hidden>Watch</button>{% endif %}
+{% endmacro %}
+
+{% macro neighbors(rows, query) %}
+{% if rows %}
+<section class="detail-section card-neighbors">
+    <h4>Nearest by value</h4>
+    {% for neighbor in rows %}
+    <a href="/player/{{ neighbor.id|urlencode }}?{{ query }}"><span>{{ neighbor.rank }}</span><span>{{ neighbor.name }}</span><strong>{{ '%.1f'|format(neighbor.value) if neighbor.value is number else '—' }}</strong></a>
+    {% endfor %}
+</section>
+{% endif %}
+{% endmacro %}

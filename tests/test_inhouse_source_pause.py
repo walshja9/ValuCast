@@ -34,7 +34,7 @@ def current(monkeypatch):
 
 
 def first_player_id(html):
-    return re.search(r"toggleDetail\('([^']+)', this\)", html).group(1)
+    return re.search(r'<tr\b[^>]*\bdata-player-id="([^"]+)"', html).group(1)
 
 
 def test_helpers_follow_the_season_context(monkeypatch):

@@ -3,10 +3,9 @@
 {% block content %}
 <article class="player-page" aria-label="{{ player_name }} player card">
     <a class="board-return-link" href="{{ board_return_url }}">← Back to {{ horizon|title }} rankings</a>
-    {% if horizon == 'dynasty' and headline_rank is defined and headline_rank is not none %}
-    <p class="player-page-rank">{{ preset_label or 'Standard 5×5' }} dynasty rank <strong>#{{ headline_rank }}</strong></p>
-    {% endif %}
-    {% set player_heading = 'h1' %}
-    {% include card_template %}
+    <div class="player-page-card">
+        {% set player_heading = 'h1' %}
+        {% include card_template %}
+    </div>
 </article>
 {% endblock %}
