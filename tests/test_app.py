@@ -691,16 +691,20 @@ class TestDynastyMode(unittest.TestCase):
         if not dd_store.is_available:
             self.skipTest("DD feed not available")
         for label, phase, target, year in valued_age_years():
-            header = (
-                '<button type="button" class="sort-btn" '
-                f'title="Age on the board date. MLB values use age on June 30, {year}." '
-                'onclick="sortTable(4)">Age</button>'
-            )
             with published_phase(phase, target):
                 for mode in ("dd_dynasty", "prospects"):
                     with self.subTest(phase=label, mode=mode):
                         html = self.client.get(f"/rankings?mode={mode}").data.decode("utf-8")
-                        self.assertIn(header, html)
+                        row = re.search(r'<tr class="player-row\b[^"]*"[^>]*>(.*?)</tr>', html, re.S)
+                        self.assertIsNotNone(row)
+                        columns = re.findall(r'<td class="(col-[\w-]+)', row[1])
+                        age_column = columns.index("col-age")
+                        self.assertIn(
+                            '<button type="button" class="sort-btn" '
+                            f'title="Age on the board date. MLB values use age on June 30, {year}." '
+                            f'onclick="sortTable({age_column})">Age</button>',
+                            html,
+                        )
 
     def test_dynasty_compare_age_label_states_the_basis(self):
         # V9: MLB dynasty values use the June 30 seasonal age.
@@ -766,7 +770,9 @@ class TestDynastyMode(unittest.TestCase):
         if not dd_store.is_available:
             self.skipTest("DD feed not available")
         response = self.client.get("/?mode=prospects")
-        self.assertIn(b"P#", response.data)
+        html = response.get_data(as_text=True)
+        self.assertLess(html.index('aria-label="Order by scouting rank"'),
+                        html.index('aria-label="Order by 5×5 fantasy rank"'))
 
     def test_prospects_count_copy(self):
         from app import dd_store

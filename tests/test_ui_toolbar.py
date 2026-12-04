@@ -67,7 +67,7 @@ class TestToolbar(unittest.TestCase):
 
     def test_prospects_debut_filter_hides_and_isolates_debuted_players(self):
         # Put recorded MLB service on both sides of the unfiltered limit.
-        rows = app_module._prospect_rows(limit=None)
+        rows = app_module._prospect_rows(limit=None, scouting=True)
         self.assertGreater(len(rows), 201)
         inside = next(row for row in rows[:200] if row.mlbam_id not in (None, ""))
         refill = rows[200]

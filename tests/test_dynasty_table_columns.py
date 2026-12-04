@@ -11,16 +11,19 @@ ROOT = Path(__file__).resolve().parents[1]
 CATEGORIES = "R HR RBI SB AVG OPS SO K QS SV HLD ERA WHIP K/BB".split()
 
 
-def table_html(*, schema="1.1", preset=True, custom=False, mode="dd_dynasty", count=2):
+def table_html(*, schema="1.1", preset=True, custom=False, mode="dd_dynasty", count=2,
+               prospect_order="default"):
     env = Environment(loader=FileSystemLoader(ROOT / "templates"), undefined=ChainableUndefined)
     env.filters["format_stat"] = lambda value, category: value
     rows = [
         dict(id=str(i), name=f"Example {i}", dynasty_rank=i, prospect_rank=i, dynasty_value=50,
+             fantasy_prospect_rank=i, scouting_rank=i,
              tier=None, positions=["3B"], team="TBR", age=23, confidence={"level": "high"})
         for i in range(1, count + 1)
     ]
     return env.get_template("partials/rankings_table_dynasty.html").render(
         request=dict(endpoint="index"), mode=mode, dd_schema_version=schema, dd_rows=rows,
+        prospect_rank_by=prospect_order,
         active_preset="5x5", preset_value_enabled=preset, custom_cats_active=custom, tiers={},
         dynasty_dollars={}, now_dollars={}, cutoff_rank=1, dyn_stats_map={"1": {"HR": 42}},
         dyn_stat_cats=CATEGORIES, watch_identity_for_row=lambda row: row["id"],
@@ -52,10 +55,17 @@ class Columns(HTMLParser):
 ])
 def test_detail_and_cutoff_span_visible_columns(schema, preset, custom, mode):
     columns = Columns()
-    columns.feed(table_html(schema=schema, preset=preset, custom=custom, mode=mode))
+    columns.feed(table_html(schema=schema, preset=preset, custom=custom, mode=mode,
+                            prospect_order="fantasy" if mode == "prospects" else "default"))
     expected = sum(not (preset and column == "col-fit") for column in columns.headings)
     assert columns.spans == [expected, expected, expected]
     assert all(link.startswith("/methodology#") for link in columns.help_links)
+
+
+def test_scouting_rows_span_both_ranks_without_a_fantasy_cutoff():
+    columns = Columns()
+    columns.feed(table_html(mode="prospects"))
+    assert columns.spans == [len(columns.headings)] * 2
 
 
 def test_desktop_grid_with_a_card_open():

@@ -1076,7 +1076,8 @@ class TestCardIntelligenceUI(unittest.TestCase):
             self.assertEqual(response.status_code, 200)
             self.assertIn(b'class="col-eta sortable"', response.data)
             self.assertIn(b">2027</td>", response.data)
-            self.assertIn(b'colspan="9"', response.data)  # confidence + compare columns
+            self.assertIn(b'colspan="10"', response.data)  # both ranks, confidence and compare
+            self.assertNotIn(b'class="cutoff-row"', response.data)
             self.assertIn(b'class="movers-strip"', response.data)
 
             htmx = self.client.get("/rankings?mode=prospects&teams=4&pslots=1")

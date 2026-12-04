@@ -10071,11 +10071,11 @@ def export_csv():
         writer = csv.writer(output)
         header = ["Overall Dynasty Rank", "Player", "Type", "Positions", "Team",
                   "Age", "Dynasty Value", "Dynasty $", "Confidence Level",
-                  "5×5 fantasy rank" if mode == "prospects" else "Prospect Rank", "Level", "ETA",
+                  "Prospect Rank", "Level", "ETA",
                   "Board Rank", "MLBAM ID", "Role", "As Of", "Publication Status",
                   "Publication Note", "League Rank", "Valued Age"]
         if mode == "prospects":
-            header += ["Scouting score", "Scouting rank", "Draft estimate rank"]
+            header += ["Scouting score", "Scouting rank", "Draft estimate rank", "5×5 fantasy rank"]
         writer.writerow(header)
         for board_rank, row in enumerate(rows, 1):
             confidence = row.confidence or {}
@@ -10090,7 +10090,7 @@ def export_csv():
                 value,
                 dynasty_dollars.get(row.id, 0),
                 confidence.get("level", ""),
-                (getattr(row, "fantasy_prospect_rank", None) if mode == "prospects" else row.prospect_rank) or "", row.level or "",
+                row.prospect_rank or "", row.level or "",
                 (row.eta_display or "") if row.is_prospect else "",
                 board_rank, row.mlbam_id or "", row.role or "", dd_store.generated_at or "",
                 publication_status if row.is_prospect else "",
@@ -10103,6 +10103,7 @@ def export_csv():
                     getattr(row, "prospect_score", None),
                     getattr(row, "scouting_rank", None),
                     getattr(row, "draft_estimate_rank", None),
+                    getattr(row, "fantasy_prospect_rank", None),
                 ]
             writer.writerow(csv_row)
 

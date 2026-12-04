@@ -344,7 +344,9 @@ class TestProspectDynastyValueBoard(unittest.TestCase):
         row = self.rows[0]
         self.assertEqual(row.prospect_score, 70.0)
         self.assertEqual(replace(row, context={"prospect_model_score": 0.0}).prospect_score, 0.0)
-        self.assertEqual(replace(row, context={}).prospect_score, row.value)
+        self.assertIsNone(replace(row, context={}).prospect_score)
+        legacy = replace(row, context={}, value_source="prospect_model_v0_6")
+        self.assertEqual(legacy.prospect_score, legacy.value)
 
     def test_prospect_order_and_rank_band_tiers_use_published_value_order(self):
         # AUDIT: model order bat/arm -> published P# arm/bat (47.93 > 43.21).
@@ -539,6 +541,8 @@ class TestProspectExportParity(unittest.TestCase):
         rows = list(csv.DictReader(io.StringIO(response.get_data(as_text=True))))
         self.assertEqual([row["Player"] for row in rows], ["Gamma", "Beta"])
         self.assertEqual([row["Prospect Rank"] for row in rows], ["3", "2"])
+        self.assertEqual([row["5×5 fantasy rank"] for row in rows], ["3", "2"])
+        self.assertEqual([row["Scouting rank"] for row in rows], ["", ""])
         self.assertEqual([row["League Rank"] for row in rows], ["1", "2"])
 
 

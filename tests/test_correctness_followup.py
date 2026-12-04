@@ -52,7 +52,9 @@ class TestCorrectnessFollowup(unittest.TestCase):
         from app import dd_store
         if not dd_store.is_available:
             self.skipTest("DD feed unavailable")
-        html = self.client.get("/rankings?mode=prospects").data.decode("utf-8")
+        scouting = self.client.get("/rankings?mode=prospects").get_data(as_text=True)
+        self.assertNotIn('class="tier-badge"', scouting)
+        html = self.client.get("/rankings?mode=prospects&rank_by=fantasy").get_data(as_text=True)
         tiers = set(re.findall(r'tier-badge[^>]*>T(\d+)', html))
         self.assertGreaterEqual(len(tiers), 4, f"prospect tiers collapsed: {sorted(tiers)}")
 

@@ -102,6 +102,17 @@ def test_historical_scouting_value_keeps_an_explicit_separate_5x5_value():
     assert row.prospect_fantasy_value == 0
 
 
+def test_early_snapshot_csv_keeps_original_rank_and_leaves_fantasy_units_blank(board):
+    legacy = PublicSnapshotRow.from_snapshot({
+        **prospect(14, "North Leader", 12).metadata, "value_source": "prospect_model_v0_6",
+    })
+    site.dd_store._rows = [legacy]
+    response = board.get("/export?mode=prospects")
+    [row] = csv.DictReader(io.StringIO(response.get_data(as_text=True)))
+    assert row["Prospect Rank"] == row["Scouting rank"] == "12"
+    assert row["5×5 fantasy rank"] == row["Dynasty Value"] == ""
+
+
 def test_draft_only_source_with_missing_estimate_does_not_publish_a_model_score():
     row = PublicSnapshotRow.from_snapshot({
         **prospect(14, "North Estimate", 12, prospect_model_rank=40, prospect_model_score=60).metadata,
