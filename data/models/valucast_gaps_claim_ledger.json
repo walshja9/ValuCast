@@ -3559,10 +3559,12 @@
       "claim_date": "2026-11-13",
       "claim_divergence": 146,
       "claim_valucast_rank": 147,
+      "consensus_move_spots": -93,
       "identity_key": "800624_pitcher",
       "mlbam_id": "800624",
       "name": "Ben Jacobs",
-      "outcome": "open",
+      "outcome": "resolved_by_consensus_move",
+      "resolved_date": "2026-12-04",
       "role": "pitcher",
       "side": "higher",
       "team": "DET"
@@ -7861,6 +7863,19 @@
       "role": "hitter",
       "side": "lower",
       "team": "HOU"
+    },
+    {
+      "claim_consensus_rank": 64,
+      "claim_date": "2026-12-04",
+      "claim_divergence": -139,
+      "claim_valucast_rank": 203,
+      "identity_key": "828076_hitter",
+      "mlbam_id": "828076",
+      "name": "Dax Kilby",
+      "outcome": "open",
+      "role": "hitter",
+      "side": "lower",
+      "team": "NYY"
     }
   ],
   "dials": {
@@ -7869,7 +7884,7 @@
     "launch_date": "2026-06-16",
     "model_move_floor_spots": 10
   },
-  "generated_at": "2026-12-03T12:32:41.904763+00:00",
+  "generated_at": "2026-12-04T12:23:59.302904+00:00",
   "generated_by": "valucast",
   "signal_name": "ValuCast Gaps Claim Ledger",
   "signal_version": "0.1.0",
@@ -7890,19 +7905,19 @@
     "expiry_days": 60,
     "higher": {
       "expired_unresolved": 50,
-      "open": 8,
+      "open": 7,
       "resolved_by_callup": 10,
-      "resolved_by_consensus_move": 48,
+      "resolved_by_consensus_move": 49,
       "retracted_by_model_move": 129,
       "total": 245
     },
     "lower": {
       "expired_unresolved": 70,
-      "open": 14,
+      "open": 15,
       "resolved_by_callup": 3,
       "resolved_by_consensus_move": 41,
       "retracted_by_model_move": 154,
-      "total": 282
+      "total": 283
     }
   },
   "taxonomy": {

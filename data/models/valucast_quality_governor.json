@@ -102,19 +102,19 @@
       "id": "mlb_top_value_gap",
       "message": "Top MLB dynasty value is within the maximum spike threshold.",
       "metrics": {
-        "gap": 0.39,
+        "gap": 0.41,
         "max_allowed_gap": 18.0,
         "second": {
           "mlbam_id": 694192,
           "name": "Jackson Chourio",
           "rank": 2,
-          "value": 94.28
+          "value": 94.33
         },
         "top": {
           "mlbam_id": 691406,
           "name": "Junior Caminero",
           "rank": 1,
-          "value": 94.67
+          "value": 94.74
         }
       },
       "status": "passed",
@@ -152,7 +152,7 @@
               "SP"
             ],
             "rank": 9,
-            "value": 79.97
+            "value": 80.04
           },
           {
             "name": "Tarik Skubal",
@@ -160,7 +160,7 @@
               "SP"
             ],
             "rank": 24,
-            "value": 66.14
+            "value": 66.11
           }
         ],
         "reliever_count": 0,
@@ -183,19 +183,19 @@
             "name": "Kade Anderson",
             "rank": 4,
             "role": "pitcher",
-            "score": 50.99
+            "score": 51.0
           },
           {
             "mlbam_id": 815549,
             "name": "Ryan Sloan",
             "rank": 14,
             "role": "pitcher",
-            "score": 41.04
+            "score": 41.13
           },
           {
             "mlbam_id": 803285,
             "name": "Tyler Bremner",
-            "rank": 28,
+            "rank": 29,
             "role": "pitcher",
             "score": 28.5
           },
@@ -231,9 +231,9 @@
       "id": "prospect_transition_continuity",
       "message": "Prospect transition calibration is continuous across the latest vintages.",
       "metrics": {
-        "baseline_date": "2026-12-02",
+        "baseline_date": "2026-12-03",
         "bucket_step_threshold": 6.0,
-        "current_date": "2026-12-03",
+        "current_date": "2026-12-04",
         "evaluated_matched_row_count": 3207,
         "hitter_count": 0,
         "incident_count": 0,
@@ -485,7 +485,7 @@
       "id": "recent_signal_report",
       "message": "Recent movement signal is available for cards and scouting reports.",
       "metrics": {
-        "archive_day_span": 146,
+        "archive_day_span": 147,
         "blockers": [],
         "report_present": true,
         "report_status": "candidate_ready",
@@ -594,7 +594,7 @@
         "public_board_ready": true,
         "review_ready": true,
         "review_status": "candidate_ready",
-        "row_count": 174
+        "row_count": 167
       },
       "status": "passed"
     },
@@ -603,10 +603,10 @@
       "message": "ValuCast Prospect Movers artifact is ready for public display.",
       "metrics": {
         "cooling_count": 0,
-        "generated_at": "2026-12-03T00:00:00+00:00",
+        "generated_at": "2026-12-04T00:00:00+00:00",
         "movers_artifact_present": true,
         "policy_ok": true,
-        "rising_count": 0
+        "rising_count": 1
       },
       "status": "passed"
     }
@@ -652,25 +652,25 @@
     "mlb_stability_top_n": 25,
     "two_way_policy_rank_limit": 200
   },
-  "generated_at": "2026-12-03T12:23:24.471967+00:00",
+  "generated_at": "2026-12-04T12:17:14.764805+00:00",
   "governor_name": "ValuCast Quality Governor",
   "governor_version": "0.2.5",
   "metrics": {
     "generated_dates": {
-      "buy_review": "2026-12-03",
-      "buy_signals": "2026-12-03",
-      "milb_stat_freshness_audit": "2026-12-03",
-      "mlb_layer": "2026-12-03",
-      "movers": "2026-12-03",
-      "prospect_card_data_audit": "2026-12-03",
-      "prospect_coverage_audit": "2026-12-03",
-      "prospect_rank": "2026-12-03",
-      "public_snapshot": "2026-12-03",
-      "recent_signal_report": "2026-12-03"
+      "buy_review": "2026-12-04",
+      "buy_signals": "2026-12-04",
+      "milb_stat_freshness_audit": "2026-12-04",
+      "mlb_layer": "2026-12-04",
+      "movers": "2026-12-04",
+      "prospect_card_data_audit": "2026-12-04",
+      "prospect_coverage_audit": "2026-12-04",
+      "prospect_rank": "2026-12-04",
+      "public_snapshot": "2026-12-04",
+      "recent_signal_report": "2026-12-04"
     },
-    "mlb_count": 1273,
+    "mlb_count": 1270,
     "prospect_count": 3207,
-    "public_row_count": 4480
+    "public_row_count": 4477
   },
   "mover_blockers": [],
   "next_allowed_step": "wire_public_consumers",
