@@ -16,7 +16,7 @@
 {% endmacro %}
 <article class="methodology">
     <header class="methodology-heading">
-        <h1>How ValuCast Works</h1>
+        <h1>How ValuCast works</h1>
         <p class="methodology-principle"><strong>Our display rule:</strong> Missing data stays missing; estimates are labeled.</p>
     </header>
 
@@ -350,7 +350,7 @@
     <section>
         <h2 id="sensitivity">How sensitive are the prospect rankings?</h2>
         {% if sensitivity %}
-        <p>On {{ sensitivity.generated_at[:10] }}, ValuCast rescored
+        <p>On {{ editorial_date(sensitivity.generated_at) }}, ValuCast rescored
         {{ "{:,}".format(sensitivity.board_size) }} prospects, changing one assumption at a
         time. The table shows how many players changed rank under each alternative.
         This study does <strong>not</strong> tell you which setting best predicts MLB outcomes.</p>
@@ -387,7 +387,7 @@
             {% if forward_gate.comparison_basis.rate_actuals_method == "post_freeze_component_deltas" %}
                 {% set hitter_ratio = forward_gate.role_scores.get("hitters", {}).get("marcel_mean_ratio_vs_steamer") %}
                 {% set pitcher_ratio = forward_gate.role_scores.get("pitchers", {}).get("marcel_mean_ratio_vs_steamer") %}
-                <p><strong>Forward rate check through {{ forward_gate.gate.validated_through }}.</strong>
+                <p><strong>Forward rate check through {{ editorial_date(forward_gate.gate.validated_through) }}.</strong>
                 This separate check grades rate forecasts against events recorded after the
                 forecasts were frozen. Each ratio compares forecast error with Steamer's over that interval.</p>
                 {% if hitter_ratio is not none and pitcher_ratio is not none %}
@@ -472,7 +472,7 @@
         <summary>Dated changes to the current boards and player cards</summary>
         <ul>
             {% for change in methodology_changelog if change.title.rstrip('.') not in ('Ahead-of-the-Curve scorecard v2', 'Methodology honesty polish') %}
-            <li><strong>{{ change.date }} &mdash; {{ change.title }}.</strong> {{ change.detail }}</li>
+            <li><strong>{{ editorial_date(change.date) }} &mdash; {{ change.title }}.</strong> {{ change.detail }}</li>
             {% else %}
             <li>No board or card changes are listed.</li>
             {% endfor %}

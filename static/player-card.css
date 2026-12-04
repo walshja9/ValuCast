@@ -1,0 +1,87 @@
+.player-page { max-width: none; }
+.player-page-card { padding: 0; }
+.player-page .night-game-card, tr.detail-row .night-game-card {
+    padding: 0; border: 0; border-top: 4px solid var(--club);
+    background: var(--surface); color: var(--ink); text-align: left; white-space: normal;
+}
+.night-game-card .card-hero {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 16px 22px;
+    padding: 20px 24px; border-bottom: 1px solid var(--line);
+}
+.card-identity { min-width: min(220px, 100%); flex: 1; }
+.night-game-card .card-identity :is(h1, h3) {
+    margin: 0 0 6px; font: 800 44px/.98 var(--font-display);
+    font-stretch: 68%; text-transform: uppercase; letter-spacing: 0; overflow-wrap: anywhere;
+}
+.card-hero .card-context, tr.detail-row .card-context {
+    display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; margin-top: 4px;
+}
+.card-hero .detail-meta, .card-hero .headline-context { color: var(--muted); }
+.card-chip { font-size: 12px; padding: 1px 6px; border: 1px solid var(--line-strong); border-radius: 4px; }
+.card-kpis, .card-rank-tiles, .card-hero .profile-card-badges { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.card-kpis { gap: 16px; }
+.card-kpis .headline-value {
+    margin: 0; padding: 0; color: var(--ink); background: transparent; border: 0;
+    font: 800 52px/1 var(--font-display); font-stretch: 75%;
+}
+.card-kpis .headline-value > span, .card-rank-tiles dt { color: var(--muted); font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
+.card-rank-tiles { margin: 0; }
+.card-rank-tiles > div { min-width: 74px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px; }
+.card-rank-tiles dd { margin: 4px 0 0; font: 800 22px/1 var(--font-display); font-stretch: 75%; }
+.card-hero .profile-card-badges { margin: 0; gap: 6px; }
+.card-hero .profile-card-badges :is(a, button):not([hidden]) {
+    display: inline-flex; align-items: center; justify-content: center; width: auto; min-width: 44px;
+    min-height: 34px; padding: 3px 12px; border: 1px solid var(--line-strong); border-radius: 6px;
+    color: var(--ink); background: var(--surface); font: 600 13px/1.2 var(--font-body); text-decoration: none;
+}
+.card-hero .profile-card-badges :is(a,button).card-compare { background: var(--accent); color: var(--accent-ink); }
+.card-hero .card-compare[aria-pressed=true]::before { content: "✓ "; margin-right: 4px; }
+.card-columns { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+.card-column { min-width: 0; padding: 20px 24px; display: flex; flex-direction: column; gap: 20px; }
+.card-column + .card-column { border-left: 1px solid var(--line); }
+.card-column .open-card-section { display: grid; gap: 18px; }
+.card-column .detail-section h4 { font-size: 12px; letter-spacing: .08em; color: var(--muted); }
+.night-game-card .card-section { padding-inline: 24px; }
+.night-game-card > .dna-subtitle, .night-game-card > .prospect-notice { margin: 10px 24px 0; }
+.projection-scroll { max-width: 100%; overflow-x: auto; }
+.projection-comparison, .card-contributions { width: 100%; border-collapse: collapse; font-size: 13px; }
+.projection-comparison :is(th,td) { white-space: nowrap; text-align: right; padding: 6px; border-bottom: 1px solid var(--line); }
+.projection-comparison th { color: var(--muted); font-size: 11px; }
+.projection-comparison th:first-child { text-align: left; position: sticky; left: 0; background: var(--surface); }
+.projection-comparison tbody tr:first-child { font-size: 15px; font-weight: 700; }
+.card-contributions td { padding: 3px 4px; border: 0; }
+.card-contributions .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.card-contributions td:first-child { width: 27%; }
+.card-contributions td:last-child { width: 48px; text-align: right; font-weight: 650; }
+.contribution-track { position: relative; height: 10px; background: linear-gradient(var(--line-strong),var(--line-strong)) 50% 0/1px 100% no-repeat; }
+.contribution-track i { position: absolute; inset-block: 1px; border-radius: 2px; }
+.contribution-track .negative { right: 50%; background: var(--cold); }
+.contribution-track .positive { left: 50%; background: var(--hot); }
+.night-game-card .pct-row { display: grid; grid-template-columns: minmax(78px,104px) minmax(40px,1fr) 70px; gap: 12px; padding: 4px 0; max-width: none; }
+.night-game-card .pct-label { display: block; color: var(--ink); }
+.night-game-card .pct-label small { display: block; color: var(--muted); }
+.night-game-card .pct-track { height: 22px; background: linear-gradient(var(--line),var(--line)) center/100% 2px no-repeat; }
+.night-game-card .pct-num {
+    left: calc(var(--pct)*1% - var(--pct)*.22px); top: 0; transform: none; border: 0; box-shadow: none;
+    width: 22px; background: var(--bubble); color: var(--pct-ink); font-size: 10.5px;
+}
+.night-game-card .pct-raw { text-align: right; font-size: 13px; }
+.short-value-history p { margin: 0; padding: 10px 12px; color: var(--muted); border: 1px dashed var(--line-strong); border-radius: 6px; }
+.card-neighbors a { display: grid; grid-template-columns: 30px minmax(0,1fr) auto; gap: 10px; align-items: center; padding: 6px 8px; color: var(--ink); text-decoration: none; }
+.card-neighbors a:hover, .card-neighbors a:focus-visible { background: var(--raise); }
+.card-neighbors a span:first-child { color: var(--muted); text-align: right; }
+@media (max-width: 760px) {
+    .night-game-card .card-hero, .card-column { padding: 14px; }
+    .night-game-card .card-hero { gap: 12px; }
+    .night-game-card .card-identity :is(h1,h3) { font-size: 32px; }
+    .card-identity { min-width: 0; flex-basis: calc(100% - 64px); }
+    .card-kpis { width: 100%; gap: 8px; justify-content: space-between; }
+    .card-kpis .headline-value { font-size: 36px; }
+    .card-rank-tiles { gap: 4px; }
+    .card-rank-tiles > div { padding: 5px 7px; min-width: 0; }
+    .card-hero .profile-card-badges :is(a, button):not([hidden]) { min-height: 44px; }
+    .card-columns { grid-template-columns: minmax(0,1fr); }
+    .card-column + .card-column { border-left: 0; border-top: 1px solid var(--line); }
+    .night-game-card .card-section { padding-inline: 14px; }
+    .night-game-card .pct-row { gap: 6px; }
+}

@@ -224,7 +224,7 @@ def test_watchlist_delta_and_dynasty_png_chip_use_current_method_history(app_fun
         movement_value_history=movement_value_history,
         date=date,
         dd_store=SimpleNamespace(generated_at=None),
-        _editorial_date=lambda _: None,
+        _editorial_date=lambda _, **kwargs: None,
         _dynasty_confidence_lines=lambda row, *, include_range: [],
         _dynasty_card_read=lambda *_: "",
     )
@@ -250,23 +250,15 @@ def test_detail_spark_uses_chart_history(app_functions):
 
 
 @pytest.mark.parametrize("is_prospect", [False, True])
-def test_player_png_header_masks_mlb_history_in_both_modes_and_keeps_prospect_history(app_functions, is_prospect):
+def test_redraft_png_header_masks_mlb_history_and_keeps_prospect_history(app_functions, is_prospect):
     png = app_functions["_player_value_card_png"]
     header_call = _call(png, "_graphic_header")
     series = next(keyword.value for keyword in header_call.keywords if keyword.arg == "value_history")
     assignment = next(stmt for stmt in png.body if isinstance(stmt, ast.Assign)
                       and any(isinstance(target, ast.Name) and target.id == series.id for target in stmt.targets))
     row = SimpleNamespace(is_prospect=is_prospect, value_history=FULL_HISTORY, chart_value_history=CHART_HISTORY)
-    helpers = {"chart_value_history": chart_value_history, "movement_value_history": movement_value_history}
-
-    for mode, preset, expected in (
-        ("dynasty", "5x5", CHART_HISTORY),
-        ("dynasty", "7x7_ops", ()),
-        ("redraft", None, FULL_HISTORY if is_prospect else CHART_HISTORY),
-    ):
-        locals_used_by_header = _run_functions(assignment, mode=mode, row=row,
-                                               context={"active_preset": preset}, **helpers)
-        assert _evaluate(series, **locals_used_by_header) == expected
+    locals_used_by_header = _run_functions(assignment, row=row, movement_value_history=movement_value_history)
+    assert _evaluate(series, **locals_used_by_header) == (FULL_HISTORY if is_prospect else CHART_HISTORY)
 
     header = app_functions["_graphic_header"]
     line_input = next(keyword.value for keyword in _call(header, "_graphic_brand_curve").keywords

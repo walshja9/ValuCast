@@ -1,14 +1,9 @@
-{% from "partials/_editorial_date.html" import editorial_date %}
+{% with replace_league_summary=true %}{% include "partials/_board_league.html" %}{% endwith %}
 <div id="source-caption" class="source-caption" hx-swap-oob="innerHTML:#source-caption">{% if (source == 'valucast' or source_paused) and mode not in ['dd_dynasty', 'prospects'] %}{% include "partials/_source_caption.html" %}{% endif %}</div>
 <div id="footer-provenance" hx-swap-oob="innerHTML:#footer-provenance">{% include "partials/_footer_provenance.html" %}</div>
 {% if mode == 'dd_dynasty' or mode == 'prospects' %}
 {% include "partials/rankings_table_dynasty.html" %}
 {% if mode == 'dd_dynasty' %}
-<span class="config-summary" hx-swap-oob="innerHTML:.config-summary">{{ config_summary }}</span>
-{% if preset_value_enabled and dd_schema_version == '1.1' %}
-<span id="dynasty-scoring-label" hx-swap-oob="innerHTML">{{ dynasty_scoring_label }}</span>
-<span id="dynasty-budget" hx-swap-oob="innerHTML">{{ league_settings.teams }} teams · ${{ league_settings.budget }} budget</span>
-{% endif %}
 <section id="setup-panel" class="setup-panel glass" hx-swap-oob="innerHTML:#setup-panel">
     {% include "partials/setup_dynasty.html" %}
 </section>
@@ -17,7 +12,6 @@
 {% include "partials/rankings_table.html" %}
 {% with replace_board_date=true %}{% include "partials/secondary_board_date.html" %}{% endwith %}
 
-<span class="config-summary" hx-swap-oob="innerHTML:.config-summary">{{ config_summary }}</span>
 
 <span id="display-slot" hx-swap-oob="innerHTML:#display-slot">{% include "partials/_display_toggle.html" %}</span>
 

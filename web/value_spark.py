@@ -59,6 +59,7 @@ def build_spark(value_history, width: int = W, height: int = H, window_days: int
         + f" L{coords[-1][0]},{baseline} L{coords[0][0]},{baseline} Z"
     )
     return {
+        "observed_days": len({day for day, _ in pts}),
         "points": " ".join(f"{x},{y}" for x, y in coords),
         "area": area,
         "last_x": coords[-1][0], "last_y": coords[-1][1],

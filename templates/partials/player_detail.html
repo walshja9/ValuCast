@@ -1,40 +1,32 @@
 {% from "partials/_card_section.html" import card_section %}
-{% set HIDDEN_STATS = ['TB','NSB','G','GDP','IBB','SH','SF','HBP','GS'] %}
-
-{% macro projection_grid(stats) -%}
-<div class="stat-grid">
-    {% for key, value in stats.items() %}
-    {% if key == 'K_BB' %}{% set value = strikeout_walk_ratio(stats) %}{% endif %}
-    {% if key not in HIDDEN_STATS %}
-    <div class="stat-item">
-        <span class="stat-label">{{ key }}</span>
-        <span class="stat-value">
-            {% if value is none %}&mdash;{% elif value < 1 and value > 0 %}{{ "%.3f" | format(value) }}{% elif value == value | int %}{{ value | int }}{% else %}{{ "%.1f" | format(value) }}{% endif %}
-        </span>
-    </div>
-    {% endif %}
-    {% endfor %}
-</div>
-{%- endmacro %}
-
-{% if result %}
-<div class="player-detail">
-    <div class="detail-header">
-        <{{ player_heading|default('h3') }}>{{ player.name }}</{{ player_heading|default('h3') }}>
-        <span class="detail-meta">
-            {{ player.positions | join(', ') or 'DH' }}
-            {% if player.metadata.get('team') %} | {{ player.metadata.team }}{% endif %}
-            · Redraft · {{ {'points': 'Points', 'roto': 'Roto'}.get(mode or (request.args|default({})).get('mode'), 'Categories') }}
-        </span>
-        <span class="detail-value {{ 'val-pos' if result.total_value > 0 else 'val-neg' }}">
-            ValuCast Value: {{ "%.2f" | format(result.total_value) }}
-        </span>
+{% from "partials/_card_numbers.html" import projections, value_breakdown with context %}
+{% from "partials/_card_board_context.html" import actions, tiles, neighbors %}
+{% from "partials/_mlb_images.html" import headshot with context %}
+{% set club = player.metadata.get('team') %}
+<div class="player-detail night-game-card" style="--club:{{ team_info(club).color if club else 'var(--line-strong)' }}">
+    <div class="card-hero">
+        {{ headshot(player.metadata.get('mlbam_id'), player.name) }}
+        <div class="card-identity">
+            <{{ player_heading|default('h3') }}>{{ player.name }}</{{ player_heading|default('h3') }}>
+            <div class="detail-meta">{{ player.positions|join(', ') or 'DH' }}{% if club %} · {{ team_info(club).name }}{% endif %}{% if card_age %} · Age {{ card_age }}{% endif %}</div>
+            <div class="card-context">
+                {% if card_tier %}<span class="card-chip">Tier {{ card_tier }}</span>{% endif %}
+                <span class="headline-context">Redraft · {{ {'points':'Points','roto':'Roto'}.get(mode, 'Categories') }}</span>
+            </div>
+        </div>
+        <div class="card-kpis">
+            {% if result %}<span class="headline-value"><span>ValuCast Value</span>{{ "%.2f"|format(result.total_value) }}</span>{% endif %}
+            {{ tiles(headline_rank, player.positions|first if player.positions else '', card_position_rank, card_dollars) }}
+        </div>
         <div class="profile-card-badges">
+            {{ actions(player.id, player.name, card_watch_key, board_return_url, inline_card) }}
             <a class="player-share-link" data-metric="share_card" href="/redraft/player-card/{{ player.id }}{% if request.query_string %}?{{ request.query_string.decode('utf-8') }}{% endif %}" target="_blank" rel="noopener">Share graphic</a>
         </div>
     </div>
-
-    <div class="detail-body">
+    <div class="card-columns">
+        <div class="card-column">
+        {% if scouting_read %}<section class="detail-section"><h4>Scouting read</h4><p class="scouting-card-read">{{ scouting_read }}</p></section>{% endif %}
+        {% if result %}
         {% set hold_note = offseason_hold_note(player) %}
         {% if hold_note %}<p class="sample-context-note">{{ hold_note }} ValuCast applies no injury discount to this redraft value.</p>{% endif %}
         {% set read = namespace(best_label=None, best_value=None, drag_label=None, drag_value=None) %}
@@ -65,114 +57,19 @@
             </p>
         </div>
 
-        {% set has_categories = active_categories and category_applies(result, active_categories) %}
-        {% call card_section('Category breakdown' if has_categories else 'How to read this card') %}
-        {% if has_categories %}
-        <div class="detail-section">
-            <table class="detail-table">
-                <thead>
-                    <tr><th>Category</th><th>Raw</th><th>Z-Score</th><th></th><th>Value</th></tr>
-                </thead>
-                <tbody>
-                    {% for cat in active_categories %}
-                    {% set raw = result.raw_values.get(cat.id) %}
-                    {% if category_applies(result, [cat]) %}
-                    {% set z = result.z_scores.get(cat.id, 0) %}
-                    <tr>
-                        <td>{{ cat.label }}</td>
-                        <td>{% if raw is none %}&mdash;{% else %}{{ "%.2f" | format(raw) }}{% endif %}</td>
-                        <td class="{{ 'val-pos' if z > 0 else '' }}{{ 'val-neg' if z < 0 else '' }}">
-                            {% if result.z_scores %}{{ "%.2f" | format(z) }}{% else %}&mdash;{% endif %}
-                        </td>
-                        <td class="zbar-cell" aria-hidden="true">
-                            {% if result.z_scores %}
-                            <div class="zbar"><div class="zbar-fill {{ 'pos' if z >= 0 else 'neg' }}" style="width: {{ "%.1f" | format(([z | abs, 3.0] | min) / 3.0 * 50) }}%"></div></div>
-                            {% endif %}
-                        </td>
-                        <td class="{{ 'val-pos' if result.category_values.get(cat.id, 0) > 0 else '' }}{{ 'val-neg' if result.category_values.get(cat.id, 0) < 0 else '' }}">
-                            {{ "%.2f" | format(result.category_values.get(cat.id, 0)) }}
-                        </td>
-                    </tr>
-                    {% endif %}
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
-
         {% endif %}
+        {{ projections(player.stats, player.metadata.get('stats_actual'), player.metadata.get('stats_ros'), projection_split, actual_split, ros_split, target_season, served_season) }}
+        {{ value_breakdown(result, active_categories) }}
+        </div>
+        <div class="card-column">
+            {% include "partials/_statcast_bars.html" %}
+            <section class="detail-section short-value-history"><h4>Value trend</h4><p>Daily redraft value history is unavailable for this league.</p></section>
+            {{ neighbors(card_neighbors, card_link_query) }}
+        </div>
+    </div>
+    {% call card_section('How to read this card') %}
         <section class="detail-section card-reading-guide" aria-label="How to read this card">
             <p><strong>Skill</strong> is what the performance evidence supports. <strong>Opportunity</strong> is projected playing time, role, and availability. <strong>ValuCast Value</strong> turns both into the fantasy decision for this format. <strong>Confidence</strong> shows how stable that read is; if it is absent, ValuCast has not rated it.</p>
         </section>
-        {% endcall %}
-
-        {% set stats_actual = player.metadata.get('stats_actual') %}
-        {% set stats_ros = player.metadata.get('stats_ros') %}
-        {% call card_section('Season stats and projections' if stats_actual else 'Projections') %}
-        {% if player.stats or (projection_split and projection_split.hitting and projection_split.pitching) %}
-        <div class="detail-section">
-            <span class="profile-card-kicker">Skill</span>
-            <h4>{% if target_season %}{{ target_season }} projection{% else %}Projected performance{% endif %}</h4>
-            <p class="profile-note"><strong>Opportunity:</strong> PA/IP show projected playing time. If role or availability is absent, ValuCast has not rated it.</p>
-            {% if projection_split and projection_split.hitting and projection_split.pitching %}
-            <div class="stat-group two-way-stats"><h5>Hitting</h5>{{ projection_grid(projection_split.hitting) }}</div>
-            <div class="stat-group two-way-stats"><h5>Pitching</h5>{{ projection_grid(projection_split.pitching) }}</div>
-            {% else %}
-            {{ projection_grid(player.stats) }}
-            {% endif %}
-        </div>
-
-        {% endif %}
-        {% if stats_actual %}
-        <div class="detail-section">
-            <h4>{{ served_season }} Actual Stats{% if player.metadata.get('as_of') %} (through {{ player.metadata.get('as_of') }}){% endif %}</h4>
-            <div class="stat-grid">
-                {% for key, value in stats_actual.items() %}
-                {% if key == 'K_BB' %}{% set value = strikeout_walk_ratio(stats_actual) %}{% endif %}
-                {% if key not in HIDDEN_STATS %}
-                <div class="stat-item">
-                    <span class="stat-label">{{ key }}</span>
-                    <span class="stat-value">
-                        {% if value is none %}&mdash;{% elif value is number %}
-                            {% if value < 1 and value > 0 %}{{ "%.3f" | format(value) }}{% elif value == value | int %}{{ value | int }}{% else %}{{ "%.1f" | format(value) }}{% endif %}
-                        {% else %}{{ value }}{% endif %}
-                    </span>
-                </div>
-                {% endif %}
-                {% endfor %}
-            </div>
-        </div>
-        {% endif %}
-
-        {% if stats_ros %}
-        <div class="detail-section">
-            <h4>Rest-of-Season Projection (Steamer)</h4>
-            <div class="stat-grid">
-                {% for key, value in stats_ros.items() %}
-                {% if key == 'K_BB' %}{% set value = strikeout_walk_ratio(stats_ros) %}{% endif %}
-                {% if key not in HIDDEN_STATS %}
-                <div class="stat-item">
-                    <span class="stat-label">{{ key }}</span>
-                    <span class="stat-value">
-                        {% if value is none %}&mdash;{% elif value is number %}
-                            {% if value < 1 and value > 0 %}{{ "%.3f" | format(value) }}{% elif value == value | int %}{{ value | int }}{% else %}{{ "%.1f" | format(value) }}{% endif %}
-                        {% else %}{{ value }}{% endif %}
-                    </span>
-                </div>
-                {% endif %}
-                {% endfor %}
-            </div>
-        </div>
-        {% endif %}
-        {% endcall %}
-
-        {% call card_section('Statcast' if statcast_groups else 'Player links') %}
-        {% include "partials/_statcast_bars.html" %}
-        {% endcall %}
-    </div>
+    {% endcall %}
 </div>
-{% else %}
-<div class="player-detail">
-    {% if player_heading %}<h1>{{ player.name }}</h1>{% endif %}
-    <p>Could not load player details.</p>
-</div>
-{% endif %}

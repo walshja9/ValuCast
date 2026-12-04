@@ -30,7 +30,7 @@ def prospect_card(monkeypatch):
     monkeypatch.setattr(app_module, "dd_store", SimpleNamespace(
         is_available=True, generated_at="interval-card-test",
         get_by_id=lambda player_id: row if player_id == row.id else None,
-        get_all=lambda: [row],
+        get_all=lambda: [row], filter=lambda **kwargs: [row], schema_version="1.1",
     ))
     monkeypatch.setenv("VALUCAST_DYNASTY_PRESET_VALUE", "1")
     monkeypatch.setattr(app_module.store, "get_all", lambda: [])
@@ -216,8 +216,7 @@ def test_player_detail_explicitly_selects_score_or_dynasty_headline(
 
 
 @pytest.mark.parametrize("mode, expected_label, expected_value", [
-    # AUDIT: Prospect Score -> Scouting score; the model score remains 75.88.
-    ("prospects", "Scouting score", "75.9"),
+    ("prospects", "5×5 dynasty value", "68.5"),
     ("dd_dynasty", "ValuCast Value", "64.0"),
 ])
 def test_rendered_player_detail_keeps_interval_only_with_prospect_score(
@@ -240,6 +239,9 @@ def test_rendered_player_detail_keeps_interval_only_with_prospect_score(
     assert "Scouting score uncertainty" in body
     assert "This medium scouting score range shows confidence in the prospect model" in body
     if mode == "prospects":
+        assert "Scouting score 75.9" in body
+        assert '<span class="card-chip">5×5 fantasy rank #7</span>' in body
+        assert '<dt>Overall</dt><dd>#101</dd>' in body
         assert "Scouting score range 68.9-82.9" in body
         assert f'href="/prospects/player-card/{prospect_card.id}"' in body
         assert 'class="detail-section form-curve-section"' not in body
@@ -247,6 +249,24 @@ def test_rendered_player_detail_keeps_interval_only_with_prospect_score(
         assert f'href="/dynasty/player-card/{prospect_card.id}?preset=sv_hld"' in body
         for interval_text in ("68.9", "82.9", "68.88", "82.88", "Range 69", "14.0", "plus/minus", "±"):
             assert interval_text not in body
+
+
+@pytest.mark.parametrize("curve_value, latest, chart", [
+    (68.55, 68.55, True), (55.0, 68.55, False), (68.55, 75.88, False),
+])
+def test_prospect_history_uses_only_comparable_dated_dynasty_values(prospect_card, monkeypatch, curve_value, latest, chart):
+    row = replace(prospect_card, value_history=tuple(
+        (f"2026-11-{day}", latest) for day in range(23, 30)
+    ), context={**prospect_card.context, "prospect_curve": {
+        "method": "v10_1_prospect_rank_curve", "curve_value_by_preset": {"5x5": curve_value},
+    }})
+    monkeypatch.setattr(app_module.dd_store, "get_by_id", lambda _: row)
+    body = app_module.app.test_client().get(
+        f"/player/{row.id}?mode=prospects&preset=ops_7x7", headers={"HX-Request": "true"},
+    ).get_data(as_text=True)
+    assert ('<svg class="form-curve"' in body) is chart
+    assert ("Dated scouting ranks priced on the current 5×5 dynasty curve" in body) is chart
+    assert ("Comparable daily dynasty values are unavailable" in body) is (not chart)
 
 
 def test_dynasty_share_ignores_a_prospect_mode_query(prospect_card, monkeypatch):

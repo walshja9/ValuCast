@@ -45,7 +45,8 @@ class TestToolbar(unittest.TestCase):
 
     def test_prospects_toolbar_minimal(self):
         html = self.client.get("/?mode=prospects").data.decode("utf-8")
-        self.assertNotIn('name="pool"', html)
+        self.assertIn('aria-label="Player pool"', html)
+        self.assertIn('name="pool" value="pitcher"', html)
         self.assertNotIn('name="source"', html)
         self.assertIn('name="callups"', html)          # MiLB-only view filter
         self.assertIn("Share graphic", html)

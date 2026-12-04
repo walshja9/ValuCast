@@ -4,7 +4,7 @@
     const form = document.getElementById('dynasty-league-manual');
     const preset = form.elements.preset;
     const dimensions = ['teams', 'budget', 'roster', 'pslots'];
-    board.querySelectorAll('[data-open-league]').forEach(button => {
+    document.querySelectorAll('[data-open-league]').forEach(button => {
         button.addEventListener('click', () => {
             // Desktop category edits, imports and saved settings may have refreshed the board.
             const current = new FormData(board);
@@ -26,11 +26,5 @@
         const settings = {};
         for (const field of [...dimensions, 'preset']) settings[field] = event.formData.get(field);
         try { localStorage.setItem('vc-league-settings', JSON.stringify(settings)); } catch {}
-    });
-    board.addEventListener('change', event => {
-        if (event.target.name === 'position') {
-            document.getElementById('dynasty-filter-selection').textContent =
-                event.target.value ? ' · ' + event.target.value : '';
-        }
     });
 })();

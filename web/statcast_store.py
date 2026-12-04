@@ -24,10 +24,10 @@ BATTER_METRICS: list[tuple[str, str]] = [
     ("exit_velocity", "Avg Exit Velo"),
     ("brl_percent", "Barrel %"),
     ("hard_hit_percent", "Hard-Hit %"),
-    ("chase_percent", "Chase %"),
-    ("whiff_percent", "Whiff %"),
-    ("k_percent", "K %"),
     ("bb_percent", "BB %"),
+    ("k_percent", "K %"),
+    ("whiff_percent", "Whiff %"),
+    ("chase_percent", "Chase %"),
     ("sprint_speed", "Sprint Speed"),
     ("oaa", "Fielding (OAA)"),
 ]
@@ -53,14 +53,14 @@ _RATES = {
 _VELOCITIES = {"exit_velocity", "fb_velocity"}
 _SPINS = {"fb_spin", "curve_spin"}
 
-# ValuCast-oriented scale: muted clay (poor) -> slate (average) -> teal (elite).
-_LOW = (208, 116, 92)   # #d0745c  --c-clay
-_MID = (94, 102, 120)    # #5e6678  --c-slate
-_HIGH = (52, 226, 196)   # #34e2c4  --c-signal
+# Night game colours for raster graphics. HTML uses the corresponding mode tokens.
+_LOW = (91, 156, 240)
+_MID = (139, 149, 163)
+_HIGH = (240, 86, 92)
 
 
 def percentile_color(pct: int | float) -> str:
-    """Hex color for a 0-100 percentile on the ValuCast clay/slate/teal scale."""
+    """Hex color for a 0-100 percentile on the Night game scale."""
     p = max(0.0, min(100.0, float(pct)))
     if p <= 50:
         lo, hi, t = _LOW, _MID, p / 50
@@ -137,6 +137,8 @@ class StatcastStore:
                 raw = value.get("raw")
             else:
                 pct = value
+            if key == "oaa" and not isinstance(raw, (int, float)):
+                continue
             if isinstance(pct, (int, float)):
                 p = int(max(0, min(100, pct)))
                 rows.append({

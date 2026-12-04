@@ -1,5 +1,4 @@
-/* Prospect and redraft rankings share the hierarchy of the Dynasty board.
-   The underlying cells stay in their original order for sorting and exports. */
+/* The phone layouts reuse the sortable desktop table cells. */
 .secondary-board .board-phone { display: none; }
 .secondary-board-heading {
     display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
@@ -7,56 +6,37 @@
 }
 .secondary-board-heading h1 {
     margin: 0; font: 650 clamp(2rem, 3.7vw, 3.7rem)/1.04 var(--font-display);
-    letter-spacing: -.055em; color: var(--c-text);
+    letter-spacing: var(--vc-page-title-tracking); color: var(--c-text);
 }
-.board-dot { color: var(--c-signal); }
 .board-date, .secondary-board .config-summary, .secondary-board .board-source {
-    color: var(--c-muted); font: .78rem/1.45 var(--font-mono);
+    color: var(--c-muted); font: .78rem/1.45 var(--font-body);
 }
 .secondary-board .rank-toolbar {
     position: static; display: grid; grid-template-columns: minmax(12rem,1fr) auto auto;
-    gap: 9px; padding: .9rem 0; margin: 0; border: 0; background: none; border-radius: 0; box-shadow: none; backdrop-filter: none;
+    gap: 9px; padding: .9rem 0; margin: 0; border: 0; background: var(--bg); border-radius: 0; box-shadow: none; backdrop-filter: none;
 }
 .secondary-board .rank-toolbar > * { order: initial; min-width: 0; }
-.board-search { display: block; position: relative; }
-.board-search::before, .board-search::after { content: ''; position: absolute; pointer-events: none; color: var(--c-signal); }
-.board-search::before { left: 16px; top: calc(50% - 8px); width: 12px; height: 12px; border: 1.5px solid; border-radius: 50%; }
-.board-search::after { left: 27px; top: calc(50% + 5px); width: 7px; height: 1.5px; background: currentColor; transform: rotate(45deg); }
-.secondary-board #search-input {
-    display: block; width: 100%; height: 44px; min-width: 0; max-width: none; margin: 0; padding: 0 14px 0 45px;
-    border: 1px solid var(--c-border-strong); border-radius: 5px; color: var(--c-text);
-    background: var(--surface-2); box-shadow: none; font: 500 1rem var(--font-body);
-}
-.secondary-board #search-input::placeholder { color: var(--c-text); opacity: 1; }
-.secondary-board .board-action {
-    display: inline-flex; align-items: center; justify-content: center; gap: 8px; margin: 0; padding: 0 .9rem; min-height: 44px;
-    color: var(--c-text); background: var(--surface-2); border: 1px solid var(--c-border); border-radius: 5px;
-    box-shadow: none; font: 600 .9rem/1.15 var(--font-body); cursor: pointer;
-}
-.board-compare-icon { position: relative; width: 18px; height: 18px; flex: none; }
-.board-compare-icon::before, .board-compare-icon::after {
-    content: ''; position: absolute; width: 10px; height: 13px;
-    border: 1px solid var(--c-signal); border-radius: 1px; background: var(--surface-2);
-}
-.board-compare-icon::before { top: 0; right: 0; }
-.board-compare-icon::after { bottom: 0; left: 0; }
+.secondary-board #search-input::placeholder { color: var(--c-muted); opacity: 1; }
 .secondary-board .board-control-row, .secondary-board .config-summary-line, .secondary-board .toolbar-secondary { grid-column: 1 / -1; }
-.board-control-row, .board-option { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.board-control-row, .board-option { display: flex; align-items: center; gap: 8px; }
+.board-control-row { flex-wrap: wrap; }
+.board-option { min-width: 0; max-width: 100%; }
 .board-option > span {
-    color: var(--c-muted); font: 600 10px/1 var(--font-mono); letter-spacing: .06em; text-transform: uppercase;
+    flex: none; color: var(--c-muted); font: 500 12px/1 var(--font-body);
 }
 .secondary-board .board-option select {
-    width: auto; max-width: 100%; min-height: 44px; margin: 0; padding: .25rem .3rem;
-    color: var(--c-text); background: var(--bg); border: none; font: 600 .9rem var(--font-body);
+    width: auto; min-width: 0; min-height: var(--board-control-height); margin: 0; padding: .25rem .45rem; appearance: auto;
+    color: var(--c-text); background: var(--surface); border: 1px solid var(--c-border-strong); border-radius: 4px; font: 600 .9rem var(--font-body);
 }
 .secondary-board .board-control-row .toolbar-filters-btn {
-    display: inline-flex; width: auto; min-height: 36px; align-items: center; padding: .25rem .6rem; margin: 0; order: initial;
-    border: 1px solid var(--c-border-strong); border-radius: 4px; color: var(--c-signal); background: var(--surface); font: 600 .8rem var(--font-body);
+    display: inline-flex; width: auto; min-height: var(--board-control-height); align-items: center; padding: .25rem .6rem; margin: 0; order: initial;
+    border: 1px solid var(--c-border-strong); border-radius: 4px; color: var(--c-text); background: var(--surface-2); font: 600 .8rem var(--font-body);
 }
 .secondary-board .rank-toolbar .toolbar-secondary:not(.open) { display: none; }
 .secondary-board .rank-toolbar .toolbar-secondary.open { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
-.secondary-board .rank-toolbar .toolbar-secondary :is(.position-select,.export-btn,.graphic-btn) { margin: 0; min-height: 38px; color: var(--c-text); border-color: var(--c-border); background: var(--surface); border-radius: 4px; }
-.secondary-board :focus-visible { outline: 2px solid var(--c-signal); outline-offset: 2px; }
+.secondary-board .rank-toolbar .toolbar-secondary :is(.position-select,.export-btn,.graphic-btn) { margin: 0; min-height: 38px; color: var(--c-text); border-color: var(--c-border-strong); background: var(--surface-2); border-radius: 4px; }
+.secondary-board .rank-toolbar .toolbar-secondary select.position-select { min-height: var(--board-control-height); }
+.secondary-board :focus-visible { outline: 2px solid var(--c-blue); outline-offset: 2px; }
 .secondary-board .setup-panel { border: 1px solid var(--c-border); background: var(--surface); box-shadow: none; }
 .secondary-board .prospect-category-fit { background: transparent; border: 0; box-shadow: none; padding: .6rem 0; }
 .secondary-board .board-publication-status { margin: .3rem 0; color: var(--c-amber); font: .85rem/1.45 var(--font-body); }
@@ -64,50 +44,63 @@
 .secondary-board .board-publication-status .notice { margin: .2rem 0 .55rem; padding: .28rem .75rem; background: transparent; border: 0; border-left: 2px solid currentColor; border-radius: 0; }
 .secondary-board .results-meta { color: var(--c-muted); margin: .35rem 0 .65rem; font: .82rem/1.45 var(--font-body); }
 .secondary-board #rankings-container { border: 0; border-radius: 0; }
-.secondary-board .rankings-table { background: var(--bg); box-shadow: none; border: 0; border-radius: 0; }
+.secondary-board .rankings-table { background: var(--surface); box-shadow: none; border: 0; border-radius: 0; }
 .secondary-board .rankings-table > thead th { background: var(--surface-2); color: var(--c-muted); box-shadow: none; border-block: 1px solid var(--c-border); backdrop-filter: none; }
-.secondary-board .rankings-table .player-row { background: var(--bg); box-shadow: none; }
-.secondary-board .rankings-table .player-row:hover { background: var(--surface); }
-.secondary-board .rankings-table .col-name strong { font-weight: 650; color: var(--c-text); }
+.secondary-board .rankings-table .player-row { background: var(--surface); box-shadow: none; }
+.secondary-board .rankings-table .player-row:hover { background: var(--hover-fill); }
+.secondary-board .rankings-table .col-name strong { font-weight: 600; color: var(--c-text); }
 .secondary-board .rankings-table .col-rank { color: var(--c-muted); }
-.board-prospects .col-fantasy-rank { text-align: right; font-variant-numeric: tabular-nums; }
-.board-prospects .draft-rank-est, .board-prospects .draft-estimate-note { color: var(--c-muted); font-size: .78em; }
-.secondary-board .rankings-table .col-value:not(.val-neg) { color: var(--c-signal); }
+.secondary-board .rankings-table td.col-value { color: var(--c-signal); }
 .secondary-board .rankings-table :is(.col-rank,.col-value,.col-dollars,.col-eta) { font-variant-numeric: tabular-nums; }
 .secondary-board .prospect-tools { margin-block: 1rem; }
 .secondary-board .prospect-tools summary { width: fit-content; cursor: pointer; }
+.board-prospects .rankings-table td.col-name :is(.pos-rank, .sample-risk-badge, .preliminary-tag, .momentum-chip, .callup-chip, .no-ros-badge) {
+    margin: 0; padding: 0 4px; border: 1px solid var(--c-border); border-radius: 4px;
+    color: var(--c-muted); background: transparent; font: 500 12px/1.25 var(--font-body); vertical-align: middle;
+}
+.board-prospects .rankings-table td.col-name :is(.preliminary-tag, .momentum-chip, .callup-chip, .no-ros-badge, .graduation) {
+    color: var(--c-signal); border-color: var(--c-signal);
+}
+@media (min-width: 641px) {
+    .board-redraft .rank-toolbar { padding-bottom: .25rem; }
+    .board-redraft .source-caption { margin-bottom: 0; }
+    .board-prospects #rankings-container .rankings-table > thead > tr > th.col-rank,
+    .board-prospects #rankings-container .rankings-table > tbody > tr.player-row > td.col-name { white-space: nowrap; }
+    .board-prospects .rankings-table td.col-name { line-height: 1.25; }
+    .board-prospects .col-name > strong { display: block; }
+    .board-prospects .rankings-table .why-rank-chips { flex-wrap: nowrap; margin: 0; }
+}
 
 @media (max-width: 640px) {
     .secondary-board .board-wide { display: none; }
     .secondary-board .board-phone { display: inline; }
-    .secondary-board-heading { align-items: flex-end; margin: 23px 0 19px; gap: 6px; padding: 0; border: 0; }
-    .secondary-board-heading h1 { font-size: clamp(29px,9.25vw,36px); line-height: 1.02; letter-spacing: -.067em; }
+    .secondary-board-heading { align-items: flex-end; margin: 16px 0 12px; gap: 6px; padding: 0; border: 0; }
+    .secondary-board-heading h1 { font-size: clamp(29px,9.25vw,36px); line-height: 1.02; }
     .board-date { text-align: right; font: 11px/1.55 var(--font-body); }
-    .board-date time { display: block; color: var(--c-text); font: 500 10px/1.55 var(--font-mono); }
+    .board-date time { display: block; color: var(--c-text); font-weight: 500; }
     .secondary-board .rank-toolbar { grid-template-columns: repeat(2,minmax(0,1fr)); align-items: stretch; padding: 0; }
     .secondary-board .board-search { grid-column: 1 / -1; }
-    .secondary-board #search-input { height: 51px; border-color: var(--c-signal); border-radius: 6px; }
-    .secondary-board .board-action { min-height: 46px; padding-inline: .3rem; }
-    .secondary-board .board-control-row { margin-top: 15px; padding-top: 8px; border-top: 1px solid var(--c-border); }
+    .secondary-board #board-compare-action { gap: 4px; padding-inline: 4px; }
+    .secondary-board #search-input:focus { border-color: var(--c-signal); outline-color: var(--c-signal); }
+    .secondary-board .board-control-row { gap: 6px; }
     .secondary-board .config-summary-line { margin-bottom: .3rem; }
     .secondary-board .config-summary { font: .75rem/1.4 var(--font-body); }
     .secondary-board .rank-toolbar .toolbar-secondary.open { align-items: stretch; }
     .secondary-board .graphic-menu-list { max-width: 100%; }
-    .secondary-board .rankings-table { --board-columns: 28px minmax(0,1fr) 62px 60px; }
-    .secondary-board.board-prospects .rankings-table { --board-columns: 44px 38px minmax(0,1fr) 47px 46px; }
+    .secondary-board .rankings-table { --board-columns: 32px minmax(0,1fr) 72px 60px; }
     .secondary-board .rankings-table > thead { display: block; position: static; }
     .secondary-board .rankings-table > thead > tr, .secondary-board #rankings-container .rankings-table > tbody > tr.player-row {
-        display: grid; grid-template-columns: var(--board-columns); align-items: center; gap: 0 3px;
+        display: grid; grid-template-columns: var(--board-columns); align-items: center; gap: 0 6px;
     }
-    .secondary-board .rankings-table > thead > tr { min-height: 30px; border-block: 1px solid var(--c-border-strong); }
+    .secondary-board .rankings-table > thead > tr { min-height: 30px; border-block: 1px solid var(--c-border-strong); background: var(--surface-2); }
     .secondary-board #rankings-container .rankings-table > thead th {
         display: none; width: auto; min-width: 0; padding: 0; border: 0; background: transparent;
-        color: var(--c-muted); font: 600 10px/1 var(--font-mono); text-align: right;
+        color: var(--c-muted); line-height: 1; text-align: right;
     }
     .secondary-board #rankings-container .rankings-table > thead :is(.col-rank,.col-name,.col-value,.col-eta,.col-dollars) { display: block; }
     .secondary-board #rankings-container .rankings-table > thead :is(.col-rank,.col-name) { text-align: left; }
     .secondary-board .rankings-table thead :is(.col-rank,.col-eta) a { display: none; }
-    .secondary-board .rankings-table .sort-btn { min-height: 28px; padding: 0; color: var(--c-muted); font: 600 10px/1 var(--font-mono); text-transform: uppercase; letter-spacing: .05em; }
+    .secondary-board .rankings-table .sort-btn { min-height: 28px; padding: 0; }
     .secondary-board #rankings-container .rankings-table > tbody > tr.player-row {
         min-height: 64px; padding: 0; margin: 0; border: 0; border-bottom: 1px solid var(--c-border); border-radius: 0;
     }
@@ -115,17 +108,13 @@
     .secondary-board #rankings-container .rankings-table .player-row > td {
         position: static; width: auto; min-width: 0; padding: 0; margin: 0; border: 0; background: none;
     }
-    .secondary-board .rankings-table tr > .col-rank { grid-area: 1 / 1; text-align: left; font: 500 13px var(--font-mono); }
+    .secondary-board .rankings-table tr > .col-rank { grid-area: 1 / 1; text-align: left; }
+    .secondary-board .rankings-table td.col-rank { font-size: 13px; font-weight: 500; }
     .secondary-board .rankings-table tr > .col-name { grid-area: 1 / 2; }
     .secondary-board .rankings-table tr > .col-value { grid-area: 1 / 3; }
     .secondary-board .rankings-table tr > :is(.col-eta,.col-dollars) { grid-area: 1 / 4; }
-    .board-prospects #rankings-container .rankings-table tr > .col-fantasy-rank { display: block; grid-area: 1 / 2; text-align: left; }
-    .board-prospects .rankings-table tr > .col-name { grid-area: 1 / 3; }
-    .board-prospects .rankings-table tr > .col-value { grid-area: 1 / 4; }
-    .board-prospects .rankings-table tr > .col-eta { grid-area: 1 / 5; }
-    .board-prospects .draft-rank-est { display: block; }
     .secondary-board .rankings-table td:is(.col-value,.col-eta,.col-dollars) {
-        display: block; justify-self: end; text-align: right; color: var(--c-text); font: 500 15px/1.2 var(--font-mono); overflow-wrap: anywhere;
+        display: block; justify-self: end; text-align: right; font-size: 15px; font-weight: 500; line-height: 1.2; overflow-wrap: anywhere;
     }
     .secondary-board .rankings-table td.col-eta { font-size: 12px; padding-left: 4px; }
     .secondary-board .rankings-table td:is(.col-value,.col-eta,.col-dollars)::before,
@@ -133,14 +122,17 @@
     .secondary-board #rankings-container .rankings-table > tbody > tr.player-row > td.col-name {
         display: flex; flex-wrap: wrap; align-items: flex-start; align-content: center; gap: 0 .25rem; padding: 7px 0;
     }
-    .secondary-board .rankings-table .col-name > strong { width: 100%; font: 650 16px/1.2 var(--font-body); letter-spacing: -.025em; }
+    .secondary-board .rankings-table .col-name > strong { width: 100%; font: 600 16px/1.2 var(--font-body); letter-spacing: -.025em; }
     .secondary-board .rankings-table .col-name .detail-toggle { order: 1; width: 100%; min-height: 24px; height: auto; text-align: left; margin: 0; padding: 0; color: var(--c-muted); font: 12px/24px var(--font-body); transform: none; }
     .secondary-board .rankings-table .col-name > :not(strong,.detail-toggle) { order: 2; }
-    .secondary-board .player-row:not(:has(.detail-toggle[aria-expanded="true"])) .col-name > :not(strong,.detail-toggle,.draft-estimate-note,.no-ros-badge,.callup-chip,.watch-toggle[aria-pressed="true"]) { display: none; }
+    .secondary-board .player-row:not(:has(.detail-toggle[aria-expanded="true"])) .col-name > :not(strong,.detail-toggle,.no-ros-badge,.callup-chip,.watch-toggle[aria-pressed="true"]) { display: none; }
     .secondary-board .player-row > :is(.col-pos,.col-team,.col-confidence,.col-age,.col-compare) { display: none; }
     .secondary-board .player-row > .col-league-rank { grid-column: 2 / -1; padding-bottom: 4px; }
     .secondary-board.discover-comparing .player-row > .col-compare, .secondary-board .player-row:has(.detail-toggle[aria-expanded="true"]) > .col-compare {
         display: block; grid-column: 4; justify-self: end;
     }
-    .secondary-board .col-compare .compare-cb { width: 40px; height: 40px; }
+    .secondary-board #rankings-container .rankings-table > tbody > tr.player-row:has(.detail-toggle[aria-expanded="true"]),
+    .secondary-board.discover-comparing #rankings-container .rankings-table > tbody > tr.player-row {
+        row-gap: 4px; padding-bottom: 4px;
+    }
 }

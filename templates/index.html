@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{% if horizon == 'dynasty' %}Dynasty Rankings | ValuCast{% elif horizon == 'prospects' %}Prospect Rankings | ValuCast{% else %}Redraft Rankings | ValuCast{% endif %}{% endblock %}
 
+{% block page_styles %}<link rel="stylesheet" href="{{ url_for('static', filename='board.css') }}">{% endblock %}
 {% block content %}
 {% from "partials/_editorial_date.html" import editorial_date %}
 {% set dynasty_editor = horizon == 'dynasty' and preset_value_enabled and dd_schema_version == '1.1' %}
@@ -16,19 +17,6 @@
     <div class="notice">{{ notice }}</div>
     {% endif %}
 
-    {% if horizon == 'dynasty' %}
-    <header class="dynasty-board-heading">
-        <h1><span class="discovery-desktop">Dynasty rankings</span><span class="discovery-phone">Dynasty board<span aria-hidden="true" class="discovery-dot">.</span></span></h1>
-        {% if dd_generated_at %}<span class="board-vintage" title="ValuCast public snapshot">Updated <time datetime="{{ dd_generated_at[:10] }}"><span class="discovery-desktop">{{ editorial_date(dd_generated_at) }}</span><span class="discovery-phone">{{ editorial_date(dd_generated_at)|title|truncate(3, true, '', 0) }} {{ dd_generated_at[8:10]|int }}, {{ dd_generated_at[:4] }}</span></time></span>{% endif %}
-    </header>
-    {% else %}
-    {% set board_name = 'Prospect' if horizon == 'prospects' else 'Redraft' %}
-    <header class="secondary-board-heading vc-page-heading">
-        <h1><span class="board-wide">{{ board_name }} rankings</span><span class="board-phone">{{ board_name }} board<span class="board-dot" aria-hidden="true">.</span></span></h1>
-        {% include "partials/secondary_board_date.html" %}
-    </header>
-    {% endif %}
-
     {# Non-redraft horizons have no scoring selector, so the form MUST carry the mode
        explicitly — htmx detail/rankings/export requests drop it otherwise and the
        server falls back to the redraft board. #}
@@ -42,11 +30,26 @@
     {% endfor %}
     {% endif %}
 
-    {# One consolidated, sticky toolbar with horizon-specific contents. #}
+    <div id="rank-toolbar" class="game-toolbar">
+        <h1>{{ {'dynasty':'Dynasty', 'prospects':'Prospects', 'redraft':'Redraft'}[horizon] }}</h1>
+        <button type="button" class="board-league"{% if dynasty_editor %} data-open-league="scoring" aria-haspopup="dialog" aria-controls="dynasty-league-editor"{% else %} aria-expanded="false" aria-controls="setup-panel" onclick="toggleSetup(this)"{% endif %}>{% include "partials/_board_league.html" %}</button>
+        <fieldset class="board-positions" aria-label="Position">
+            {% for pos in ['', 'C', '1B', '2B', '3B', 'SS', 'OF', 'DH', 'SP', 'RP'] %}
+            <label class="pool-btn"><input type="radio" name="position" value="{{ pos }}" {{ 'checked' if (position or '') == pos else '' }}><span>{{ pos or 'All' }}</span></label>
+            {% endfor %}
+        </fieldset>
+        <fieldset class="board-pools" aria-label="Player pool">
+            {% for key, label in [('', 'All'), ('hitter', 'Hitters'), ('pitcher', 'Pitchers')] %}
+            <label class="pool-btn"><input type="radio" name="pool" value="{{ key }}" {{ 'checked' if (pool or '') == key else '' }}><span>{{ label }}</span></label>
+            {% endfor %}
+        </fieldset>
+        <button type="button" id="board-filter" class="toolbar-filters-btn" aria-expanded="false" aria-controls="toolbar-secondary" onclick="toggleToolbarFilters(this)">Filter</button>
+        {% include "partials/secondary_board_date.html" %}
+    </div>
     {% if horizon == 'redraft' %}
-    <div class="rank-toolbar rank-toolbar-redraft glass" id="rank-toolbar">
-        {% include "partials/secondary_board_actions.html" %}
-        <div class="board-control-row">
+    <div class="board-filter-panel">
+        <div id="toolbar-secondary" class="toolbar-secondary">
+            <label class="board-option">Sort <select id="board-sort" onchange="event.stopPropagation(); sortTable(this)"></select></label>
             <label class="board-option"><span>Scoring</span>
                 <select name="mode" aria-label="Scoring format">
                     {% for key, label in [('categories', 'H2H Categories'), ('roto', 'Roto (player-pool gaps)'), ('points', 'Points')] %}
@@ -54,10 +57,6 @@
                     {% endfor %}
                 </select>
             </label>
-            <button type="button" class="toolbar-filters-btn" aria-expanded="false" aria-controls="toolbar-secondary" onclick="toggleToolbarFilters(this)">Filter</button>
-        </div>
-        <span class="config-summary-line"><span class="config-summary">{{ config_summary }}</span></span>
-        <div id="toolbar-secondary" class="toolbar-secondary">
             {% if not hp_paused %}
             <fieldset class="source-seg" aria-label="Projection source">
                 <span class="seg-label">Projection source</span>
@@ -71,17 +70,6 @@
                 </label>
             </fieldset>
             {% endif %}
-            <fieldset class="pool-toggle" aria-label="Player pool">
-                <label class="pool-btn"><input type="radio" name="pool" value="" {{ 'checked' if not pool else '' }}><span>All</span></label>
-                <label class="pool-btn"><input type="radio" name="pool" value="hitter" {{ 'checked' if pool == 'hitter' else '' }}><span>Hitters</span></label>
-                <label class="pool-btn"><input type="radio" name="pool" value="pitcher" {{ 'checked' if pool == 'pitcher' else '' }}><span>Pitchers</span></label>
-            </fieldset>
-            <select name="position" class="position-select" aria-label="Position">
-                <option value="">All Positions</option>
-                {% for pos in ["C","1B","2B","SS","3B","OF","DH","SP","RP"] %}
-                <option value="{{ pos }}" {{ 'selected' if position == pos else '' }}>{{ pos }}</option>
-                {% endfor %}
-            </select>
             <span id="display-slot" class="display-slot">{% include "partials/_display_toggle.html" %}</span>
             <a id="export-btn" download class="export-btn" href="/export" onclick="exportCsv(event)">Export CSV</a>
             <details class="graphic-menu" aria-label="Redraft graphic actions">
@@ -109,37 +97,13 @@
 
     {% elif horizon == 'dynasty' %}
     {% if request.args.get('limit') == 'all' %}<input type="hidden" name="limit" value="all">{% endif %}
-    <div class="rank-toolbar rank-toolbar-dynasty glass{% if dynasty_editor %} has-discovery-settings{% endif %}" id="rank-toolbar">
-        <span class="config-summary-line">
-            <span class="config-summary">{{ config_summary }}</span>
-        </span>
-        <input type="search" name="search" id="search-input" class="search-input" aria-label="Search Dynasty players" placeholder="Search players" value="{{ search }}">
-        <button type="button" id="dynasty-compare-action" class="preset-btn" aria-controls="compare-bar" onclick="beginCompare(this)"><span class="discovery-icon icon-compare" aria-hidden="true"></span>Compare players</button>
-        <div class="discovery-settings">
-        {% if dynasty_editor %}
-        {% set scoring_label = dynasty_scoring_label %}
-        <button type="button" class="customize-toggle primary-action" id="open-dynasty-league" data-open-league="scoring" aria-haspopup="dialog" aria-controls="dynasty-league-editor">
-            <span class="discovery-desktop">{% if 'preset' in request.args or 'league_scoring' in request.args or 'teams' in request.args %}Edit league{% else %}Set my league{% endif %}</span>
-            <span class="discovery-phone"><span class="scoring-caption">Scoring</span> <span id="dynasty-scoring-label">{{ scoring_label }}</span> <span aria-hidden="true" class="discovery-chevron"></span></span>
-        </button>
-        {% endif %}
-        <button type="button" id="dynasty-filter" class="toolbar-filters-btn" aria-expanded="false" aria-controls="toolbar-secondary" onclick="toggleToolbarFilters(this)"><span class="discovery-desktop">Filters &amp; view</span><span class="discovery-phone">Filter<span id="dynasty-filter-selection">{{ ' · ' ~ position if position else '' }}</span></span></button>
-        {% if dynasty_editor %}
-        <button type="button" id="dynasty-budget" class="discovery-phone" data-open-league="budget" aria-haspopup="dialog" aria-controls="dynasty-league-editor">{{ league_settings.teams }} teams · ${{ league_settings.budget }} budget</button>
-        {% endif %}
-        </div>
+    <div class="board-filter-panel">
         <div id="toolbar-secondary" class="toolbar-secondary">
-            <fieldset class="dynasty-position-options"><legend>Position</legend>
-                {% for pos in ['', 'C', '1B', '2B', 'SS', '3B', 'OF', 'DH', 'SP', 'RP'] %}
-                <label class="pool-btn"><input type="radio" name="position" value="{{ pos }}" {{ 'checked' if (position or '') == pos else '' }}><span>{{ pos or 'All' }}</span></label>
+            <label class="board-option">Sort <select id="board-sort" onchange="event.stopPropagation(); sortTable(this)"></select></label>
+            <fieldset class="pool-toggle" aria-label="Additional player pools">
+                {% for key, label in [('mlb','MLB'), ('prospect','Prospects')] %}
+                <label class="pool-btn"><input type="radio" name="pool" value="{{ key }}" {{ 'checked' if pool == key }}><span>{{ label }}</span></label>
                 {% endfor %}
-            </fieldset>
-            <fieldset class="pool-toggle" aria-label="Player pool">
-                <label class="pool-btn"><input type="radio" name="pool" value="" {{ 'checked' if not pool else '' }}><span>All</span></label>
-                <label class="pool-btn"><input type="radio" name="pool" value="mlb" {{ 'checked' if pool == 'mlb' else '' }}><span>MLB</span></label>
-                <label class="pool-btn"><input type="radio" name="pool" value="hitter" {{ 'checked' if pool == 'hitter' else '' }}><span>Hitters</span></label>
-                <label class="pool-btn"><input type="radio" name="pool" value="pitcher" {{ 'checked' if pool == 'pitcher' else '' }}><span>Pitchers</span></label>
-                <label class="pool-btn"><input type="radio" name="pool" value="prospect" {{ 'checked' if pool == 'prospect' else '' }}><span>Prospects</span></label>
             </fieldset>
             {% if custom_cats_active %}
             <fieldset class="rank-by-toggle" aria-label="Rank dynasty board by">
@@ -157,21 +121,16 @@
                 </div>
             </details>
             <button type="button" class="customize-toggle primary-action" onclick="toggleSetup(this)">Customize</button>
+            {% if dd_schema_version == '1.1' %}{% include "partials/dynasty_category_fit.html" %}{% endif %}
         </div>
     </div>
-    {# Category Fit needs per-player z-scores, which only a v1.1 feed carries —
-       with a v1.0 feed the panel would be a dead control surface. #}
-    {% if dd_schema_version == '1.1' %}
-    {% include "partials/dynasty_category_fit.html" %}
-    {% endif %}
-
     <section id="setup-panel" class="setup-panel collapsed glass">
         {% include "partials/setup_dynasty.html" %}
     </section>
     <div id="import-notice-slot"></div>
 
     {% else %}{# prospects #}
-    <div class="rank-toolbar rank-toolbar-locked glass" id="rank-toolbar">
+    <div class="board-filter-panel">
         {# No visible knobs on this horizon, so the form must carry the league
            params or a shared URL's divider resets on the first filter change. #}
         {% if league_settings %}
@@ -180,11 +139,11 @@
         <input type="hidden" name="roster" value="{{ league_settings.roster }}">
         <input type="hidden" name="pslots" value="{{ league_settings.pslots }}">
         {% endif %}
-        {% include "partials/secondary_board_actions.html" %}
         {# Category presets re-rank by within-role league fit. #}
         <input type="hidden" name="rank_by" id="prospect-rank-by" value="{{ prospect_rank_by|default('league' if custom_cats_active else 'default') }}">
         <input type="hidden" name="preset" id="prospect-league-preset" value="{{ prospect_preset if prospect_rank_by == 'league' else '' }}">
-        <div class="board-control-row">
+        <div id="toolbar-secondary" class="toolbar-secondary">
+            <label class="board-option">Sort <select id="board-sort" onchange="event.stopPropagation(); sortTable(this)"></select></label>
             <label class="board-option"><span>Order</span>
                 <select id="prospect-preset" class="position-select" aria-label="Prospect board order"
                         onchange="prospectPresetChanged(this.value)">
@@ -195,9 +154,6 @@
                     <option value="roto_5x5" {{ 'selected' if prospect_rank_by == 'league' and prospect_preset == 'roto_5x5' else '' }}>League fit · standard 5×5</option>
                 </select>
             </label>
-            <button type="button" class="toolbar-filters-btn" aria-expanded="false" aria-controls="toolbar-secondary" onclick="toggleToolbarFilters(this)">Filter</button>
-        </div>
-        <div id="toolbar-secondary" class="toolbar-secondary">
             <select name="limit" class="position-select" aria-label="Board depth">
                 <option value="200" {{ 'selected' if row_limit == 200 else '' }}>Top 200 matches</option>
                 <option value="all" {{ 'selected' if row_limit is none else '' }}>Show all prospects</option>
@@ -207,20 +163,14 @@
                 <label class="pool-btn" title="Rookie-eligible prospects who have reached the majors — on an active roster now or via a prior call-up"><input type="radio" name="callups" value="debuted" {{ 'checked' if callups == 'debuted' else '' }}><span>Debuted</span></label>
                 <label class="pool-btn" title="Prospects who have not yet reached the majors"><input type="radio" name="callups" value="undebuted" {{ 'checked' if callups == 'undebuted' else '' }}><span>Not debuted</span></label>
             </fieldset>
-            <select name="position" class="position-select" aria-label="Position">
-                <option value="">All Positions</option>
-                {% for pos in ["C","1B","2B","SS","3B","OF","DH","SP","RP"] %}
-                <option value="{{ pos }}" {{ 'selected' if position == pos else '' }}>{{ pos }}</option>
-                {% endfor %}
-            </select>
             <details class="graphic-menu" aria-label="Prospect graphic actions">
                 <summary class="export-btn graphic-btn">Share graphic</summary>
                 <div class="graphic-menu-list graphic-menu-grid">
                     {% for view, label in [('', 'Full board'), ('undebuted', 'Not debuted'), ('debuted', 'Debuted')] %}
                     <span class="graphic-menu-label">{{ label }}</span>
                     <span class="graphic-menu-sizes">
-                        {% for n in [20, 50, 100, 200] %}
-                        <a href="/prospects/share-card?limit={{ n }}{% if prospect_rank_by == 'fantasy' %}&amp;rank_by=fantasy{% endif %}{% if view %}&amp;callups={{ view }}{% endif %}" target="_blank"
+                        {% for n in [10, 20, 50, 100, 200] %}
+                        <a href="/prospects/share-card?limit={{ n }}{% for key, val in request.args.items(multi=true) if key in ('pool', 'position', 'search', 'rank_by', 'preset', 'cats', 'pcats') %}&amp;{{ key }}={{ val|urlencode }}{% endfor %}{% if view %}&amp;callups={{ view }}{% endif %}" target="_blank"
                            onclick="openProspectGraphic(event, {{ n }}, '{{ view }}'); this.closest('details').removeAttribute('open')">{{ n }}</a>
                         {% endfor %}
                     </span>
@@ -242,7 +192,6 @@
     </section>
     {% endif %}
 
-<section id="my-players" class="my-players" aria-live="polite" hidden></section>
 <div id="rankings-container" tabindex="0" role="region" aria-label="Player rankings">
     {% if mode == 'dd_dynasty' or mode == 'prospects' %}
     {% include "partials/rankings_table_dynasty.html" %}
@@ -250,6 +199,7 @@
     {% include "partials/rankings_table.html" %}
     {% endif %}
 </div>
+<section id="my-players" class="my-players" aria-live="polite" hidden></section>
 {% if horizon == 'redraft' %}{% include "partials/_welcome_strip.html" %}{% endif %}
 </form>
 {% if dynasty_editor %}{% include "partials/dynasty_mobile_settings.html" %}{% endif %}
@@ -286,7 +236,7 @@ function toggleSetup(trigger) {
     const btn = trigger || document.querySelector('.customize-toggle');
     panel.classList.toggle('collapsed');
     const expanded = !panel.classList.contains('collapsed');
-    btn.setAttribute('aria-expanded', String(expanded));
+    document.querySelectorAll('[aria-controls="setup-panel"]').forEach(control => control.setAttribute('aria-expanded', String(expanded)));
     if (!btn.hasAttribute('aria-controls')) btn.textContent = expanded ? 'Hide' : 'Customize';
 }
 
@@ -377,33 +327,49 @@ function beginCompare(trigger) {
     document.getElementById('search-input').focus();
 }
 
-function toggleCompare(id, el) {
+function syncCompareControls(root = document) {
+    root.querySelectorAll('button[data-compare-id]').forEach(button => {
+        const active = selected.has(button.dataset.compareId);
+        button.classList.toggle('selected', active);
+        button.setAttribute('aria-pressed', String(active));
+        if (button.dataset.compareName) {
+            button.setAttribute('aria-label', active ? 'Remove ' + button.dataset.compareName + ' from compare' : 'Add ' + button.dataset.compareName + ' to compare');
+        }
+    });
+}
+
+function toggleCompare(id) {
     if (selected.has(id)) {
         selected.delete(id);
-        el.classList.remove('selected');
     } else {
-        if (selected.size >= 2) return;
+        if (selected.size >= 2) {
+            document.getElementById('compare-count').textContent = 'Two players selected. Remove one to choose another.';
+            return false;
+        }
         selected.add(id);
-        el.classList.add('selected');
     }
-    el.setAttribute('aria-pressed', String(selected.has(id)));
+    syncCompareControls();
     const bar = document.getElementById('compare-bar');
     const count = document.getElementById('compare-count');
     const btn = document.getElementById('compare-btn');
     bar.style.display = selected.size > 0 ? 'flex' : 'none';
     count.textContent = selected.size + ' selected';
     btn.disabled = selected.size !== 2;
+    return true;
+}
+
+function compareDiscovery() {
+    const headerButton = document.querySelector('#dynasty-compare-action, #board-compare-action');
+    return headerButton?.getClientRects().length ? headerButton : document.querySelector('.site-nav-research > summary');
 }
 
 function clearCompare() {
     document.getElementById('league-setup').classList.remove('discover-comparing');
     selected.clear();
-    document.querySelectorAll('.compare-cb.selected').forEach(el => {
-        el.classList.remove('selected');
-        el.setAttribute('aria-pressed', 'false');
-    });
+    syncCompareControls();
+    document.getElementById('compare-btn').disabled = true;
     document.getElementById('compare-bar').style.display = 'none';
-    document.querySelector('#dynasty-compare-action, #board-compare-action')?.focus();
+    compareDiscovery()?.focus();
 }
 
 const compareDialog = document.getElementById('compare-overlay');
@@ -438,51 +404,81 @@ compareDialog.addEventListener('close', () => {
     if (result) htmx.trigger(result, 'htmx:abort');
     compareContent.replaceChildren();
     const trigger = compareOpener?.isConnected && !compareOpener.disabled && compareOpener.getClientRects().length
-        ? compareOpener : document.querySelector('#dynasty-compare-action, #board-compare-action');
+        ? compareOpener : compareDiscovery();
     trigger?.focus();
     compareOpener = null;
 });
 
-function sortTable(colIndex) {
-    const table = document.querySelector('.rankings-table');
-    if (!table) return;
-    const tbody = table.querySelector('tbody');
-    const rows = Array.from(tbody.querySelectorAll('tr.player-row'));
+function syncBoardSort() {
+    const table = document.querySelector('.game-board');
+    const select = document.getElementById('board-sort');
+    if (!table || !select) return;
+    select.replaceChildren(new Option('Choose order', ''));
+    const fields = new Map();
+    table.querySelectorAll('th[data-sort-field]').forEach(th => fields.set(th.dataset.sortField, th.querySelector('button').textContent.trim()));
+    table.querySelectorAll('.player-row [data-stat]').forEach(cell => fields.set('stat-' + cell.dataset.stat, cell.querySelector('small').textContent.trim()));
+    if (table.querySelector('[data-eta]')) fields.set('eta', 'ETA');
+    fields.forEach((label, key) => {
+        select.add(new Option(label + ' ↑', 'asc:' + key));
+        select.add(new Option(label + ' ↓', 'desc:' + key));
+    });
+}
 
-    const th = table.querySelectorAll('th')[colIndex];
-    // ONE next-direction variable drives order, data-sort, aria-sort, and the arrow —
-    // so the displayed order always agrees with the announced sort state.
-    const nextAsc = th.dataset.sort !== 'asc';
+function refreshTierLabels(tbody) {
+    tbody.querySelectorAll('.col-tier').forEach(cell => cell.remove());
+    let current, tier;
+    tbody.querySelectorAll('tr.player-row').forEach(row => {
+        row.classList.remove('tier-start');
+        if (!current || tier !== row.dataset.tier) {
+            tier = row.dataset.tier;
+            current = row.insertCell(0);
+            current.className = 'col-tier';
+            const label = document.createElement('span');
+            label.textContent = tier ? 'Tier ' + tier : '';
+            current.append(label);
+            current.rowSpan = 2;
+            row.classList.add('tier-start');
+        } else {
+            current.rowSpan += 2;
+        }
+    });
+}
 
-    table.querySelectorAll('th').forEach(h => {
+function sortTable(control) {
+    const table = document.querySelector('.game-board');
+    const tbody = table?.tBodies[0];
+    if (!tbody) return;
+    const select = document.getElementById('board-sort');
+    const th = control.closest('th');
+    const field = th ? th.dataset.sortField : control.value.split(':')[1];
+    if (!field) return;
+    const nextAsc = th ? th.dataset.sort !== 'asc' : control.value.startsWith('asc:');
+    table.querySelectorAll('th[aria-sort]').forEach(h => {
         delete h.dataset.sort;
-        if (h.hasAttribute('aria-sort')) h.setAttribute('aria-sort', 'none');
+        h.setAttribute('aria-sort', 'none');
     });
-    th.dataset.sort = nextAsc ? 'asc' : 'desc';
-    th.setAttribute('aria-sort', nextAsc ? 'ascending' : 'descending');
-
+    const heading = table.querySelector('th[data-sort-field="' + CSS.escape(field) + '"]');
+    if (heading) {
+        heading.dataset.sort = nextAsc ? 'asc' : 'desc';
+        heading.setAttribute('aria-sort', nextAsc ? 'ascending' : 'descending');
+    }
+    select.value = (nextAsc ? 'asc:' : 'desc:') + field;
+    const sortText = row => {
+        if (field === 'eta') return row.dataset.eta || '';
+        const cell = field.startsWith('stat-') ? row.querySelector('[data-stat="' + CSS.escape(field.slice(5)) + '"]') :
+            row.querySelector('.col-' + CSS.escape(field));
+        return (cell?.dataset.sortValue ?? cell?.textContent ?? '').trim().replace('$', '').replace('—', '');
+    };
+    const rows = [...tbody.querySelectorAll('tr.player-row')].map(row => ({row, key:sortText(row)}));
     rows.sort((a, b) => {
-        const aText = a.children[colIndex]?.textContent.trim().replace('$', '').replace('—', '-999');
-        const bText = b.children[colIndex]?.textContent.trim().replace('$', '').replace('—', '-999');
-        const aNum = parseFloat(aText);
-        const bNum = parseFloat(bText);
-        if (!isNaN(aNum) && !isNaN(bNum)) {
-            return nextAsc ? aNum - bNum : bNum - aNum;
-        }
-        return nextAsc ? aText.localeCompare(bText) : bText.localeCompare(aText);
+        if (!a.key || !b.key) return Number(!a.key) - Number(!b.key);
+        const aNum = parseFloat(a.key), bNum = parseFloat(b.key);
+        const order = Number.isFinite(aNum) && Number.isFinite(bNum) ? aNum - bNum : a.key.localeCompare(b.key);
+        return nextAsc ? order : -order;
     });
-
-    // Re-insert rows, keeping each detail row paired with its player row.
-    // The cutoff divider only makes sense in rank order — drop it on sort.
-    const cutoff = tbody.querySelector('tr.cutoff-row');
-    if (cutoff) cutoff.remove();
-    rows.forEach(row => {
-        const detailRow = row.nextElementSibling;
-        tbody.appendChild(row);
-        if (detailRow && detailRow.classList.contains('detail-row')) {
-            tbody.appendChild(detailRow);
-        }
-    });
+    tbody.querySelector('.cutoff-row')?.remove();
+    rows.forEach(item => pairedAppend(tbody, item.row));
+    refreshTierLabels(tbody);
 }
 
 function exportCsv(e) {
@@ -534,21 +530,24 @@ function toggleDetail(playerId, row) {
     const btn = row && row.querySelector('.detail-toggle');
     if (detailRow.style.display !== 'none') {
         detailRow.style.display = 'none';
+        detailRow.setAttribute('aria-hidden', 'true');
         if (btn) btn.setAttribute('aria-expanded', 'false');
         return;
     }
-    if (!detailRow.dataset.loaded) {
+    if (!detailRow.dataset.loaded && !detailRow.dataset.loading) {
         const params = detailRequestParams();
+        detailRow.dataset.loading = 'true';
         htmx.ajax('GET', '/player/' + playerId + '?' + params.toString(), {
-            target: '#detail-' + playerId + ' td',
+            target: detailRow.cells[0],
             swap: 'innerHTML',
         }).then(function () {
             detailRow.dataset.loaded = 'true';
-        });
+        }).catch(htmxFailureNotice).finally(function () { delete detailRow.dataset.loading; });
     }
     /* Clear the inline style so CSS picks the display: table-row on desktop,
        block (card) in the mobile layout. Forcing 'table-row' broke mobile. */
     detailRow.style.display = '';
+    detailRow.removeAttribute('aria-hidden');
     if (btn) btn.setAttribute('aria-expanded', 'true');
 }
 
@@ -714,6 +713,7 @@ function updateCategoryFit() {
     });
     const tbody = table.querySelector('tbody');
     scored.forEach(item => pairedAppend(tbody, item.row));
+    refreshTierLabels(tbody);
     if (status) status.textContent = presetLabel + ' · normalized 0–100';
 }
 
@@ -731,8 +731,19 @@ function resetDynastyOrder() {
         if (row.dataset.tierBreak === '1') row.classList.add('tier-break');
         pairedAppend(tbody, row);
     });
+    refreshTierLabels(tbody);
     const status = document.getElementById('fit-status');
     if (status) status.textContent = 'Dynasty order';
+}
+
+function pickCardForCompare(id, trigger) {
+    if (toggleCompare(id) && selected.has(id)) beginCompare(trigger || compareDiscovery());
+}
+syncBoardSort();
+const compareId = new URLSearchParams(location.hash.slice(1)).get('compare');
+if (compareId) {
+    pickCardForCompare(compareId);
+    history.replaceState(history.state, '', location.pathname + location.search);
 }
 
 const requestedFitPreset = new URLSearchParams(window.location.search).get('fit');
@@ -740,14 +751,8 @@ if (document.getElementById('category-fit-panel') && !document.getElementById('p
     applyFitPreset(FIT_PRESETS[requestedFitPreset] ? requestedFitPreset : 'h2h');
 }
 document.body.addEventListener('htmx:afterSwap', function (event) {
-    if (selected.size && event.detail.target.id === 'rankings-container') {
-        event.detail.target.querySelectorAll('tr[data-player-id] .compare-cb').forEach(el => {
-            if (selected.has(el.closest('tr').dataset.playerId)) {
-                el.classList.add('selected');
-                el.setAttribute('aria-pressed', 'true');
-            }
-        });
-    }
+    if (event.detail.target.id === 'rankings-container') syncBoardSort();
+    if (selected.size) syncCompareControls(event.detail.target);
     if (document.getElementById('preset-value-panel')) return;
     if (!document.getElementById('category-fit-panel')) return;
     if (activeFitPreset === 'dynasty') resetDynastyOrder();

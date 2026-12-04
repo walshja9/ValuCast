@@ -1,0 +1,102 @@
+{% from "partials/_mlb_images.html" import headshot, team_logo with context %}
+{% set board = board_table() %}
+{% set dd = mode in ('dd_dynasty', 'prospects') %}
+{% set prospect = mode == 'prospects' %}
+{% set show_fit = mode == 'dd_dynasty' and dd_schema_version == '1.1' and not preset_value_enabled %}
+{% set show_now = mode == 'dd_dynasty' and custom_cats_active|default(false) %}
+{% set show_league = prospect and custom_cats_active|default(false) %}
+{% set show_confidence = not dd or dd_schema_version == '1.1' %}
+{% set ncols = 10 + prospect|int + show_confidence|int + board.nstats + show_fit|int + show_now|int + show_league|int %}
+{% macro heading(key, label, help='', note='', help_note='') -%}
+<th class="col-{{ key }} sortable" data-sort-field="{{ key }}" aria-sort="none"><button type="button" class="sort-btn" onclick="sortTable(this)"{% if note %} title="{{ note }}"{% endif %}>{{ label }}</button>{% if help %} <a href="/methodology#{{ help }}" title="{{ help_note or note or label }}" aria-label="About {{ label }}">?</a>{% endif %}</th>
+{%- endmacro %}
+{% if board.rows %}
+<table class="rankings-table game-board{{ ' dynasty-rankings' if dd }}{{ ' prospect-board' if prospect }}{{ ' mixed-board' if not board.headers }}">
+    <thead><tr>
+        <th class="col-tier" aria-label="Tier"></th>
+        {% if prospect %}
+        <th class="col-rank sortable" aria-sort="{{ 'ascending' if prospect_rank_by|default('default') == 'default' else 'none' }}"><button type="button" class="sort-btn" onclick="setProspectOrder('')" aria-label="Order by scouting rank">Scouting rank</button></th>
+        <th class="col-fantasy-rank sortable" aria-sort="{{ 'ascending' if prospect_rank_by == 'fantasy' else 'none' }}"><button type="button" class="sort-btn" onclick="setProspectOrder('fantasy')" aria-label="Order by 5×5 fantasy rank">5×5 fantasy rank</button></th>
+        {% else %}
+        {{ heading('rank', '#', 'valucast-rank') }}
+        {% endif %}
+        <th class="col-watch" aria-label="Watch"></th>
+        {{ heading('name', 'Player') }}
+        <th class="col-pos">Pos</th>
+        {{ heading('team', 'Team') }}
+        {{ heading('age', 'Age', note=('Age on the board date. MLB values use age on June 30, ' ~ (target_season if preseason else served_season) ~ '.') if dd else 'Age on the board date') }}
+        {{ heading('value', 'Value', 'dynasty-value' if dd else '', 'Dynasty value (5x5)' if prospect else 'Player value') }}
+        {{ heading('dollar' if dd else 'dollars', '$', 'auction-value') }}
+        {% if show_now %}
+        {{ heading('now-dollar', 'Now $', 'auction-value',
+                   ('The upcoming ' ~ target_season ~ ' season only' if preseason else 'This season only') ~ ', in your categories — Steamer',
+                   ('Upcoming-season' if preseason else 'Current-season') ~ ' auction value.') }}
+        {% endif %}
+        {% if show_fit %}{{ heading('fit', 'Category Fit', 'category-fit') }}{% endif %}
+        {% if show_league %}<th class="col-league-rank">Your League #</th>{% endif %}
+        {% for cat in board.headers %}
+        <th class="col-cat" data-sort-field="stat-{{ cat }}" aria-sort="none"><button type="button" class="sort-btn" onclick="sortTable(this)">{{ board.labels.get(cat, cat) }}{{ ' value' if display == 'values' }}</button></th>
+        {% endfor %}
+        {% if board.nstats > board.headers|length %}
+        <th class="col-production" colspan="{{ board.nstats - board.headers|length }}">{% if not board.headers %}Category {{ 'value' if display == 'values' else 'production' }}{% endif %}</th>
+        {% endif %}
+        {% if show_confidence %}<th class="col-confidence" aria-label="Confidence"><a href="/methodology#confidence" title="What confidence means">Conf.</a></th>{% endif %}
+        <th class="col-compare" aria-label="Compare"></th>
+    </tr></thead>
+    <tbody>
+    {% for item in board.rows %}
+        {% set row = item.player %}
+        {% set position_rank = (listed_position_ranks or {}).get(row.id) %}
+        {% set watch_key = watch_identity_for_row(row) if dd else watch_identity_for_player(row) %}
+        {% set pure_prospect = item.no_projection %}
+        {% set scout_rank = row.scouting_rank|default(none) %}
+        {% if item.divider %}
+        <tr class="cutoff-row"><td colspan="{{ ncols }}">&asymp; replacement level in your league ({{ cutoff_rank }} {{ 'prospect slots' if prospect else 'rostered' }})</td></tr>
+        {% endif %}
+            {% set width = item.value if dd else (100 * item.value / redraft_value_scale[1] if item.value is not none and redraft_value_scale and redraft_value_scale[1] > 0 else 0) %}
+        <tr class="player-row{% if item.span %} tier-start{% endif %}" data-player-id="{{ row.id }}" data-tier="{{ item.tier or '' }}"{% if item.value is not none %} style="--value-width:{{ [[width, 0]|max, 100]|min }}%"{% endif %}
+            {% if prospect %}data-eta="{{ row.eta_display or '' }}"{% endif %} data-original-index="{{ loop.index0 }}" data-dynasty-rank="{{ row.dynasty_rank if dd else item.rank }}"
+            {% if dd %}data-z-scores="{{ item.z | tojson | forceescape }}"{% endif %} onclick="toggleDetail(this.dataset.playerId, this)">
+            {% if item.span %}<td class="col-tier" rowspan="{{ item.span }}"><span>{% if item.tier %}Tier {{ item.tier }}{% endif %}</span></td>{% endif %}
+            {% if prospect %}
+            <td class="col-rank" aria-label="Scouting rank">{% if row.draft_estimate_rank %}{{ row.draft_estimate_rank }} <abbr title="Draft estimate">est.</abbr>{% else %}{{ scout_rank or '—' }}{% endif %}</td>
+            <td class="col-fantasy-rank" aria-label="5×5 fantasy rank">{{ row.fantasy_prospect_rank or '—' }}</td>
+            {% else %}
+            <td class="col-rank">{{ item.rank or '—' }}</td>
+            {% endif %}
+            <td class="col-watch">{% if watch_key %}<button type="button" class="watch-toggle" data-watch-key="{{ watch_key }}" data-watch-name="{{ row.name }}" data-metric="watch_player" aria-pressed="false" aria-label="Follow {{ row.name }} in My Players" hidden>☆</button>{% endif %}</td>
+            <td class="col-name" data-sort-value="{{ row.name }}">
+                <button type="button" class="detail-toggle" aria-expanded="false" aria-label="Show {{ row.name }} details" onclick="event.stopPropagation(); const row = this.closest('tr'); toggleDetail(row.dataset.playerId, row)"><span class="row-chevron" aria-hidden="true">▸</span><span class="phone-face">{{ headshot(item.headshot_id, row.name) }}</span></button>
+                <div class="board-identity"><a class="player-name-link" href="/player/{{ row.id|urlencode }}?{{ player_link_query }}" onclick="event.stopPropagation()"><strong>{{ row.name }}</strong></a>
+                {% if dd %}<span class="board-badges">{% if row.is_prospect %}{% include "partials/_prospect_tag.html" %}{% endif %}{% include "partials/_board_badges.html" %}</span>
+                {% else %}{% set hold = offseason_hold_note(row) %}{% if hold %}<span class="no-ros-badge" title="{{ hold }}">Injury hold</span>{% endif %}{% if row.metadata.get('has_ros') == false %}<span class="no-ros-badge">No projection</span>{% endif %}{% endif %}
+                <span class="phone-meta">{{ row.positions|first|default('—', true) }}{{ position_rank or '' }} · {{ item.team or '—' }} · {{ item.age if item.age is not none else '—' }}</span>
+                <span class="phone-stats">{% if pure_prospect %}{{ row.level or 'Level unknown' }}{% if row.eta_display %} · ETA {{ row.eta_display }}{% endif %}{% if scout_rank %} · Scout #{{ scout_rank }}{% endif %}{% else %}{% for cat, stat in item.headline if stat is not none %}{{ ' · ' if not loop.first }}<b>{{ stat|format_stat(cat) }}</b> {{ cat }}{% endfor %}{% endif %}</span></div>
+            </td>
+            <td class="col-pos"><span class="position-pill">{{ row.positions|first|default('—', true) }}<sub>{{ position_rank or '' }}</sub></span> {{ row.positions[1:]|join(' ') }}</td>
+            <td class="col-team">{% if item.team %}{{ team_logo(item.team) }} {{ item.team }}{% else %}—{% endif %}</td>
+            <td class="col-age">{{ item.age if item.age is not none else '—' }}</td>
+            <td class="col-value val-pos">{% if item.value is not none %}{{ ('%.1f' if dd else '%.2f')|format(item.value) }}{% if mode == 'dd_dynasty' and active_preset and active_preset != '5x5' and row.value_is_league_tuned is defined and not row.value_is_league_tuned(active_preset) %}<sup class="val-untuned-mark" aria-label="baseline value">+</sup>{% endif %}{% else %}—{% endif %}</td>
+            <td class="{{ 'col-dollar' if dd else 'col-dollars' }}">{% if item.dollars is not none and (item.dollars > 0 or dd) %}${{ '%.0f'|format(item.dollars) }}{% else %}—{% endif %}</td>
+            {% if show_now %}{% set nd = now_dollars.get(row.id) %}<td class="col-now-dollar">{{ ('$%.0f'|format(nd)) if nd is not none else '—' }}</td>{% endif %}
+            {% if show_fit %}<td class="col-fit"><span class="fit-score">—</span></td>{% endif %}
+            {% if show_league %}<td class="col-league-rank">{% set lr = (league_adapter_ranks or {}).get(row.id) %}{% if lr %}{{ 'P' if item.role == 'pitcher' else 'H' }}#{{ lr }}{% else %}—{% endif %}</td>{% endif %}
+            {% if pure_prospect %}
+            <td class="col-prospect-context" colspan="{{ board.nstats }}">{{ row.level or 'Level unknown' }}{% if row.eta_display %} · ETA {{ row.eta_display }}{% endif %}{% if scout_rank %} · Scouting rank #{{ scout_rank }}{% endif %}</td>
+            {% else %}
+            {% for cell in item.cells %}
+            <td class="col-cat{{ ' na' if cell.raw is none else ' val-pos' if display == 'values' and cell.raw > 0 else ' val-neg' if display == 'values' and cell.raw < 0 }}" data-stat="{{ cell.id }}" data-sort-value="{{ cell.raw if cell.raw is not none else '' }}"{% if cell.description %} title="{{ cell.description }}"{% endif %}>
+                <span class="stat-cell"{% if cell.z is number and cell.raw is not none %} title="{{ cell.label }}: {{ '%+.2f'|format(cell.z) }} vs league average (fantasy value)" style="--stat-tone:var(--{{ 'cold' if cell.z < 0 else 'hot' }});--tint:{{ ([cell.z|abs, 3.5]|min * 12)|round(1) }}%"{% endif %}>
+                    <small{% if pool == 'pitcher' and item.role == 'hitter' %} class="two-way-label"{% endif %}>{{ cell.label }}{{ ' value' if display == 'values' }}</small>{{ (('%.1f'|format(cell.raw)) if display == 'values' else cell.raw|format_stat(cell.id)) if cell.raw is not none else '—' }}</span></td>
+            {% endfor %}
+            {% if item.cells|length < board.nstats %}<td class="col-cat na" colspan="{{ board.nstats - item.cells|length }}"></td>{% endif %}
+            {% endif %}
+            {% if show_confidence %}<td class="col-confidence">{% if item.confidence and item.confidence|lower != 'high' %}<span class="confidence-chip" title="{{ item.confidence|replace('_',' ')|title }} confidence">{{ 'MED' if item.confidence|lower == 'medium' else item.confidence|replace('_',' ')|upper }}</span>{% endif %}</td>{% endif %}
+            <td class="col-compare"><button type="button" class="compare-cb" data-compare-id="{{ row.id }}" data-compare-name="{{ row.name }}" aria-pressed="false" aria-label="Add {{ row.name }} to compare" onclick="event.stopPropagation(); toggleCompare(this.dataset.compareId)">+</button></td>
+        </tr>
+        <tr id="detail-{{ row.id }}" class="detail-row" aria-hidden="true" style="display:none;"><td colspan="{{ ncols - 1 }}"></td></tr>
+    {% endfor %}
+    </tbody>
+</table>
+<p class="board-legend">Below league average <i aria-hidden="true"></i> Above league average, by category</p>
+{% else %}<div class="no-results"><p>No players found. Try adjusting your filters.</p></div>{% endif %}

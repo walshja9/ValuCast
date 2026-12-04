@@ -128,6 +128,10 @@ class _Store:
     def get_all(self):
         return list(self._rows)
 
+    def filter(self, **kwargs):
+        from web.public_snapshot_store import PublicSnapshotStore
+        return PublicSnapshotStore.filter(self, **kwargs)
+
     def get_by_id(self, row_id):
         return self._by_id.get(row_id)
 

@@ -119,17 +119,24 @@ class TestDisplayGroups(unittest.TestCase):
 
 class TestPercentileColor(unittest.TestCase):
     def test_endpoints_and_midpoint(self):
-        self.assertEqual(percentile_color(0), "#d0745c")    # token clay
-        self.assertEqual(percentile_color(50), "#5e6678")   # token slate
-        self.assertEqual(percentile_color(100), "#34e2c4")  # token teal
+        self.assertEqual(percentile_color(0), "#5b9cf0")
+        self.assertEqual(percentile_color(50), "#8b95a3")
+        self.assertEqual(percentile_color(100), "#f0565c")
 
     def test_out_of_range_clamps(self):
         self.assertEqual(percentile_color(-10), percentile_color(0))
         self.assertEqual(percentile_color(140), percentile_color(100))
 
-    def test_high_percentiles_move_toward_signal_teal(self):
-        greens = [int(percentile_color(p)[3:5], 16) for p in (50, 60, 70, 80, 90, 100)]
-        self.assertEqual(greens, sorted(greens))
+    def test_high_percentiles_move_toward_red(self):
+        reds = [int(percentile_color(p)[1:3], 16) for p in (50, 60, 70, 80, 90, 100)]
+        self.assertEqual(reds, sorted(reds))
+
+
+def test_fielding_requires_measured_oaa_and_keeps_zero():
+    for missing in (1, {"pct": 1}, {"pct": 1, "raw": None}):
+        assert StatcastStore._rows({"oaa": missing}, BATTER_METRICS) == []
+    row, = StatcastStore._rows({"oaa": {"pct": 42, "raw": 0}}, BATTER_METRICS)
+    assert row["display"] == "+0" and row["pct"] == 42
 
 
 class TestCuratedSpecs(unittest.TestCase):

@@ -52,10 +52,11 @@ class TestCorrectnessFollowup(unittest.TestCase):
         from app import dd_store
         if not dd_store.is_available:
             self.skipTest("DD feed unavailable")
+        tier_pattern = r'<td class="col-tier" rowspan="\d+"><span>Tier (\d+)'
         scouting = self.client.get("/rankings?mode=prospects").get_data(as_text=True)
-        self.assertNotIn('class="tier-badge"', scouting)
+        self.assertNotRegex(scouting, tier_pattern)
         html = self.client.get("/rankings?mode=prospects&rank_by=fantasy").get_data(as_text=True)
-        tiers = set(re.findall(r'tier-badge[^>]*>T(\d+)', html))
+        tiers = set(re.findall(tier_pattern, html))
         self.assertGreaterEqual(len(tiers), 4, f"prospect tiers collapsed: {sorted(tiers)}")
 
     # --- Finding 3: subthreshold search shows projection but no value/rank ---

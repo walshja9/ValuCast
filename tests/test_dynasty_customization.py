@@ -615,7 +615,7 @@ class TestDynastyRoutes(unittest.TestCase):
     def test_rankings_oob_swaps_dynasty_panel(self):
         r = self.client.get("/rankings?mode=dd_dynasty&teams=10")
         self.assertIn(b'hx-swap-oob="innerHTML:#setup-panel"', r.data)
-        self.assertIn(b'hx-swap-oob="innerHTML:.config-summary"', r.data)
+        self.assertIn(b'id="board-league-summary" hx-swap-oob="outerHTML"', r.data)
 
     def test_persistence_script_renders_on_dynasty_only(self):
         dyn = self.client.get("/?mode=dd_dynasty")
@@ -681,7 +681,7 @@ class TestDynastyPresetValueTemplates(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn('id="preset-value-panel"', body)
         self.assertIn("League scoring", body)
-        self.assertIn('id="dynasty-scoring-label">SV+HLD</span>', body)
+        self.assertRegex(body, r'id="board-league-summary"[^>]*>[^<]*SV\+HLD</span>')
         self.assertIn('<option value="sv_hld" selected>', body)
         self.assertIn('data-value-preset="sv_hld"', body)
         self.assertIn("active", self._button_fragment(body, "sv_hld"))
@@ -699,9 +699,9 @@ class TestDynastyPresetValueTemplates(unittest.TestCase):
                 body = response.data.decode("utf-8")
 
                 self.assertEqual(response.status_code, 200)
-                self.assertIn('class="rankings-table dynasty-rankings preset-fit-hidden"', body)
-                self.assertIn('<th class="col-fit sortable"', body)
-                self.assertIn('<td class="col-fit">', body)
+                self.assertIn('game-board dynasty-rankings', body)
+                self.assertNotIn('<th class="col-fit sortable"', body)
+                self.assertNotIn('<td class="col-fit">', body)
 
     def test_flag_off_keeps_category_fit_column_visible_on_page_and_partial(self):
         os.environ["VALUCAST_DYNASTY_PRESET_VALUE"] = "0"

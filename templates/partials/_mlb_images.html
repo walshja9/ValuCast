@@ -1,0 +1,9 @@
+{% macro headshot(player_id, name) -%}
+{% set mlbam = headshot_id(player_id) if headshot_id is defined else none %}
+<span class="mlb-headshot"><span aria-hidden="true">{{ player_initials(name) if player_initials is defined }}</span>{% if mlbam and mlb_headshots_enabled is defined and mlb_headshots_enabled() %}<img src="https://img.mlbstatic.com/mlb-photos/image/upload/w_120,q_auto/v1/people/{{ mlbam }}/headshot/67/current" alt="{{ name }}" loading="lazy" width="48" height="48">{% endif %}</span>
+{%- endmacro %}
+
+{% macro team_logo(team) -%}
+{% set club = team_info(team) if team_info is defined else {} %}
+<span class="mlb-team-mark" style="--team-color:{{ club.color|default('var(--muted)') }}">{% if club.id and mlb_images_enabled() %}<img src="https://www.mlbstatic.com/team-logos/team-cap-on-dark/{{ club.id }}.svg" alt="" loading="lazy" width="20" height="20">{% endif %}</span>
+{%- endmacro %}

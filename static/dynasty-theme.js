@@ -1,27 +1,40 @@
 (() => {
     const root = document.documentElement;
-    const key = 'vc-dynasty-theme';
-    let theme = 'night';
+    const themeKey = 'vc-dynasty-theme';
     try {
-        if (localStorage.getItem(key) === 'day') theme = 'day';
-    } catch { /* Private browsing can make storage unavailable. */ }
+        root.dataset.vcTheme = localStorage.getItem(themeKey) === 'day' ? 'day' : 'night';
+    } catch { /* The server renders Night when storage is unavailable. */ }
 
-    function apply(next) {
-        root.dataset.vcTheme = next;
-        document.querySelector('meta[name="theme-color"]')?.setAttribute('content', next === 'day' ? '#f7f5ef' : '#15191c');
-    }
+    // Capture resource errors, including lazy images inserted by HTMX.
+    document.addEventListener('error', event => {
+        if (event.target.matches?.('.mlb-headshot img, .mlb-team-mark img')) event.target.hidden = true;
+    }, true);
 
-    apply(theme);
+    document.addEventListener('keydown', event => {
+        const search = document.getElementById('search-input');
+        if (!search || event.ctrlKey || event.metaKey || event.altKey || document.querySelector('dialog[open]')) return;
+        if (event.key === '/' && !event.target.isContentEditable && !event.target.closest('input, textarea, select')) {
+            event.preventDefault();
+            search.focus();
+        }
+    });
+
     document.addEventListener('DOMContentLoaded', () => {
+        const appearance = document.querySelector('.vc-appearance');
         const toggle = document.getElementById('vc-theme-toggle');
-        if (!toggle) return;
-        toggle.hidden = false;
-        toggle.setAttribute('aria-pressed', String(theme === 'day'));
+        function syncTheme() {
+            const color = getComputedStyle(document.body).backgroundColor;
+            document.querySelector('meta[name="theme-color"]')?.setAttribute('content', color);
+            toggle?.setAttribute('aria-pressed', String(root.dataset.vcTheme === 'day'));
+        }
+        syncTheme();
+        if (!appearance || !toggle) return;
         toggle.addEventListener('click', () => {
-            theme = root.dataset.vcTheme === 'night' ? 'day' : 'night';
-            apply(theme);
-            toggle.setAttribute('aria-pressed', String(theme === 'day'));
-            try { localStorage.setItem(key, theme); } catch { /* Still works for this visit. */ }
+            const theme = root.dataset.vcTheme === 'night' ? 'day' : 'night';
+            root.dataset.vcTheme = theme;
+            try { localStorage.setItem(themeKey, theme); } catch { /* Still works for this visit. */ }
+            syncTheme();
         });
+        appearance.hidden = false;
     });
 })();

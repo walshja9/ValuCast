@@ -47,7 +47,7 @@ def board(monkeypatch, tmp_path):
     def context(args, *, full_export=False):
         return {
             "row_limit": None if full_export or args.get("limit") == "all" else 2,
-            "search": args.get("search", ""), "preset_rank_by_id": {},
+            "search": args.get("search", ""), "pool": args.get("pool"), "preset_rank_by_id": {},
             "dd_schema_version": "1.1", "league_settings": site.parse_league_settings(args),
         }
 
@@ -111,6 +111,16 @@ def test_early_snapshot_csv_keeps_original_rank_and_leaves_fantasy_units_blank(b
     [row] = csv.DictReader(io.StringIO(response.get_data(as_text=True)))
     assert row["Prospect Rank"] == row["Scouting rank"] == "12"
     assert row["5×5 fantasy rank"] == row["Dynasty Value"] == ""
+
+
+def test_card_neighbors_follow_5x5_value_with_the_board_in_scouting_order(board):
+    ranked = site._prospect_rows(limit=None, scouting=True)
+    assert ranked[0].id == "14" and ranked[0].fantasy_prospect_rank == 4
+    card = site._card_board_metadata({
+        "dd_rows": ranked, "mode": "prospects", "dynasty_dollars": {}, "tiers": {},
+    }, "14")
+    assert card["card_prospect_rank"] == 4
+    assert [row["rank"] for row in card["card_neighbors"]] == [2, 3]
 
 
 def test_draft_only_source_with_missing_estimate_does_not_publish_a_model_score():
@@ -218,3 +228,20 @@ def test_share_preview_svg_and_drawn_png_use_the_selected_order(board, monkeypat
     assert png.data.startswith(b"\x89PNG\r\n\x1a\n")
     assert drawn_names == names
 
+
+@pytest.mark.parametrize("order", ["default", "fantasy", "league"])
+def test_pitcher_only_share_matches_the_filtered_export(board, order):
+    from xml.etree import ElementTree
+
+    arm = prospect(99, "Only Pitcher", 11, prospect_model_rank=50)
+    site.dd_store._rows.append(PublicSnapshotRow.from_snapshot({
+        **arm.metadata, "role": "pitcher", "positions": ["SP"],
+    }))
+    query = f"rank_by={order}&pool=pitcher"
+    exported = board.get("/export?mode=prospects&" + query)
+    assert [row["Player"] for row in csv.DictReader(io.StringIO(exported.get_data(as_text=True)))] == [arm.name]
+    preview = board.get("/prospects/share-card?" + query).get_data(as_text=True)
+    assert re.search(r'/prospects/share-card\.png\?[^"]*pool=pitcher', preview)
+    svg = board.get("/prospects/share-card.svg?" + query)
+    labels = {node.text for node in ElementTree.fromstring(svg.data).findall(".//{*}text")}
+    assert labels & {row.name for row in site.dd_store._rows} == {arm.name}

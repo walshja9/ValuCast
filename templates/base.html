@@ -5,7 +5,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#12131f">
+    <meta name="theme-color" content="#0a1220">
     <link rel="manifest" href="{{ url_for('static', filename='app.webmanifest') }}">
     <title>{% block title %}ValuCast | Independent Prospect Intelligence for Dynasty Baseball{% endblock %}</title>
     <meta name="description" content="Dynasty, prospect and redraft rankings with league settings, player values and the methods behind them.">
@@ -23,7 +23,7 @@
     <meta name="twitter:title" content="{% block twitter_title %}ValuCast | Independent Prospect Intelligence for Dynasty Baseball{% endblock %}">
     <meta name="twitter:description" content="{% block twitter_description %}Dynasty, prospect and redraft rankings with league settings, player values and the methods behind them.{% endblock %}">
     <meta name="twitter:image" content="{% block twitter_image %}https://valucast.app/static/og-card.png{% endblock %}">
-    <link rel="preload" href="{{ url_for('static', filename='fonts/Archivo[wght].woff2') }}" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="{{ url_for('static', filename='fonts/Archivo[wdth,wght].woff2') }}" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
     <script src="{{ url_for('static', filename='dynasty-theme.js') }}"></script>
     <link rel="stylesheet" href="{{ url_for('static', filename='site-theme.css') }}">
@@ -33,6 +33,9 @@
     {% if request.endpoint == 'index' and horizon in ['prospects', 'redraft'] %}
     <link rel="stylesheet" href="{{ url_for('static', filename='secondary-boards.css') }}">
     {% endif %}
+    {% if request.endpoint in ('index', 'player_detail') %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='player-card.css') }}">
+    {% endif %}
     {% block page_styles %}{% endblock %}
     <script src="{{ url_for('static', filename='htmx.min.js') }}"></script>
     <script src="{{ url_for('static', filename='metrics.js') }}" defer></script>
@@ -40,8 +43,8 @@
     <script src="{{ url_for('static', filename='watchlist.js') }}" defer></script>
 </head>
 <body>
-    <header class="site-header">
-        <a href="/" class="site-brand" aria-label="ValuCast home"><img class="site-logo" src="{{ url_for('static', filename='brand/valucast-mark-64.png') }}" alt=""><span class="brand-word">Valu<span>Cast</span></span></a>
+    <header class="site-header"{% if request.endpoint == 'index' %} data-board-header{% endif %}>
+        <a href="/" class="site-brand" aria-label="ValuCast home"><i class="brand-mark" aria-hidden="true"></i><span class="brand-word">Valu<span>Cast</span></span></a>
         {% set research_active = request.path.startswith('/methodology') %}
         {% set board_current = 'page' if request.endpoint == 'index' else 'location' if request.endpoint == 'player_detail' else none %}
         <nav class="site-nav" aria-label="Primary navigation">
@@ -52,10 +55,16 @@
                 <summary><span class="vc-menu-label">Menu</span><span class="vc-wide-label">More</span></summary>
                 <div class="site-nav-research-menu">
                     <a href="/methodology"{% if request.endpoint == 'methodology' %} aria-current="page"{% elif research_active %} aria-current="location"{% endif %}>Methodology</a>
-                    <button type="button" id="vc-theme-toggle" aria-pressed="false" hidden>Day theme</button>
+                    {% if request.endpoint == 'index' %}
+                    <button type="button" class="menu-compare" aria-controls="compare-bar" onclick="this.closest('details').open=false; beginCompare(compareDiscovery())">Compare players</button>
+                    {% endif %}
+                    <div class="vc-appearance" hidden>
+                        <button type="button" id="vc-theme-toggle" aria-pressed="false">Day mode</button>
+                    </div>
                 </div>
             </details>
         </nav>
+        {% if request.endpoint == 'index' %}{% include "partials/secondary_board_actions.html" %}{% endif %}
     </header>
     <main>
         {% if prospect_surface and request.endpoint != 'player_detail' and not (request.endpoint == 'index' and horizon == 'prospects') %}{% include "partials/_prospect_notice.html" %}{% endif %}

@@ -1,6 +1,7 @@
 import json
 import sys
 import unittest
+from datetime import date
 from pathlib import Path
 from unittest.mock import patch
 
@@ -32,7 +33,8 @@ class TestMethodologyValidation(unittest.TestCase):
     # E3: layout + progressive disclosure
     def test_layout_and_disclosure(self):
         self.assertIn('href="/dynasty" class="site-nav-link"', self.html)
-        self.assertIn(f"Scorecard generated {app_module._editorial_date(self.art['generated_at'])}", self.html)
+        generated = date.fromisoformat(self.art["generated_at"][:10])
+        self.assertIn(f"Scorecard generated {generated:%b} {generated.day}, {generated.year}", self.html)
         self.assertIn("At a glance", self.html)
         self.assertIn("Prospect Rank v1", self.html)
         self.assertIn("<details", self.html)
@@ -278,13 +280,15 @@ class TestMethodologyValidation(unittest.TestCase):
                 self.assertIn("{:,}".format(variant["moved_10plus"]), self.html)
         # The dated rescore explains how the counts were produced.
         flat = " ".join(self.html.split())
+        generated = date.fromisoformat(sens["generated_at"][:10])
+        date_label = f"{generated:%b} {generated.day}, {generated.year}"
         self.assertIn(
-            f"On {sens['generated_at'][:10]}, ValuCast rescored {sens['board_size']:,} prospects, "
+            f"On {date_label}, ValuCast rescored {sens['board_size']:,} prospects, "
             "changing one assumption at a time.", flat,
         )
         self.assertNotIn("build_sensitivity_scorecard.py", self.html)
         # dated, and must still decline to claim any setting predicts outcomes better
-        self.assertIn(sens["generated_at"][:10], self.html)
+        self.assertIn(date_label, self.html)
         self.assertIn("does <strong>not</strong> tell you", self.html)
 
 
