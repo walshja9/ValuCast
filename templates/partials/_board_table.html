@@ -54,23 +54,26 @@
         {% set position_rank = (listed_position_ranks or {}).get(row.id) %}
         {% set watch_key = watch_identity_for_row(row) if dd else watch_identity_for_player(row) %}
         {% set show_profile = prospect or item.no_projection %}
+        {% set draft_estimate = dd and row.is_draft_slot_only|default(false) %}
+        {% if draft_estimate %}{% set slot = row.prospect_components.slot_start %}{% endif %}
         {% if item.divider %}
         <tr class="cutoff-row"><td colspan="{{ ncols }}">&asymp; replacement level in your league ({{ cutoff_rank }} {{ 'prospect slots' if prospect else 'rostered' }})</td></tr>
         {% endif %}
             {% set width = item.value if dd else (100 * item.value / redraft_value_scale[1] if item.value is not none and redraft_value_scale and redraft_value_scale[1] > 0 else 0) %}
         <tr class="player-row{% if item.span %} tier-start{% endif %}" data-player-id="{{ row.id }}" data-tier="{{ item.tier or '' }}"{% if item.value is not none %} style="--value-width:{{ [[width, 0]|max, 100]|min }}%"{% endif %}
-            {% if prospect %}data-eta="{{ row.eta_display or '' }}"{% endif %} data-original-index="{{ loop.index0 }}" data-dynasty-rank="{{ row.dynasty_rank if dd else item.rank }}"
-            {% if dd and not prospect %}data-z-scores="{{ item.z | tojson | forceescape }}"{% endif %} onclick="toggleDetail(this.dataset.playerId, this)">
+            {% if prospect %}data-eta="{{ '' if draft_estimate else (row.eta_display or '') }}"{% endif %} data-original-index="{{ loop.index0 }}" data-dynasty-rank="{{ row.dynasty_rank if dd else item.rank }}"
+            {% if dd and not prospect %}data-z-scores="{{ ({} if draft_estimate else item.z) | tojson | forceescape }}"{% endif %} onclick="toggleDetail(this.dataset.playerId, this)">
             {% if item.span %}<td class="col-tier" rowspan="{{ item.span }}"><span>{% if item.tier %}Tier {{ item.tier }}{% endif %}</span></td>{% endif %}
-            <td class="col-rank">{{ item.rank or '—' }}</td>
+            <td class="col-rank">{{ item.rank or '—' }}{% if draft_estimate %}<span class="draft-rank-mark" aria-label="Draft estimate">*</span>{% endif %}</td>
             <td class="col-watch">{% if watch_key %}<button type="button" class="watch-toggle" data-watch-key="{{ watch_key }}" data-watch-name="{{ row.name }}" data-metric="watch_player" aria-pressed="false" aria-label="Follow {{ row.name }} in My Players" hidden>☆</button>{% endif %}</td>
             <td class="col-name" data-sort-value="{{ row.name }}">
                 <button type="button" class="detail-toggle" aria-expanded="false" aria-label="Show {{ row.name }} details" onclick="event.stopPropagation(); const row = this.closest('tr'); toggleDetail(row.dataset.playerId, row)"><span class="row-chevron" aria-hidden="true">▸</span><span class="phone-face">{{ headshot(item.headshot_id, row.name) }}</span></button>
                 <div class="board-identity"><a class="player-name-link" href="/player/{{ row.id|urlencode }}?{{ player_link_query }}" onclick="event.stopPropagation()"><strong>{{ row.name }}</strong></a>
-                {% if dd %}<span class="board-badges">{% if row.is_prospect %}{% include "partials/_prospect_tag.html" %}{% endif %}{% include "partials/_board_badges.html" %}</span>
+                {% if draft_estimate %}<span class="phone-stats">Draft estimate · Pick {{ slot.pick }}</span>
+                {% elif dd %}<span class="board-badges">{% if row.is_prospect %}{% include "partials/_prospect_tag.html" %}{% endif %}{% include "partials/_board_badges.html" %}</span>
                 {% else %}{% set hold = offseason_hold_note(row) %}{% if hold %}<span class="no-ros-badge" title="{{ hold }}">Injury hold</span>{% endif %}{% if row.metadata.get('has_ros') == false %}<span class="no-ros-badge">No projection</span>{% endif %}{% endif %}
                 <span class="phone-meta">{{ row.positions|first|default('—', true) }}{{ position_rank or '' }} · {{ item.team or '—' }} · {{ item.age if item.age is not none else '—' }}</span>
-                <span class="phone-stats">{% if show_profile %}{{ prospect_summary(row) }}{% else %}{% for cat, stat in item.headline if stat is not none %}{{ ' · ' if not loop.first }}<b>{{ stat|format_stat(cat) }}</b> {{ cat }}{% endfor %}{% endif %}</span></div>
+                {% if not draft_estimate %}<span class="phone-stats">{% if show_profile %}{{ prospect_summary(row) }}{% else %}{% for cat, stat in item.headline if stat is not none %}{{ ' · ' if not loop.first }}<b>{{ stat|format_stat(cat) }}</b> {{ cat }}{% endfor %}{% endif %}</span>{% endif %}</div>
             </td>
             <td class="col-pos"><span class="position-pill">{{ row.positions|first|default('—', true) }}<sub>{{ position_rank or '' }}</sub></span> {{ row.positions[1:]|join(' ') }}</td>
             <td class="col-team">{% if item.team %}{{ team_logo(item.team) }} {{ item.team }}{% else %}—{% endif %}</td>
@@ -80,7 +83,9 @@
             {% if show_now %}{% set nd = now_dollars.get(row.id) %}<td class="col-now-dollar">{{ ('$%.0f'|format(nd)) if nd is not none else '—' }}</td>{% endif %}
             {% if show_fit %}<td class="col-fit"><span class="fit-score">—</span></td>{% endif %}
             {% if show_league %}<td class="col-league-rank">{% set lr = (league_adapter_ranks or {}).get(row.id) %}{% if lr %}{{ 'P' if item.role == 'pitcher' else 'H' }}#{{ lr }}{% else %}—{% endif %}</td>{% endif %}
-            {% if show_profile %}
+            {% if draft_estimate %}
+            <td class="col-prospect-context"{% if board.nstats > 1 %} colspan="{{ board.nstats }}"{% endif %}>{% if row.stat_line_level_label %}{{ row.stat_line_level_label }} · {% endif %}Pick {{ slot.pick }} · {{ slot.draft_team }}</td>
+            {% elif show_profile %}
             <td class="col-prospect-context"{% if board.nstats > 1 %} colspan="{{ board.nstats }}"{% endif %}>{{ prospect_summary(row) }}</td>
             {% else %}
             {% for cell in item.cells %}
@@ -90,7 +95,7 @@
             {% endfor %}
             {% if item.cells|length < board.nstats %}<td class="col-cat na" colspan="{{ board.nstats - item.cells|length }}"></td>{% endif %}
             {% endif %}
-            {% if show_confidence %}<td class="col-confidence">{% if item.confidence and item.confidence|lower != 'high' %}<span class="confidence-chip" title="{{ item.confidence|replace('_',' ')|title }} confidence">{{ 'MED' if item.confidence|lower == 'medium' else item.confidence|replace('_',' ')|upper }}</span>{% endif %}</td>{% endif %}
+            {% if show_confidence %}<td class="col-confidence">{% if draft_estimate %}<span class="draft-estimate-label" aria-label="Draft estimate">Draft est.</span>{% elif item.confidence and item.confidence|lower != 'high' %}<span class="confidence-chip" title="{{ item.confidence|replace('_',' ')|title }} confidence">{{ 'MED' if item.confidence|lower == 'medium' else item.confidence|replace('_',' ')|upper }}</span>{% endif %}</td>{% endif %}
             <td class="col-compare"><button type="button" class="compare-cb" data-compare-id="{{ row.id }}" data-compare-name="{{ row.name }}" aria-pressed="false" aria-label="Add {{ row.name }} to compare" onclick="event.stopPropagation(); toggleCompare(this.dataset.compareId)">+</button></td>
         </tr>
         <tr id="detail-{{ row.id }}" class="detail-row" aria-hidden="true" style="display:none;"><td colspan="{{ ncols - 1 }}"></td></tr>

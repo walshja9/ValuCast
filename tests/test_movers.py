@@ -101,7 +101,7 @@ def test_movers_wired_into_daily_public_build_and_publish_workflow():
     validate_steps = [" ".join(step) for step in run_daily_public_build.VALIDATE_STEPS]
 
     assert build_steps.index("scripts/build_valucast_movers.py") > build_steps.index(
-        "scripts/build_prospect_rank_v1.py"
+        "scripts/build_prospect_rank_v1.py --signed-hitters-2026"
     )
     assert "scripts/validate_valucast_movers.py" in validate_steps
     assert "data/models/valucast_prospect_movers.json" in workflow

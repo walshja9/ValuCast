@@ -15,6 +15,15 @@ from prospects.peak_projection import run_peak_projection
 from scripts.validate_prospect_peak_projection import validate_peak_projection
 
 
+def test_draft_estimate_has_no_modeled_peak_or_skill_shape():
+    modeled = _row(2)
+    estimate = {"mlbam_id": 999001, "name": "Drafted hitter", "role": "hitter",
+                "rank": 1, "score_source": "draft_slot_only", "score": None}
+    payload = build_peak_projection({"board": [estimate, modeled]})
+    assert [p["mlbam_id"] for p in payload["projections"]] == [modeled["mlbam_id"]]
+    assert payload["validation"]["top200_projection_coverage"] == 0.5
+
+
 def test_role_probability_top_term_is_not_degenerate_across_the_real_range():
     # 7/7: the "top" (regular-or-better) term was anchored at peak_score=45.0,
     # /35.0 -- but the real board's peak_score distribution is heavily

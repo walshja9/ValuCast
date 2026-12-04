@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -28,6 +29,7 @@ from prospects.milb_translation import (
 from prospects.model import (
     ARTIFACT_PATH as PROSPECT_MODEL_PATH,
     MIN_CURRENT_SAMPLE as MODEL_MIN_CURRENT_SAMPLE,
+    _eligible_current as model_eligible_line,
 )
 from prospects.stage1_contract import build_stage1_contract
 from prospects.universe import ARTIFACT_PATH as PROSPECT_UNIVERSE_PATH
@@ -46,6 +48,7 @@ INVESTMENT_EVIDENCE_PATH = (
     ROOT / "data" / "prospects" / "raw" / "international_signing_facts.json"
 )
 ARTIFACT_PATH = ROOT / "data" / "models" / "valucast_prospect_rank_v1.json"
+SIGNED_HITTERS_2026 = ROOT / "data" / "manual" / "signed_draft_hitters_2026.json"
 ARCHIVE_DIR = ROOT / "data" / "prediction_archive" / "valucast_prospect_rank_v1"
 
 RANK_NAME = "ValuCast Prospect Rank v1"
@@ -2035,6 +2038,115 @@ def _context(
     return context
 
 
+def _slot_pa_count(value: Any) -> int | None:
+    count = _clean_float(value)
+    if isinstance(value, bool) or count is None or count < 0 or not count.is_integer():
+        return None
+    return int(count)
+
+
+def _slot_integer(value: Any) -> int | None:
+    if type(value) is int:
+        return value
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    if isinstance(value, str) and value.isdecimal():
+        try:
+            return int(value)
+        except ValueError:  # Exceeds Python's integer conversion limit.
+            return None
+    return None
+
+
+def _slot_rule4(value: Any) -> bool | None:
+    if isinstance(value, str):
+        value = value.lower()
+    if value in (0, "false", "no", "0"):
+        return False
+    if value in (1, "true", "yes", "1"):
+        return True
+    return None
+
+
+def _slot_start_pa(context: dict, history: dict, draft_year: int, season: int,
+                   *, a_to_aaa_only: bool = False) -> tuple[int, bool]:
+    levels = {"A", "A+", "AA", "AAA", "SINGLE-A", "HIGH-A", "DOUBLE-A", "TRIPLE-A"}
+    pa_by_season = {}
+    for line in history.get("rows") or []:
+        if a_to_aaa_only and str(line.get("level") or "").upper() not in levels:
+            continue
+        year = _slot_integer(line.get("season"))
+        if year is None or not draft_year <= year <= season:
+            continue
+        count = _slot_pa_count(line.get("plate_appearances"))
+        if count is None:
+            count = _slot_pa_count(line.get("pa"))
+        if count is not None:
+            pa_by_season[year] = pa_by_season.get(year, 0) + count
+
+    combined = context.get("combined_season_stat_line") or {}
+    current_pa = _slot_pa_count(combined.get("pa"))
+    combined_levels = {str(level).upper() for level in combined.get("levels") or []}
+    eligible_combined = not a_to_aaa_only or (bool(combined_levels) and combined_levels <= levels)
+    if eligible_combined and combined.get("season") == season and current_pa is not None:
+        pa_by_season[season] = current_pa
+
+    fallback = len(pa_by_season) < season - draft_year + 1
+    sample_year = context.get("stat_line_sample_season")
+    if (
+        type(sample_year) is int
+        and draft_year <= sample_year <= season
+        and sample_year not in pa_by_season
+        and (not a_to_aaa_only or str(context.get("stat_line_level") or "").upper() in levels)
+    ):
+        sample_pa = _slot_pa_count((context.get("stat_line") or {}).get("pa"))
+        if sample_pa is not None:
+            pa_by_season[sample_year] = sample_pa
+    return sum(pa_by_season.values()), fallback
+
+
+def _slot_start_facts(
+    board: list[dict], input_by_key: dict, milb_history_by_key: dict | None,
+    verified_roster: dict | None = None, *, a_to_aaa_only: bool = False,
+) -> tuple[int | None, int | None, list[dict]]:
+    keys = [identity_key(row["mlbam_id"], row["role"]) for row in board]
+    inputs = [input_by_key.get(key, {}) for key in keys]
+    seasons = (_clean_float(row.get("sample_season")) for row in inputs)
+    season = max(
+        (int(year) for year in seasons if year is not None and year.is_integer()), default=None
+    )
+    latest_draft_year = None
+    facts = []
+    for row, key, source in zip(board, keys, inputs):
+        raw_pick, raw_year = source.get("draft_pick_number"), source.get("draft_year")
+        pick, draft_year = _slot_integer(raw_pick), _slot_integer(raw_year)
+        rule4 = _slot_rule4(source.get("rule4_drafted"))
+        roster_row = (verified_roster or {}).get(key[0])
+        if roster_row is not None:
+            pick, draft_year, rule4 = roster_row["draft_pick_number"], roster_row["draft_year"], True
+        pa, fallback = None, False
+        if draft_year is not None and season is not None and draft_year <= season:
+            if latest_draft_year is None or draft_year > latest_draft_year:
+                latest_draft_year = draft_year
+            if row["role"] == "hitter":
+                pa, fallback = _slot_start_pa(
+                    row["context_only"], (milb_history_by_key or {}).get(key, {}), draft_year, season,
+                    a_to_aaa_only=a_to_aaa_only,
+                )
+        facts.append({
+            "pick": pick,
+            "draft_year": draft_year,
+            "rule4": rule4,
+            "pa": pa,
+            "pa_fallback": fallback,
+            "unparseable_fact": (
+                (pick is None and raw_pick not in (None, ""))
+                or (draft_year is None and raw_year not in (None, ""))
+            ),
+        })
+    return season, latest_draft_year, facts
+
+
 def _missing_sample(rows: list[dict], missing_keys: set[tuple[str, str]], limit: int = 15) -> list[dict]:
     missing = []
     for row in sorted(rows, key=lambda item: str(item.get("name") or "")):
@@ -2110,6 +2222,7 @@ def _validation(
     input_contract: dict,
     prospect_rows: list[dict],
     board: list[dict],
+    model_board: list[dict],
     duplicate_keys: list[tuple[str, str]],
     missing_mlbam_count: int,
     unmatched_layer_keys: set[tuple[str, str]],
@@ -2141,7 +2254,7 @@ def _validation(
         if eligible_prospect_row_count
         else 0.0
     )
-    top_200_scores = {row["score"] for row in board[:200]}
+    top_200_scores = {row["score"] for row in model_board[:200]}
     active_mlb_roster_ids = active_mlb_roster_ids or set()
     graduated_active_mlb_ids = graduated_active_mlb_ids or set()
     # Rookie-rule retention (7/2): rookie-eligible active-roster call-ups are ALLOWED
@@ -2228,7 +2341,17 @@ def build_prospect_rank_from_stage1(
     normalize_role_quantiles: bool,
     manual_graduated_ids: set[str] | None = None,
     consensus_snapshots: dict[str, dict] | None = None,
+    slot_start: bool = False,
+    slot_start_class: int | None = None,
+    slot_pool_roster: dict | None = None,
+    previous_rank: dict | None = None,
 ) -> dict:
+    if slot_start_class is not None and (not slot_start or slot_start_class != 2026):
+        raise ValueError("The private single-class rule requires slot-start and class 2026")
+    if slot_pool_roster is not None and (slot_start_class != 2026 or previous_rank is None):
+        raise ValueError("The private slot pool requires the 2026 class and an explicit previous rank")
+    if previous_rank is not None and slot_pool_roster is None:
+        raise ValueError("A previous rank must be paired with a slot pool")
     if stage1.get("score_source") != score_source:
         raise ValueError("Stage 1 score source does not match the requested rank lineage")
     stage1_by_key = stage1["profiles_by_key"]
@@ -2480,6 +2603,66 @@ def build_prospect_rank_from_stage1(
     for rank, row in enumerate(board, 1):
         row["rank"] = rank
 
+    model_board = board
+    if slot_start:
+        from prospects import slot_start as slot_rule
+
+        roster_by_id, slot_rows, excluded_ids = {}, [], []
+        if slot_pool_roster is not None:
+            roster_by_id, slot_rows, excluded_ids = slot_rule.prepare_slot_pool(
+                slot_pool_roster, previous_rank, model_board, universe_rows=rows, stage_keys=stage1_by_key,
+                excluded_ids=manual_graduated_ids | active_mlb_roster_ids,
+                as_of=_generated_date(prospect_universe), model_source=score_source,
+            )
+            for pid, player in roster_by_id.items():
+                source = input_by_key.get((pid, "hitter"), {})
+                for field, parse in (("draft_pick_number", _slot_integer), ("draft_year", _slot_integer),
+                                     ("rule4_drafted", _slot_rule4)):
+                    if source.get(field) not in (None, "") and parse(source[field]) != player[field]:
+                        raise ValueError(f"Conflicting draft facts for roster hitter {pid}: {field}")
+        season, latest_draft_year, facts = _slot_start_facts(
+            model_board, input_by_key, milb_history_by_key, roster_by_id,
+            a_to_aaa_only=slot_start_class is not None,
+        )
+        at_threshold_without_score = []
+        if slot_pool_roster is not None:
+            # Eligibility uses one model input line. Accumulated PA controls only how fast the draft weight fades.
+            eligible_ids = {str(line["mlbam_id"]) for line in input_contract["current"].get("hitters", [])
+                            if str(line.get("mlbam_id")) in roster_by_id and model_eligible_line(line, "hitter")}
+            previously_slot_only = {str(row["mlbam_id"]) for row in previous_rank["board"]
+                                    if row.get("score_source") == slot_rule.SLOT_ONLY_SOURCE}
+            aged_out = {str(player["mlbam_id"]) for player in slot_pool_roster["players"]} - roster_by_id.keys()
+            for index, row in enumerate(model_board):
+                if str(row["mlbam_id"]) in aged_out:
+                    facts[index] = {}  # The model can still rank him independently of the draft estimate.
+            premature = ({str(row["mlbam_id"]) for row in model_board} & previously_slot_only) - eligible_ids - aged_out
+            if premature:
+                raise ValueError(f"First model score lacks the minimum eligible PA for {sorted(premature)}")
+        for row in slot_rows:
+            key = identity_key(row["mlbam_id"], "hitter")
+            history = (milb_history_by_key or {}).get(key) or {}
+            if season is None:
+                raise ValueError("Missing season for private slot-pool qualification")
+            if str(row["mlbam_id"]) in eligible_ids:
+                at_threshold_without_score.append(row["mlbam_id"])
+            board_day = _generated_date(prospect_universe)
+            observations = slot_rule.slot_observations_for_hitter(
+                row["mlbam_id"], input_by_key.get(key), history, season=season, as_of=board_day,
+            ) if _generated_date(input_contract) == board_day else {}
+            # A draft estimate carries observed play only. Model translations belong to a modeled rank.
+            row["context_only"] = observations
+            if "observed_sample" in observations:
+                source_row = input_by_key[key]
+                observations.update(_stat_line_context(source_row, "hitter"))
+                observations["stat_line"] = _input_stat_line(source_row, "hitter")
+                observations["stat_line_source"] = "valucast_input_contract"
+            if "current_org_evidence" in observations:
+                row["mlb_team"] = observations["current_org_evidence"]["team"]
+        board, slot_summary = slot_rule.apply_slot_start(
+            model_board, facts, season=season, latest_draft_year=latest_draft_year,
+            draft_class=slot_start_class, slot_rows=slot_rows,
+        )
+
     dynasty_layer_context = {
         "generated_at": stage1.get("generated_date"),
         "layer_version": stage1.get("layer_version"),
@@ -2489,7 +2672,8 @@ def build_prospect_rank_from_stage1(
         dynasty_layer_context,
         input_contract,
         rows,
-        board,
+        model_board if slot_pool_roster is not None else board,
+        model_board,
         duplicate_keys,
         missing_mlbam_count,
         unmatched_layer_keys,
@@ -2503,6 +2687,23 @@ def build_prospect_rank_from_stage1(
         mlb_roster_status_ready=mlb_roster_status_ready,
         require_mlb_roster_status=require_mlb_roster_status,
     )
+    if slot_pool_roster is not None:
+        validation["ranked_count"] = len(board)
+        validation["ranks_contiguous"] = all(row["rank"] == i for i, row in enumerate(board, 1))
+        validation["slot_pool"] = {
+            "draft_year": slot_start_class, "modeled_universe_count": len(model_board),
+            "slot_only_count": len(slot_rows), "roster_count": len(roster_by_id),
+            "excluded_active_or_graduated_ids": excluded_ids,
+            "slot_only_ids": [row["mlbam_id"] for row in slot_rows],
+            "at_or_above_model_minimum_without_score": at_threshold_without_score,
+            "modeled_hitters_finishing_above_model_rank": sum(
+                row["rank"] < evidence["model_rank"]
+                for row in board if (evidence := row["components"].get("slot_start")) and "model_rank" in evidence
+            ),
+        }
+        if at_threshold_without_score:
+            validation["public_migration_ready"] = False
+            validation["blockers"].append("Draft-slot hitters have reached the model's PA minimum without a model score.")
     coverage_repair_needed = (
         validation["coverage_rate"] < MIN_PUBLIC_COVERAGE_RATE
         or validation["missing_mlbam_count"] > 0
@@ -2521,12 +2722,12 @@ def build_prospect_rank_from_stage1(
             if key != "prospect_model_v0_6"
         }
         score_weights_payload[score_source] = dict(SCORE_WEIGHTS["prospect_model_v0_6"])
-    return {
+    payload = {
         "status": "candidate_ready" if not validation["blockers"] else "blocked",
         "rank_name": rank_name,
         "rank_version": rank_version,
         "generated_at": generated_at,
-        "candidate_count": len(rows),
+        "candidate_count": len(rows) + (len(slot_rows) if slot_pool_roster is not None else 0),
         "ranked_count": len(board),
         "active_mlb_roster_board": active_mlb_roster_board,
         "rank_contract": {
@@ -2666,6 +2867,25 @@ def build_prospect_rank_from_stage1(
         ],
         "board": board,
     }
+    if slot_start:
+        payload["rank_contract"]["slot_start"] = {
+            "version": slot_rule.SLOT_START_VERSION,
+            "fade_pa": slot_rule.SLOT_START_FADE_PA,
+            "max_pick": slot_rule.SLOT_START_MAX_PICK,
+            "max_years": slot_rule.SLOT_START_MAX_YEARS,
+            "provenance": dict(slot_rule.SLOT_START_PROVENANCE),
+            "note": "For lifted rows the rank does not follow the score order.",
+        }
+        validation["slot_start"] = slot_summary
+        if slot_start_class is not None:
+            payload["rank_contract"]["slot_start"]["draft_class"] = slot_start_class
+            payload["rank_contract"]["slot_start"].pop("max_years")
+        if slot_pool_roster is not None:
+            payload["rank_contract"]["slot_pool"] = {
+                "class_year": slot_start_class, "max_pick": slot_rule.SLOT_START_MAX_PICK,
+                "score_source": slot_rule.SLOT_ONLY_SOURCE, "requires_model_score_for_handoff": True,
+            }
+    return payload
 
 
 def build_prospect_rank_v1(
@@ -2680,6 +2900,10 @@ def build_prospect_rank_v1(
     investment_evidence: dict | None = None,
     *,
     stage1_state: str = "incumbent",
+    slot_start: bool = False,
+    slot_start_class: int | None = None,
+    slot_pool_roster: dict | None = None,
+    previous_rank: dict | None = None,
 ) -> dict:
     stage1 = build_stage1_contract(
         prospect_model,
@@ -2712,7 +2936,20 @@ def build_prospect_rank_v1(
         score_source="prospect_model_v0_6",
         model_score_field=None,
         normalize_role_quantiles=True,
+        slot_start=slot_start, slot_start_class=slot_start_class,
+        slot_pool_roster=slot_pool_roster, previous_rank=previous_rank,
     )
+
+
+def draft_ranking_rules(payload: dict) -> dict | None:
+    """Return the rules shared by comparable score histories, or None if lost."""
+    contract = payload.get("rank_contract") or {}
+    rules = {key: contract[key] for key in ("slot_start", "slot_pool") if key in contract}
+    validation = payload.get("validation") or {}
+    if any(key in validation and key not in rules for key in ("slot_start", "slot_pool")):
+        # Early private dated ranks kept the results of the rule but omitted its settings.
+        return None
+    return rules
 
 
 def archive_rank(
@@ -2731,6 +2968,8 @@ def archive_rank(
         "validation": payload["validation"],
         "board": payload["board"],
     }
+    if rules := draft_ranking_rules(payload):
+        archive["rank_contract"] = rules
     text = dumps_strict(archive, "prospect rank archive", sort_keys=True, separators=(",", ":"))
     if path.exists() and path.read_text(encoding="utf-8") == text:
         return path, False
@@ -2750,7 +2989,44 @@ def run_prospect_rank_v1(
     mlb_roster_status_path: Path | None = MLB_ROSTER_STATUS_PATH,
     artifact_path: Path = ARTIFACT_PATH,
     archive_dir: Path = ARCHIVE_DIR,
+    *,
+    slot_start: bool = False,
+    slot_start_class: int | None = None,
+    slot_pool_path: Path | None = None,
+    previous_rank_path: Path | None = None,
+    signed_hitters_2026: bool = False,
 ) -> dict:
+    previous_rank = None
+    if signed_hitters_2026:
+        if slot_start or slot_start_class is not None or slot_pool_path is not None or previous_rank_path is not None:
+            raise ValueError("The released 2026 rule cannot be combined with a private rank or roster.")
+        # Retries must see the rank from the published checkout, even if an earlier step wrote a candidate.
+        previous_rank = json.loads(subprocess.check_output(
+            ["git", "-C", str(ROOT), "show", "HEAD:" + ARTIFACT_PATH.relative_to(ROOT).as_posix()]
+        ))
+        if not previous_rank.get("board") or previous_rank.get("status") != "candidate_ready":
+            raise ValueError("The published prospect rank must contain a qualified board.")
+        slot_start, slot_start_class, slot_pool_path = True, 2026, SIGNED_HITTERS_2026
+    if slot_start_class is not None or slot_pool_path is not None:
+        if not slot_start or slot_start_class != 2026:
+            raise ValueError("The private 2026 build requires slot-start and class 2026")
+        data_root = (ROOT / "data").resolve()
+        if not signed_hitters_2026 and any(path.resolve().is_relative_to(data_root) for path in (artifact_path, archive_dir)):
+            raise ValueError("The private 2026 build requires scratch artifact and archive destinations")
+    if not signed_hitters_2026 and (slot_pool_path is None) != (previous_rank_path is None):
+        raise ValueError("The private slot pool and previous rank paths must be supplied together")
+    private_paths = set()
+    if slot_start_class is not None:
+        private_paths = {p.resolve() for p in (
+            slot_pool_path, previous_rank_path, prospect_universe_path, dynasty_layer_path,
+            prospect_model_path, input_contract_path, investment_evidence_path, availability_path,
+            mlb_roster_status_path,
+        ) if p is not None}
+        if artifact_path.resolve() in private_paths:
+            raise ValueError("Scratch output must differ from rank inputs")
+    slot_pool = json.loads(slot_pool_path.read_text(encoding="utf-8")) if slot_pool_path is not None else None
+    if previous_rank_path is not None:
+        previous_rank = json.loads(previous_rank_path.read_text(encoding="utf-8"))
     prospect_universe = json.loads(prospect_universe_path.read_text(encoding="utf-8"))
     dynasty_layer = json.loads(dynasty_layer_path.read_text(encoding="utf-8"))
     prospect_model = json.loads(prospect_model_path.read_text(encoding="utf-8"))
@@ -2781,13 +3057,12 @@ def run_prospect_rank_v1(
         mlb_roster_status=mlb_roster_status,
         require_mlb_roster_status=True,
         investment_evidence=investment_evidence,
+        slot_start=slot_start, slot_start_class=slot_start_class,
+        slot_pool_roster=slot_pool, previous_rank=previous_rank,
     )
-    artifact_path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = artifact_path.with_suffix(artifact_path.suffix + ".tmp")
-    tmp.write_text(dumps_strict(payload, "prospect rank", indent=2, sort_keys=True), encoding="utf-8")
-    os.replace(tmp, artifact_path)
-
     generated_at = payload.get("generated_at")
+    if signed_hitters_2026 and payload.get("status") != "candidate_ready":
+        raise ValueError(f"The 2026 prospect rank failed its release checks: {payload['validation']['blockers']}")
     parsed_now = (
         datetime.fromisoformat(generated_at.replace("Z", "+00:00"))
         if generated_at
@@ -2795,6 +3070,14 @@ def run_prospect_rank_v1(
     )
     if parsed_now.tzinfo is None:
         parsed_now = parsed_now.replace(tzinfo=timezone.utc)
+    if slot_start_class is not None:
+        dated_output = archive_dir / f"{parsed_now.date().isoformat()}.json"
+        if dated_output.resolve() in private_paths | {artifact_path.resolve()}:
+            raise ValueError("Scratch archive must differ from rank inputs and output")
+    artifact_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = artifact_path.with_suffix(artifact_path.suffix + ".tmp")
+    tmp.write_text(dumps_strict(payload, "prospect rank", indent=2, sort_keys=True), encoding="utf-8")
+    os.replace(tmp, artifact_path)
     archive_path, archive_changed = archive_rank(
         payload,
         date_str=parsed_now.date().isoformat(),

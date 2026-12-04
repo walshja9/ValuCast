@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 import math
 import os
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -20,7 +20,11 @@ from prospects.calibration_report import (
     MAX_TOP50_PITCHER_RATE as MAX_TOP50_PROSPECT_PITCHER_RATE,
 )
 from web.buy_score import STEP_THRESHOLD
-from web.public_snapshot_store import DD_DERIVED_SOURCE_TOKENS
+from prospects.slot_start import SLOT_ONLY_SOURCE, SLOT_POOL_CLASS
+from web.public_snapshot_store import (
+    DD_DERIVED_SOURCE_TOKENS, DRAFT_OBSERVATION_FIELDS,
+    required_field_problems, valid_draft_slot_evidence,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 ARTIFACT_PATH = ROOT / "data" / "models" / "valucast_quality_governor.json"
@@ -65,6 +69,7 @@ BOARD_CHECK_SURFACES = {
 # block buys. Buys are gated on their own quality (corroboration + buy promotion gate).
 BUY_IRRELEVANT_BOARD_CHECK_IDS = {
     "prospect_top_board_role_shape",
+    "prospect_modeled_role_shape",
     "prospect_transition_continuity",
     "milb_stat_freshness_audit",
     "prospect_card_data_audit",
@@ -242,6 +247,52 @@ def _identity_key(row: dict) -> tuple[str, str] | None:
     if not mlbam_id or role not in {"hitter", "pitcher"}:
         return None
     return mlbam_id, str(role)
+
+
+def _draft_estimate_evidence(players, prospect_rank, previous):
+    """Cross-check the rank builder's signed-roster receipt against every published estimate."""
+    rank_rows = _prospect_rank_rows(prospect_rank)
+    published = [r for r in players if r.get("score_source") == SLOT_ONLY_SOURCE]
+    ranked = [r for r in rank_rows if r.get("score_source") == SLOT_ONLY_SOURCE]
+    receipt = ((prospect_rank or {}).get("validation") or {}).get("slot_pool")
+    if not published and not ranked and receipt is None:
+        return None
+    issues = []
+    receipt = receipt if isinstance(receipt, dict) else {}
+    ids = receipt.get("slot_only_ids")
+    public_ids = Counter(_mlbam_id(r) for r in published)
+    if (not isinstance(ids, list) or any(type(i) is not int or i <= 0 for i in ids)
+            or receipt.get("draft_year") != SLOT_POOL_CLASS or receipt.get("slot_only_count") != len(ids)
+            or receipt.get("at_or_above_model_minimum_without_score") != []
+            or public_ids != Counter(str(i) for i in ids)
+            or public_ids != Counter(_mlbam_id(r) for r in ranked)):
+        issues.append("Published estimates differ from the signed-roster admissions or model handoff.")
+    sources = {_mlbam_id(r): r for r in ranked}
+    all_public = Counter(_mlbam_id(r) for r in players)
+    all_ranked = Counter(_mlbam_id(r) for r in rank_rows)
+    prior_modeled = {_mlbam_id(r) for r in _prospect_rank_rows(previous) if r.get("score_source") != SLOT_ONLY_SOURCE}
+    used_picks = set()
+    for row in published:
+        key = _mlbam_id(row)
+        source = sources.get(key, {})
+        if (all_public[key] != 1 or all_ranked[key] != 1 or key in prior_modeled
+                or source.get("universe_source") != "qualified_draft_slot_roster"
+                or not valid_draft_slot_evidence(source) or required_field_problems([row])):
+            issues.append(f"Invalid signing, model transition or card for ID {key}.")
+            continue
+        slot = source["components"]["slot_start"]
+        context = source.get("context_only") or {}
+        if (not isinstance(context, dict) or source.get("name") != row.get("name")
+                or source.get("positions") != row.get("positions") or source["rank"] != slot["final_rank"]
+                or row["components"]["slot_start"] != slot or slot["pick"] in used_picks
+                or row.get("stat_line") != context.get("stat_line")
+                or any(context.get(k) != row["context"].get(k) for k in DRAFT_OBSERVATION_FIELDS)
+                or context.keys() - {*DRAFT_OBSERVATION_FIELDS, "stat_line"}):
+            issues.append(f"Draft evidence disagrees with the rank record for ID {key}.")
+        used_picks.add(slot["pick"])
+    return _check("prospect_draft_estimate_evidence", not issues,
+                  "Draft estimates match the signed-roster records." if not issues else "Draft publication evidence failed.",
+                  estimate_count=len(published), issues=issues[:10])
 
 
 def _team(row: dict) -> str:
@@ -1754,6 +1805,15 @@ def _buy_promotion_check(
         and low_confidence_rate <= MAX_BUY_TOP40_LOW_CONFIDENCE_RATE
         and pedigree_rate <= MAX_BUY_TOP40_PEDIGREE_RATE
     )
+    baseline = validation.get("verified_draft_history_hold")
+    held_for_history = (
+        baseline and public_board_ready and not buy_validation_ready and not history_launch_approved
+        and review_status == "blocked" and review_policy.get("manual_approval_recorded") is True
+        and baseline == review_policy.get("draft_slot_baseline_date") == validation.get("draft_slot_baseline_date")
+        and baseline == str((buy_signals or {}).get("generated_at"))[:10] == str((buy_review or {}).get("generated_at"))[:10]
+        and history_limited_count == row_count and row_count > 0
+        and (buy_signals.get("promotion") or {}).get("feeds_live_buys") is False
+    )
     return _check(
         "buy_promotion_gate",
         passed,
@@ -1763,6 +1823,7 @@ def _buy_promotion_check(
             else "ValuCast-owned Buy signals are not approved for public promotion."
         ),
         buy_artifact_present=bool(buy_signals),
+        **({"verified_draft_history_hold": baseline} if held_for_history else {}),
         buy_review_present=bool(buy_review),
         buy_validation_ready=buy_validation_ready,
         review_status=review_status,
@@ -1925,6 +1986,9 @@ def evaluate_quality_governor(
                 if row.get("mlbam_id") not in (None, "")
             }
 
+    draft_check = _draft_estimate_evidence(players, prospect_rank, previous_prospect_rank)
+    modeled_players = [r for r in players if r.get("score_source") != SLOT_ONLY_SOURCE] if draft_check else players
+
     # Advisory results stay outside legacy all-passed checks and readiness gates.
     advisory_checks = [
         _surface_check(
@@ -1957,16 +2021,16 @@ def evaluate_quality_governor(
             _prospect_elite_factual_fallback_audit(prospect_coverage_audit),
             SURFACE_PROSPECTS,
         ),
-        _surface_check(_prospect_fallback_rate(players), SURFACE_PROSPECTS),
-        _surface_check(_prospect_pedigree_rate(players), SURFACE_PROSPECTS),
-        _surface_check(_prospect_bucket_shape(players), SURFACE_PROSPECTS),
-        _surface_check(_prospect_neutral_investment_rate(players), SURFACE_PROSPECTS),
-        _surface_check(_prospect_pedigree_cap_plateau(players), SURFACE_PROSPECTS),
-        _surface_check(_prospect_missing_team_count(players), SURFACE_PROSPECTS),
-        _surface_check(_prospect_factual_context_coverage(players), SURFACE_PROSPECTS),
-        _surface_check(_prospect_factual_context_shape(players), SURFACE_PROSPECTS),
+        _surface_check(_prospect_fallback_rate(modeled_players), SURFACE_PROSPECTS),
+        _surface_check(_prospect_pedigree_rate(modeled_players), SURFACE_PROSPECTS),
+        _surface_check(_prospect_bucket_shape(modeled_players), SURFACE_PROSPECTS),
+        _surface_check(_prospect_neutral_investment_rate(modeled_players), SURFACE_PROSPECTS),
+        _surface_check(_prospect_pedigree_cap_plateau(modeled_players), SURFACE_PROSPECTS),
+        _surface_check(_prospect_missing_team_count(modeled_players), SURFACE_PROSPECTS),
+        _surface_check(_prospect_factual_context_coverage(modeled_players), SURFACE_PROSPECTS),
+        _surface_check(_prospect_factual_context_shape(modeled_players), SURFACE_PROSPECTS),
         _surface_check(
-            _prospect_current_stat_context_alignment(players),
+            _prospect_current_stat_context_alignment(modeled_players),
             SURFACE_PROSPECTS,
         ),
         _surface_check(
@@ -1990,17 +2054,29 @@ def evaluate_quality_governor(
             ),
             SURFACE_PROSPECTS,
         ),
-        _surface_check(_prospect_availability_coverage(players), SURFACE_PROSPECTS),
+        _surface_check(_prospect_availability_coverage(modeled_players), SURFACE_PROSPECTS),
         _surface_check(
-            _prospect_availability_level_alignment(players),
+            _prospect_availability_level_alignment(modeled_players),
             SURFACE_PROSPECTS,
         ),
         _surface_check(
-            _prospect_availability_risk_pricing(players),
+            _prospect_availability_risk_pricing(modeled_players),
             SURFACE_PROSPECTS,
         ),
         _surface_check(_dd_score_source_audit(players), SURFACE_BOTH),
     ]
+    if draft_check:
+        board_checks.append(_surface_check(draft_check, SURFACE_BOTH))
+        # A group of new hitter estimates must never mask a breach among modeled players.
+        modeled_top = _public_prospect_rows(modeled_players)
+        shape_passed, shape_metrics = _prospect_role_shape(modeled_top, "prospect_rank")
+        enough_modeled = (len(_public_prospect_rows(players)) < PROSPECT_FALLBACK_TOP_N
+                          or len(modeled_top) >= PROSPECT_FALLBACK_TOP_N)
+        board_checks.append(_surface_check(_check(
+            "prospect_modeled_role_shape", shape_passed and enough_modeled,
+            "Pitcher limits applied independently to the modeled prospect pool.",
+            **shape_metrics,
+        ), SURFACE_PROSPECTS))
     public_board_ready = all(check["status"] == "passed" for check in board_checks)
     buy_relevant_board_checks = [
         check

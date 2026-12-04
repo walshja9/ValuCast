@@ -16,11 +16,11 @@
             <tr>
                 <th></th>
                 <th class="compare-player">
-                    <strong>{{ r1.name }}</strong>{% if r1.is_prospect %}{% include "partials/_prospect_tag.html" %}{% endif %}<br>
+                    <strong>{{ r1.name }}</strong>{% if r1.is_draft_slot_only %} <span class="draft-estimate-label">Draft estimate</span>{% elif r1.is_prospect %}{% include "partials/_prospect_tag.html" %}{% endif %}<br>
                     <span class="detail-meta">{{ r1.positions | join(', ') if r1.positions else 'DH' }} &middot; {{ team_logo(r1.team) }} {{ r1.team or '' }}</span>
                 </th>
                 <th class="compare-player">
-                    <strong>{{ r2.name }}</strong>{% if r2.is_prospect %}{% include "partials/_prospect_tag.html" %}{% endif %}<br>
+                    <strong>{{ r2.name }}</strong>{% if r2.is_draft_slot_only %} <span class="draft-estimate-label">Draft estimate</span>{% elif r2.is_prospect %}{% include "partials/_prospect_tag.html" %}{% endif %}<br>
                     <span class="detail-meta">{{ r2.positions | join(', ') if r2.positions else 'DH' }} &middot; {{ team_logo(r2.team) }} {{ r2.team or '' }}</span>
                 </th>
             </tr>

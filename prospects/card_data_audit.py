@@ -56,6 +56,9 @@ def _is_active_callup_bridge(row) -> bool:
 
 def _row_status(row) -> tuple[str, list[str]]:
     problems: list[str] = []
+    if row.is_draft_slot_only:
+        # The snapshot reader already checked the signing and any observed stat line.
+        return "ready", []
     active_callup_bridge = _is_active_callup_bridge(row)
     if not _identity_key(row):
         problems.append("missing identity")
@@ -124,13 +127,19 @@ def build_prospect_card_data_audit(
             if row.is_prospect and row.prospect_rank is not None
         ]
     rows.sort(key=lambda row: (row.prospect_rank or 999999, row.name))
-    top50 = [row for row in rows if (row.prospect_rank or 999999) <= TOP50_N]
-    top200 = [row for row in rows if (row.prospect_rank or 999999) <= TOP200_N]
+    estimates = [row for row in rows if row.is_draft_slot_only]
+    if estimates:
+        modeled = [row for row in rows if not row.is_draft_slot_only]
+        top50, top200 = modeled[:TOP50_N], modeled[:TOP200_N]
+    else:
+        top50 = [row for row in rows if (row.prospect_rank or 999999) <= TOP50_N]
+        top200 = [row for row in rows if (row.prospect_rank or 999999) <= TOP200_N]
     cards = [_card_row(row) for row in top200]
 
     identity_keys = [key for key in (_identity_key(row) for row in rows) if key]
     duplicate_identity_count = len(identity_keys) - len(set(identity_keys))
-    top50_watch = [row for row in cards if (row.get("prospect_rank") or 999999) <= TOP50_N and row["status"] != "ready"]
+    top50_ids = {row.id for row in top50}
+    top50_watch = [row for row in cards if row["id"] in top50_ids and row["status"] != "ready"]
     top200_watch = [row for row in cards if row["status"] != "ready"]
     freshness = _load_optional(freshness_audit_path)
     freshness_metrics = freshness.get("metrics") if isinstance(freshness.get("metrics"), dict) else {}
@@ -179,6 +188,9 @@ def build_prospect_card_data_audit(
         "freshness_top50_history_fallback_count": int(freshness_metrics.get("top50_history_fallback_count") or 0),
         "freshness_top50_stat_context_mismatch_count": int(freshness_metrics.get("top50_stat_context_mismatch_count") or 0),
     }
+    if estimates:
+        metrics["draft_estimate_count"] = len(estimates)
+        metrics["draft_estimates_with_stat_lines"] = sum(bool(row.stat_line) for row in estimates)
     return {
         "artifact": ARTIFACT_NAME,
         "audit_version": AUDIT_VERSION,
@@ -210,7 +222,7 @@ def build_prospect_card_data_audit(
             "watch_top50": top50_watch[:15],
             "watch_top200": top200_watch[:25],
         },
-        "cards": cards,
+        "cards": cards + [dict(_card_row(row), card_type="draft_estimate") for row in estimates],
     }
 
 
