@@ -498,24 +498,23 @@ def test_methodology_documents_shape_comps():
     import app as app_module
     client = app_module.app.test_client()
     html = client.get("/methodology").data.decode("utf-8")
-    assert "Shape comps" in html
+    assert "Closest MLB Shapes" in html
     # Provenance stated in plain language now (no visitor-facing build-script path).
-    assert "Rebuilt nightly by the public data pipeline" in html
+    assert "The public pipeline rebuilds the comparisons nightly." in html
     assert "build_prospect_comps.py" not in html
     assert "era-relative" in html
     # 7/8 review: the residual survivorship must be NAMED and the tier cut
     # points published — reproducibility is the product.
-    assert "bias we can" in html  # "The bias we can't remove, named"
-    assert "450+ PA/yr" in html
-    assert "Power (ISO)" in html
-    assert "Contact (K%)" in html
-    assert "Approach (BB%)" in html
+    assert "Survivorship bias." in html
+    assert "average annual plate appearances:" in html
+    assert "450+ with a 110+ era-relative OPS" in html
+    assert "power (ISO)" in html
+    assert "contact (K%)" in html
+    assert "approach (BB%)" in html
     assert "Pitcher shape comps" in html
-    assert "starter and reliever" in html
+    assert "Starters and relievers are compared separately." in html
     assert "measured distance" in html
-    assert "do not turn distance into a match percentage" in " ".join(
-        html.lower().split()
-    )
+    assert "does not convert that distance into a match percentage" in html
 
 
 def test_comps_wired_into_daily_build_after_snapshot():

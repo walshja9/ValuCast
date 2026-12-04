@@ -97,7 +97,7 @@
             <tr><td>Steamer projections</td><td>External. The default MLB board uses these projections as inputs.</td></tr>
             <tr><td>ValuCast H+P hitting model</td><td>Built by ValuCast. Historical hitter forecasts were tested against classic Marcel.</td></tr>
             <tr><td>H+P hitting inputs</td><td>Baseball Savant xBA/xSLG</td></tr>
-            <tr><td>ValuCast H+P pitching model</td><td>Built by ValuCast from public MLB statistics. Historical pitcher forecasts were tested against carrying forward the previous season.</td></tr>
+            <tr><td>ValuCast H+P pitching model</td><td>The historical model used public MLB statistics and no third-party projections. ValuCast tested it against carrying forward the previous season.</td></tr>
             <tr><td>H+P pitching inputs</td><td>Public MLB statistics</td></tr>
         </table>
     </section>
@@ -150,7 +150,7 @@
             half the value of a hitter at the same rank. The prospect board is ranked by dynasty value;
             the scouting score and rank stay on each card.</dd>
             <dt>Age</dt>
-            <dd>The board shows age on the board date. MLB dynasty values use age on June 30, {{ target_season if preseason else served_season }}.</dd>
+            <dd>Age shown is the player's age on the board date. MLB dynasty values use age on June 30, {{ target_season if preseason else served_season }}.</dd>
             <dt id="auction-value">Auction dollars</dt>
             <dd>The $ column estimates a bid for your league. Dynasty gives each rostered player
             a $1 minimum and divides the remaining budget in proportion to value above the roster
@@ -193,8 +193,8 @@
             <p><strong>Closest MLB Shapes</strong> compares a hitter's MLB-equivalent strikeout rate,
             walk rate and isolated power (ISO) with MLB regulars aged 26 or younger who had at
             least 400 plate appearances in a season from 2000&ndash;2025. Each rate is measured
-            against regulars from the same season. The card can also show the closest match for
-            power, contact and approach separately.</p>
+            against regulars from the same season. The public pipeline rebuilds the comparisons nightly.
+            The card also shows separate matches for power (ISO), contact (K%) and approach (BB%).</p>
             <p>The outcome bars count distinct players from the 2000&ndash;2020 matches with
             five complete follow-up seasons. The cutoffs use average annual plate appearances:
             450+ with a 110+ era-relative OPS for an above-average regular, otherwise 400+
@@ -203,7 +203,8 @@
             season is prorated to 162 games.</p>
             <p><strong>Pitcher shape comps</strong> use translated K−BB%, K/9 and BB/9.
             Starters and relievers are compared separately. A mixed historical season or
-            unclear current role is excluded. The distance describes statistical similarity.</p>
+            unclear current role is excluded. The measured distance describes statistical similarity.
+            ValuCast does not convert that distance into a match percentage.</p>
             <p><strong>Survivorship bias.</strong> Every match already earned a qualifying MLB
             season. A prospect who never got that opportunity cannot appear in the comparison,
             so the bars cannot tell you his odds of reaching MLB. The comparisons omit defense

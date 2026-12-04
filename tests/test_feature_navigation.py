@@ -55,7 +55,8 @@ def test_methodology_keeps_board_shell_and_readable_card_definitions():
     response = app.test_client().get("/methodology")
     assert response.status_code == 200
     html = response.get_data(as_text=True)
-    assert 'aria-label="Reference"' in html
+    assert '<nav class="methodology-index" aria-label="On this page">' in html
+    assert 'href="#card-definitions"' in html
     assert 'id="card-definitions"' in html
     assert html.count('id="vc-theme-toggle"') == 1
     assert html.count('aria-label="Primary navigation"') == 1
