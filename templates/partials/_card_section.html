@@ -1,0 +1,9 @@
+{% macro card_section(title) -%}
+    {% set content = caller() | trim %}
+    {% if content %}
+    <details class="card-section">
+        <summary>{{ title }}</summary>
+        <div class="card-section-content">{{ content }}</div>
+    </details>
+    {% endif %}
+{%- endmacro %}
