@@ -7,7 +7,7 @@
 {% endif %}
 {% if mode == 'prospects' and row.why_rank_chips %}
 <span class="why-rank-chips" aria-label="Why this prospect ranks here">
-    {% for chip in row.why_rank_chips %}
+    {% for chip in row.why_rank_chips if chip.label != row.factual_skill_label %}
     <span class="sample-risk-badge rank-context {{ chip.kind }}" title="{{ chip.title }}">{{ chip.label }}</span>
     {% endfor %}
 </span>

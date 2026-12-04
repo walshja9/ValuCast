@@ -962,21 +962,6 @@ thead th { color: var(--c-muted); font-size: 12px; font-weight: 600; letter-spac
 #rankings-container .rankings-table > tbody > tr.player-row > td.col-name {
     white-space: normal;
 }
-@media (min-width: 641px) {
-    /* Wide stats and prospect tags scroll inside the board, with the header in view. */
-    #league-setup:has(> #rankings-container > .rankings-table > thead > tr > th:nth-child(10)) > .rank-toolbar {
-        position: static;
-    }
-    .board-prospects #rankings-container,
-    #rankings-container:has(> .rankings-table > thead > tr > th:nth-child(10)) {
-        overflow: auto;
-        max-height: 70vh;
-    }
-    .board-prospects #rankings-container > .rankings-table > thead,
-    #rankings-container:has(> .rankings-table > thead > tr > th:nth-child(10)) > .rankings-table > thead {
-        top: 0;
-    }
-}
 .col-pos { color: var(--c-muted); font-size: 0.8rem; }
 .col-team { color: var(--c-muted); font-size: 0.8rem; }
 .col-dollars { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; min-width: 40px; }
@@ -1144,6 +1129,7 @@ thead th { color: var(--c-muted); font-size: 12px; font-weight: 600; letter-spac
 .compare-player { text-align: center !important; }
 .compare-total { background: var(--surface-2); }
 .compare-total td { font-size: 0.95rem; }
+.compare-table .compare-best, .compare-table .compare-best .stat-cell { font-weight: 700; text-decoration: underline; text-underline-offset: .18em; }
 
 .no-results { text-align: center; padding: 3rem; color: var(--c-muted); }
 .error { color: var(--c-neg); }

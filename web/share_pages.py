@@ -50,7 +50,6 @@ def build_share_preview_html(
   <meta property="og:url" content="{safe_public_page_url}">
   <meta property="og:image" content="{safe_public_png_url}">
   <meta property="og:image:width" content="1080">
-  <meta property="og:image:height" content="1350">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="{safe_title} | ValuCast">
   <meta name="twitter:description" content="{safe_description}">

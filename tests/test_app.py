@@ -210,7 +210,11 @@ class TestPlayerDetail(unittest.TestCase):
         self.assertIn(f'data-compare-id="{row.id}"', inline_action[0])
         self.assertEqual(unescape(page_action[1]), unescape(link[1]) + "#compare=" + row.id)
         shared = fragment.replace(inline_title, page_title, 1).replace(inline_action[0], page_action[0], 1)
-        self.assertIn(" ".join(shared.split()), " ".join(body.split()))
+        self.assertNotIn('class="detail-section short-value-history"', fragment)
+        unavailable_trend = r'<section class="detail-section short-value-history">\s*<h4>Value trend</h4>.*?</section>'
+        self.assertRegex(body, re.compile(unavailable_trend, re.S))
+        shared_page = re.sub(unavailable_trend, "", body, count=1, flags=re.S)
+        self.assertIn(" ".join(shared.split()), " ".join(shared_page.split()))
 
     def test_projected_rotation_starter_phrase_uses_a_rotation(self):
         phrase = app_module._projected_role_phrase({"projected_role": "rotation_starter"})
@@ -326,10 +330,11 @@ class TestPlayerCardDecisionHierarchy(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         body = response.data.decode()
         self.assertTrue(row.has_peak_projection)
-        self.assertIn('<span class="profile-card-kicker">Skill</span>', body)
-        self.assertIn("<h4>What his performance supports</h4>", body)
-        self.assertIn('<span class="profile-card-kicker">Opportunity</span>', body)
-        self.assertIn("<h4>Role, playing time &amp; availability</h4>", body)
+        self.assertIn('<h4>Skill <a href="/methodology#skill"', body)
+        evidence = app_module._artifact_context_for_row(row)
+        has_opportunity = bool(evidence.get("role_profile") or evidence.get("call_up")
+                               or (evidence.get("recent_form") or {}).get("momentum_label"))
+        self.assertEqual(body.count('<h4>Opportunity <a href="/methodology#opportunity"'), int(has_opportunity))
         self.assertIn("<h4>Confidence</h4>", body)
         self.assertIn(
             "scouting reference only, never used in ValuCast rank or value",
@@ -375,7 +380,7 @@ class TestPlayerCardDecisionHierarchy(unittest.TestCase):
             '<span class="headline-value"><span>ValuCast Value ',
             body,
         )
-        self.assertIn('<span class="headline-context">Dynasty', body)
+        self.assertNotIn('<span class="headline-context">Dynasty</span>', body)
         self.assertIn("<h4>Projection and last season</h4>", body)
         self.assertIn(projection_heading(), body)
         self.assertIn(
@@ -3317,7 +3322,7 @@ class TestPlateDisciplineCard(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data[:8], b"\x89PNG\r\n\x1a\n")
 
-    def test_share_png_keeps_each_opportunity_caption_inside_its_column_and_row(self):
+    def test_share_png_keeps_each_opportunity_caption_inside_its_bubble_row(self):
         from PIL import Image, ImageDraw
         from types import SimpleNamespace
 
@@ -3333,7 +3338,7 @@ class TestPlateDisciplineCard(unittest.TestCase):
         draw_text = ImageDraw.ImageDraw.text
 
         def trace_text(draw, xy, text, *args, **kwargs):
-            box = draw.textbbox(xy, text, font=kwargs.get("font"))
+            box = draw.textbbox(xy, text, font=kwargs.get("font"), anchor=kwargs.get("anchor"))
             ink.append((text, xy, box))
             return draw_text(draw, xy, text, *args, **kwargs)
 
@@ -3342,23 +3347,17 @@ class TestPlateDisciplineCard(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         width, height = Image.open(io.BytesIO(response.data)).size
         self.assertEqual(width, 1080)
-        headers = [xy for text, xy, _ in ink if text == "Chase%"]
-        contact_x = next(x for text, (x, _), _ in ink if text == "Z-Contact%")
         disclosure_y = next(y for text, (_, y), _ in ink if text.startswith("zone metrics estimated"))
-        self.assertEqual(len(headers), 2)
         self.assertLess(disclosure_y, height)
-        for (left, start), stop, pair in zip(headers, (headers[1][1], disclosure_y), counts):
-            for x, next_x, count, unit in zip((left, contact_x), (contact_x, width - 48), pair, units):
-                sample = [(text, box) for text, (tx, y), box in ink
-                          if tx == x and start < y < stop and (text.startswith(count) or text == unit)]
-                self.assertEqual(" ".join(text for text, _ in sample), f"{count} {unit}")
-                previous_bottom = start
-                for _, (x0, y0, x1, y1) in sample:
-                    self.assertGreater(y0, previous_bottom)
-                    previous_bottom = y1
-                    self.assertGreaterEqual(x0, x - 1)
-                    self.assertLessEqual(x1, next_x - 6)
-                    self.assertLess(y1, stop)
+        for label, unit, pair in zip(("Chase%", "Z-Contact%"), units, zip(*counts)):
+            headers = [box for text, _, box in ink if text == label]
+            self.assertEqual(len(headers), 2)
+            for header, count in zip(headers, pair):
+                box, = [box for text, _, box in ink if text == f"{count} {unit}"]
+                self.assertGreater(box[1], header[3])
+                self.assertGreaterEqual(box[0], header[0] - 1)
+                self.assertLess(box[2], 312)  # left edge of the percentile rail
+                self.assertLess(box[3], min(header[1] + 64, disclosure_y))
 
     def test_share_png_with_discipline_data_is_taller(self):
         # Same prospect with vs without discipline data: the with-data render

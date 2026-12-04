@@ -1,4 +1,5 @@
 {% from "partials/_mlb_images.html" import team_logo %}
+{% from "partials/_compare_rows.html" import pair, position, projections %}
 {% if not request.headers.get('HX-Request') %}<h2>Player Comparison</h2>{% endif %}
 <div class="compare-result">
 
@@ -25,71 +26,26 @@
             </tr>
         </thead>
         <tbody>
-            <tr class="compare-total">
-                <td><strong>Dynasty Value</strong></td>
-                <td class="{{ 'val-pos' if v1 is not none and v2 is not none and v1 > v2 else ('val-neg' if v1 is not none and v2 is not none and v1 < v2 else '') }}">
-                    <strong>{% if v1 is not none %}{{ "%.1f" | format(v1) }}{% else %}&mdash;{% endif %}</strong>
-                </td>
-                <td class="{{ 'val-pos' if v1 is not none and v2 is not none and v2 > v1 else ('val-neg' if v1 is not none and v2 is not none and v2 < v1 else '') }}">
-                    <strong>{% if v2 is not none %}{{ "%.1f" | format(v2) }}{% else %}&mdash;{% endif %}</strong>
-                </td>
-            </tr>
-            <tr>
-                <td>Overall Dynasty Rank</td>
-                <td class="{{ 'val-pos' if rank1 is not none and rank2 is not none and rank1 < rank2 else ('val-neg' if rank1 is not none and rank2 is not none and rank1 > rank2 else '') }}">
-                    {% if rank1 is not none %}{{ rank1 | int }}{% else %}&mdash;{% endif %}
-                </td>
-                <td class="{{ 'val-pos' if rank1 is not none and rank2 is not none and rank2 < rank1 else ('val-neg' if rank1 is not none and rank2 is not none and rank2 > rank1 else '') }}">
-                    {% if rank2 is not none %}{{ rank2 | int }}{% else %}&mdash;{% endif %}
-                </td>
-            </tr>
+            {{ pair('Dynasty Value', v1, v2, fmt='%.1f') }}
+            {{ pair('Overall Dynasty Rank', rank1, rank2, lower=true) }}
+            {% if mode == 'prospects' %}{{ pair('Prospect Rank', r1.prospect_rank, r2.prospect_rank, lower=true) }}{% endif %}
+            {{ position(r1, r2, listed_position_ranks) }}
+            {{ pair('Age', r1.age, r2.age, lower=true, title='Age on the board date. MLB values use age on June 30, ' ~ (target_season if preseason else served_season) ~ '.') }}
             {% if mode == 'prospects' %}
-            <tr>
-                <td>Prospect Rank</td>
-                <td class="{{ 'val-pos' if r1.prospect_rank is not none and r2.prospect_rank is not none and r1.prospect_rank < r2.prospect_rank else ('val-neg' if r1.prospect_rank is not none and r2.prospect_rank is not none and r1.prospect_rank > r2.prospect_rank else '') }}">
-                    {% if r1.prospect_rank is not none %}{{ r1.prospect_rank | int }}{% else %}&mdash;{% endif %}
-                </td>
-                <td class="{{ 'val-pos' if r1.prospect_rank is not none and r2.prospect_rank is not none and r2.prospect_rank < r1.prospect_rank else ('val-neg' if r1.prospect_rank is not none and r2.prospect_rank is not none and r2.prospect_rank > r1.prospect_rank else '') }}">
-                    {% if r2.prospect_rank is not none %}{{ r2.prospect_rank | int }}{% else %}&mdash;{% endif %}
-                </td>
-            </tr>
+                {{ pair('ETA', r1.eta, r2.eta, lower=true) }}
+            {% else %}
+                {{ pair('Dynasty $', dynasty_dollars.get(r1.id), dynasty_dollars.get(r2.id), fmt='$%.0f') }}
             {% endif %}
-            <tr>
-                <td title="Age on the board date. MLB values use age on June 30, {{ target_season if preseason else served_season }}.">Age</td>
-                <td>{% if r1.age is not none %}{{ r1.age }}{% else %}&mdash;{% endif %}</td>
-                <td>{% if r2.age is not none %}{{ r2.age }}{% else %}&mdash;{% endif %}</td>
-            </tr>
-            {% if mode == 'prospects' %}
-            <tr>
-                <td>ETA</td>
-                <td>{% if r1.eta is not none %}{{ r1.eta }}{% else %}&mdash;{% endif %}</td>
-                <td>{% if r2.eta is not none %}{{ r2.eta }}{% else %}&mdash;{% endif %}</td>
-            </tr>
-            {% endif %}
-            {% if mode == 'dd_dynasty' %}
-            {% set d1 = dynasty_dollars.get(r1.id, 0) or 0 %}
-            {% set d2 = dynasty_dollars.get(r2.id, 0) or 0 %}
-            <tr>
-                <td>Dynasty $</td>
-                <td class="{{ 'val-pos' if d1 > d2 else ('val-neg' if d1 < d2 else '') }}">${{ "%.0f" | format(d1) }}</td>
-                <td class="{{ 'val-pos' if d2 > d1 else ('val-neg' if d2 < d1 else '') }}">${{ "%.0f" | format(d2) }}</td>
-            </tr>
-            {% endif %}
-            {# Match the board: fall back to the computed tier map when a row carries no own tier. #}
-            {% set t1 = (r1.tier | int(0)) or (tiers.get(r1.id, 0) | int) %}
-            {% set t2 = (r2.tier | int(0)) or (tiers.get(r2.id, 0) | int) %}
-            <tr>
-                <td>Tier</td>
-                <td>{% if t1 %}T{{ t1 }}{% else %}&mdash;{% endif %}</td>
-                <td>{% if t2 %}T{{ t2 }}{% else %}&mdash;{% endif %}</td>
-            </tr>
+            {% set t1 = tiers.get(r1.id) if mode == 'prospects' or active_preset else r1.tier|int(0) or tiers.get(r1.id) %}
+            {% set t2 = tiers.get(r2.id) if mode == 'prospects' or active_preset else r2.tier|int(0) or tiers.get(r2.id) %}
+            {{ pair('Prospect tier' if mode == 'prospects' else 'Dynasty tier', t1, t2, lower=true, fmt='T%d') }}
             {% if c1.get('level') or c2.get('level') %}
-            <tr>
-                <td>Confidence</td>
-                <td>{% if c1.get('level') %}{{ c1.get('level') | replace('_', ' ') | title }}{% else %}&mdash;{% endif %}</td>
-                <td>{% if c2.get('level') %}{{ c2.get('level') | replace('_', ' ') | title }}{% else %}&mdash;{% endif %}</td>
-            </tr>
+                {% set levels = {'very_low': 0, 'low': 1, 'medium': 2, 'moderate': 2, 'high': 3} %}
+                {{ pair('Confidence', c1.level|replace('_', ' ')|title if c1.level else none,
+                        c2.level|replace('_', ' ')|title if c2.level else none,
+                        scores=(levels.get(c1.level), levels.get(c2.level))) }}
             {% endif %}
+            {{ projections(category_rows, mode == 'prospects') }}
         </tbody>
     </table>
     {% else %}

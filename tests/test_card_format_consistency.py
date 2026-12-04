@@ -40,8 +40,8 @@ def test_scouting_prose_is_separate_from_workload_evidence(card, monkeypatch):
     assert detail.status_code == 200
     html = detail.get_data(as_text=True)
     assert html.index("<h4>Scouting read</h4>") < html.index("Contact quality was strong.")
-    assert html.index("Contact quality was strong.") < html.index("Role, playing time &amp; availability")
-    assert html.index("Role, playing time &amp; availability") < html.index("418 PA")
+    assert html.index("Contact quality was strong.") < html.index('<h4>Opportunity <a')
+    assert html.index('<h4>Opportunity <a') < html.index("418 PA")
     assert 'href="/methodology#opportunity"' in html and 'href="/scouting?' not in html
 
 
@@ -52,9 +52,11 @@ def test_expanded_card_and_share_use_same_score_and_history(card, preset, score,
     assert fragment.status_code == 200
     detail = fragment.get_data(as_text=True)
     assert f"</span>{score}</span>" in detail
-    assert "7x7 OPS" not in re.search(r'<span class="headline-context">([^<]+)', detail)[1]
+    assert '<span class="headline-context">Dynasty</span>' not in detail
     assert '<svg class="form-curve"' not in detail
-    assert ('7 days of history' if chart else 'unavailable for this scoring preset') in detail
+    assert 'short-value-history' not in detail
+    standalone = card.get(url).get_data(as_text=True)
+    assert ('7 days of history' if chart else 'unavailable for this scoring preset') in standalone
     if chart:
         assert "Range 92" in detail
     else:

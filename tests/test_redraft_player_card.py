@@ -299,9 +299,8 @@ def test_dynasty_player_detail_uses_selected_preset_value_and_share_link(client,
     html = response.get_data(as_text=True)
     headline = html.split('<span class="headline-value">', 1)[1].split('</span>', 2)
     assert headline[1] == f"{row.value_for('7x7_ops'):.1f}"
-    context = html.split('<span class="headline-context">', 1)[1].split('</span>', 1)[0]
-    assert context.startswith("Dynasty")
-    assert "7x7 OPS" not in context
+    assert '<span class="headline-context">Dynasty</span>' not in html
+    assert '<span class="headline-context">7x7 OPS' not in html
     assert f'href="/dynasty/player-card/{row.id}?preset=7x7_ops"' in html
 
     base_response = client.get(
@@ -311,8 +310,7 @@ def test_dynasty_player_detail_uses_selected_preset_value_and_share_link(client,
     base_html = base_response.get_data(as_text=True)
     base_headline = base_html.split('<span class="headline-value">', 1)[1].split('</span>', 2)
     assert base_headline[1] == f"{row.dynasty_value:.1f}"
-    base_context = base_html.split('<span class="headline-context">', 1)[1].split('</span>', 1)[0]
-    assert "7x7 OPS" not in base_context
+    assert '<span class="headline-context">7x7 OPS' not in base_html
     assert f'href="/dynasty/player-card/{row.id}"' in base_html
 
 
@@ -559,7 +557,7 @@ def test_offseason_hold_on_dynasty_card(client, monkeypatch, player_type, held, 
     html = response.get_data(as_text=True)
     assert html.count(note) == note_count
     assert (f"{note} This dynasty value includes an injury discount." in html) is discount_sentence
-    assert "Role, playing time &amp; availability" not in html
+    assert '<h4>Opportunity ' not in html
 
 
 def test_redraft_player_detail_share_link_carries_query_string(client):
@@ -651,3 +649,91 @@ def test_redraft_player_card_shows_every_category_not_just_top_four(client):
     # 7 categories need 2 rows (4-per-row); the card must grow to fit the 2nd row
     # rather than clipping categories 5-7.
     assert many_h > base_h
+
+
+@pytest.mark.parametrize("role,primary", [("hitter", "SS"), ("pitcher", "SP"), ("no-sample", "C")])
+def test_dynasty_png_fills_missing_mlb_panels_from_prospect_card(monkeypatch, role, primary):
+    from io import BytesIO
+    from itertools import groupby
+    from PIL import Image, ImageChops, ImageDraw
+
+    row = _card_dynasty_row()
+    row.name = "Example Prospect"
+    row.is_prospect = True
+    row.positions = (primary,)
+    row.card_level_label = "AA & A+"
+    row.age = 18
+    row.eta_display = "~1–2 yr"
+    row.prospect_score = 75.9
+    row.why_rank_chips = [{"label": "Mixed bat" if role == "hitter" else "Sample adjusted"}]
+    context = {
+        "card_position_rank": 8, "profile_stat_context": {"prospect_model_rank": 1},
+        "identity": "He worked through two levels. The walks held up. The sample grew. Later detail.",
+    }
+    if role == "hitter":
+        context["plate_discipline"] = [{
+            "level": "AA", "pitches": 401, "metrics": [
+                dict(label="Chase%", pct=99, display="21.0%", estimated=True, sample="21/100 out-of-zone pitches"),
+                dict(label="Swing%", pct=90, display="40.0%", positional=True),
+                dict(label="Zone%", pct=None, display="44.2%"),
+            ],
+        }]
+    if role == "pitcher":
+        context["profile_bars"] = [dict(key="k_per_9", label="K/9", value=10.75, percentile=82)]
+        context["profile_pool_label"] = "MiLB pitcher pool"
+    monkeypatch.setattr(app_module, "dd_store", SimpleNamespace(generated_at=None))
+    monkeypatch.setattr(app_module, "_prospect_publication_status", lambda: "preliminary")
+    labels = []
+    paint = ImageDraw.ImageDraw.text
+
+    def record(draw, xy, value, *args, **kwargs):
+        labels.append(value)
+        return paint(draw, xy, value, *args, **kwargs)
+
+    monkeypatch.setattr(ImageDraw.ImageDraw, "text", record)
+    png = app_module._player_value_card_png(row, context, "dynasty")
+    with Image.open(BytesIO(png)) as img:
+        background = Image.new("RGB", img.size, app_module._GRAPHIC_PALETTE["bg"])
+        _, occupied = ImageChops.difference(img, background).getprojection()
+        assert max(len(list(run)) for ink, run in groupby(occupied) if not ink) <= 120
+    text = " ".join(labels)
+    for expected in ["Age 18", "AA & A+", "ETA ~1–2 yr", "Scouting rank #1", "Scouting score 75.9",
+                     row.why_rank_chips[0]["label"], f"{primary}8", "The sample grew."]:
+        assert expected in text
+    assert "Later detail." not in text
+    if role == "hitter":
+        assert {"Plate discipline · AA cohort · 401 pitches", "21.0% est.", "99", "21/100 out-of-zone pitches",
+                "Swing%", "90", "Zone%", "Not ranked"} <= set(labels)
+    if role == "pitcher":
+        assert {"Skills · MiLB pitcher pool", "K/9", "82", "10.75"} <= set(labels)
+
+
+def test_dense_dynasty_png_keeps_category_tiles_clear_of_footer(monkeypatch):
+    from PIL import ImageDraw
+
+    row = _card_dynasty_row()
+    row.is_prospect = False
+    row.positions = ("SP",)
+    row.dna = " ".join(["His command holds up through longer outings"] * 10) + "."
+    context = {
+        "dyn_result": SimpleNamespace(raw_values={"K": 120}, z_scores={"K": 2.5}),
+        "dyn_categories": app_module.build_config(pcats=["K"]).categories,
+        "statcast_groups": [{"metrics": [dict(label=f"Pitch {i}", pct=80) for i in range(8)]}],
+    }
+    boxes, rules = [], []
+    rect, line = ImageDraw.ImageDraw.rounded_rectangle, ImageDraw.ImageDraw.line
+
+    def record_rect(draw, xy, *args, **kwargs):
+        boxes.append(xy)
+        return rect(draw, xy, *args, **kwargs)
+
+    def record_rule(draw, xy, *args, **kwargs):
+        rules.append(xy)
+        return line(draw, xy, *args, **kwargs)
+
+    monkeypatch.setattr(ImageDraw.ImageDraw, "rounded_rectangle", record_rect)
+    monkeypatch.setattr(ImageDraw.ImageDraw, "line", record_rule)
+    app_module._player_value_card_png(row, context, "dynasty")
+    tile_bottom = next(box[3] for box in boxes if box[0] == 54 and box[2] == 185)
+    footer = next(rule[1] for rule in rules if rule[0] == 54 and rule[2] == 1026)
+    assert 24 <= footer - tile_bottom <= 120

@@ -1,0 +1,3 @@
+{% macro tint(cell) -%}
+{% if cell and cell.z is number and cell.raw is not none %} title="{{ cell.label }}: {{ '%+.2f'|format(cell.z) }} vs league average (fantasy value)" style="--stat-tone:var(--{{ 'cold' if cell.z < 0 else 'hot' }});--tint:{{ ([cell.z|abs, 3.5]|min * 12)|round(1) }}%"{% endif %}
+{%- endmacro %}

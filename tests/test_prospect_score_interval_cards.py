@@ -154,7 +154,7 @@ def test_prospect_card_preview_bypasses_legacy_png_cache(prospect_card, monkeypa
     assert cold.mimetype == warm.mimetype == "image/png"
     assert cold.data.startswith(b"\x89PNG\r\n\x1a\n")
     assert cold.data == warm.data
-    render.assert_called_once_with(prospect_card)
+    render.assert_called_once_with(prospect_card, card_position_rank=1)
 
 
 @pytest.mark.parametrize("mode, expected_value, expected_rank, expected_preset", [
@@ -209,8 +209,9 @@ def test_rendered_player_detail_keeps_interval_only_with_prospect_score(
     assert "This medium scouting score range shows confidence in the prospect model" in body
     if mode == "prospects":
         assert "Scouting score 75.9" in body
-        assert '<span class="card-chip">P#7</span>' in body
-        assert '<dt>Overall</dt><dd>#101</dd>' in body
+        assert '<span class="card-chip">Prospect tier 1</span>' in body
+        assert '<dt>Among prospects</dt><dd>#7</dd>' in body
+        assert '<dt>SS rank</dt><dd>#1</dd>' in body
         assert "Scouting score range 68.9-82.9" in body
         assert f'href="/prospects/player-card/{prospect_card.id}"' in body
         assert 'class="detail-section form-curve-section"' not in body
@@ -235,7 +236,7 @@ def test_prospect_history_uses_only_comparable_dated_dynasty_values(prospect_car
     ).get_data(as_text=True)
     assert ('<svg class="form-curve"' in body) is chart
     assert ("Dated scouting ranks priced on the current 5×5 dynasty curve" in body) is chart
-    assert ("Comparable daily dynasty values are unavailable" in body) is (not chart)
+    assert "short-value-history" not in body
 
 
 def test_dynasty_share_ignores_a_prospect_mode_query(prospect_card, monkeypatch):
@@ -294,11 +295,15 @@ def test_prospect_png_labels_its_model_score_and_range(prospect_card, monkeypatc
         return original_text(draw, xy, value, *args, **kwargs)
 
     monkeypatch.setattr(ImageDraw.ImageDraw, "text", capture_text)
+    read = "J.D. hit .305 in St. Louis. xSLG rose. His contact held. Later detail."
+    monkeypatch.setattr(app_module, "_prospect_player_card_read", lambda *args, **kwargs: read)
     png = app_module._prospect_player_card_png(prospect_card)
 
     assert png[:8] == b"\x89PNG\r\n\x1a\n"
     # AUDIT: model score and rank get scouting labels, rather than value-order P#7.
     assert "SCOUTING SCORE" in rendered
+    assert read.removesuffix(" Later detail.") in " ".join(rendered)
+    assert "Later detail." not in " ".join(rendered)
     assert not any(text.startswith(("FORM  ", "VALUE  ")) for text in rendered)
     assert "Scouting rank #12" in rendered
     assert "75.9" in rendered
