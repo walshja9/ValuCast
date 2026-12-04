@@ -1,0 +1,15 @@
+<article class="player-detail night-game-card draft-estimate-card" style="--club:var(--line-strong)">
+    <header class="card-hero">
+        <div class="card-identity">
+            <{{ player_heading|default('h3') }}>{{ row.name }}</{{ player_heading|default('h3') }}>
+            <p class="detail-meta">{{ draft_estimate.headline }}</p>
+        </div>
+        <div class="draft-estimate-rank"><strong>#{{ row.prospect_rank }}</strong> <span class="draft-estimate-label">Draft estimate</span><small>Among standard 5×5 prospects</small></div>
+    </header>
+    <div class="card-column">
+        {% if draft_estimate.bonus is not none %}<p>Signing bonus <strong>${{ '{:,}'.format(draft_estimate.bonus) }}</strong></p>{% endif %}
+        <p class="draft-stat-line">{{ draft_estimate.stats }}</p>
+        <p>{{ draft_estimate.transition }}</p>
+        <a class="action-link" href="{{ url_for('prospect_player_card_preview', player_id=row.id) }}">Share graphic</a>
+    </div>
+</article>

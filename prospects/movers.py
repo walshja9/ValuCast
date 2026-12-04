@@ -8,7 +8,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from prospects.buys import PROSPECT_BUYS_EPOCH, _identity_key
+from prospects.buys import PROSPECT_BUYS_EPOCH, _identity_key, comparable_rank_history
 from prospects.rank_v1 import ARTIFACT_PATH as RANK_V1_PATH
 from web.buy_score import clean_tail
 
@@ -105,6 +105,9 @@ def _history_by_key(payloads: list[dict]) -> dict[tuple[str, str], dict[str, dic
             if not isinstance(row, dict):
                 continue
             key = _identity_key(row)
+            if row.get("score_source") == "draft_slot_only":
+                history.pop(key, None)
+                continue
             score = _clean_float(row.get("score"))
             rank = _clean_int(row.get("rank"))
             if key and score is not None:
@@ -176,7 +179,7 @@ def _current_rows(rank_payload: dict) -> list[dict]:
     rows = []
     seen: set[tuple[str, str]] = set()
     for row in rank_payload.get("board") or []:
-        if not isinstance(row, dict):
+        if not isinstance(row, dict) or row.get("score_source") == "draft_slot_only":
             continue
         key = _identity_key(row)
         rank = _clean_int(row.get("rank"))
@@ -329,7 +332,8 @@ def build_movers_board(
 ) -> dict:
     generated_at = generated_at or rank_payload.get("generated_at") or datetime.now(timezone.utc).isoformat()
     current_date = _date_part(generated_at) or datetime.now(timezone.utc).date().isoformat()
-    history = _history_by_key(history_payloads or [])
+    history_payloads = comparable_rank_history(rank_payload, history_payloads or [], current_date)
+    history = _history_by_key(history_payloads)
     # The default board is the page's "All" view, so it must walk back to the
     # scoring epoch, not the buys 14d momentum horizon. Without an explicit
     # reach, "All" silently spanned LESS than the 21d/30d presets once the

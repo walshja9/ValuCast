@@ -65,7 +65,7 @@ BUILD_STEPS: list[tuple[str, ...]] = [
     # HKB is external context only. The refresh is fail-soft on upstream outages
     # and promotes source + snapshot together before the rank reads them.
     ("scripts/fetch_hkb_source.py",),
-    ("scripts/build_prospect_rank_v1.py",),
+    ("scripts/build_prospect_rank_v1.py", "--signed-hitters-2026"),
     # Contract: combined-level shadow runs IMMEDIATELY after the rank build
     # (asserted by test_combined_level_shadow) — nothing may sit between them.
     ("scripts/build_combined_level_shadow.py",),

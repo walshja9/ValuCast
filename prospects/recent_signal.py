@@ -12,6 +12,8 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from prospects.buys import comparable_rank_history
+
 ROOT = Path(__file__).resolve().parents[1]
 RANK_PATH = ROOT / "data" / "models" / "valucast_prospect_rank_v1.json"
 BUY_PATH = ROOT / "data" / "models" / "valucast_prospect_buys.json"
@@ -87,6 +89,9 @@ def _history_by_identity(archives: list[tuple[str, dict]]) -> dict[str, list[dic
             if not isinstance(row, dict):
                 continue
             key = _identity_key(row)
+            if row.get("score_source") == "draft_slot_only":
+                history.pop(key, None)
+                continue
             if not key:
                 continue
             history.setdefault(key, []).append(
@@ -211,18 +216,25 @@ def build_recent_signal_report(
     buy_payload = _load_optional(buy_path)
     rank_archives = _archive_payloads(rank_archive_dir)
     buy_archives = _archive_payloads(buy_archive_dir)
-    rank_history = _history_by_identity(rank_archives)
+    comparable = comparable_rank_history(
+        rank_payload, [dict(p, date=d) for d, p in rank_archives], generated_at[:10],
+    )
+    rank_history = _history_by_identity([(p["date"], p) for p in comparable])
     buy_index = _buy_index(buy_payload)
     rows = sorted(
-        [row for row in _board_rows(rank_payload) if isinstance(row, dict)],
+        [row for row in _board_rows(rank_payload) if isinstance(row, dict) and row.get("score_source") != "draft_slot_only"],
         key=lambda row: (_clean_int(row.get("rank")) or 999999, str(row.get("name") or "")),
     )[:MAX_SIGNAL_ROWS]
     signals = [
         _signal_row(row, rank_history.get(_identity_key(row) or "", []), buy_index.get(_identity_key(row) or ""))
         for row in rows
     ]
+    method_changed = len(comparable) < len(rank_archives)
+    if method_changed and len(comparable) == 1:
+        for signal in signals:
+            signal["movement_label"] = "New ranking baseline"
     top_movers = sorted(
-        signals,
+        (row for row in signals if row["score_delta_3d"] or row["rank_delta_3d"]),
         key=lambda row: (
             _clean_float(row.get("score_delta_3d")) or 0.0,
             _clean_int(row.get("rank_delta_3d")) or 0,
@@ -236,6 +248,8 @@ def build_recent_signal_report(
         blockers.append("No prospect rank rows are available for recent-signal reporting.")
     if len(rank_archives) < 2:
         blockers.append("Recent-signal reporting needs at least two ValuCast rank archives.")
+    if method_changed and not any(p["date"] == str(rank_payload.get("generated_at") or generated_at)[:10] for p in comparable):
+        blockers.append("Current-method rank archive missing at the method change.")
     return {
         "artifact": ARTIFACT_NAME,
         "signal_version": SIGNAL_VERSION,
@@ -260,6 +274,7 @@ def build_recent_signal_report(
             "rank_archive_count": len(rank_archives),
             "buy_archive_count": len(buy_archives),
             "rank_archive_dates": archive_dates,
+            **({"comparable_rank_dates": [p["date"] for p in comparable]} if method_changed else {}),
         },
         "summary": {
             "signal_count": len(signals),

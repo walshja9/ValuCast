@@ -17,6 +17,7 @@ from typing import Any
 from prospects.availability import LEVEL_ETA_HINTS
 from prospects.availability import eta_window
 from prospects.rank_v1 import ARTIFACT_PATH as RANK_V1_PATH
+from prospects.slot_start import SLOT_ONLY_SOURCE
 
 ROOT = Path(__file__).resolve().parents[1]
 ARTIFACT_PATH = ROOT / "data" / "models" / "valucast_prospect_peak_projection_v1.json"
@@ -834,7 +835,7 @@ def build_peak_projection(rank_payload: dict, generated_at: str | None = None) -
     projections = [
         _projection_row(row)
         for row in rank_payload.get("board") or []
-        if _identity_key(row)
+        if _identity_key(row) and row.get("score_source") != SLOT_ONLY_SOURCE
     ]
     # Semantic sentinel: fail LOUD here (before the artifact is ever written) if
     # the Run Prevention grade is inverted/stale relative to ERA. Schema/coverage

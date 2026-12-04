@@ -3,7 +3,13 @@ from __future__ import annotations
 
 import json
 import logging
+from math import isfinite
 from pathlib import Path
+
+from prospects.slot_start import (
+    SLOT_ONLY_SOURCE, SLOT_POOL_CLASS, SLOT_START_HITTER_V1, SLOT_START_VERSION,
+    validate_slot_observations,
+)
 
 from .board_eligibility import eligible_board_records, read_ineligible_ids
 from .public_snapshot_models import PublicSnapshotRow
@@ -40,6 +46,9 @@ PROSPECT_VALUCAST_STAT_CONTEXT_FIELDS = (
     "stat_line_sample_unit",
     "stat_line_sample_season",
 )
+DRAFT_STAT_CONTEXT_FIELDS = ("stat_line_level", "stat_line_team", *PROSPECT_REQUIRED_CONTEXT_FIELDS,
+                            *PROSPECT_VALUCAST_STAT_CONTEXT_FIELDS)
+DRAFT_OBSERVATION_FIELDS = ("observed_sample", "current_org_evidence", *DRAFT_STAT_CONTEXT_FIELDS)
 PROHIBITED_TRUE_FLAGS = (
     "dd_values_used",
     "dd_ranks_used",
@@ -74,15 +83,88 @@ def _identity_key(record: dict) -> tuple[str, str] | None:
     return str(mlbam_id), role
 
 
+def valid_draft_slot_evidence(record: dict) -> bool:
+    components = record.get("components")
+    if not isinstance(components, dict) or set(components) != {"slot_start"}:
+        return False
+    slot = components["slot_start"]
+    if not isinstance(slot, dict):
+        return False
+    pick = slot.get("pick")
+    if type(pick) is not int or not 1 <= pick <= len(SLOT_START_HITTER_V1):
+        return False
+    start = SLOT_START_HITTER_V1[pick - 1]
+    bonus = slot.get("signing_bonus")
+    mlbam_id = str(record.get("mlbam_id", ""))
+    return (
+        mlbam_id.isascii() and mlbam_id.isdecimal() and int(mlbam_id) > 0
+        and record.get("role") == "hitter" and record.get("score_source") == SLOT_ONLY_SOURCE
+        and all(record.get(field) is None for field in ("score", "confidence", "peak_projection", "eta", "eta_window"))
+        and not record.get("drivers") and not record.get("dynasty_signal")
+        and type(record.get("rank")) is int and record["rank"] > 0
+        and slot.get("version") == SLOT_START_VERSION and slot.get("slot_only") is True
+        and slot.get("source") == "mlb_rule4_draft" and slot.get("signed") is True
+        and slot.get("draft_year") == SLOT_POOL_CLASS and slot.get("model_rank") is None
+        and type(slot.get("draft_team_id")) is int and slot["draft_team_id"] > 0
+        and isinstance(slot.get("draft_team"), str) and bool(slot["draft_team"].strip())
+        and (bonus is None or (type(bonus) is int and bonus > 0))
+        and type(slot.get("weight")) in (int, float) and slot["weight"] == 1
+        and slot.get("start_rank") == start and slot.get("target_rank") == start
+        and type(slot.get("final_rank")) is int and slot["final_rank"] > 0
+    )
+
+
+def _valid_draft_card(record: dict) -> bool:
+    if not valid_draft_slot_evidence(record):
+        return False
+    context = record.get("context")
+    if (record.get("player_type") != "prospect" or not isinstance(context, dict)
+            or record.get("id") != f"vc_prospect_{record['mlbam_id']}_hitter"
+            or type(record.get("prospect_rank")) is not int or record["prospect_rank"] < 1
+            or context.get("prospect_model_score_source") != SLOT_ONLY_SOURCE
+            or context.get("draft_slot_rank") != record["components"]["slot_start"]["final_rank"]
+            or any(record.get(key) is not None for key in ("stat_line_translated", "combined_season_stat_line",
+                "best_single_level_stat_line", "mlb_stat_line", "z_scores", "dna", "trend_delta", "trend_direction"))
+            or any(context.get(key) is not None for key in ("prospect_model_score", "prospect_model_rank", "value_history"))):
+        return False
+    observed = {k: context[k] for k in ("observed_sample", "current_org_evidence") if k in context}
+    if validate_slot_observations(observed, as_of=record.get("updated_at")) != observed:
+        return False
+    team = observed.get("current_org_evidence", {}).get("team")
+    if any((record.get(key) or None) != team for key in ("team", "mlb_team")):
+        return False
+    line = record.get("stat_line")
+    sample = observed.get("observed_sample")
+    if not sample:
+        return line is None and all(context.get(k) is None for k in DRAFT_STAT_CONTEXT_FIELDS)
+    return (isinstance(line, dict) and type(line.get("pa")) in (int, float)
+            and all(value is None or (type(value) in (float, int) and isfinite(value)) for value in line.values())
+            and 0 < line["pa"] == sample["pa"] < 50
+            and context.get("stat_line_source") == "valucast_input_contract"
+            and context.get("stat_line_source_kind") == "current_season"
+            and context.get("stat_line_sample_unit") == "PA"
+            and context.get("stat_line_sample") == sample["pa"]
+            and context.get("stat_line_sample_season") == sample["season"]
+            and context.get("stat_line_level") == sample["level"]
+            and context.get("stat_line_team") == sample.get("team"))
+
+
 def required_field_problems(players: list) -> list[str]:
     problems = []
     for index, record in enumerate(players):
         if not isinstance(record, dict):
             problems.append(f"players[{index}] must be an object")
             continue
+        draft_estimate = record.get("score_source") == SLOT_ONLY_SOURCE
         for field in REQUIRED_RECORD_FIELDS:
+            if draft_estimate and field == "confidence":
+                continue
             if _missing_required(record.get(field)):
                 problems.append(f"players[{index}].{field} is required")
+        if draft_estimate:
+            if not _valid_draft_card(record):
+                problems.append(f"players[{index}] has invalid draft-estimate evidence")
+            continue
         if record.get("player_type") == "prospect":
             for field in PROSPECT_REQUIRED_RECORD_FIELDS:
                 if _missing_required(record.get(field)):
