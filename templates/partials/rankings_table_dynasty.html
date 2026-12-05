@@ -1,5 +1,4 @@
 {% if mode != 'prospects' and request.endpoint == 'rankings' %}{% include "partials/_prospect_notice.html" %}{% endif %}
-{% if mode == 'prospects' and request.headers.get('HX-Request') == 'true' and request.endpoint == 'rankings' %}{% include "partials/prospect_list_heading.html" %}{% endif %}
 {% set v11 = dd_schema_version == '1.1' %}
 {% set _ap = active_preset|default(None) %}
 {% set _league_custom_preset_active = _ap and _ap != '5x5' %}

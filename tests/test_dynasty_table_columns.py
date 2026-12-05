@@ -173,8 +173,18 @@ def test_desktop_grid_with_a_card_open():
                 phone.goto(f"http://valucast.test/{horizon}")
                 phone.evaluate("document.fonts.ready")
                 rows = phone.locator(".game-board .player-row")
-                assert rows.first.bounding_box()["y"] <= 300
-                assert rows.evaluate_all("rows => rows.filter(r => r.getBoundingClientRect().bottom <= innerHeight).length") >= 9
+                visible_rows = rows.evaluate_all("rows => rows.filter(r => r.getBoundingClientRect().bottom <= innerHeight).length")
+                first_row_y = rows.first.bounding_box()["y"]
+                if horizon == "prospects":
+                    # The two list buttons and their definitions stay visible above the table.
+                    lists = phone.get_by_role("group", name="Prospect list")
+                    guide = phone.locator(".board-rank-guide")
+                    assert lists.is_visible() and guide.is_visible()
+                    assert first_row_y - lists.bounding_box()["height"] - guide.bounding_box()["height"] <= 300
+                    assert visible_rows >= 6
+                else:
+                    assert first_row_y <= 300
+                    assert visible_rows >= 9
                 assert phone.evaluate("document.documentElement.scrollWidth === innerWidth")
                 assert rows.first.locator(".player-name-link").is_visible()
                 assert rows.first.locator(".phone-stats").is_visible()
