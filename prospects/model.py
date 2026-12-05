@@ -1535,6 +1535,7 @@ def score_current(
                 "level": record.get("level"),
                 "sample": round(sample, 1),
                 "sample_unit": "PA" if role == "hitter" else "IP",
+                "sample_season": record.get("sample_season"),
                 "sample_reliability": round(reliability, 3),
                 "confidence": confidence,
                 "expected_outcome_score": round(
