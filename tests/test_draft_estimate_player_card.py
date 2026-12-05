@@ -47,3 +47,28 @@ def test_draft_card_displays_only_recorded_facts(monkeypatch, with_stats):
     assert ("$10,350,000" in html) is with_stats
     assert ("No pro stats on record yet." in html) is not with_stats
     assert all(marker not in html for marker in ("confidence-chip", "pct-row", "stat-cell", "Scouting score"))
+
+
+def test_draft_estimate_explanation_on_player_route_uses_points_and_league_budget(monkeypatch):
+    row = SimpleNamespace(
+        id="pick1", name="Drafted Hitter", is_prospect=True, is_draft_slot_only=True,
+        draft_estimate_rank=8, prospect_components={"slot_start": {"pick": 1}},
+        context={"prospect_curve": {"method": "v10_1_prospect_rank_curve", "rank": 8, "role": "hitter",
+                                  "t": 22.85, "curve_value_by_preset": {"points": 51.34}}},
+    )
+    monkeypatch.setattr(site, "dd_store", SimpleNamespace(is_available=True, get_by_id=lambda _: row))
+    monkeypatch.setattr(site, "_prospect_valuation", lambda args: {
+        "rows": {row.id: {"rank": 9, "overall": 100, "value": 51.34}},
+        "preset": "points", "label": "Points",
+    })
+
+    def metadata(settings, preset):
+        assert settings.budget == 400 and preset == "points"
+        return {row.id: 12}, {}
+
+    monkeypatch.setattr(site, "_dynasty_metadata", metadata)
+    html = site.app.test_client().get("/player/pick1?mode=prospects&format=points&budget=400",
+                                      headers={"HX-Request": "true"}).get_data(as_text=True)
+    assert "Draft estimate · $22.85" in html and "hitters taken at pick 1" in html
+    assert "Dynasty score (Points) · 51.3/100" in html and "Auction bid in your league · $12" in html
+    assert "12 teams · $400" in html

@@ -1,0 +1,36 @@
+{% if score_explanation %}
+{% set info = score_explanation %}
+{% macro dollars(value) -%}
+{{ ('$%.2f'|format(value)) if value is number else 'Unavailable' }}
+{%- endmacro %}
+<details class="card-section dynasty-score-explanation">
+    <summary>How we got this</summary>
+    <div class="card-section-content">
+        {% if info.source == 'mlb_dynasty' %}
+        <p>The dollar curve is fixed, so the top player can score below 100.</p>
+        {% set chain = info.chain %}
+        <p><strong>{{ target_season or served_season }} projected season value · {{ dollars(chain.dollars) }}</strong><br>Priced in ValuCast’s 15-team, $260 reference league.</p>
+        <p><strong>Ten-year dynasty value · {{ dollars(chain.T) }}</strong><br>Later seasons carry less weight. This includes any availability adjustment.
+            {% if chain.order is number and chain.T is number and chain.order != chain.T %}
+            The dollar input used to rank him is {{ dollars(chain.order) }}.
+            {% endif %}
+        </p>
+        {% elif info.source == 'draft' %}
+        {% set slot = row.prospect_components.slot_start %}
+        <p><strong>Draft estimate · {{ dollars(info.curve.t) }}</strong><br>His starting value comes from the historical record of hitters taken at pick {{ slot.pick }}.</p>
+        {% else %}
+        <p><strong>Prospect starting value · {{ dollars(info.curve.t) }}</strong><br>
+        {% if info.curve.rank is integer and info.curve.rank == row.scouting_rank and info.curve.role in ('hitter', 'pitcher') %}
+        Based on historical MLB fantasy earnings for {{ info.curve.role }}s at VC Scout rank #{{ info.curve.rank }}.
+        {% else %}
+        Based on historical MLB fantasy earnings by prospect rank and role.
+        {% endif %}</p>
+        {% if info.source == 'mlb' %}
+        <p>The prospect estimate gives {{ '%.2f'|format(info.curve_score) }}/100. His MLB projection gives {{ '%.2f'|format(info.score) }}/100, so the board uses the higher MLB score.</p>
+        {% endif %}
+        {% endif %}
+        <p><strong>Dynasty score ({{ card_prospect_format_label|default(draft_estimate.format_label if draft_estimate is defined else '5×5') }}) · {{ '%.1f'|format(info.score) }}/100</strong></p>
+        <p><strong>Auction bid in your league · {{ '$' ~ (card_dollars|round|int) if card_dollars is number else 'Unavailable' }}</strong><br>{{ card_league_settings.summary() }}</p>
+    </div>
+</details>
+{% endif %}

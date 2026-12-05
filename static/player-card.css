@@ -30,6 +30,9 @@ html[data-vc-shell] body:has(#league-setup, .player-page) .site-footer {
 .card-chip { font-size: 12px; padding: 1px 6px; border: 1px solid var(--line-strong); border-radius: 4px; }
 .card-kpis, .card-rank-tiles, .card-hero .profile-card-badges { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .card-kpis { gap: 16px; }
+.redraft-score-line, .redraft-raw { display: block; white-space: nowrap; }
+.redraft-score-line small, .redraft-raw { font: 500 12px/1.35 var(--font-body); color: var(--muted); }
+.redraft-headline .redraft-score-line strong { font: 800 32px/1.15 var(--font-display); color: var(--ink); }
 .card-kpis .headline-value {
     margin: 0; padding: 0; color: var(--ink); background: transparent; border: 0;
     font: 800 52px/1 var(--font-display); font-stretch: 75%;

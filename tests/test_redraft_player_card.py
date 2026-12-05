@@ -60,16 +60,34 @@ def _first_redraft_player_id_with_dynasty_match() -> str:
     pytest.skip("no redraft player with dynasty snapshot match")
 
 
-@pytest.mark.parametrize("role", ["hitter", "pitcher"])
-def test_redraft_player_card_png_renders_for_hitters_and_pitchers(client, role):
-    player_id = _first_redraft_player_id(role)
+@pytest.mark.parametrize("role,mode", [("hitter", "categories"), ("pitcher", "points")])
+def test_redraft_player_card_png_renders_for_hitters_and_pitchers(client, role, mode, monkeypatch):
+    from PIL import ImageDraw
 
-    response = client.get(f"/redraft/player-card/{player_id}.png")
+    player_id = _first_redraft_player_id(role)
+    args = MultiDict([("mode", mode)])
+    context, _ = app_module._build_redraft_player_card_context(player_id, args)
+    raw_value = context["dyn_result"].total_value
+    score = app_module._redraft_scaled_value(raw_value, context["redraft_value_scale"])
+    painted = {}
+    paint = ImageDraw.ImageDraw.text
+
+    def record(draw, xy, value, *args, **kwargs):
+        painted[value] = draw.textbbox(xy, value, font=kwargs.get("font"))
+        return paint(draw, xy, value, *args, **kwargs)
+
+    monkeypatch.setattr(ImageDraw.ImageDraw, "text", record)
+
+    response = client.get(f"/redraft/player-card/{player_id}.png", query_string=args)
 
     assert response.status_code == 200
     assert response.data[:8] == PNG_MAGIC
     assert "image/png" in response.content_type
     assert len(response.data) > 1000
+    first_line = painted[f"Redraft score · {score:.1f}/100"]
+    second_line = painted[f"Raw season value · {raw_value:.2f}"]
+    assert first_line[3] < second_line[1]
+    assert max(first_line[2], second_line[2]) < 1002
 
 
 def test_redraft_player_card_value_is_scaled_to_zero_100():
@@ -84,7 +102,7 @@ def test_redraft_player_card_value_is_scaled_to_zero_100():
     assert status == 200
     assert 0 <= fields["value"] <= 100
     assert fields["value"] != raw_result.total_value
-    assert any("0-100" in note for note in fields["value_notes"])
+    assert fields["raw_value"] == raw_result.total_value
 
 
 def test_redraft_share_row_value_is_scaled_to_zero_100():

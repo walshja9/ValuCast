@@ -78,6 +78,7 @@ html[data-vc-shell] main:has(#league-setup) { padding-block: 0 2rem; }
 #rankings-container .game-board > thead .col-team { width: 78px; }
 #rankings-container .game-board > thead .col-age { width: 42px; }
 #rankings-container .game-board > thead .col-value { width: 86px; }
+#league-setup.board-redraft #rankings-container .game-board > thead .col-value { width: 160px; }
 #rankings-container .game-board > thead :is(.col-dollar,.col-dollars,.col-now-dollar,.col-fit,.col-league-rank) { width: 56px; }
 #rankings-container .game-board > thead .col-compare { width: 38px; }
 #rankings-container .game-board > thead .col-confidence { width: 52px; }
@@ -141,6 +142,9 @@ html[data-vc-shell] main:has(#league-setup) { padding-block: 0 2rem; }
     #league-setup #rankings-container .game-board > tbody > tr.player-row {
         display: grid; grid-template-columns: 27px minmax(0,1fr) 50px; grid-template-rows: auto auto; align-content: center; align-items: center; gap: 0 5px;
         min-height: 56px; height: auto; padding: 4px 14px; margin: 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; position: static;
+    }
+    #league-setup.board-redraft #rankings-container .game-board > tbody > tr.player-row:not(:has(.detail-toggle[aria-expanded=true])) {
+        grid-template-columns: 27px minmax(0,1fr) max-content;
     }
     #league-setup #rankings-container .game-board > tbody > tr.player-row > td { display: none; width: auto; height: auto; min-height: 0; padding: 0; border: 0; background: none; margin: 0; }
     #league-setup #rankings-container .game-board > tbody > tr.tier-start[data-tier]:not([data-tier=""])::before {

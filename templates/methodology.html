@@ -6,6 +6,7 @@
     <ul>
         <li><a href="#card-definitions">Player card definitions</a></li>
         <li><a href="#projection-sources">Projection sources</a></li>
+        <li><a href="#redraft-score-scale">Redraft score</a></li>
         <li><a href="#dynasty-value-scale">Dynasty value scale</a></li>
         <li><a href="#prospect-rank">Prospect rankings</a></li>
         <li><a href="#model-validation">Model validation</a></li>
@@ -60,9 +61,9 @@
             <dt id="dynasty-value">ValuCast Value</dt>
             <dd>On Dynasty, this is a 0–100 display score for long-term fantasy value. MLB scores
             depend on the selected format. Prospect values start from VC Scout rank and role.
-            <a href="#dynasty-value-scale">See the Dynasty scale.</a> Redraft player cards show
-            the underlying value for one season in your league's scoring, which can be negative.
-            A Redraft share graphic converts that value to its own 0–100 scale.</dd>
+            <a href="#dynasty-value-scale">See the Dynasty scale.</a> On Redraft, the raw season value
+            measures one season in your scoring format and can be negative. The board, player card
+            and share graphic pair it with the <a href="#redraft-score-scale">Redraft score</a> out of 100.</dd>
             {% import "partials/_prospect_rank_definitions.html" as rank_defs %}
             <dt id="valucast-rank"><span id="vc-scout-rank">VC Scout rank</span></dt>
             <dd>{{ rank_defs.vc_scout }} The Prospects board opens in <strong>VC Scout rank</strong> order. VC Scout grades
@@ -148,6 +149,25 @@
         Comparing two projections for the same player shows where they disagree. Measuring accuracy
         requires comparing each forecast with what the player actually did.
         H+P will not become the default without a separate evaluation against Steamer.</p>
+    </section>
+
+    <section id="redraft-score-scale">
+        <h2>How to read a Redraft score</h2>
+        <p>The top projected player in your scoring format sets 100. The fifth-percentile raw
+        season value sets zero, and everyone below it also scores zero. A player's score can shift
+        when other projections change, even if his own stays the same.</p>
+        <p>To get the score, subtract the lower endpoint from the player's raw value, divide by the
+        distance between the two endpoints, and multiply by 100. Scores stay between 0 and 100.
+        If the two endpoints coincide, the scale returns 50.</p>
+        <h3>Junior Caminero on two boards</h3>
+        <p>On December 5, 2026, Caminero ranked tenth on the 2027 standard 5×5 Redraft board.
+        His raw season value was <strong>11.59</strong>. The lower endpoint was −5.03 and Tarik Skubal
+        led at 16.44. Caminero was 16.62 points up a 21.47-point span.
+        <strong>100 × 16.62 ÷ 21.47 = 77.4</strong>, rounded to one decimal.</p>
+        <p>On Dynasty, his projected season was worth <strong>$33.53</strong> in the 15-team,
+        $260 reference league. At age 23, his discounted ten-year value was <strong>$78.37</strong>.
+        The fixed 5×5 dollar curve mapped that to <strong>94.7/100</strong>, first overall.
+        His card showed a $16 auction bid for the league settings in that example.</p>
     </section>
 
     <section id="dynasty-value-scale">
