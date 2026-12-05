@@ -38,7 +38,7 @@
     ],
     "status": "registered"
   },
-  "content_sha256": "60ea0d4752349a6e6f8ac42cd77f157719c7882e9e3b5d38adb6c0bf96bbbf27",
+  "content_sha256": "12c55a858cdff3ab3bd06f48840af9f9a1ec7a7f7e4ecb549bffc224414fd8fc",
   "dials": {
     "adverse_move_floor_spots": 10,
     "ci_percentile": 95,
@@ -54,10 +54,10 @@
       "callup_loss": 3,
       "callup_unscored": 0,
       "callup_win": 10,
-      "clean_retraction": 238,
+      "clean_retraction": 243,
       "consensus_move_unscored": 0,
       "consensus_move_win": 90,
-      "open": 22,
+      "open": 20,
       "unclassified": 0
     },
     "by_side": {
@@ -68,10 +68,10 @@
         "callup_loss": 0,
         "callup_unscored": 0,
         "callup_win": 10,
-        "clean_retraction": 105,
+        "clean_retraction": 110,
         "consensus_move_unscored": 0,
         "consensus_move_win": 49,
-        "open": 7,
+        "open": 3,
         "unclassified": 0
       },
       "lower": {
@@ -84,7 +84,7 @@
         "clean_retraction": 133,
         "consensus_move_unscored": 0,
         "consensus_move_win": 41,
-        "open": 15,
+        "open": 17,
         "unclassified": 0
       },
       "other": {
@@ -101,24 +101,24 @@
         "unclassified": 0
       }
     },
-    "excluded_from_pool": 351,
+    "excluded_from_pool": 354,
     "losses": 77,
-    "open": 22,
+    "open": 20,
     "pool_size": 177,
     "self_retraction_rate": {
-      "rate": 0.5359848484848485,
-      "retracted": 283,
-      "total": 528
+      "rate": 0.5423728813559322,
+      "retracted": 288,
+      "total": 531
     },
-    "total_claims": 528,
+    "total_claims": 531,
     "unscored_or_unclassified": 0,
     "wins": 100
   },
-  "generated_at": "2026-12-04T12:24:04.149159+00:00",
+  "generated_at": "2026-12-05T02:24:01.373019+00:00",
   "generated_by": "valucast",
   "independence_attestation": "ValuCast scores are computed without any consensus input; external source ranks are carried as context only and never feed the model. This independence is validator-enforced.",
   "ledger_ref": {
-    "generated_at": "2026-12-04T12:23:59.302904+00:00",
+    "generated_at": "2026-12-05T02:23:54.542059+00:00",
     "signal_version": "0.1.0"
   },
   "protocol_version": "030-v1",

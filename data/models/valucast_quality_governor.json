@@ -32,61 +32,61 @@
           {
             "mlbam_id": 824604,
             "name": "Liam Doyle",
-            "rank": 8,
+            "rank": 9,
             "role": "pitcher",
             "score": 61.0
           },
           {
             "mlbam_id": 701364,
             "name": "Jamie Arnold",
-            "rank": 12,
+            "rank": 13,
             "role": "pitcher",
             "score": 56.94
           },
           {
             "mlbam_id": 805906,
             "name": "Gage Wood",
-            "rank": 13,
+            "rank": 14,
             "role": "pitcher",
             "score": 54.97
           },
           {
             "mlbam_id": 804817,
             "name": "Kyson Witherspoon",
-            "rank": 17,
+            "rank": 18,
             "role": "pitcher",
             "score": 52.43
           },
           {
             "mlbam_id": 815825,
             "name": "Seth Hernandez",
-            "rank": 18,
+            "rank": 19,
             "role": "pitcher",
             "score": 52.07
           },
           {
             "mlbam_id": 815549,
             "name": "Ryan Sloan",
-            "rank": 19,
+            "rank": 20,
             "role": "pitcher",
             "score": 49.59
           },
           {
             "mlbam_id": 702566,
             "name": "Owen Murphy",
-            "rank": 24,
+            "rank": 25,
             "role": "pitcher",
             "score": 48.13
           }
         ],
         "top25_evaluated_count": 25,
         "top25_n": 25,
-        "top25_pitcher_count": 11,
+        "top25_pitcher_count": 10,
         "top25_sample_ready": true,
         "top50_evaluated_count": 50,
         "top50_n": 50,
-        "top50_pitcher_count": 20,
-        "top50_pitcher_rate": 0.4,
+        "top50_pitcher_count": 19,
+        "top50_pitcher_rate": 0.38,
         "top50_sample_ready": true
       },
       "severity": "warning",
@@ -96,7 +96,9 @@
   ],
   "artifact": "valucast_quality_governor",
   "blockers": [],
-  "buy_blockers": [],
+  "buy_blockers": [
+    "ValuCast-owned Buy signals are not approved for public promotion."
+  ],
   "checks": [
     {
       "id": "mlb_top_value_gap",
@@ -209,9 +211,9 @@
           {
             "mlbam_id": 824604,
             "name": "Liam Doyle",
-            "rank": 41,
+            "rank": 45,
             "role": "pitcher",
-            "score": 25.51
+            "score": 24.84
           }
         ],
         "top25_evaluated_count": 25,
@@ -231,9 +233,9 @@
       "id": "prospect_transition_continuity",
       "message": "Prospect transition calibration is continuous across the latest vintages.",
       "metrics": {
-        "baseline_date": "2026-12-03",
+        "baseline_date": "2026-12-04",
         "bucket_step_threshold": 6.0,
-        "current_date": "2026-12-04",
+        "current_date": "2026-12-05",
         "evaluated_matched_row_count": 3207,
         "hitter_count": 0,
         "incident_count": 0,
@@ -399,10 +401,10 @@
       "message": "Top prospect board factual context shape is within publication limits.",
       "metrics": {
         "band_counts": {
-          "balanced": 9,
+          "balanced": 8,
           "impact": 4,
           "low_impact": 1,
-          "mixed": 32,
+          "mixed": 33,
           "starter_volume": 4
         },
         "best_single_level_covered_count": 0,
@@ -421,7 +423,7 @@
             "level": "AA",
             "mlbam_id": 702258,
             "name": "Druw Jones",
-            "rank": 37,
+            "rank": 40,
             "role": "hitter",
             "sample": 510.0,
             "sample_unit": "PA",
@@ -485,12 +487,12 @@
       "id": "recent_signal_report",
       "message": "Recent movement signal is available for cards and scouting reports.",
       "metrics": {
-        "archive_day_span": 147,
+        "archive_day_span": 148,
         "blockers": [],
         "report_present": true,
         "report_status": "candidate_ready",
         "signal_count": 300,
-        "top_mover_count": 25
+        "top_mover_count": 0
       },
       "status": "passed",
       "surface": "prospects"
@@ -549,6 +551,73 @@
       "surface": "both"
     },
     {
+      "id": "prospect_draft_estimate_evidence",
+      "message": "Draft estimates match the signed-roster records.",
+      "metrics": {
+        "estimate_count": 19,
+        "issues": []
+      },
+      "status": "passed",
+      "surface": "both"
+    },
+    {
+      "id": "prospect_modeled_role_shape",
+      "message": "Pitcher limits applied independently to the modeled prospect pool.",
+      "metrics": {
+        "max_top25_pitcher_count": 7,
+        "max_top50_pitcher_rate": 0.3,
+        "order": "published_prospect_rank",
+        "pitcher_samples": [
+          {
+            "mlbam_id": 807739,
+            "name": "Kade Anderson",
+            "rank": 4,
+            "role": "pitcher",
+            "score": 51.0
+          },
+          {
+            "mlbam_id": 815549,
+            "name": "Ryan Sloan",
+            "rank": 14,
+            "role": "pitcher",
+            "score": 41.13
+          },
+          {
+            "mlbam_id": 803285,
+            "name": "Tyler Bremner",
+            "rank": 29,
+            "role": "pitcher",
+            "score": 28.5
+          },
+          {
+            "mlbam_id": 696146,
+            "name": "Hagen Smith",
+            "rank": 34,
+            "role": "pitcher",
+            "score": 27.27
+          },
+          {
+            "mlbam_id": 824604,
+            "name": "Liam Doyle",
+            "rank": 45,
+            "role": "pitcher",
+            "score": 24.84
+          }
+        ],
+        "top25_evaluated_count": 25,
+        "top25_n": 25,
+        "top25_pitcher_count": 2,
+        "top25_sample_ready": true,
+        "top50_evaluated_count": 50,
+        "top50_n": 50,
+        "top50_pitcher_count": 5,
+        "top50_pitcher_rate": 0.1,
+        "top50_sample_ready": true
+      },
+      "status": "passed",
+      "surface": "prospects"
+    },
+    {
       "id": "buy_top40_public_surface_alignment",
       "message": "ValuCast Buy rows align with the public prospect surface.",
       "metrics": {
@@ -577,36 +646,37 @@
     },
     {
       "id": "buy_promotion_gate",
-      "message": "ValuCast-owned Buy signals pass promotion checks.",
+      "message": "ValuCast-owned Buy signals are not approved for public promotion.",
       "metrics": {
         "buy_artifact_present": true,
         "buy_review_present": true,
-        "buy_validation_ready": true,
+        "buy_validation_ready": false,
         "history_launch_approved": false,
-        "history_limited_count": 0,
-        "history_limited_rate": 0.0,
-        "history_ready": true,
+        "history_limited_count": 174,
+        "history_limited_rate": 1.0,
+        "history_ready": false,
         "low_confidence_rate": 0.0,
         "max_history_limited_rate": 0.5,
         "max_low_confidence_rate": 0.35,
         "max_pedigree_rate": 0.35,
         "pedigree_rate": 0.0,
         "public_board_ready": true,
-        "review_ready": true,
-        "review_status": "candidate_ready",
-        "row_count": 167
+        "review_ready": false,
+        "review_status": "blocked",
+        "row_count": 174,
+        "verified_draft_history_hold": "2026-12-05"
       },
-      "status": "passed"
+      "status": "blocked"
     },
     {
       "id": "movers_surface_gate",
       "message": "ValuCast Prospect Movers artifact is ready for public display.",
       "metrics": {
         "cooling_count": 0,
-        "generated_at": "2026-12-04T00:00:00+00:00",
+        "generated_at": "2026-12-05T00:00:00+00:00",
         "movers_artifact_present": true,
         "policy_ok": true,
-        "rising_count": 1
+        "rising_count": 0
       },
       "status": "passed"
     }
@@ -652,29 +722,29 @@
     "mlb_stability_top_n": 25,
     "two_way_policy_rank_limit": 200
   },
-  "generated_at": "2026-12-04T12:17:14.764805+00:00",
+  "generated_at": "2026-12-05T02:13:05.696760+00:00",
   "governor_name": "ValuCast Quality Governor",
   "governor_version": "0.2.5",
   "metrics": {
     "generated_dates": {
-      "buy_review": "2026-12-04",
-      "buy_signals": "2026-12-04",
-      "milb_stat_freshness_audit": "2026-12-04",
-      "mlb_layer": "2026-12-04",
-      "movers": "2026-12-04",
-      "prospect_card_data_audit": "2026-12-04",
-      "prospect_coverage_audit": "2026-12-04",
-      "prospect_rank": "2026-12-04",
-      "public_snapshot": "2026-12-04",
-      "recent_signal_report": "2026-12-04"
+      "buy_review": "2026-12-05",
+      "buy_signals": "2026-12-05",
+      "milb_stat_freshness_audit": "2026-12-05",
+      "mlb_layer": "2026-12-05",
+      "movers": "2026-12-05",
+      "prospect_card_data_audit": "2026-12-05",
+      "prospect_coverage_audit": "2026-12-05",
+      "prospect_rank": "2026-12-05",
+      "public_snapshot": "2026-12-05",
+      "recent_signal_report": "2026-12-05"
     },
     "mlb_count": 1270,
-    "prospect_count": 3207,
-    "public_row_count": 4477
+    "prospect_count": 3226,
+    "public_row_count": 4496
   },
   "mover_blockers": [],
   "next_allowed_step": "wire_public_consumers",
-  "ready_for_buys_promotion": true,
+  "ready_for_buys_promotion": false,
   "ready_for_movers": true,
   "ready_for_public_snapshot": true,
   "source_policy": {
@@ -686,13 +756,15 @@
   },
   "status": "candidate_ready",
   "surface_blockers": {
-    "buys": [],
+    "buys": [
+      "ValuCast-owned Buy signals are not approved for public promotion."
+    ],
     "dynasty": [],
     "movers": [],
     "prospects": []
   },
   "surface_readiness": {
-    "buys": true,
+    "buys": false,
     "dynasty": true,
     "movers": true,
     "prospects": true

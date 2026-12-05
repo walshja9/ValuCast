@@ -1,67 +1,63 @@
 {
   "artifact": "valucast_prospect_buys_review",
-  "blockers": [],
+  "blockers": [
+    "ValuCast Buy momentum is history-limited until review approves neutral-momentum launch or more dated ValuCast score archives accumulate."
+  ],
   "dd_top": [],
-  "generated_at": "2026-12-04T00:00:00+00:00",
+  "generated_at": "2026-12-05T00:00:00+00:00",
   "metrics": {
     "dd_age_distribution": {},
     "dd_level_distribution": {},
     "dd_overlap_context_only": true,
     "dd_top40_count": 0,
-    "history_limited_count": 0,
-    "history_limited_rate": 0.0,
+    "history_limited_count": 174,
+    "history_limited_rate": 1.0,
     "max_history_limited_rate": 0.5,
     "top40_name_overlap_count": 0,
     "top40_name_overlap_rate": 0.0,
     "valucast_age_distribution": {
       "18": 7,
-      "19": 23,
-      "20": 7,
+      "19": 21,
+      "20": 8,
+      "21": 1,
       "22": 2,
       "23": 1
     },
     "valucast_level_distribution": {
-      "A": 10,
-      "A+": 12,
-      "AA": 18
+      "A": 8,
+      "A+": 13,
+      "AA": 19
     },
     "valucast_top40_count": 40
   },
   "overlap": [],
   "promotion_decision": {
     "dd_overlap_is_context_only": true,
-    "history_limited_rate": 0.0,
+    "history_limited_rate": 1.0,
     "neutral_momentum_launch_approved": false,
     "requires_route_gate": true,
-    "status": "candidate_ready"
+    "status": "blocked"
   },
-  "review_status": "candidate_ready",
+  "review_status": "blocked",
   "source_policy": {
     "approval_kind": "human_review",
     "dd_overlap_required_for_candidate_ready": false,
     "dd_ranks_used_for_valucast_score": false,
     "dd_values_used_for_valucast_score": false,
+    "draft_slot_baseline_date": "2026-12-05",
     "feeds_buy_score": false,
     "history_launch_approved": false,
     "kind": "comparison_only",
     "manual_approval_recorded": true,
     "manual_approval_required_for_candidate_ready": true,
-    "prior_approval_reused": false
+    "prior_approval_reused": true
   },
   "valucast_top": [
-    {
-      "age": 19,
-      "level": "A",
-      "name": "Dax Kilby",
-      "rank": 1,
-      "reason": "ValuCast score momentum",
-      "score": 66.6
-    },
     {
       "age": 18,
       "level": "A+",
       "name": "Brady Ebel",
-      "rank": 2,
+      "rank": 1,
       "reason": "Young runway",
       "score": 62.5
     },
@@ -69,7 +65,7 @@
       "age": 18,
       "level": "AA",
       "name": "Eli Willits",
-      "rank": 3,
+      "rank": 2,
       "reason": "Young runway",
       "score": 61.9
     },
@@ -77,7 +73,7 @@
       "age": 19,
       "level": "A+",
       "name": "David Shields",
-      "rank": 4,
+      "rank": 3,
       "reason": "Still in the buy window",
       "score": 60.5
     },
@@ -85,7 +81,7 @@
       "age": 19,
       "level": "AA",
       "name": "Leo De Vries",
-      "rank": 5,
+      "rank": 4,
       "reason": "Still in the buy window",
       "score": 60.0
     },
@@ -93,7 +89,7 @@
       "age": 19,
       "level": "A",
       "name": "Ethan Holliday",
-      "rank": 6,
+      "rank": 5,
       "reason": "Young runway",
       "score": 59.8
     },
@@ -101,23 +97,15 @@
       "age": 19,
       "level": "A+",
       "name": "Nathan Flewelling",
-      "rank": 7,
+      "rank": 6,
       "reason": "Still in the buy window",
-      "score": 59.8
-    },
-    {
-      "age": 19,
-      "level": "A",
-      "name": "Landon Harmon",
-      "rank": 8,
-      "reason": "Young runway",
-      "score": 59.5
+      "score": 59.6
     },
     {
       "age": 19,
       "level": "A+",
       "name": "Edward Florentino",
-      "rank": 9,
+      "rank": 7,
       "reason": "Still in the buy window",
       "score": 59.5
     },
@@ -125,7 +113,7 @@
       "age": 19,
       "level": "A+",
       "name": "Yolfran Castillo",
-      "rank": 10,
+      "rank": 8,
       "reason": "Still in the buy window",
       "score": 59.2
     },
@@ -133,7 +121,7 @@
       "age": 19,
       "level": "A+",
       "name": "Emil Morales",
-      "rank": 11,
+      "rank": 9,
       "reason": "Still in the buy window",
       "score": 59.2
     },
@@ -141,33 +129,49 @@
       "age": 19,
       "level": "A+",
       "name": "Chase Harlan",
-      "rank": 12,
+      "rank": 10,
       "reason": "Still in the buy window",
       "score": 59.0
+    },
+    {
+      "age": 19,
+      "level": "A+",
+      "name": "JoJo Parker",
+      "rank": 11,
+      "reason": "Still in the buy window",
+      "score": 58.9
+    },
+    {
+      "age": 20,
+      "level": "A+",
+      "name": "Boston Bateman",
+      "rank": 12,
+      "reason": "Still in the buy window",
+      "score": 58.7
+    },
+    {
+      "age": 21,
+      "level": "AA",
+      "name": "Anthony Eyanson",
+      "rank": 13,
+      "reason": "Still in the buy window",
+      "score": 58.2
     },
     {
       "age": 20,
       "level": "A+",
       "name": "Wyatt Sanford",
-      "rank": 13,
+      "rank": 14,
       "reason": "Still in the buy window",
-      "score": 58.3
+      "score": 58.2
     },
     {
       "age": 20,
       "level": "AA",
       "name": "Arjun Nimmala",
-      "rank": 14,
-      "reason": "Still in the buy window",
-      "score": 58.0
-    },
-    {
-      "age": 19,
-      "level": "A+",
-      "name": "Xavier Neyens",
       "rank": 15,
       "reason": "Still in the buy window",
-      "score": 57.8
+      "score": 58.0
     }
   ]
 }

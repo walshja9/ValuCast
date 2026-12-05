@@ -3591,8 +3591,10 @@
       "claim_valucast_rank": 160,
       "identity_key": "805810_hitter",
       "mlbam_id": "805810",
+      "model_move_spots": 12,
       "name": "Blake Mitchell",
-      "outcome": "open",
+      "outcome": "retracted_by_model_move",
+      "resolved_date": "2026-12-05",
       "role": "hitter",
       "side": "higher",
       "team": "KC"
@@ -3604,8 +3606,10 @@
       "claim_valucast_rank": 269,
       "identity_key": "813916_hitter",
       "mlbam_id": "813916",
+      "model_move_spots": 25,
       "name": "Kellon Lindsey",
-      "outcome": "open",
+      "outcome": "retracted_by_model_move",
+      "resolved_date": "2026-12-05",
       "role": "hitter",
       "side": "higher",
       "team": "LAD"
@@ -3630,8 +3634,10 @@
       "claim_valucast_rank": 237,
       "identity_key": "815897_hitter",
       "mlbam_id": "815897",
+      "model_move_spots": 19,
       "name": "Robert Arias",
-      "outcome": "open",
+      "outcome": "retracted_by_model_move",
+      "resolved_date": "2026-12-05",
       "role": "hitter",
       "side": "higher",
       "team": "CLE"
@@ -3643,8 +3649,10 @@
       "claim_valucast_rank": 111,
       "identity_key": "815931_hitter",
       "mlbam_id": "815931",
+      "model_move_spots": 11,
       "name": "Yolfran Castillo",
-      "outcome": "open",
+      "outcome": "retracted_by_model_move",
+      "resolved_date": "2026-12-05",
       "role": "hitter",
       "side": "higher",
       "team": "TEX"
@@ -3656,11 +3664,26 @@
       "claim_valucast_rank": 165,
       "identity_key": "828148_hitter",
       "mlbam_id": "828148",
+      "model_move_spots": 10,
       "name": "Conor Essenburg",
-      "outcome": "open",
+      "outcome": "retracted_by_model_move",
+      "resolved_date": "2026-12-05",
       "role": "hitter",
       "side": "higher",
       "team": "ATL"
+    },
+    {
+      "claim_consensus_rank": 293,
+      "claim_date": "2026-12-05",
+      "claim_divergence": 137,
+      "claim_valucast_rank": 156,
+      "identity_key": "800624_pitcher",
+      "mlbam_id": "800624",
+      "name": "Ben Jacobs",
+      "outcome": "open",
+      "role": "pitcher",
+      "side": "higher",
+      "team": "DET"
     },
     {
       "age_days": 60,
@@ -7876,6 +7899,32 @@
       "role": "hitter",
       "side": "lower",
       "team": "NYY"
+    },
+    {
+      "claim_consensus_rank": 3,
+      "claim_date": "2026-12-05",
+      "claim_divergence": -26,
+      "claim_valucast_rank": 29,
+      "identity_key": "815888_hitter",
+      "mlbam_id": "815888",
+      "name": "Leo De Vries",
+      "outcome": "open",
+      "role": "hitter",
+      "side": "lower",
+      "team": "ATH"
+    },
+    {
+      "claim_consensus_rank": 49,
+      "claim_date": "2026-12-05",
+      "claim_divergence": -29,
+      "claim_valucast_rank": 78,
+      "identity_key": "828098_hitter",
+      "mlbam_id": "828098",
+      "name": "JoJo Parker",
+      "outcome": "open",
+      "role": "hitter",
+      "side": "lower",
+      "team": "TOR"
     }
   ],
   "dials": {
@@ -7884,7 +7933,7 @@
     "launch_date": "2026-06-16",
     "model_move_floor_spots": 10
   },
-  "generated_at": "2026-12-04T12:23:59.302904+00:00",
+  "generated_at": "2026-12-05T02:23:54.542059+00:00",
   "generated_by": "valucast",
   "signal_name": "ValuCast Gaps Claim Ledger",
   "signal_version": "0.1.0",
@@ -7905,19 +7954,19 @@
     "expiry_days": 60,
     "higher": {
       "expired_unresolved": 50,
-      "open": 7,
+      "open": 3,
       "resolved_by_callup": 10,
       "resolved_by_consensus_move": 49,
-      "retracted_by_model_move": 129,
-      "total": 245
+      "retracted_by_model_move": 134,
+      "total": 246
     },
     "lower": {
       "expired_unresolved": 70,
-      "open": 15,
+      "open": 17,
       "resolved_by_callup": 3,
       "resolved_by_consensus_move": 41,
       "retracted_by_model_move": 154,
-      "total": 283
+      "total": 285
     }
   },
   "taxonomy": {

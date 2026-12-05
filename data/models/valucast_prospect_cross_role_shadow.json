@@ -132,7 +132,7 @@
             "velo": 87.65
           }
         },
-        "rank": 24
+        "rank": 25
       }
     ]
   },
@@ -148,8 +148,8 @@
       "floor": 0.6,
       "minimum_eligible_top25_pitcher_count": 3,
       "status": "pass",
-      "top25_pitcher_count": 11,
-      "top25_population_coverage_rate": 0.181818
+      "top25_pitcher_count": 10,
+      "top25_population_coverage_rate": 0.2
     },
     "cross_role_change_power": {
       "evidence_class": "prospective_change_gate",
@@ -187,9 +187,9 @@
       "model_component_top25_hitter_count": 12,
       "model_component_top25_pitcher_count": 13,
       "status": "fail",
-      "top25_pitcher_count": 11,
-      "top50_pitcher_count": 20,
-      "top50_pitcher_rate": 0.4
+      "top25_pitcher_count": 10,
+      "top50_pitcher_count": 19,
+      "top50_pitcher_rate": 0.38
     },
     "historical_absolute_concordance": {
       "confirms_current_change": false,
@@ -218,22 +218,22 @@
   },
   "consensus_sensitivity": [
     {
-      "eligible_top25_count": 25,
+      "eligible_top25_count": 24,
       "minimum_sources": 1,
-      "pitcher_count": 11,
+      "pitcher_count": 10,
+      "pitcher_source_rank_median": 57.0
+    },
+    {
+      "eligible_top25_count": 23,
+      "minimum_sources": 2,
+      "pitcher_count": 9,
       "pitcher_source_rank_median": 54
     },
     {
-      "eligible_top25_count": 24,
-      "minimum_sources": 2,
-      "pitcher_count": 10,
-      "pitcher_source_rank_median": 48.5
-    },
-    {
-      "eligible_top25_count": 24,
+      "eligible_top25_count": 23,
       "minimum_sources": 3,
-      "pitcher_count": 10,
-      "pitcher_source_rank_median": 48.5
+      "pitcher_count": 9,
+      "pitcher_source_rank_median": 54
     },
     {
       "eligible_top25_count": 21,
@@ -248,7 +248,7 @@
       "pitcher_source_rank_median": 43
     }
   ],
-  "generated_at": "2026-12-04T12:13:03.436713+00:00",
+  "generated_at": "2026-12-05T02:07:57.405265+00:00",
   "limitations": [
     "Historical absolute concordance is retrospective and does not confirm a current scoring change.",
     "AAA Statcast is measured current evidence, not a historical outcome panel.",
@@ -263,8 +263,8 @@
   },
   "schema_version": "1.2.0",
   "source_dates": {
-    "aaa_artifact_generated_at": "2026-12-04T12:13:03.118736+00:00",
-    "rank_artifact_generated_at": "2026-12-04T00:00:00+00:00"
+    "aaa_artifact_generated_at": "2026-12-05T02:07:56.951257+00:00",
+    "rank_artifact_generated_at": "2026-12-05T00:00:00+00:00"
   },
   "source_policy": {
     "external_rankings_used_as_outcomes": false,
