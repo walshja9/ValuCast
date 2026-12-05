@@ -11,7 +11,8 @@ import app as site
 def test_full_combined_export_has_every_unique_asset_and_provenance():
     response = site.app.test_client().get('/export?mode=prospects')
     rows = list(csv.DictReader(io.StringIO(response.get_data(as_text=True))))
-    expected = {str(r.mlbam_id) for r in site.dd_store.get_all() if r.is_prospect}
+    prospects = [r for r in site.dd_store.get_all() if r.is_prospect]
+    expected = {str(r.mlbam_id) for r in prospects}
     assert len(expected) > 200
     assert len(rows) == len(expected)
     assert {r['MLBAM ID'] for r in rows} == expected
@@ -20,7 +21,10 @@ def test_full_combined_export_has_every_unique_asset_and_provenance():
     assert {r['As Of'] for r in rows} == {site.dd_store.generated_at}
     gate = site.dd_store.surface_readiness.get('prospects')
     expected_status = {True: 'qualified', False: 'preliminary'}.get(gate, 'unknown')
-    assert {r['Publication Status'] for r in rows} == {expected_status}
+    draft_estimates = {(str(r.mlbam_id), r.role) for r in prospects if r.is_draft_slot_only}
+    for row in rows:
+        is_estimate = (row['MLBAM ID'], row['Role']) in draft_estimates
+        assert row['Publication Status'] == ('draft_estimate' if is_estimate else expected_status)
     if gate is False:
         assert all(r['Publication Note'] for r in rows)
     assert 'valucast-prospect-rankings.csv' in response.headers['Content-Disposition']
