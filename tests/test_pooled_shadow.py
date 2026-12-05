@@ -18,6 +18,109 @@ from prospects.model import (
 USAGE = "pooled_line_shadow_observe_only_not_live_score_or_value"
 
 
+def test_served_hitter_stints_use_primary_level_and_total_pa(monkeypatch):
+    monkeypatch.setattr(model, "POOLED_SHADOW_ENABLED", False)
+    core, impact = _models()
+    names = model.OUTCOME_FEATURE_NAMES["hitter"]
+    for fitted in (core["hitter"], impact["hitter"]):
+        fitted["prediction_model"]["weights"][names.index("ops_x_level") + 1] = 0.1
+    anchor = _hitter_row("AA", 300, age=20, ops=0.750)
+    callup = _hitter_row("AAA", 9, age=20, ops=1.000)
+    lower = _hitter_row("A+", 159, age=20, ops=0.800)
+    rows = [anchor, callup, lower]
+    result, = score_current(_contract(rows), core, impact)
+    assert result["sample"] == 468
+    assert result["sample_stints"] == [
+        {"level": "AAA", "sample": 9}, {"level": "AA", "sample": 300},
+        {"level": "A+", "sample": 159},
+    ]
+    raw = [_outcome_feature_vector(dict(row, level=anchor["level"]), "hitter") for row in rows]
+    expected = [sum(v[i] * r["plate_appearances"] for r, v in zip(rows, raw)) / 468
+                for i in range(len(names))]
+    expected[names.index("log_pa")] = model._safe_log1p(468)
+    for fitted, key in ((core["hitter"], "expected_outcome_score"),
+                        (impact["hitter"], "expected_category_impact_score")):
+        regressed, reliability = _regress_current_features(expected, fitted, "hitter", 468)
+        assert result[key] == round(_predict_model(fitted["prediction_model"], regressed), 4)
+        assert result["sample_reliability"] == round(reliability, 3)
+    assert score_current(_contract(list(reversed(rows))), core, impact) == [result]
+
+
+def test_stint_scope_preserves_eligibility_and_baseline(monkeypatch):
+    monkeypatch.setattr(model, "POOLED_SHADOW_ENABLED", False)
+    core, impact = _models()
+    anchor = _hitter_row("AA", 70, age=20)
+    addition = _hitter_row("AAA", 15, age=20)
+    baseline, = score_current(_contract([anchor]), core, impact)
+    for excluded in (dict(addition, source_kind="latest_milb_history"),
+                     dict(addition, sample_season=2025), dict(addition, level="R"),
+                     dict(addition, plate_appearances=0)):
+        assert score_current(_contract([anchor, excluded]), core, impact) == [baseline]
+    assert score_current(_contract([dict(anchor, plate_appearances=45), addition]), core, impact) == []
+    for unsafe in ([anchor, addition, dict(addition)], [anchor, dict(addition, babip=None)],
+                   [anchor, dict(addition, at_bats=2, strikeouts=2, home_runs=0, sac_flies=0, babip=0)]):
+        result, = score_current(_contract(unsafe), core, impact)
+        assert result.pop("sample_stint_fallback")
+        assert result == baseline
+
+
+@pytest.mark.parametrize("bad_pa", [None, "", "unknown", -3, 155.5, float("nan"), float("inf"), True])
+def test_bad_stint_workload_keeps_largest_valid_line(monkeypatch, bad_pa):
+    monkeypatch.setattr(model, "POOLED_SHADOW_ENABLED", False)
+    core, impact = _models()
+    anchor = _hitter_row("AA", 120, age=20)
+    promoted = _hitter_row("AAA", 20, age=20)
+    missing = dict(_hitter_row("A+", 12, age=20), plate_appearances=bad_pa)
+    baseline, = score_current(_contract([anchor]), core, impact)
+    scored, = score_current(_contract([anchor, promoted, missing]), core, impact)
+    assert scored.pop("sample_stint_fallback") == "invalid stint workload"
+    assert scored == baseline
+
+
+@pytest.mark.parametrize("overrides", [{"source_kind": None}, {"sample_season": None}, {"source_artifact": None}])
+def test_unknown_stint_source_keeps_largest_valid_line(monkeypatch, overrides):
+    monkeypatch.setattr(model, "POOLED_SHADOW_ENABLED", False)
+    core, impact = _models()
+    anchor = _hitter_row("AA", 120, age=20)
+    promoted = _hitter_row("AAA", 20, age=20)
+    incomplete = dict(_hitter_row("A+", 12, age=20), **overrides)
+    baseline, = score_current(_contract([anchor]), core, impact)
+    scored, = score_current(_contract([anchor, promoted, incomplete]), core, impact)
+    assert scored.pop("sample_stint_fallback") == "incomplete stint source"
+    assert scored == baseline
+
+
+def test_pitchers_keep_largest_stint_and_stay_separate_from_hitting(monkeypatch):
+    monkeypatch.setattr(model, "POOLED_SHADOW_ENABLED", False)
+    core, impact = _models()
+    def arm(level, innings):
+        return dict(mlbam_id=1001, role="pitcher", position="P", age=21, level=level,
+                    team="Club", sample_season=2026, source_kind="current_season",
+                    innings_pitched=innings, k_per_9=10, bb_per_9=3, k_bb_pct=15,
+                    era=3.50, whip=1.1, is_starter=True, home_runs=1, hits=6,
+                    walks=2, batters_faced=40, games_started=2, games_played=2)
+    contract = _contract([_hitter_row("AA", 120)])
+    contract["mlb_service"].append(dict(mlbam_id=1001, role="pitcher", graduated=False))
+    contract["current"]["pitchers"] = [arm("AA", 32.7), arm("AAA", 7.7)]
+    result = {r["role"]: r for r in score_current(contract, core, impact)}
+    assert result["hitter"]["sample"] == 120
+    assert "sample_stints" not in result["hitter"]
+    assert result["pitcher"]["sample"] == 32.7
+    assert "sample_stints" not in result["pitcher"]
+    contract["current"]["pitchers"] = contract["current"]["pitchers"][:1]
+    largest_only = {r["role"]: r for r in score_current(contract, core, impact)}
+    assert largest_only["pitcher"] == result["pitcher"]
+
+
+def test_legacy_pooled_shadow_requires_at_least_the_served_pa(monkeypatch):
+    monkeypatch.setattr(model, "POOLED_SHADOW_ENABLED", True)
+    core, impact = _models()
+    rows = [_hitter_row(level, pa, age=20) for level, pa in [("AA", 120), ("A+", 60), ("AAA", 15)]]
+    result, = score_current(_contract(rows), core, impact)
+    assert result["sample"] == 195
+    assert "pooled_shadow" not in result
+
+
 def _hitter_row(level: str, plate_appearances: int, **overrides) -> dict:
     row = {
         "mlbam_id": 1001,
@@ -30,7 +133,11 @@ def _hitter_row(level: str, plate_appearances: int, **overrides) -> dict:
         "age": 21 if level == "A+" else 22,
         "sample_season": 2026,
         "source_kind": "current_season",
+        "source_artifact": "milb_season_stats",
         "plate_appearances": plate_appearances,
+        "at_bats": plate_appearances - 1,
+        "strikeouts": plate_appearances // 5,
+        "sac_flies": 0,
         "iso": 0.120,
         "k_pct": 20.0,
         "bb_pct": 10.0,
@@ -39,7 +146,7 @@ def _hitter_row(level: str, plate_appearances: int, **overrides) -> dict:
         "obp": 0.340,
         "slg": 0.360,
         "babip": 0.300,
-        "home_runs": 6,
+        "home_runs": min(6, plate_appearances // 10),
         "stolen_bases": 4,
         "walks": 12,
         "hits": 28,

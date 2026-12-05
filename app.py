@@ -5759,6 +5759,7 @@ def methodology():
     }
     return render_template(
         "methodology.html", methodology_page=True, scorecard=scorecard,
+        prospect_sample_method=public_snapshot_store.prospect_performance_sample_method,
         sensitivity=sensitivity, forward_gate=forward_gate,
         methodology_changelog=glossary_registry.get("changelog") or [],
         hit_weights=",".join(str(w) for w in hp.season_weights),

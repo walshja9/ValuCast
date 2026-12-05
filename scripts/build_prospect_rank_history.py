@@ -5,10 +5,8 @@ data/prediction_archive/valucast_prospect_peak_projection_v1/*.json and rolls th
 prospect-board rank (rank_v1_rank) over time into one compact per-player artifact:
 data/models/valucast_prospect_rank_history.json.
 
-WHY RANK, NOT SCORE: ranks are RELATIVE and survive score re-baselines, so this
-surface is epoch-robust where a raw-score history is not. Franklin Arias 2026-07-14
-re-based 60.1 -> 54.6 in score but only moved 6 -> 7 in rank; the rank archive still
-proves ValuCast ranked him #1 overall on 2026-06-18, weeks before consensus.
+Comparable dates use the same prospect performance-sampling method. A switch or
+rollback starts a fresh chart. The original dated peak archives retain the full history.
 
 SCOPE: a player is included iff rank_v1_rank <= TOP_N on at least one archived date.
 Per player: the ordered rank series (absent/null-rank dates omitted, never fabricated),
@@ -86,11 +84,18 @@ def _iter_ranked_rows(payload: dict, date: str):
 
 def build_history(archive_dir: Path = ARCHIVE_DIR) -> dict:
     """Aggregate the dated archive into per-player rank series + summaries."""
-    dates = _archive_dates(archive_dir)
+    dates = []
+    previous_method = None
     # player_key -> {"name": str, "series": [[date, rank], ...]}  (dates ascending)
     players: dict[str, dict] = {}
-    for date in dates:
+    for date in _archive_dates(archive_dir):
         payload = json.loads((archive_dir / f"{date}.json").read_text(encoding="utf-8"))
+        method = payload.get("performance_sample_method")
+        if method != previous_method:
+            players.clear()
+            dates.clear()
+        dates.append(date)
+        previous_method = method
         for key, name, rank in _iter_ranked_rows(payload, date):
             entry = players.get(key)
             if entry is None:

@@ -1351,8 +1351,10 @@ def test_quality_governor_blocks_public_snapshot_promotion():
 
 
 def test_public_snapshot_store_loads_valid_shadow_snapshot(tmp_path):
+    rank = _rank_payload()
+    rank.setdefault("rank_contract", {})["performance_sample_method"] = "hitter_all_stints_primary_level_v1"
     payload = build_snapshot(
-        _rank_payload(),
+        rank,
         mlb_layer=_mlb_payload(),
         buy_signals=_buy_payload(),
         actuals=[
@@ -1364,6 +1366,7 @@ def test_public_snapshot_store_loads_valid_shadow_snapshot(tmp_path):
 
     store = PublicSnapshotStore(path)
 
+    assert store.prospect_performance_sample_method == "hitter_all_stints_primary_level_v1"
     assert store.is_available is True
     assert store.ready_for_live_consumers is False
     assert store.dynasty_ready is False

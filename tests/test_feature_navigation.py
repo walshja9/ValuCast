@@ -61,3 +61,15 @@ def test_methodology_keeps_board_shell_and_readable_card_definitions():
     assert html.count('id="vc-theme-toggle"') == 1
     assert html.count('aria-label="Primary navigation"') == 1
     assert '<nav class="horizon-tabs"' not in html
+
+
+@pytest.mark.parametrize("method, uses_all_stints", [
+    (None, False), ("hitter_all_stints_primary_level_v1", True),
+])
+def test_methodology_describes_the_published_hitter_sample(monkeypatch, method, uses_all_stints):
+    import app as site
+
+    monkeypatch.setattr(site.public_snapshot_store, "prospect_performance_sample_method", method)
+    html = site.app.test_client().get("/methodology").get_data(as_text=True)
+    assert ("each stint counts in proportion to its plate appearances" in html) == uses_all_stints
+    assert "Pitcher grades use the largest qualifying stint" in html

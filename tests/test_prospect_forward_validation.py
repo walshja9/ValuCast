@@ -121,6 +121,28 @@ def test_buy_archive_comparison_tracks_top40_retention():
     assert comparison["exited_top_count"] == 20
 
 
+def test_hitter_method_resets_rank_and_buy_forward_evidence_on_switch_and_rollback():
+    ranks, buys = [], []
+    method = "hitter_all_stints_primary_level_v1"
+    for i, marker in enumerate([None, None, method, method, None, None], start=1):
+        day = f"2026-12-{i:02d}"
+        rank = _rank_payload(day, [_rank_row(1, "Hitter", i, 60.0)])
+        if marker:
+            rank["rank_contract"] = {"performance_sample_method": marker}
+        ranks.append(rank)
+        buys.append(_buy_payload(day, [_buy_row(1, "Hitter", i, 61.0)], epoch=PROSPECT_BUYS_EPOCH))
+        report = build_forward_validation_report(ranks, buys)
+        expected = int(i in (2, 4, 6))
+        for label in ("rank", "buy"):
+            assert report["metrics"][label + "_comparison_count"] == expected
+            latest = report["latest_" + label + "_comparison"]
+            if expected:
+                assert latest["current_date"] == day
+            else:
+                assert latest is None
+        assert report["metrics"]["observation_span_days"] == expected
+
+
 def test_forward_validation_masks_non_current_epoch_pairs():
     old_epoch = "2026-06-21-outcome-gates"
     rank_payloads = [

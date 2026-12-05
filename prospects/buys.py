@@ -18,6 +18,7 @@ from mlb.roster_status import (
 )
 from prospects.rank_v1 import ARTIFACT_PATH as RANK_V1_PATH
 from prospects.rank_v1 import draft_ranking_rules
+from prospects.model import PERFORMANCE_SAMPLE_METHOD
 from web.buy_score import momentum_score, runway_score
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -323,7 +324,7 @@ def _requires_draft_history(rank):
 
 
 def _draft_baseline_date(rank, all_history, comparable, today):
-    """Only the first published 2026 slot-pool date may hold Buys independently."""
+    """Hold Buys for one verified method transition on the 2026 draft board."""
     rules = draft_ranking_rules(rank)
     dates = {_date_part(h.get("date") or h.get("generated_at")) for h in comparable}
     if dates != {today}:
@@ -332,7 +333,12 @@ def _draft_baseline_date(rank, all_history, comparable, today):
     if not previous or any(draft_ranking_rules(h) == rules for _, h in previous):
         return None
     last_day = max(day for day, _ in previous)
-    return today if all(draft_ranking_rules(h) == {} for day, h in previous if day == last_day) else None
+    predecessor = {}
+    if "performance_sample_method" in rules:
+        if rules["performance_sample_method"] != PERFORMANCE_SAMPLE_METHOD:
+            return None
+        predecessor = {key: value for key, value in rules.items() if key != "performance_sample_method"}
+    return today if all(draft_ranking_rules(h) == predecessor for day, h in previous if day == last_day) else None
 
 
 def _review_ready(review: dict | None) -> bool:

@@ -26,6 +26,21 @@ from prospects.rank_v1 import (
 )
 
 
+def test_fitted_model_stint_method_follows_scores_to_rank_artifact(tmp_path):
+    model = _prospect_model()
+    method = "hitter_all_stints_primary_level_v1"
+
+    def rank():
+        return build_prospect_rank_v1(_universe(), _dynasty_layer(), model, _input_contract())
+
+    assert "performance_sample_method" not in rank()["rank_contract"]
+    model["release_contract"]["performance_sample_method"] = method
+    current = rank()
+    assert current["rank_contract"]["performance_sample_method"] == method
+    path, _ = rank_v1.archive_rank(current, "2026-12-05", tmp_path)
+    assert json.loads(path.read_text())["rank_contract"]["performance_sample_method"] == method
+
+
 def test_rank_v1_wrapper_equals_shared_core_exactly():
     universe = _universe()
     layer = _dynasty_layer()
@@ -544,10 +559,7 @@ def _feed(extra_players=None):
 
 
 def test_input_lookup_prefers_scored_max_sample_line_over_promoted_level():
-    # INV-SELECT-1 (scored == shown): _input_row_sort_key selects the max-sample
-    # current line (mirroring model._select_current_records), so the displayed line
-    # is the one that produced the value -- the bigger A+ stint, not the thinner AA
-    # promotion. The promotion stays surfaced via the roster/universe display level.
+    # Display and calibration use the larger A+ stint as the primary line.
     contract = {
         "current": {
             "hitters": [
@@ -2140,6 +2152,7 @@ def test_run_rank_v1_leaves_previous_artifact_on_stage1_rejection(tmp_path):
             dynasty_layer_path=layer_path,
             prospect_model_path=model_path,
             input_contract_path=input_path,
+            investment_evidence_path=None,
             availability_path=None,
             mlb_roster_status_path=None,
             artifact_path=artifact_path,

@@ -56,6 +56,13 @@ def _current():
     }
 
 
+def test_current_stint_keeps_sacrifice_flies_for_babip():
+    current = _current()
+    current["hitters"][0]["sac_flies"] = 1
+    rows = exporter._current_rows(current, {}, {})
+    assert rows["hitters"][0]["sac_flies"] == 1
+
+
 def _mlb_seasons():
     return {
         "101_hitter": [{

@@ -37,6 +37,7 @@ ARCHIVE_DIR = ROOT / "data" / "prediction_archive" / "valucast_prospect_model"
 
 MODEL_NAME = "ValuCast Prospect Model"
 MODEL_VERSION = "0.6.1"  # 0.6.1: stale-current comparator adjusts served scores
+PERFORMANCE_SAMPLE_METHOD = "hitter_all_stints_primary_level_v1"
 MODEL_STATUS = "shadow_only"
 POOLED_SHADOW_ENABLED = os.environ.get("VALUCAST_POOLED_SHADOW", "1") != "0"
 POOLED_SHADOW_VERSION = "0.1.0"
@@ -282,7 +283,7 @@ def load_input_contract(path: Path = INPUT_PATH) -> dict:
 def _num(value):
     try:
         return float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
 
 
@@ -1150,17 +1151,26 @@ def train_impact_role(
     }
 
 
+def _current_hitter_pa(record: dict) -> float | None:
+    value = record.get("plate_appearances")
+    pa = _num(value)
+    if isinstance(value, bool) or pa is None or not pa.is_integer() or pa < 0:
+        return None
+    return pa
+
+
 def _eligible_current(record: dict, role: str) -> bool:
     level = str(record.get("level") or "").upper()
     age = _num(record.get("age"))
     if level not in LEVEL_CODE or age is None or age > MAX_AGE:
         return False
-    if role == "hitter" and str(record.get("position") or "").upper() == "P":
-        return False
+    if role == "hitter":
+        pa = _current_hitter_pa(record)
+        return str(record.get("position") or "").upper() != "P" and pa is not None and pa >= MIN_CURRENT_SAMPLE[role]
     return _sample(record, role) >= MIN_CURRENT_SAMPLE[role]
 
 
-def _history_feature_inputs_complete(record: dict, role: str) -> bool:
+def _stint_inputs_complete(record: dict, role: str) -> bool:
     required = (
         (
             "iso",
@@ -1208,13 +1218,91 @@ def _select_current_records(current: dict, role: str) -> list[dict]:
         if (
             record.get("source_kind") == "latest_milb_history"
             and key in current_season_ids
-            and not _history_feature_inputs_complete(record, role)
+            and not _stint_inputs_complete(record, role)
         ):
             continue
         incumbent = by_player.get(key)
         if incumbent is None or _sample(record, role) > _sample(incumbent, role):
             by_player[key] = record
     return list(by_player.values())
+
+
+def _current_hitter_stint_features(
+    anchor: dict, records: list[dict], anchor_features: list[float]
+) -> tuple[list[float], float, dict]:
+    """Weight current-season batting features by PA, using the selected stint's level for all."""
+    anchor_pa = _sample(anchor, "hitter")
+    season = anchor.get("sample_season")
+    if anchor.get("source_kind") != "current_season" or season is None:
+        return anchor_features, anchor_pa, {}
+
+    def fallback(reason: str) -> tuple[list[float], float, dict]:
+        return anchor_features, anchor_pa, {"sample_stint_fallback": reason}
+
+    lines = []
+    for row in records:
+        kind = row.get("source_kind")
+        row_season = row.get("sample_season")
+        if kind == "latest_milb_history" or (row_season is not None and row_season != season):
+            continue
+        level = str(row.get("level") or "").upper()
+        if level and level not in LEVEL_CODE:
+            continue
+        pa = _current_hitter_pa(row)
+        if pa == 0:
+            continue
+        if kind != "current_season" or row_season is None or not level:
+            return fallback("incomplete stint source")
+        if pa is None:
+            return fallback("invalid stint workload")
+        lines.append(row)
+    if len(lines) < 2:
+        return anchor_features, anchor_pa, {}
+    if any(not row.get("source_artifact") for row in lines):
+        return fallback("incomplete stint source")
+
+    # The feed already totals each level. Two lines at the same level may overlap.
+    if len({row["level"].upper() for row in lines}) != len(lines):
+        return fallback("overlapping level lines")
+
+    player_fields = (
+        "draft_record_known", "rule4_drafted", "draft_pick_number", "draft_round",
+        "draft_year", "pick_value", "signing_bonus", "school_type",
+        "bats", "bat_side", "throws", "throwing_hand",
+    )
+    player_facts = {field: anchor[field] for field in player_fields if field in anchor}
+    vectors = []
+    evidence = []
+    for line in sorted(lines, key=lambda row: LEVEL_CODE[row["level"].upper()], reverse=True):
+        if (line.get("role", "hitter") != "hitter" or line.get("age") != anchor.get("age")
+                or line.get("source_artifact") != anchor.get("source_artifact")
+                or any(line[k] != anchor.get(k) for k in player_fields if k in line)
+                or str(line.get("position", "")).upper() == "P"):
+            return fallback("incompatible stint identity")
+        pa = _sample(line, "hitter")
+        if not _stint_inputs_complete(line, "hitter"):
+            return fallback("missing stint statistics")
+        at_bats = _num(line.get("at_bats"))
+        strikeouts = _num(line.get("strikeouts"))
+        # Older exports omit sacrifice flies. Positive AB-K-HR still proves BABIP is defined.
+        if (at_bats is None or at_bats <= 0 or strikeouts is None or
+                at_bats - strikeouts - _num(line["home_runs"]) + _zero_num(line.get("sac_flies")) <= 0):
+            return fallback("undefined stint batting rate")
+        vector = anchor_features if line is anchor else _outcome_feature_vector(
+            {**player_facts, **line, "level": anchor["level"]}, "hitter"
+        )
+        if vector is None or not all(math.isfinite(x) for x in vector):
+            return fallback("invalid stint statistics")
+        vectors.append((int(pa), vector))
+        evidence.append({"level": line["level"].upper(), "sample": pa})
+
+    total_pa = sum(pa for pa, _ in vectors)
+    combined = [
+        math.fsum(pa * vector[i] for pa, vector in vectors) / total_pa
+        for i in range(len(anchor_features))
+    ]
+    combined[_outcome_feature_names("hitter").index("log_pa")] = math.log1p(total_pa)
+    return combined, float(total_pa), {"sample_stints": evidence}
 
 
 def _current_line_is_bad(record: dict, role: str) -> bool:
@@ -1481,9 +1569,7 @@ def score_current(
         group = "hitters" if role == "hitter" else "pitchers"
         current_by_player: dict[int, list[dict]] = {}
         for current_record in current.get(group, []):
-            if not current_record.get("mlbam_id") or not _eligible_current(
-                current_record, role
-            ):
+            if not current_record.get("mlbam_id"):
                 continue
             current_by_player.setdefault(int(current_record["mlbam_id"]), []).append(
                 current_record
@@ -1512,6 +1598,11 @@ def score_current(
             if raw is None or outcome_raw is None:
                 continue
             sample = _sample(record, role)
+            stint_evidence = {}
+            if role == "hitter":
+                outcome_raw, sample, stint_evidence = _current_hitter_stint_features(
+                    record, current_by_player[int(record["mlbam_id"])], outcome_raw
+                )
             regressed, reliability = _regress_current_features(
                 outcome_raw, role_model, role, sample
             )
@@ -1535,6 +1626,7 @@ def score_current(
                 "level": record.get("level"),
                 "sample": round(sample, 1),
                 "sample_unit": "PA" if role == "hitter" else "IP",
+                **stint_evidence,
                 "sample_reliability": round(reliability, 3),
                 "confidence": confidence,
                 "expected_outcome_score": round(
@@ -1670,7 +1762,11 @@ def score_current(
                     pooled = _pool_current_records(
                         current_by_player.get(int(record["mlbam_id"]), []), role
                     )
-                    if pooled is not None:
+                    # The legacy shadow admits only independently qualifying stints.
+                    # Its comparison requires coverage of at least the served sample.
+                    if pooled is not None and (
+                        "sample_stints" not in stint_evidence or pooled["pooled_sample"] >= sample
+                    ):
                         pooled_record = pooled["record"]
                         pooled_outcome_raw = _outcome_feature_vector(
                             pooled_record, role
@@ -1852,6 +1948,7 @@ def build_shadow_model(contract: dict, now: str | None = None) -> dict:
         "model_name": MODEL_NAME,
         "model_version": MODEL_VERSION,
         "release_contract": {
+            "performance_sample_method": PERFORMANCE_SAMPLE_METHOD,
             "artifact_status_semantics": "provenance_label_not_serving_status",
             "consumer": "prospect_rank_v1",
             "feeds_live_valucast_rank": True,

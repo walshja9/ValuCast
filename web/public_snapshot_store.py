@@ -276,6 +276,7 @@ class PublicSnapshotStore:
         self._ready_for_live_consumers = False
         self._generated_at: str | None = None
         self._schema_version: str | None = None
+        self.prospect_performance_sample_method: str | None = None
         self._validation: dict = {}
         self._load(Path(path))
 
@@ -308,6 +309,9 @@ class PublicSnapshotStore:
         self._by_id = {row.id: row for row in rows}
         self._generated_at = raw.get("generated_at")
         self._schema_version = raw.get("schema_version")
+        source = raw.get("input_artifacts")
+        if isinstance(source, dict):
+            self.prospect_performance_sample_method = source.get("prospect_performance_sample_method")
         self._validation = raw.get("validation") or {}
         self._ready_for_live_consumers = bool(
             self._validation.get("ready_for_live_consumers")
