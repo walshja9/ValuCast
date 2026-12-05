@@ -61,7 +61,7 @@ function changeProspectFormat(select) {
     const select = document.getElementById('prospect-value-format');
     try {
         const saved = JSON.parse(localStorage.getItem('vc-league-settings') || '{}').preset;
-        if (select && saved && saved !== select.value && Array.from(select.options).some(o => !o.disabled && o.value === saved)) {
+        if (select && saved && saved !== select.value && Array.from(select.options).some(o => !o.hidden && !o.disabled && o.value === saved)) {
             params.set('format', saved);
             location.replace('/prospects?' + params.toString());
         }
@@ -85,15 +85,18 @@ function prospectPresetChanged(value) {
     document.querySelectorAll('#prospect-category-fit input:checked').forEach(function (input) {
         input.checked = false;
     });
-    var leaguePreset = value && value !== 'fantasy';
     const scoring = document.getElementById('prospect-value-format');
-    if (leaguePreset && scoring) scoring.value = value === 'roto_5x5' ? '5x5' : 'custom';
-    document.getElementById('prospect-league-preset').value = leaguePreset ? value : '';
-    document.getElementById('prospect-rank-by').value = leaguePreset ? 'league' : (value || 'default');
+    if (value) scoring.value = value === 'roto_5x5' ? '5x5' : 'custom';
+    else if (scoring.value === 'custom') scoring.value = '5x5';
+    document.getElementById('prospect-league-preset').value = value;
+    document.getElementById('prospect-rank-by').value = value ? 'league' : 'default';
 }
 function setProspectOrder(value) {
-    var select = document.getElementById('prospect-preset');
-    select.value = value;
-    select.dispatchEvent(new Event('change', {bubbles: true}));
+    const form = document.getElementById('league-setup');
+    const params = new URLSearchParams(new FormData(form));
+    params.set('rank_by', value || 'default');
+    params.set('format', document.getElementById('prospect-value-format').value);
+    for (const key of ['preset', 'cats', 'pcats']) params.delete(key);
+    location.assign('/prospects?' + params.toString());
 }
 </script>

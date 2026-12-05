@@ -1,4 +1,5 @@
 {% if mode != 'prospects' and request.endpoint == 'rankings' %}{% include "partials/_prospect_notice.html" %}{% endif %}
+{% if mode == 'prospects' and request.headers.get('HX-Request') == 'true' and request.endpoint == 'rankings' %}{% include "partials/prospect_list_heading.html" %}{% endif %}
 {% set v11 = dd_schema_version == '1.1' %}
 {% set _ap = active_preset|default(None) %}
 {% set _league_custom_preset_active = _ap and _ap != '5x5' %}
@@ -19,7 +20,8 @@
 </details>
 {% endif %}
 
-    <span{% if mode == 'dd_dynasty' %} class="vc-wide-label"{% endif %}>{{ dd_rows | length }} of {{ total }} {{ 'prospect' if mode == 'prospects' else 'player' }}{{ '' if total == 1 else 's' }}{% if total_rows | default(0) > dd_rows | length %} (showing top {{ dd_rows | length }}){% endif %}</span>
+    <span{% if mode == 'dd_dynasty' %} class="vc-wide-label"{% endif %}>{{ dd_rows | length }} of {{ '{:,}'.format(total) if mode == 'prospects' else total }} {{ 'prospect' if mode == 'prospects' else 'player' }}{{ '' if total == 1 else 's' }}{% if total_rows | default(0) > dd_rows | length %} (showing top {{ dd_rows | length }}){% endif %}</span>
+    {% if mode == 'prospects' and prospect_rank_entries %}<span>The full list has {{ '{:,}'.format(prospect_rank_entries) }} ranked entries, with separate hitting and pitching ranks for two-way players.</span>{% endif %}
     {% if mode == 'dd_dynasty' %}
     <span class="vc-mobile-only" hidden title="Showing {{ dd_rows | length }} of {{ total }} player{{ '' if total == 1 else 's' }}">{{ '{:,}'.format(total) }} player{{ '' if total == 1 else 's' }}</span>
     {% if prospect_preliminary %}<details class="vc-mobile-only vc-prospect-status" hidden><summary>Prospect rankings preliminary</summary>{% include "partials/_prospect_notice.html" %}</details>{% endif %}

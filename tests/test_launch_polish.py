@@ -30,9 +30,15 @@ class TestLaunchPolish(unittest.TestCase):
         self.assertIn(f'<meta property="og:description" content="{description}">', html)
         self.assertIn(f'<meta name="twitter:description" content="{description}">', html)
 
-        heading = re.search(r'<div id="rank-toolbar" class="game-toolbar">(.*?)</div>', html, re.S).group(1)
-        self.assertEqual(heading.count("<h1>Prospects</h1>"), 1)
-        self.assertIn('id="secondary-board-date"', heading)
+        heading = re.search(r'<header id="prospect-list-heading"[^>]*>(.*?)</header>', html, re.S).group(1)
+        self.assertEqual(html.count("<h1>Prospects</h1>"), 1)
+        self.assertIn('<div class="prospect-lists" role="group" aria-label="Prospect list">', heading)
+        self.assertIn('>Scout list</button>', heading)
+        self.assertIn('>Fantasy list (5×5)</button>', heading)
+        self.assertIn('<dt>VC Scout Rank</dt>', heading)
+        self.assertIn('<dt>Dynasty Prospect Rank (5×5)</dt>', heading)
+        toolbar = re.search(r'<div id="rank-toolbar" class="game-toolbar">(.*?)</div>', html, re.S).group(1)
+        self.assertIn('id="secondary-board-date"', toolbar)
         self.assertNotIn('aria-label="Prospect tools"', html)
 
         nav = re.search(r'<nav class="site-nav".*?</nav>', html, re.S).group(0)

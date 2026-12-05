@@ -71,6 +71,61 @@ def cells(row, column):
     return " ".join(re.sub(r"<[^>]*>", " ", match[1]).split())
 
 
+@pytest.mark.parametrize(("query", "format_label", "scout_active", "fantasy_active", "available"), [
+    ("", "5×5", True, False, True),
+    ("rank_by=fantasy", "5×5", False, True, True),
+    ("rank_by=fantasy&format=custom", "Custom", True, False, False),
+    ("rank_by=fantasy&format=obp", "OBP", True, False, False),  # No OBP prices in this snapshot.
+])
+def test_list_switches_show_the_actual_order_and_format(board, query, format_label, scout_active, fantasy_active, available):
+    full = board.get("/prospects?" + query).get_data(as_text=True)
+    partial = board.get("/rankings?mode=prospects&" + query, headers={"HX-Request": "true"}).get_data(as_text=True)
+    for html in (full, partial):
+        heading = re.search(r'<header id="prospect-list-heading"[^>]*>(.*?)</header>', html, re.S)[1]
+        scout = re.search(r'(<button[^>]*>)Scout list</button>', heading)[1]
+        fantasy = re.search(r'(<button[^>]*>)Fantasy list \(' + re.escape(format_label) + r'\)</button>', heading)[1]
+        assert ('aria-pressed="true"' in scout) == scout_active
+        assert ('aria-pressed="true"' in fantasy) == fantasy_active
+        assert (' disabled' not in fantasy) == available
+        assert ('Fantasy ranks are unavailable' not in heading) == available
+    assert 'hx-swap-oob="outerHTML"' in partial
+    assert 'aria-label="Prospect board order"' not in full
+    assert 'aria-label="Category fit preset"' in full
+
+
+def test_unpriced_selection_stays_on_the_form_for_cards_and_shares(board, monkeypatch):
+    monkeypatch.setenv("VALUCAST_DYNASTY_PRESET_VALUE", "0")
+    for query, selected in (("format=obp", "obp"), ("format=custom", "custom")):
+        html = board.get("/prospects?" + query).get_data(as_text=True)
+        scoring = re.search(r'<select name="format"[^>]*>(.*?)</select>', html, re.S)[1]
+        option = re.search(r'<option value="' + selected + r'"[^>]*>', scoring)[0]
+        assert 'selected' in option and 'disabled' not in option
+        assert 'Fantasy ranks are unavailable for this scoring format.' in html
+
+
+@pytest.mark.parametrize("current_team", ["", "MIN"])
+def test_drafted_hitter_team_provenance_and_overall_rank(board, current_team):
+    player = PublicSnapshotRow.from_snapshot({
+        **prospect(13, "North Estimate", 3, draft_slot_rank=5).metadata,
+        "team": current_team,
+        "components": {"slot_start": {"pick": 1, "draft_team": "Chicago White Sox", "draft_team_id": 145}},
+    })
+    site.dd_store._rows = [player]
+    response = board.get("/prospects")
+    assert "<dt>VC Scout Rank</dt><dd>How good an MLB player we think each prospect will become." in response.get_data(as_text=True)
+    assert "<dt>Dynasty Prospect Rank (5×5)</dt><dd>Where each prospect ranks for fantasy value in your scoring format." in response.get_data(as_text=True)
+    [row] = rendered_rows(response).values()
+    assert "#203 overall" in cells(row, "col-name")
+    assert "Draft estimate" in cells(row, "col-prospect-context")
+    assert "Draft" not in cells(row, "col-confidence")
+    if current_team:
+        assert cells(row, "col-team") == current_team
+        assert "Drafted by Chicago White Sox" in cells(row, "col-prospect-context")
+    else:
+        assert cells(row, "col-team") == "CHW Draft club"
+        assert "Chicago White Sox" in row
+
+
 @pytest.mark.parametrize(("source", "context", "scout", "score", "fantasy"), [
     # Pre-V10 snapshots stored scouting results directly in value and prospect_rank.
     ("prospect_model_v0_6", {}, 12, 43, None),
@@ -136,6 +191,14 @@ def test_filtered_prospects_keep_global_card_and_position_ranks(board, query):
     assert 'class="position-pill">OF<sub>1</sub>' in row  # first OF in scouting order across filters
 
 
+def test_single_player_share_keeps_selected_format_for_draft_rank(board):
+    redirect = board.get("/dynasty/player-card/13?format=points")
+    assert redirect.location == "/prospects/player-card/13?format=points"
+    preview = board.get(redirect.location).get_data(as_text=True)
+    assert "Points" in preview and "Based on draft position" in preview
+    assert ".png?v=" in preview and "&amp;format=points" in preview
+
+
 def test_scout_pool_counts_a_slot_estimate_without_assigning_it_a_scout_grade():
     estimate = prospect(12, "Draft Estimate", 1, draft_slot_rank=2)
     rows = [
@@ -148,13 +211,17 @@ def test_scout_pool_counts_a_slot_estimate_without_assigning_it_a_scout_grade():
     assert estimate.scouting_rank is estimate.prospect_score is None
 
 
-def test_draft_only_source_with_missing_estimate_does_not_publish_a_model_score():
+def test_draft_only_source_with_missing_estimate_does_not_publish_a_model_score(board):
     row = PublicSnapshotRow.from_snapshot({
         **prospect(14, "North Estimate", 12, prospect_model_rank=40, prospect_model_score=60).metadata,
         "score_source": "draft_slot_only",
     })
     assert row.scouting_rank is row.draft_estimate_rank is row.prospect_score is None
     assert row.fantasy_prospect_rank == 12
+    site.dd_store._rows = [row]
+    rendered = rendered_rows(board.get("/prospects?rank_by=fantasy"))[row.id]
+    assert cells(rendered, "col-rank") == "Draft est."
+    assert cells(rendered, "col-fantasy-rank") == "12"
 
 
 def test_modeled_row_with_prior_slot_estimate_uses_its_scouting_rank():
@@ -172,8 +239,8 @@ def test_prospects_open_in_global_scouting_order_before_display_limit(board):
     assert list(rows) == ["14", "13"]
     assert cells(rows["14"], "col-rank") == "2"
     assert cells(rows["14"], "col-fantasy-rank") == "4"
-    assert "5" in cells(rows["13"], "col-rank")
-    assert "est" in cells(rows["13"], "col-rank").lower()
+    assert cells(rows["13"], "col-rank") == "Draft est."
+    assert cells(rows["13"], "col-fantasy-rank") == "3"
 
     updated = board.get("/rankings?mode=prospects&search=North&limit=all",
                         headers={"HX-Request": "true"})
@@ -319,6 +386,23 @@ def test_selected_format_supplies_the_actual_hitter_and_pitcher_categories(query
     with site.app.test_request_context("/prospects?" + query):
         picked = site._prospect_production_cats(site.request.args)
     assert list(map(set, picked)) == [hitters, pitchers]
+
+
+def test_board_counts_players_once_and_explains_full_rank_denominators(board):
+    bat = prospect(21, "Two Way", 2, prospect_model_rank=1)
+    arm = PublicSnapshotRow.from_snapshot({
+        **bat.metadata, "id": "21-pitcher", "role": "pitcher", "positions": ["SP"],
+        "prospect_rank": 1, "context": {"prospect_model_rank": 4},
+    })
+    site.dd_store._rows = [
+        bat, arm, prospect(22, "Other One", 3, prospect_model_rank=2),
+        prospect(23, "Other Two", 4, prospect_model_rank=3),
+    ]
+    for order in ("", "&rank_by=fantasy"):
+        for query, count in (("", "3 of 3 prospects"), ("&search=Two+Way", "1 of 1 prospect")):
+            html = board.get("/rankings?mode=prospects&limit=all" + order + query).get_data(as_text=True)
+            assert count in html
+            assert "4 ranked entries" in html and "separate hitting and pitching ranks" in html
 
 
 def test_unrounded_order_only_breaks_ties_and_keeps_best_two_way_row(board):
