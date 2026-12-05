@@ -1,52 +1,20 @@
 /* Loaded on the Dynasty board and its player pages. */
 main { max-width: 1510px; padding: 1rem clamp(1rem, 4vw, 4rem) 3rem; }
 .site-header .site-nav { order: 1; }
-.dynasty-board-heading {
-    display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
-    gap: .2rem 1.25rem; padding: clamp(.8rem, 2.2vw, 2rem) 0 .85rem;
-    border-bottom: 2px solid var(--c-text);
-}
-.dynasty-board-heading h1 {
-    color: var(--c-text); font-size: clamp(2rem, 3.7vw, 3.7rem); font-weight: 650;
-    letter-spacing: var(--vc-page-title-tracking); line-height: 1.04; margin: 0;
-}
 .board-vintage { color: var(--c-muted); font: .77rem/1.45 var(--font-body); }
 .notice.prospect-publication-notice, .prospect-gate-notice {
     color: var(--c-amber); background: transparent; border: 0; border-left: 2px solid currentColor;
     border-radius: 0; padding: .28rem .75rem; margin: .2rem 0 .55rem; font-size: .83rem;
 }
-.rank-toolbar-dynasty.glass {
-    position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: .55rem;
-    padding: .8rem 0; margin: 0; border: 0; background: var(--bg);
-    border-radius: 0; box-shadow: none; backdrop-filter: none;
-}
-.rank-toolbar-dynasty .config-summary-line { flex: 1 1 60%; order: 0; }
-.rank-toolbar-dynasty .config-summary { color: var(--c-muted); font: .78rem/1.45 var(--font-body); }
-.rank-toolbar-dynasty #open-dynasty-league { order: 1; margin-left: auto; }
-.rank-toolbar-dynasty .board-search { flex: 1 1 min(19rem, 100%); order: 2; }
-.rank-toolbar-dynasty #dynasty-compare-action { order: 3; }
-.rank-toolbar-dynasty .toolbar-filters-btn { order: 4; }
-.rank-toolbar-dynasty .toolbar-secondary { order: 5; }
-.rank-toolbar-dynasty .toolbar-secondary:not(.open) { display: none; }
-.rank-toolbar-dynasty .toolbar-secondary.open {
-    display: flex; flex: 1 0 100%; flex-wrap: wrap; align-items: center; gap: .6rem;
-}
-.rank-toolbar-dynasty .toolbar-filters-btn { display: inline-flex; width: auto; }
-.rank-toolbar-dynasty :is(button, .export-btn, .graphic-btn, select), .league-editor-heading button {
+.league-editor-heading button {
     border-radius: 4px; box-shadow: none; font-weight: 600;
 }
-.rank-toolbar-dynasty :is(.preset-btn, .toolbar-filters-btn, .export-btn, .graphic-btn, select),
 #dynasty-league-editor :is(.preset-btn, .import-btn, input, select) {
     color: var(--c-text); background: var(--surface-2); border: 1px solid var(--c-border-strong);
 }
-.rank-toolbar-dynasty :is(#open-dynasty-league, .toolbar-filters-btn) {
-    min-height: var(--board-control-height); padding: .25rem .6rem; align-items: center; justify-content: center;
-}
-.rank-toolbar-dynasty .toolbar-filters-btn { font: 600 .8rem var(--font-body); }
-.rank-toolbar-dynasty #open-dynasty-league, #dynasty-league-apply {
+#dynasty-league-apply {
     color: var(--c-signal-ink); background: var(--c-signal); border: 1px solid var(--c-signal);
 }
-.rank-toolbar-dynasty input::placeholder { color: var(--c-muted); opacity: 1; }
 #preset-value-panel { margin: .1rem 0 .6rem; border: 0; background: none; box-shadow: none; }
 #preset-value-panel summary { width: fit-content; color: var(--c-muted); font-size: .84rem; cursor: pointer; }
 #preset-value-panel button { color: var(--c-muted); background: var(--surface-2); border-color: var(--c-border); }
@@ -82,28 +50,12 @@ main { max-width: 1510px; padding: 1rem clamp(1rem, 4vw, 4rem) 3rem; }
 #dynasty-mobile-preset { width: 100%; min-height: var(--board-control-height); font: inherit; }
 
 @media (min-width: 641px) {
-    .rank-toolbar-dynasty.glass { display: grid; grid-template-columns: minmax(12rem, 1fr) auto auto; }
-    .rank-toolbar-dynasty .config-summary-line { grid-column: 1 / 3; grid-row: 1; }
-    .rank-toolbar-dynasty #open-dynasty-league { grid-column: 3; grid-row: 1; justify-self: end; }
-    .rank-toolbar-dynasty .board-search { grid-column: 1; grid-row: 2; }
-    .rank-toolbar-dynasty #dynasty-compare-action { grid-column: 2; grid-row: 2; }
-    .rank-toolbar-dynasty .toolbar-filters-btn { grid-column: 3; grid-row: 2; }
-    .rank-toolbar-dynasty .toolbar-secondary.open { grid-column: 1 / -1; }
     #rankings-container .dynasty-rankings > thead > tr > th { white-space: nowrap; }
     .dynasty-rankings > thead th:is(.col-rank, .col-fit, .col-confidence) { text-align: center; }
     .dynasty-rankings .col-name { min-width: 11.5rem; }
 }
 @media (max-width: 640px) {
     main { padding: .55rem .85rem 2rem; }
-    .dynasty-board-heading { padding: .65rem 0 .7rem; }
-    .rank-toolbar-dynasty.glass {
-        display: grid; grid-template-columns: 1fr auto; gap: .42rem .45rem; align-items: center; padding-block: .65rem;
-    }
-    .rank-toolbar-dynasty .config-summary-line { grid-column: 1 / -1; }
-    .rank-toolbar-dynasty .board-search { grid-column: 1; order: 1; }
-    .rank-toolbar-dynasty #open-dynasty-league { grid-column: 2; order: 2; }
-    .rank-toolbar-dynasty #dynasty-compare-action { justify-self: start; }
-    .rank-toolbar-dynasty .toolbar-secondary.open { grid-column: 1 / -1; align-items: stretch; }
     .dynasty-rankings > tbody > tr.player-row {
         display: grid; grid-template-columns: 2.1rem auto minmax(1rem, 1fr) auto 2.05rem;
         align-items: center; gap: .12rem .4rem; padding: .58rem .15rem;
@@ -218,56 +170,12 @@ main { max-width: 1510px; padding: 1rem clamp(1rem, 4vw, 4rem) 3rem; }
 @media (max-width: 640px) {
     [data-vc-mobile-board] .results-meta .vc-custom-basis { display: block; flex-basis: 100%; }
 }
-.discovery-phone { display: none; }
-.discovery-settings { display: contents; }
-.dynasty-position-options { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .25rem; }
-.dynasty-position-options legend { color: var(--c-muted); font-size: .8rem; padding: 0; }
 
 @media (max-width: 640px) {
     html[data-vc-mobile-board] main { padding: 0 20px 2rem; }
-    html[data-vc-mobile-board] .discovery-phone { display: inline; }
-    html[data-vc-mobile-board] .discovery-desktop { display: none; }
-    html[data-vc-mobile-board] .dynasty-board-heading {
-        display: flex; flex-wrap: nowrap; align-items: flex-end; margin: 16px 0 12px; gap: 6px; padding: 0; border: 0;
-    }
-    html[data-vc-mobile-board] .dynasty-board-heading h1 {
-        font: 650 clamp(29px, 9.25vw, 36px)/1.02 var(--font-display);
-    }
     html[data-vc-mobile-board] .board-vintage { font: 11px/1.55 var(--font-body); text-align: right; }
     html[data-vc-mobile-board] .board-vintage time { display: block; font-weight: 500; color: var(--c-text); }
-    html[data-vc-mobile-board] .rank-toolbar-dynasty.glass {
-        display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 0; align-items: stretch;
-    }
-    .rank-toolbar-dynasty.has-discovery-settings .config-summary-line { display: none; }
-    html[data-vc-mobile-board] .rank-toolbar-dynasty .board-search { grid-area: 1 / 1 / 2 / -1; }
-    html[data-vc-mobile-board] .rank-toolbar-dynasty #search-input:focus { border-color: var(--c-signal); outline-color: var(--c-signal); }
     html[data-vc-mobile-board] #dynasty-compare-action { grid-area: 2 / 1 / 3 / -1; justify-self: stretch; }
-    html[data-vc-mobile-board] .discovery-settings {
-        display: flex; align-items: center; gap: 6px; grid-column: 1 / -1; grid-row: 3;
-    }
-    html[data-vc-mobile-board] .discovery-settings :is(#open-dynasty-league, #dynasty-budget, #dynasty-filter) {
-        display: inline-flex; align-items: center; margin: 0; order: initial; min-height: var(--board-control-height); width: auto;
-        color: var(--c-text); text-transform: none; letter-spacing: normal; text-align: left;
-    }
-    html[data-vc-mobile-board] .discovery-settings #open-dynasty-league {
-        padding-inline: 6px; border: 1px solid var(--c-border-strong); background: var(--surface); font: 600 14px/1.2 var(--font-body);
-    }
-    html[data-vc-mobile-board] #open-dynasty-league .discovery-phone { display: inline-flex; align-items: center; gap: 5px; }
-    .scoring-caption { color: var(--c-muted); font: 500 12px var(--font-body); }
-    .discovery-chevron { display: inline-block; flex: none; width: 7px; height: 7px; margin-inline: 1.5px; border: solid var(--c-signal); border-width: 0 1px 1px 0; transform: translateY(-2px) rotate(45deg); }
-    html[data-vc-mobile-board] .discovery-settings #dynasty-budget {
-        margin-left: auto; padding: 0; border: 0; background: none; color: var(--c-muted); font: 500 12px var(--font-body);
-        text-align: right; text-decoration: underline; text-underline-offset: 3px;
-    }
-    html[data-vc-mobile-board] .discovery-settings #dynasty-filter { min-width: 44px; }
-    #dynasty-budget .budget-unit { white-space: pre; }
-    html[data-vc-mobile-board] .rank-toolbar-dynasty .toolbar-secondary.open { grid-row: 4; gap: .5rem; }
-    html[data-vc-mobile-board] .dynasty-position-options { width: 100%; }
-    html[data-vc-mobile-board] .dynasty-position-options .pool-btn span { display: flex; align-items: center; min-height: 44px; padding: 0 .65rem; }
     html[data-vc-mobile-board] #preset-value-panel { display: none; }
     html[data-vc-mobile-board] #dynasty-league-editor .mobile-preset-picker { display: grid; gap: 5px; margin: 8px 0; }
-    html[data-vc-mobile-board] .rank-toolbar-dynasty :focus-visible { outline: 2px solid var(--c-blue); outline-offset: 2px; }
-}
-@media (max-width: 400px) {
-    #dynasty-budget .budget-unit { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }

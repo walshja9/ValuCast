@@ -32,21 +32,15 @@
     --c-dynasty: var(--c-signal);
     --c-prospect: var(--c-signal);
     --c-pos: var(--c-signal);
-    --c-value: var(--c-signal);
-    --control-ink: var(--c-signal-ink);
     --c-neg: var(--c-clay);
     --c-slate: var(--c-border-strong);
     --c-positive-muted: var(--c-muted);
     --bar-rail: var(--surface-2);
-    --surface-glass: var(--surface);
-    --surface-panel: var(--surface);
-    --surface-panel-strong: var(--surface-2);
     --hover-fill: color-mix(in srgb, var(--c-signal) 8%, transparent);
     --active-fill: color-mix(in srgb, var(--c-signal) 14%, transparent);
     --c-focus-ring: color-mix(in srgb, var(--c-blue) 35%, transparent);
     --shadow-ink: color-mix(in srgb, black 25%, transparent);
     --shadow-soft: 0 6px 18px var(--shadow-ink);
-    --shadow-lift: 0 12px 32px var(--shadow-ink);
 
 }
 :root[data-vc-theme="day"] {
@@ -77,8 +71,6 @@ body::before { content: none; }
 #vc-theme-toggle[aria-pressed="true"]::after { right: .9rem; background: var(--c-signal-ink); }
 #vc-theme-toggle:focus-visible { outline: 2px solid var(--c-blue); outline-offset: -2px; }
 #vc-theme-toggle:hover { background: var(--hover-fill); }
-.feature-links { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; margin-block: 1rem; }
-.feature-links a { color: var(--c-signal); text-underline-offset: .15em; }
 
 /* Primary board controls share their dimensions and icons across horizons. */
 .rank-toolbar, #dynasty-league-editor { --board-control-height: 40px; }
@@ -116,23 +108,14 @@ body::before { content: none; }
 .site-header :focus-visible { outline: 2px solid var(--c-blue); outline-offset: 2px; }
 .vc-menu-label { display: none; }
 [data-vc-shell] main { max-width: 1510px; padding: 1rem clamp(1rem, 4vw, 4rem) 3rem; }
-[data-vc-shell] :is(.buys-heading, .bf-hero, .topline, .map-heading, .vc-page-heading) h1,
 .player-page .detail-header h1 {
     margin: 0; max-width: none; color: var(--c-text);
     font: 650 var(--vc-page-title-size)/1.04 var(--font-display);
     letter-spacing: var(--vc-page-title-tracking); overflow-wrap: anywhere;
 }
-[data-vc-shell] :is(.buys-heading, .map-heading:has(h1), .bf-hero, .topline:has(h1)) {
-    min-height: 0; padding: clamp(.8rem, 2.2vw, 2rem) 0 .85rem;
-    border: 0; border-bottom: 2px solid var(--c-text); border-radius: 0;
-    background: transparent; box-shadow: none; backdrop-filter: none;
-}
-[data-vc-shell] .buys-heading-sub { max-width: 70ch; }
-.buys-heading-arc { display: none; }
 [data-vc-shell] .glass:not(.buys-heading, .map-heading:has(h1), .rank-toolbar) {
     background: var(--surface); border-color: var(--c-border); box-shadow: none; backdrop-filter: none;
 }
-.feature-links a { display: inline-flex; align-items: center; min-height: 44px; }
 
 .player-detail .detail-body {
     grid-template-columns: minmax(0, 1fr);
@@ -200,7 +183,6 @@ tr.detail-row .card-context { grid-row: 1 / 3; align-self: center; }
 .player-page .detail-header h1 { font-size: min(var(--vc-page-title-size), 2.25rem); }
 .board-return-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--c-muted); }
 .player-page-card { padding: 1rem; background: var(--surface); }
-.player-page-rank { margin: 0 0 .25rem; color: var(--c-muted); font-size: .8125rem; }
 .player-page .player-detail { padding: 0; border: 0; }
 
 @media (max-width: 640px) {
@@ -225,9 +207,6 @@ tr.detail-row .card-context { grid-row: 1 / 3; align-self: center; }
     .rank-toolbar, #dynasty-league-editor { --board-control-height: 48px; }
     html[data-vc-shell] main { padding: 0 20px 2rem; }
     html[data-vc-shell] .site-footer { padding-inline: 20px; }
-    [data-vc-shell] :is(.buys-heading, .map-heading:has(h1), .bf-hero, .topline:has(h1)) {
-        margin-top: 23px; align-items: start; gap: .65rem; flex-wrap: wrap;
-    }
     [data-vc-shell] .vc-wide-label { display: none; }
     [data-vc-shell] .site-header:has(.site-brand) {
         display: grid; grid-template-columns: 1fr auto; grid-template-rows: 62px 47px;

@@ -1,13 +1,5 @@
 /* The phone layouts reuse the sortable desktop table cells. */
 .secondary-board .board-phone { display: none; }
-.secondary-board-heading {
-    display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
-    padding: clamp(.8rem, 2.2vw, 2rem) 0 .85rem; border-bottom: 2px solid var(--c-text);
-}
-.secondary-board-heading h1 {
-    margin: 0; font: 650 clamp(2rem, 3.7vw, 3.7rem)/1.04 var(--font-display);
-    letter-spacing: var(--vc-page-title-tracking); color: var(--c-text);
-}
 .board-date, .secondary-board .config-summary, .secondary-board .board-source {
     color: var(--c-muted); font: .78rem/1.45 var(--font-body);
 }
@@ -52,8 +44,6 @@
 .secondary-board .rankings-table .col-rank { color: var(--c-muted); }
 .secondary-board .rankings-table td.col-value { color: var(--c-signal); }
 .secondary-board .rankings-table :is(.col-rank,.col-value,.col-dollars,.col-eta) { font-variant-numeric: tabular-nums; }
-.secondary-board .prospect-tools { margin-block: 1rem; }
-.secondary-board .prospect-tools summary { width: fit-content; cursor: pointer; }
 .board-prospects .rankings-table td.col-name :is(.pos-rank, .sample-risk-badge, .preliminary-tag, .momentum-chip, .callup-chip, .no-ros-badge) {
     margin: 0; padding: 0 4px; border: 1px solid var(--c-border); border-radius: 4px;
     color: var(--c-muted); background: transparent; font: 500 12px/1.25 var(--font-body); vertical-align: middle;
@@ -74,8 +64,6 @@
 @media (max-width: 640px) {
     .secondary-board .board-wide { display: none; }
     .secondary-board .board-phone { display: inline; }
-    .secondary-board-heading { align-items: flex-end; margin: 16px 0 12px; gap: 6px; padding: 0; border: 0; }
-    .secondary-board-heading h1 { font-size: clamp(29px,9.25vw,36px); line-height: 1.02; }
     .board-date { text-align: right; font: 11px/1.55 var(--font-body); }
     .board-date time { display: block; color: var(--c-text); font-weight: 500; }
     .secondary-board .rank-toolbar { grid-template-columns: repeat(2,minmax(0,1fr)); align-items: stretch; padding: 0; }
