@@ -1,5 +1,4 @@
 /* Boards publish their column budget; standalone cards use the full content width. */
-:root { --player-content-width: min(1500px, calc(var(--non-name-width, 1180px) + 320px)); }
 html[data-vc-shell] main:has(#league-setup, .player-page) {
     max-width: none;
     margin-inline: auto; padding-inline: 20px;
@@ -65,7 +64,7 @@ html[data-vc-shell] body:has(#league-setup, .player-page) .site-footer {
 .card-column .open-card-section { display: grid; gap: 18px; }
 .card-column .detail-section h4 { font-size: 12px; letter-spacing: .08em; color: var(--muted); }
 .night-game-card .card-section { padding-inline: 24px; }
-.night-game-card > .dna-subtitle, .night-game-card > .prospect-notice { margin: 10px 24px 0; }
+.night-game-card > .dna-subtitle { margin: 10px 24px 0; }
 .projection-scroll { max-width: 100%; overflow-x: auto; }
 .projection-comparison, .card-contributions { width: 100%; border-collapse: collapse; font-size: 13px; }
 .projection-comparison :is(th,td) { white-space: nowrap; text-align: right; padding: 6px; border-bottom: 1px solid var(--line); }
