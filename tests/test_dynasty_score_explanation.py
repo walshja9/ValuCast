@@ -47,3 +47,6 @@ def test_prospect_explanation_uses_the_selected_formats_actual_winner():
     assert "25.00/100" in points and "40.00/100" in points and "higher MLB score" in points
     assert not render(row, "points", 30)
     assert not render(row, None, None)
+    row.context["prospect_curve"]["rank"] = 91
+    points = render(row, "points", 40)
+    assert "higher MLB score" in points and "VC Scout rank #91" not in points

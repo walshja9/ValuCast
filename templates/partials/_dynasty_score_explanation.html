@@ -19,7 +19,12 @@
         {% set slot = row.prospect_components.slot_start %}
         <p><strong>Draft estimate · {{ dollars(info.curve.t) }}</strong><br>His starting value comes from the historical record of hitters taken at pick {{ slot.pick }}.</p>
         {% else %}
-        <p><strong>Prospect starting value · {{ dollars(info.curve.t) }}</strong><br>Based on historical MLB fantasy earnings for {{ info.curve.role }}s at VC Scout rank #{{ info.curve.rank }}.</p>
+        <p><strong>Prospect starting value · {{ dollars(info.curve.t) }}</strong><br>
+        {% if info.curve.rank is integer and info.curve.rank == row.scouting_rank and info.curve.role in ('hitter', 'pitcher') %}
+        Based on historical MLB fantasy earnings for {{ info.curve.role }}s at VC Scout rank #{{ info.curve.rank }}.
+        {% else %}
+        Based on historical MLB fantasy earnings by prospect rank and role.
+        {% endif %}</p>
         {% if info.source == 'mlb' %}
         <p>The prospect estimate gives {{ '%.2f'|format(info.curve_score) }}/100. His MLB projection gives {{ '%.2f'|format(info.score) }}/100, so the board uses the higher MLB score.</p>
         {% endif %}
