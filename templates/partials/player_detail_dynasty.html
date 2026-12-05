@@ -64,7 +64,11 @@
             ] %}
             <dl class="card-rank-tiles prospect-rank-tiles">
                 {% for title, full_label, rank, count, group, anchor, definition in rank_tiles %}
-                <div{% if anchor == 'overall-dynasty-rank' %} class="headline-rank"{% endif %}><dt><a href="/methodology#{{ anchor }}" aria-label="How {{ full_label }} works">{{ title }}</a></dt><dd>{{ '#' ~ rank if rank else '—' }}{% if rank and count %}<small class="rank-pool">of {{ '{:,}'.format(count) }} {{ group }}</small>{% endif %}</dd><dd class="rank-definition">{{ definition }}</dd></div>
+                <div{% if anchor == 'overall-dynasty-rank' %} class="headline-rank"{% endif %}><dt><a href="/methodology#{{ anchor }}" aria-label="How {{ full_label }} works">{{ title }}</a></dt><dd>{{ '#' ~ rank if rank else '—' }}{% if rank and count %}<small class="rank-pool">of {{ '{:,}'.format(count) }} {{ group }}</small>{% endif %}
+                    {% if anchor == 'vc-scout-rank' and rank %}
+                    {% if row.is_estimated_scout_grade %}<small class="rank-pool">Est. grade · Limited performance evidence</small>
+                    {% elif row.scout_graded_sample %}<small class="rank-pool">Graded on: {{ row.scout_graded_sample }}</small>{% endif %}
+                    {% endif %}</dd><dd class="rank-definition">{{ definition }}</dd></div>
                 {% endfor %}
             </dl>
             {% include "partials/_prospect_rank_explanation.html" %}
