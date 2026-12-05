@@ -137,6 +137,8 @@ def build_stage1_contract(
         "state": state,
         "generated_date": expected_date,
         "model_version": prospect_model.get("model_version"),
+        **({"performance_sample_method": model_release["performance_sample_method"]}
+           if "performance_sample_method" in model_release else {}),
         "model_consumer": expected_model_consumer,
         "layer_consumer": expected_layer_consumer,
         "score_source": expected_score_source,

@@ -69,6 +69,30 @@ def test_draft_estimate_is_never_a_mover_or_a_modeled_baseline():
     assert build_movers_board(next_model, [previous, current, first_model])["rising"][0]["score_delta"] == 3
 
 
+def test_changed_stint_method_restarts_movement_and_card_chart_even_on_rollback(tmp_path):
+    from prospects.peak_projection import build_peak_projection, archive_peak_projection
+    from scripts.build_prospect_rank_history import build_history
+
+    previous = []
+    for i, pooled in enumerate([False, True, True, False]):
+        rank = _rank(i, 40 + i * 3)
+        if pooled:
+            rank["rank_contract"]["performance_sample_method"] = "hitter_all_stints_primary_level_v1"
+        day = rank["generated_at"][:10]
+        movers = build_movers_board(rank, previous)
+        if i in (1, 3):
+            assert not any(_all_windows(movers))
+        if i == 2:
+            assert movers["rising"][0]["score_delta"] == 3
+        projection = build_peak_projection(rank)
+        archive_peak_projection(projection, day, tmp_path)
+        chart = build_history(tmp_path)
+        expected_days = [previous[-1]["generated_at"][:10], day] if i == 2 else [day]
+        assert chart["archive_dates"] == expected_days
+        assert [d for d, _ in chart["players"]["123"]["series"]] == expected_days
+        previous.append(rank)
+
+
 def test_incomplete_old_private_archive_never_counts_as_a_legacy_or_candidate_day():
     unknown = _rank(1, 30, slot=True)
     del unknown["rank_contract"]

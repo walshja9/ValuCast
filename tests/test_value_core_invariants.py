@@ -14,17 +14,12 @@ d423ee0 / 94151a8):
     F  INV-TELEMETRY-1 reported callup-bridge count == rows actually written
     G  INV-NORM-1     equal raw scores -> equal normalized scores
 
-  XFAIL(strict) — standalone display-coherence fix (MLE rewrite shelved); flip
-  to XPASS the moment the fix aligns display/calibration to the scored line:
-    A      INV-SELECT-1  displayed line == scored (max-sample) line
-    A-tail INV-SELECT-2  bucket calibration reads the scored line, not the display
+    A      INV-SELECT-1  displayed line matches the primary performance stint
+    A-tail INV-SELECT-2  bucket calibration reads the primary performance line
 
 D and F drive the REAL build path (scripts/build_public_dynasty_snapshot.py::
 build_snapshot) with synthetic inputs — no hardcoded buggy source — so they gate
-the wiring, not a restated arithmetic. The two strict xfails track the standalone
-A/A-tail display-coherence fix (keep the max-sample scored line; move the displayed
-and bucket-calibration line onto it): strict=True makes an unexpected PASS a CI
-failure, so the day that fix lands the marker is removed deliberately.
+the wiring, not a restated arithmetic.
 
 Run:  pytest tests/test_value_core_invariants.py -v
 
@@ -64,21 +59,10 @@ def _load_snapshot_module():
 
 
 # --------------------------------------------------------------------------- #
-# A (CRITICAL) — INV-SELECT-1: the line that produces the score == the line shown
+# A — INV-SELECT-1: display and model select the same primary line
 # --------------------------------------------------------------------------- #
 def test_A_scored_line_equals_shown_line_fast_promote():
-    """INV-SELECT-1. A fast-promoted prospect (AA big sample + AAA small sample,
-    both current-season) must SHOW the same line that produced the SCORE.
-
-    Today: _select_current_records scores max-sample (AA 209) while _input_row_sort_key
-    shows highest-level (AAA 77) — the card shows AAA though ~76% of the number comes
-    from AA. With the MLE rewrite shelved, the fix is now standalone display-coherence:
-    keep the max-sample scored line and align the displayed (and bucket-calibration)
-    line to it, rather than re-scoring. strict-xfail until that display fix lands.
-
-    Lazy import: _select_current_records is the scoring selector the display fix must
-    align to; imported locally so the file stays collectable if it ever moves.
-    """
+    """Display the primary AA line even after a promotion to AAA."""
     from prospects.model import _select_current_records
     aa = {
         "mlbam_id": 100001, "name": "Fast Promote", "role": "hitter",

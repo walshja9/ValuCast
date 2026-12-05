@@ -112,6 +112,7 @@ _CURRENT_FIELDS = {
     + (
         "plate_appearances",
         "at_bats",
+        "sac_flies",
         "hits",
         "home_runs",
         "strikeouts",

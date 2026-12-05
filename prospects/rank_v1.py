@@ -603,13 +603,8 @@ def _rookie_limits(input_contract: dict) -> dict[str, float]:
 
 
 def _input_row_sort_key(row: dict, role: str) -> tuple[float, int, float, int]:
-    """Select the current line the model scores: max-sample first, then level.
-
-    INV-SELECT-1 (scored == shown): mirrors prospects/model.py::_select_current_records
-    (which scores the largest-sample line) so the displayed/calibration line matches
-    the line that produced the value. The scored line, not the most-advanced level, is
-    the card's evidence slice; the promotion is still surfaced via the roster/universe-
-    sourced display level. `_display_record_key` is intentionally left untouched.
+    """Select the primary line for display and calibration, matching the model's
+    sample and level tie-break. Other hitter stints can contribute to the grade.
     """
     season = _clean_float(row.get("sample_season")) or 0.0
     current_flag = 1 if row.get("source_kind") == "current_season" else 0
@@ -2731,6 +2726,8 @@ def build_prospect_rank_from_stage1(
         "ranked_count": len(board),
         "active_mlb_roster_board": active_mlb_roster_board,
         "rank_contract": {
+            **({"performance_sample_method": stage1["performance_sample_method"]}
+               if "performance_sample_method" in stage1 else {}),
             "purpose": (
                 "Produce a ValuCast-owned prospect ordering for canonical "
                 "ValuCast public snapshots after validation and governor gates pass."
@@ -2944,7 +2941,7 @@ def build_prospect_rank_v1(
 def draft_ranking_rules(payload: dict) -> dict | None:
     """Return the rules shared by comparable score histories, or None if lost."""
     contract = payload.get("rank_contract") or {}
-    rules = {key: contract[key] for key in ("slot_start", "slot_pool") if key in contract}
+    rules = {key: contract[key] for key in ("slot_start", "slot_pool", "performance_sample_method") if key in contract}
     validation = payload.get("validation") or {}
     if any(key in validation and key not in rules for key in ("slot_start", "slot_pool")):
         # Early private dated ranks kept the results of the rule but omitted its settings.

@@ -213,6 +213,17 @@
 
         <details>
             <summary>How the grade leads to a VC Scout rank</summary>
+            {% if prospect_sample_method == "hitter_all_stints_primary_level_v1" %}
+            <p>Once a hitter has 50 plate appearances in one stint from Single-A through Triple-A,
+            VC Scout can use his other stints that season. When those lines are complete and distinct,
+            each stint counts in proportion to its plate appearances. The largest qualifying
+            stint sets the level used to interpret the combined performance. When the lines
+            cannot be combined reliably, the grade uses the primary stint.</p>
+            {% else %}
+            <p>A hitter needs 50 plate appearances in one stint from Single-A through Triple-A
+            for a current performance grade. The largest qualifying stint supplies his batting line.</p>
+            {% endif %}
+            <p>Pitcher grades use the largest qualifying stint, with at least 15 innings.</p>
             <p>For each player in the eligible prospect universe, the model combines his
             performance, age/level context and draft/signing investment with historical outcome
             patterns. It accounts for availability/sample risk, including time missed and

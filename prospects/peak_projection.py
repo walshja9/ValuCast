@@ -841,6 +841,7 @@ def build_peak_projection(rank_payload: dict, generated_at: str | None = None) -
     # the Run Prevention grade is inverted/stale relative to ERA. Schema/coverage
     # validation cannot catch this — a backwards grade is still well-formed.
     run_prevention_sentinel = check_run_prevention_sentinel(projections, rank_payload)
+    sample_method = (rank_payload.get("rank_contract") or {}).get("performance_sample_method")
     validation = _validation(projections, rank_payload)
     validation["run_prevention_sentinel"] = run_prevention_sentinel
     return {
@@ -867,6 +868,7 @@ def build_peak_projection(rank_payload: dict, generated_at: str | None = None) -
             "public_scouting_grades_used": False,
         },
         "input_artifacts": {
+            **({"performance_sample_method": sample_method} if sample_method else {}),
             "prospect_rank_v1_version": rank_payload.get("rank_version"),
             "prospect_rank_v1_status": rank_payload.get("status"),
             "prospect_rank_v1_generated_at": rank_payload.get("generated_at"),
@@ -906,6 +908,9 @@ def archive_peak_projection(
         "v2": payload.get("v2"),
         "projections": payload["projections"],
     }
+    source = payload.get("input_artifacts") or {}
+    if "performance_sample_method" in source:
+        archive["performance_sample_method"] = source["performance_sample_method"]
     text = json.dumps(archive, sort_keys=True, separators=(",", ":"))
     if path.exists() and path.read_text(encoding="utf-8") == text:
         return path, False

@@ -754,6 +754,7 @@ def test_shadow_output_is_valucast_owned_and_service_gated():
     assert payload["status"] == "shadow_only"
     assert payload["model_name"] == "ValuCast Prospect Model"
     assert payload["release_contract"] == {
+        "performance_sample_method": "hitter_all_stints_primary_level_v1",
         "artifact_status_semantics": "provenance_label_not_serving_status",
         "consumer": "prospect_rank_v1",
         "feeds_live_valucast_rank": True,

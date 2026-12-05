@@ -4,6 +4,8 @@ from copy import deepcopy
 from datetime import date, timedelta
 from types import SimpleNamespace
 
+import pytest
+
 from prospects.buys import (
     PROSPECT_BUYS_EPOCH_DATE,
     build_buy_signals,
@@ -120,7 +122,8 @@ def test_buy_window_curve_favors_sweet_spot_not_obvious_elite():
     assert buy_window_score(500) < buy_window_score(80)
 
 
-def test_draft_release_waits_for_real_history_and_allows_only_this_daily_hold(tmp_path):
+@pytest.mark.parametrize("change_stint_method", [False, True])
+def test_draft_release_waits_for_real_history_and_allows_only_this_daily_hold(tmp_path, change_stint_method):
     from prospects.buys_monitor import build_buys_monitor
     from quality.valucast_governor import _buy_promotion_check
     from scripts.review_valucast_buys import _load_prior_approval
@@ -132,6 +135,10 @@ def test_draft_release_waits_for_real_history_and_allows_only_this_daily_hold(tm
         "class_year": 2026, "max_pick": 75, "score_source": "draft_slot_only",
     }}
     earlier = {**current, "rank_contract": {}, "generated_at": _d(0)}
+    if change_stint_method:
+        earlier["rank_contract"] = dict(current["rank_contract"])
+        current["rank_contract"]["performance_sample_method"] = "hitter_all_stints_primary_level_v1"
+
     def two_pass(rank, history, roster_ready=True, manual=True):
         roster = _mlb_roster_status(ready=roster_ready)
         raw = build_buy_signals(rank, history, mlb_roster_status=roster)
@@ -166,6 +173,15 @@ def test_draft_release_waits_for_real_history_and_allows_only_this_daily_hold(tm
         assert "verified_draft_history_hold" not in _buy_promotion_check(bad, bad_review, True)["metrics"]
         path.write_text(json.dumps(build_buys_monitor(bad, {})))
         assert validate_buys_monitor(path)[1]
+    if change_stint_method:
+        for old_rules, new_rules in (
+            ({}, current["rank_contract"]),
+            (earlier["rank_contract"], {**current["rank_contract"], "performance_sample_method": "unknown"}),
+        ):
+            old = {**earlier, "rank_contract": old_rules}
+            new = {**current, "rank_contract": new_rules}
+            _, other = two_pass(new, [old, new])
+            assert "verified_draft_history_hold" not in other["validation"]
     later = {**current, "generated_at":_d(2)+"T12:00:00Z"}
     review2, day2 = two_pass(later, [earlier,current,later])
     assert review2["review_status"] == "candidate_ready" and day2["promotion"]["feeds_live_buys"]
