@@ -18,6 +18,7 @@ from typing import Any
 from prospects.buys import (
     ARCHIVE_DIR as BUY_ARCHIVE_DIR,
     PROSPECT_BUYS_EPOCH,
+    comparable_rank_history,
 )
 from prospects.rank_v1 import ARCHIVE_DIR as RANK_ARCHIVE_DIR
 
@@ -138,19 +139,17 @@ def _with_propagated_rank_epochs(
     return stamped
 
 
-def _is_current_epoch(payload: dict) -> bool:
-    return payload.get("epoch") == PROSPECT_BUYS_EPOCH
+def _is_current_epoch(payload: dict, method_dates: set[str] | None) -> bool:
+    return payload.get("epoch") == PROSPECT_BUYS_EPOCH and (
+        method_dates is None or _payload_date(payload) in method_dates
+    )
 
 
-def _current_epoch_payloads(payloads: list[dict]) -> list[dict]:
-    return [payload for payload in payloads if _is_current_epoch(payload)]
-
-
-def _current_epoch_comparisons(payloads: list[dict], compare) -> tuple[list[dict], int]:
+def _current_epoch_comparisons(payloads: list[dict], compare, method_dates: set[str] | None) -> tuple[list[dict], int]:
     comparisons = []
     masked_count = 0
     for previous, current in zip(payloads, payloads[1:]):
-        if _is_current_epoch(previous) and _is_current_epoch(current):
+        if _is_current_epoch(previous, method_dates) and _is_current_epoch(current, method_dates):
             comparisons.append(compare(previous, current))
         else:
             masked_count += 1
@@ -513,15 +512,24 @@ def build_forward_validation_report(
 ) -> dict:
     buy_payloads = buy_payloads or []
     rank_payloads = _with_propagated_rank_epochs(rank_payloads, buy_payloads)
+    method_dates = None
+    if any((r.get("rank_contract") or {}).get("performance_sample_method") for r in rank_payloads):
+        # Buy archives inherit the ranking method from their corresponding dated rank.
+        # Keep the legacy epoch-only behavior for archives predating the first marker.
+        latest = rank_payloads[-1]
+        comparable = comparable_rank_history(latest, rank_payloads, _payload_date(latest) or "")
+        method_dates = {_payload_date(r) for r in comparable}
     rank_comparisons, masked_rank_count = _current_epoch_comparisons(
         rank_payloads,
         compare_rank_archives,
+        method_dates,
     )
     buy_comparisons, masked_buy_count = _current_epoch_comparisons(
         buy_payloads,
         compare_buy_archives,
+        method_dates,
     )
-    span_days = _span_days(_current_epoch_payloads(rank_payloads))
+    span_days = _span_days([rank for rank in rank_payloads if _is_current_epoch(rank, method_dates)])
     masked_cross_epoch_count = masked_rank_count + masked_buy_count
     evidence_status = _evidence_status(
         rank_comparisons,
