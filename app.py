@@ -173,7 +173,7 @@ _CSP_POLICY = (
     "connect-src 'self'; "
     "form-action 'self'"
 )
-_PROSPECT_CARD_VERSION = "vc-scout-2"
+_PROSPECT_CARD_VERSION = "vc-scout-3"
 _RECEIPTS_CARD_VERSION = "aggregate-1"
 _PNG_CACHE_MAX = 32  # ~32 x ~0.5MB PNGs: bound worst-case RAM on the 512MB Render box
 _PNG_CACHE: OrderedDict[tuple, tuple[bytes, dict[str, str]]] = OrderedDict()
@@ -1753,8 +1753,7 @@ def _published_rank_denominator(ranks):
 
 
 def _rank_pool_label(rows, label):
-    ids = [str(row.mlbam_id) for row in rows if getattr(row, "mlbam_id", None) is not None]
-    return label + (" entries" if len(rows) != len(set(ids)) else "s")
+    return label + (" entries" if len(_unique_prospect_rows(rows)) != len(rows) else "s")
 
 
 def _published_prospect_rank_index(snapshot, preset):
@@ -1765,7 +1764,7 @@ def _published_prospect_rank_index(snapshot, preset):
     scouts = [row for row, rank in scouting_order if rank is not None]
     scout_total = _published_rank_denominator(rank for _, rank in scouting_order if rank is not None)
     totals = {"scout_pool_size": scout_total, "scout_pool_label": _rank_pool_label(scouts, "prospect"),
-              "fantasy_pool_size": None, "fantasy_pool_label": "prospects",
+              "fantasy_pool_size": None, "fantasy_pool_label": "prospects", "has_fantasy_ranks": False,
               "overall_pool_size": None, "overall_pool_label": "players"}
     if preset is None:
         return {}, totals
@@ -1798,7 +1797,7 @@ def _published_prospect_rank_index(snapshot, preset):
                 priced[row.id] = {"rank": prospect_rank, "overall": overall, "value": row.value_by_preset[preset]}
         prospects = [row for row in eligible if row.is_prospect]
         totals.update(fantasy_pool_size=len(priced) or None, overall_pool_size=len(eligible) or None)
-    totals.update(fantasy_pool_label=_rank_pool_label(prospects, "prospect"),
+    totals.update(fantasy_pool_label=_rank_pool_label(prospects, "prospect"), has_fantasy_ranks=bool(prospects),
                   overall_pool_label=_rank_pool_label(eligible, "player"))
     return priced, totals
 
@@ -1820,12 +1819,13 @@ def _prospect_valuation(args):
         priced, totals = _cached_prospect_rank_index(dd_store, dd_store.generated_at, preset)
     else:
         priced, totals = _published_prospect_rank_index(dd_store, preset)
-    return {"preset": preset, "label": formats.get(selected, "Custom"), "formats": formats,
+    return {"preset": preset, "format": selected if selected in formats else "custom",
+            "label": formats.get(selected, "Custom"), "formats": formats,
             "rows": priced, **totals}
 
 
 def _prospect_uses_fantasy_order(args, valuation):
-    return args.get("rank_by") == "fantasy" and any(item["rank"] is not None for item in valuation["rows"].values())
+    return args.get("rank_by") == "fantasy" and valuation["has_fantasy_ranks"]
 
 
 def _prospect_rows(position=None, search=None, row_filter=None, limit=200, *, scouting=None, pool=None,
@@ -1856,7 +1856,8 @@ def _unique_prospect_rows(rows):
     """Keep the best-ranked role of each prospect asset, in the supplied order."""
     unique = {}
     for row in rows:
-        key = str(row.mlbam_id) if row.mlbam_id not in (None, "") else f"name:{row.name.casefold()}"
+        player_id = getattr(row, "mlbam_id", None)
+        key = str(player_id) if player_id not in (None, "") else f"name:{row.name.casefold()}"
         unique.setdefault(key, row)
     return list(unique.values())
 
@@ -2202,6 +2203,9 @@ def _apply_prospect_board_context(ctx, args):
     ctx["custom_cats_active"] = False
     ctx["prospect_preset"] = (args.get("preset") or "").strip()
     ctx["prospect_rank_by"] = "league" if custom_active else "fantasy" if fantasy_order else "default"
+    rank_pool = "fantasy" if fantasy_order else "scout"
+    if not custom_active and valuation[f"{rank_pool}_pool_label"] == "prospect entries":
+        ctx["prospect_rank_entries"] = valuation[f"{rank_pool}_pool_size"]
     ctx["prospect_preset_label"] = preset_label
     # Board-vocabulary allowlist + selection echo for the custom category chips.
     ctx["prospect_supported_cats"] = sorted(_PROSPECT_SUPPORTED_CATS["hitter"])
@@ -3706,12 +3710,14 @@ def _discipline_chip_color(pct, positional, elite, mid, low, neutral):
 
 
 def _draft_estimate_card(row, valuation=None):
+    if valuation is None:
+        valuation = _prospect_valuation({})
     slot = row.prospect_components.get("slot_start") or {}
     headline = (f"{slot['draft_year']} draft, pick {slot['pick']} · {slot['draft_team']}"
-                if all(slot.get(key) for key in ("draft_year", "pick", "draft_team")) else "Draft position estimate")
-    published = valuation["rows"].get(row.id, {}) if valuation is not None else {
-        "rank": row.prospect_rank, "overall": getattr(row, "dynasty_rank", None),
-    }
+                if all(slot.get(key) for key in ("draft_year", "pick", "draft_team")) else "")
+    priced = valuation["rows"].get(row.id, {})
+    rank = priced.get("rank")
+    format_label = valuation["label"]
     sample = row.context.get("observed_sample")
     stats = "No pro stats on record yet."
     if sample and row.stat_line:
@@ -3722,34 +3728,48 @@ def _draft_estimate_card(row, valuation=None):
             stats += " · " + "/".join(f"{value:.3f}".lstrip("0") for value in slash)
     return {
         "headline": headline,
-        "rank": published.get("rank"),
-        "overall": published.get("overall"),
-        "format_label": valuation["label"] if valuation is not None else "5×5",
+        "rank": rank,
+        "overall": priced.get("overall"),
+        "format_label": format_label,
+        "rank_line": (f"#{rank} among {format_label} dynasty prospects" if rank is not None
+                      else f"Dynasty Prospect ({format_label}) · Rank unavailable"),
         "bonus": slot.get("signing_bonus"),
         "stats": stats,
-        "transition": "At 50 plate appearances in one stint from Single-A through Triple-A, his performance begins to count toward his rank. Draft position carries less weight as he plays more.",
     }
 
 
 def _draft_estimate_png(row, info):
     from PIL import Image, ImageDraw
 
-    img = Image.new("RGB", (1080, 650), _GRAPHIC_PALETTE["bg"])
+    palette = _GRAPHIC_PALETTE
+    height = 680
+    img = Image.new("RGB", (1080, height), palette["bg"])
     draw = ImageDraw.Draw(img)
-    _graphic_header(img, draw, headline=row.name, subtitle=info["headline"], decorative_curve=False)
-    font = _graphic_font(48, bold=True)
-    draw.text((48, 220), _graphic_fit_text(draw, row.name, font, 970), font=font, fill=_GRAPHIC_PALETTE["text"])
-    font = _graphic_font(26)
-    rank = info["rank"]
-    rank_line = (f"Draft estimate · #{rank} among {info['format_label']} prospects" if rank is not None
-                 else f"Draft estimate · no published {info['format_label']} fantasy rank")
-    lines = [rank_line, info["stats"]]
+    _graphic_header(img, draw, headline=row.name, subtitle=info["headline"], decorative_curve=False, tagline="Prospects")
+
+    _graphic_glass_panel(img, draw, (48, 204, 1032, 454), radius=12)
+    name_font = _graphic_font(44, bold=True)
+    draw.text((74, 220), _graphic_fit_text(draw, row.name, name_font, 928), font=name_font, fill=palette["text"])
+    draw.line((74, 287, 1006, 287), fill=palette["border"])
+    label_font = _graphic_font(22, bold=True)
+    for x, label, rank, size in (
+        (74, f"{info['format_label']} dynasty prospects", info["rank"], 65),
+        (595, "Overall dynasty", info["overall"], 47),
+    ):
+        draw.text((x, 307), label, font=label_font, fill=palette["muted"])
+        number = f"#{rank}" if rank is not None else "Unavailable"
+        draw.text((x, 340), number, font=_graphic_font(size if rank is not None else 35, bold=True), fill=palette["text"])
+    draw.text((74, 420), "Based on draft position", font=_graphic_font(19), fill=palette["muted"])
+
+    _graphic_glass_panel(img, draw, (48, 476, 1032, 582), radius=12)
+    draw.text((74, 491), "Pro record", font=label_font, fill=palette["muted"])
+    body_font = _graphic_font(25)
+    stat_width = 555 if info["bonus"] is not None else 928
+    draw.text((74, 530), _graphic_fit_text(draw, info["stats"], body_font, stat_width), font=body_font, fill=palette["text"])
     if info["bonus"] is not None:
-        lines.append(f"Signing bonus · ${info['bonus']:,}")
-    lines.extend(_graphic_wrap_text(draw, info["transition"], font, 970))
-    for i, line in enumerate(lines):
-        draw.text((48, 300 + 40 * i), line, font=font, fill=_GRAPHIC_PALETTE["text"])
-    _graphic_footer(draw, card_height=650, prospects=True)
+        draw.text((678, 491), "Signing bonus", font=label_font, fill=palette["muted"])
+        draw.text((678, 530), f"${info['bonus']:,}", font=body_font, fill=palette["text"])
+    _graphic_footer(draw, card_height=height, prospects=True)
     output = io.BytesIO()
     img.save(output, format="PNG")
     return output.getvalue()
@@ -10167,13 +10187,12 @@ def _build_dynasty_player_detail_context(player_id, args, *, prospect_score_mode
     if dd_row is None:
         return None
     if getattr(dd_row, "is_draft_slot_only", False):
-        valuation = None if _prospect_value_format(args) == "5x5" else _prospect_valuation(args)
+        valuation = _prospect_valuation(args)
         estimate = _draft_estimate_card(dd_row, valuation)
-        preset = "5x5" if valuation is None else valuation["preset"]
+        preset = valuation["preset"]
         return {
             "row": dd_row, "draft_estimate": estimate, "card_prospect_format": preset,
-            "card_format_prospect_rank": estimate["rank"], "card_format_overall_rank": estimate["overall"],
-            "card_prospect_format_label": estimate["format_label"],
+            "prospect_valuation": valuation,
             "player_share_query": urlencode({"format": preset or "custom"}) if preset != "5x5" else "",
         }
 
@@ -10901,18 +10920,22 @@ def prospect_player_card_preview(player_id):
     card_query = urlencode({"format": valuation["preset"] or "custom"}) if valuation["preset"] != "5x5" else ""
     png_url = f"/prospects/player-card/{escape(player_id)}.png?v={_PROSPECT_CARD_VERSION}" + (f"&{card_query}" if card_query else "")
     estimate = getattr(row, "is_draft_slot_only", False)
-    summary = "Draft estimate" if estimate else "current skills and MiLB production"
-    title = f"{row.name} | Draft estimate" if estimate else f"{row.name} | Ahead of the Curve"
+    subtitle = f"{row.name} - current skills and MiLB production"
+    if estimate:
+        info = _draft_estimate_card(row, valuation)
+        overall = f" · #{info['overall']} overall dynasty" if info["overall"] is not None else ""
+        subtitle = f"{info['rank_line']}{overall} · Based on draft position"
+    title = row.name if estimate else f"{row.name} | Ahead of the Curve"
     html = build_share_preview_html(
         title=title,
-        subtitle=f"{row.name} - {summary}",
+        subtitle=subtitle,
         png_url=png_url,
         filename=filename,
         public_png_url=_public_url(png_url),
         public_page_url=_public_url(f"/prospects/player-card/{player_id}" + (f"?{card_query}" if card_query else "")),
-        description=(f"{row.name} · Draft estimate." if estimate else
+        description=(f"{row.name} · {subtitle}" if estimate else
                      f"{row.name} ValuCast prospect card with current skills and MiLB production."),
-        image_alt=f"{row.name} ValuCast player card",
+        image_alt=f"{row.name} · {subtitle}" if estimate else f"{row.name} ValuCast player card",
         back_url="/?mode=prospects",
         back_label="Back to prospects",
         preliminary=_prospect_publication_status() == "preliminary",
@@ -11062,7 +11085,7 @@ def dynasty_player_card_preview(player_id):
     png_url = f"/dynasty/player-card/{escape(player_id)}.png{suffix}"
     page_url = f"/dynasty/player-card/{player_id}{suffix}"
     if "draft_estimate" in context:
-        return redirect(url_for("prospect_player_card_preview", player_id=player_id))
+        return redirect(url_for("prospect_player_card_preview", player_id=player_id) + suffix)
     score_label = context.get("preset_label") or "Standard 5×5"
     html = build_share_preview_html(
         title=f"{row.name} | Dynasty Value Card",

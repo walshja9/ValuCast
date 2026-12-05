@@ -47,7 +47,7 @@ def test_scale_examples_match_the_published_5x5_curve(page):
 def test_card_and_board_help_destinations_resolve_once(page):
     anchors = re.findall(r'\bid="([^"]+)"', page)
     for term in (
-        "skill", "percentile", "estimate", "opportunity", "eta", "dynasty-value",
+        "skill", "percentile", "estimate", "draft-estimate", "opportunity", "eta", "dynasty-value",
         "valucast-rank", "public-consensus", "confidence", "value-trend", "league-context",
         "category-fit", "auction-value", "dynasty-value-scale", "plate-discipline", "aaa-statcast",
     ):

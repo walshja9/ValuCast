@@ -1,0 +1,15 @@
+{% set list_format = prospect_valuation.label %}
+{% set has_fantasy_ranks = prospect_valuation.has_fantasy_ranks %}
+<header id="prospect-list-heading" class="prospect-board-heading"{% if request.endpoint == 'rankings' %} hx-swap-oob="outerHTML"{% endif %}>
+    <div class="prospect-list-bar">
+        <h1>Prospects</h1>
+        <div class="prospect-lists" role="group" aria-label="Prospect list">
+            <button type="button" aria-pressed="{{ 'true' if not custom_cats_active and prospect_rank_by != 'fantasy' else 'false' }}" onclick="setProspectOrder('')">Scout list</button>
+            <button type="button" aria-pressed="{{ 'true' if prospect_rank_by == 'fantasy' else 'false' }}" onclick="setProspectOrder('fantasy')"{% if not has_fantasy_ranks %} disabled aria-describedby="fantasy-rank-definition"{% endif %}>Fantasy list ({{ list_format }})</button>
+        </div>
+    </div>
+    <dl class="board-rank-guide">
+        <div><dt>VC Scout Rank</dt><dd>How good an MLB player we think each prospect will become. League settings don’t affect this rank.</dd></div>
+        <div id="fantasy-rank-definition"><dt>Dynasty Prospect Rank ({{ list_format }})</dt><dd>Where each prospect ranks for fantasy value in your scoring format.{% if not has_fantasy_ranks %} Fantasy ranks are unavailable for this scoring format.{% endif %}</dd></div>
+    </dl>
+</header>

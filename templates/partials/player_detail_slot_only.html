@@ -1,6 +1,4 @@
-{% set format_label = card_prospect_format_label|default('5×5') %}
-{% set overall_rank = card_format_overall_rank|default(row.dynasty_rank) %}
-{% set prospect_rank = card_format_prospect_rank|default(row.prospect_rank) %}
+{% import 'partials/_prospect_rank_definitions.html' as rank_defs %}
 <article class="player-detail night-game-card draft-estimate-card" style="--club:var(--line-strong)">
     <header class="card-hero">
         <div class="card-identity">
@@ -10,24 +8,37 @@
                 {{ row.positions | join(', ') or 'N/A' }}{% if row.team %} · {{ team_info(row.team).name }}{% endif %}{% if row.age is number %} · Age {{ row.age }}{% endif %}
             </span>
             {% endif %}
-            <span class="headline-context">{{ draft_estimate.headline }}</span>
-        </div>
-        <div class="card-kpis">
-            <span class="draft-estimate-label">Draft estimate</span>
-            <dl class="card-rank-tiles">
-                <div class="headline-rank"><dt><a href="/methodology#overall-dynasty-rank">Overall Dynasty</a></dt><dd>{{ '#' ~ overall_rank if overall_rank else '—' }}</dd></div>
-                <div><dt><a href="/methodology#dynasty-prospect-rank">Dynasty Prospect ({{ format_label }})</a></dt><dd>{{ '#' ~ prospect_rank if prospect_rank else '—' }}</dd></div>
-                {% if row.draft_estimate_rank %}<div><dt>Draft estimate</dt><dd>#{{ row.draft_estimate_rank }}</dd></div>{% endif %}
-            </dl>
-            <p class="card-rank-note">The draft estimate comes from his pick. {% if format_label == 'Custom' %}Fantasy ranks are unavailable for this custom format.{% else %}Fantasy ranks compare him with prospects or with all players in {{ 'standard 5×5' if format_label == '5×5' else format_label }}.{% endif %}</p>
         </div>
         <div class="profile-card-badges">
             <a class="player-share-link" data-metric="share_card" href="{{ url_for('prospect_player_card_preview', player_id=row.id) }}{% if player_share_query %}?{{ player_share_query }}{% elif card_prospect_format is defined and card_prospect_format != '5x5' %}?format={{ (card_prospect_format or 'custom')|urlencode }}{% endif %}">Share graphic</a>
         </div>
     </header>
-    <div class="card-column">
-        {% if draft_estimate.bonus is not none %}<p>Signing bonus <strong>${{ '{:,}'.format(draft_estimate.bonus) }}</strong></p>{% endif %}
-        <p class="draft-stat-line">{{ draft_estimate.stats }}</p>
-        <p>{{ draft_estimate.transition }}</p>
+    <div class="draft-profile">
+        <div class="draft-ranking">
+            <dl class="draft-ranks">
+                <div class="draft-rank">
+                    <dt>Dynasty Prospect ({{ draft_estimate.format_label }})</dt>
+                    <dd><strong>{{ '#' ~ draft_estimate.rank if draft_estimate.rank is not none else 'Unavailable' }}</strong>
+                        {% if draft_estimate.rank is not none and prospect_valuation.fantasy_pool_size %}<small>of {{ '{:,}'.format(prospect_valuation.fantasy_pool_size) }} {{ prospect_valuation.fantasy_pool_label }}</small>{% endif %}
+                    </dd>
+                    <dd>{{ rank_defs.dynasty_prospect }}</dd>
+                </div>
+                {% if draft_estimate.overall is not none %}
+                <div class="draft-rank draft-overall">
+                    <dt>Overall Dynasty</dt>
+                    <dd><strong>#{{ draft_estimate.overall }}</strong>
+                        {% if prospect_valuation.overall_pool_size %}<small>of {{ '{:,}'.format(prospect_valuation.overall_pool_size) }} {{ prospect_valuation.overall_pool_label }}</small>{% endif %}
+                    </dd>
+                    <dd>{{ rank_defs.overall_dynasty }}</dd>
+                </div>
+                {% endif %}
+            </dl>
+            <a href="/methodology#draft-estimate">Based on draft position</a>
+        </div>
+        <dl class="draft-record">
+            {% if draft_estimate.headline %}<div><dt>MLB draft</dt><dd>{{ draft_estimate.headline }}</dd></div>{% endif %}
+            {% if draft_estimate.bonus is not none %}<div><dt>Signing bonus</dt><dd>${{ '{:,}'.format(draft_estimate.bonus) }}</dd></div>{% endif %}
+            <div><dt>Minor-league record</dt><dd class="draft-stat-line">{{ draft_estimate.stats }}</dd></div>
+        </dl>
     </div>
 </article>

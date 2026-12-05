@@ -30,8 +30,11 @@
     {% endfor %}
     {% endif %}
 
+    {% if horizon == 'prospects' %}
+    {% include "partials/prospect_list_heading.html" %}
+    {% endif %}
     <div id="rank-toolbar" class="game-toolbar">
-        <h1>{{ {'dynasty':'Dynasty', 'prospects':'Prospects', 'redraft':'Redraft'}[horizon] }}</h1>
+        {% if horizon != 'prospects' %}<h1>{{ {'dynasty':'Dynasty', 'redraft':'Redraft'}[horizon] }}</h1>{% endif %}
         <button type="button" class="board-league"{% if dynasty_editor %} data-open-league="scoring" aria-haspopup="dialog" aria-controls="dynasty-league-editor"{% else %} aria-expanded="false" aria-controls="setup-panel" onclick="toggleSetup(this)"{% endif %}>{% include "partials/_board_league.html" %}</button>
         <fieldset class="board-positions" aria-label="Position">
             {% for pos in ['', 'C', '1B', '2B', '3B', 'SS', 'OF', 'DH', 'SP', 'RP'] %}
@@ -144,12 +147,11 @@
         <input type="hidden" name="preset" id="prospect-league-preset" value="{{ prospect_preset if prospect_rank_by == 'league' else '' }}">
         {% set format_label = prospect_valuation.label if prospect_valuation is defined else '5×5' %}
         <div id="toolbar-secondary" class="toolbar-secondary">
-            <label class="board-option">Sort <select id="board-sort" onchange="event.stopPropagation(); sortTable(this)"></select></label>
-            <label class="board-option"><span>Order</span>
-                <select id="prospect-preset" class="position-select" aria-label="Prospect board order"
+            <label class="board-option">Sort displayed rows <select id="board-sort" onchange="event.stopPropagation(); sortTable(this)"></select></label>
+            <label class="board-option"><span>Category fit</span>
+                <select id="prospect-preset" class="position-select" aria-label="Category fit preset"
                         onchange="prospectPresetChanged(this.value)">
-                    <option value="" {{ 'selected' if prospect_rank_by|default('default') == 'default' else '' }}>VC Scout rank</option>
-                    <option value="fantasy" {{ 'selected' if prospect_rank_by == 'fantasy' else '' }}>Dynasty Prospect Rank ({{ format_label }})</option>
+                    <option value="" {{ 'selected' if prospect_rank_by != 'league' else '' }}>Off</option>
                     <option value="custom" disabled hidden {{ 'selected' if (prospect_rank_by == 'league' or custom_cats_active) and not prospect_preset else '' }}>Custom categories</option>
                     <option value="ops_7x7" {{ 'selected' if prospect_rank_by == 'league' and prospect_preset == 'ops_7x7' else '' }}>League fit · 7×7 OPS</option>
                     <option value="roto_5x5" {{ 'selected' if prospect_rank_by == 'league' and prospect_preset == 'roto_5x5' else '' }}>League fit · standard 5×5</option>
@@ -193,9 +195,9 @@
                 <select name="format" aria-label="Prospect scoring format" id="prospect-value-format" onchange="event.stopPropagation(); changeProspectFormat(this)">
                     {% if prospect_valuation is defined %}
                     {% for key, label in prospect_valuation.formats.items() %}
-                    <option value="{{ key }}" {{ 'selected' if prospect_valuation.preset == key }}>{{ label }}</option>
+                    <option value="{{ key }}" {{ 'selected' if prospect_valuation.format == key }}>{{ label }}</option>
                     {% endfor %}
-                    <option value="custom" disabled hidden {{ 'selected' if not prospect_valuation.preset }}>Custom categories</option>
+                    <option value="custom" hidden {{ 'selected' if prospect_valuation.format == 'custom' }}>Custom categories</option>
                     {% else %}<option value="5x5">5×5</option>{% endif %}
                 </select>
             </label>
@@ -435,7 +437,7 @@ function syncBoardSort() {
     document.documentElement.style.setProperty('--non-name-width', table?.style.getPropertyValue('--non-name-width') || '');
     const select = document.getElementById('board-sort');
     if (!table || !select) return;
-    select.replaceChildren(new Option('Choose order', ''));
+    select.replaceChildren(new Option(table.classList.contains('prospect-board') ? 'List order' : 'Choose order', ''));
     const fields = new Map();
     table.querySelectorAll('th[data-sort-field]').forEach(th => fields.set(th.dataset.sortField, th.querySelector('button').textContent.trim()));
     table.querySelectorAll('.player-row [data-stat]').forEach(cell => fields.set('stat-' + cell.dataset.stat, cell.querySelector('small').textContent.trim()));
@@ -473,7 +475,10 @@ function sortTable(control) {
     const select = document.getElementById('board-sort');
     const th = control.closest('th');
     const field = th ? th.dataset.sortField : control.value.split(':')[1];
-    if (!field) return;
+    if (!field) {
+        if (table.classList.contains('prospect-board')) control.form.dispatchEvent(new Event('change', {bubbles: true}));
+        return;
+    }
     const nextAsc = th ? th.dataset.sort !== 'asc' : control.value.startsWith('asc:');
     table.querySelectorAll('th[aria-sort]').forEach(h => {
         delete h.dataset.sort;

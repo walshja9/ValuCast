@@ -57,11 +57,14 @@ TEAM_COLORS = {
 }
 
 
+TEAM_CODE_BY_ID = {TEAM_IDS[code]: code for code in TEAM_NAMES}
+
+
 def team_info(team):
-    code = str(team or "").strip().upper()
+    code = TEAM_CODE_BY_ID.get(team, "") if isinstance(team, int) else str(team or "").strip().upper()
     code = TEAM_ALIASES.get(code, code)
     code = {"CWS": "CHW", "OAK": "ATH", "WAS": "WSN", "AZ": "ARI"}.get(code, code)
-    return {"id": TEAM_IDS.get(code), "color": TEAM_COLORS.get(code, "#798596"),
+    return {"id": TEAM_IDS.get(code), "code": code, "color": TEAM_COLORS.get(code, "#798596"),
             "name": TEAM_NAMES.get(code, code)}
 
 
