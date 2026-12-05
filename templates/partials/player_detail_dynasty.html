@@ -87,6 +87,7 @@
         </div>
     </div>
 
+    {% include "partials/_dynasty_score_explanation.html" %}
     {% if row.dna %}<p class="dna-subtitle">{{ row.dna }}</p>{% endif %}
     {% if row.is_prospect %}{% include "partials/_prospect_notice.html" %}{% endif %}
     <div class="card-columns">

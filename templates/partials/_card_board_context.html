@@ -13,10 +13,10 @@
 {% if watch_key %}<button type="button" class="watch-toggle card-watch" data-watch-key="{{ watch_key }}" data-watch-name="{{ name }}" data-metric="watch_player" aria-pressed="false" hidden>Watch</button>{% endif %}
 {% endmacro %}
 
-{% macro neighbors(rows, query) %}
+{% macro neighbors(rows, query, heading='Nearest by value') %}
 {% if rows %}
 <section class="detail-section card-neighbors">
-    <h4>Nearest by value</h4>
+    <h4>{{ heading }}</h4>
     {% for neighbor in rows %}
     <a href="/player/{{ neighbor.id|urlencode }}?{{ query }}"><span>{{ neighbor.rank }}</span><span>{{ neighbor.name }}</span><strong>{{ '%.1f'|format(neighbor.value) if neighbor.value is number else '—' }}</strong></a>
     {% endfor %}

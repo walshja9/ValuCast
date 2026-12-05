@@ -15,17 +15,20 @@ def test_points_card_keeps_value_visible_and_only_offers_available_stats(stats):
     page = template.render(
         mode="points", request=SimpleNamespace(args={}, query_string=b""),
         player=dict(id="example", name="Sample Hitter", positions=["OF"], metadata={}, stats=stats),
-        result=dict(total_value=12.25), active_categories=[],
+        result=dict(total_value=12.25), redraft_score=76.25,
+        redraft_value_scale=(-3, 17), active_categories=[],
         offseason_hold_note=lambda player: None, category_applies=lambda result, cats: False,
     )
 
-    overview, separator, sections = page.partition('<details class="card-section">')
+    overview, separator, sections = page.partition('<summary>How we got this</summary>')
     assert separator and "Sample Hitter" in overview and "12.25" in overview
-    assert page.count("<details") == 1 and "<summary>How to read this card</summary>" in sections
+    assert '76.2/100' in overview and 'Raw season value · 12.25' in overview
+    assert '-3.00' in sections and '17.00' in sections
+    assert page.count("<details") == 2 and "<summary>How to read this card</summary>" in sections
     assert "Where the value comes from" not in overview
-    assert ("Projection and last season" in overview) == bool(stats)
+    assert ("Projection and last season" in page) == bool(stats)
     if stats:
-        assert '<td data-stat="HR">0</td>' in overview
+        assert '<td data-stat="HR">0</td>' in page
 
 
 @pytest.mark.parametrize("scoring, expected", [

@@ -1,5 +1,6 @@
 {% from "partials/_mlb_images.html" import headshot, team_logo with context %}
 {% from "partials/_stat_tint.html" import tint %}
+{% from "partials/_card_numbers.html" import redraft_scores %}
 {% set board = board_table() %}
 {% set dd = mode in ('dd_dynasty', 'prospects') %}
 {% set prospect = mode == 'prospects' %}
@@ -10,7 +11,7 @@
 {% set show_confidence = not dd or dd_schema_version == '1.1' %}
 {% set ncols = 10 + prospect|int + show_confidence|int + board.nstats + show_fit|int + show_now|int + show_league|int %}
 {# Fixed header widths in board.css, excluding Player and the production columns. #}
-{% set fixed_width = 480 + 142 * prospect|int + 52 * show_confidence|int + 56 * (show_fit|int + show_now|int + show_league|int) %}
+{% set fixed_width = 480 + 74 * (not dd)|int + 142 * prospect|int + 52 * show_confidence|int + 56 * (show_fit|int + show_now|int + show_league|int) %}
 {% set production_width = 540 if prospect else 72 * board.nstats %}
 {% macro prospect_summary(row) -%}
     {% set scout_rank = row.scouting_rank|default(none) -%}
@@ -34,7 +35,7 @@
         <th class="col-pos">Pos</th>
         {{ heading('team', 'Team') }}
         {{ heading('age', 'Age', note=('Age on the board date. MLB values use age on June 30, ' ~ (target_season if preseason else served_season) ~ '.') if dd else 'Age on the board date') }}
-        {{ heading('value', 'Value', 'dynasty-value' if dd else '', 'Dynasty value (' ~ format_label ~ ')' if prospect else 'Player value') }}
+        {{ heading('value', 'Value' if dd else 'Redraft score', 'dynasty-value' if dd else '', 'Dynasty value (' ~ format_label ~ ')' if prospect else 'Player value') }}
         {{ heading('dollar' if dd else 'dollars', '$', 'auction-value') }}
         {% if show_now %}
         {{ heading('now-dollar', 'Now $', 'auction-value',
@@ -68,7 +69,7 @@
         {% if item.divider %}
         <tr class="cutoff-row"><td colspan="{{ ncols }}">&asymp; replacement level in your league ({{ cutoff_rank }} {{ 'prospect slots' if prospect else 'rostered' }})</td></tr>
         {% endif %}
-            {% set width = item.value if dd else (100 * item.value / redraft_value_scale[1] if item.value is not none and redraft_value_scale and redraft_value_scale[1] > 0 else 0) %}
+        {% set width = item.value if dd else item.redraft_score %}
         <tr class="player-row{% if item.span %} tier-start{% endif %}" data-player-id="{{ row.id }}" data-tier="{{ item.tier or '' }}"{% if draft_estimate %} data-draft-estimate{% endif %}{% if item.value is not none %} style="--value-width:{{ [[width, 0]|max, 100]|min }}%"{% endif %}
             {% if prospect %}data-eta="{{ '' if draft_estimate else (row.eta_display or '') }}"{% endif %} data-original-index="{{ loop.index0 }}" data-dynasty-rank="{{ overall_rank or '' }}"
             {% if dd and not prospect %}data-z-scores="{{ ({} if draft_estimate else item.z) | tojson | forceescape }}"{% endif %} onclick="toggleDetail(this.dataset.playerId, this)">
@@ -95,7 +96,11 @@
             <td class="col-pos"><span class="position-pill">{{ row.positions|first|default('—', true) }}<sub>{{ position_rank or '' }}</sub></span> {{ row.positions[1:]|join(' ') }}</td>
             <td class="col-team">{% if item.team %}{{ team_logo(item.team) }} {{ item.team }}{% elif draft_club and draft_club.code %}<span title="Drafted by {{ draft_club.name }}">{{ team_logo(draft_club.code) }} {{ draft_club.code }} <small class="draft-club-label">Draft club</small></span>{% else %}—{% endif %}</td>
             <td class="col-age">{{ item.age if item.age is not none else '—' }}</td>
-            <td class="col-value val-pos">{% if item.value is not none %}{{ ('%.1f' if dd else '%.2f')|format(item.value) }}{% if mode == 'dd_dynasty' and active_preset and active_preset != '5x5' and row.value_is_league_tuned is defined and not row.value_is_league_tuned(active_preset) %}<sup class="val-untuned-mark" aria-label="baseline value">+</sup>{% endif %}{% else %}—{% endif %}</td>
+            {% if dd %}
+            <td class="col-value val-pos">{% if item.value is not none %}{{ '%.1f'|format(item.value) }}{% if mode == 'dd_dynasty' and active_preset and active_preset != '5x5' and row.value_is_league_tuned is defined and not row.value_is_league_tuned(active_preset) %}<sup class="val-untuned-mark" aria-label="baseline value">+</sup>{% endif %}{% else %}—{% endif %}</td>
+            {% else %}
+            <td class="col-value val-pos" data-sort-value="{{ item.value if item.value is not none else '' }}">{{ redraft_scores(item.redraft_score, item.value) if item.redraft_score is number else '—' }}</td>
+            {% endif %}
             <td class="{{ 'col-dollar' if dd else 'col-dollars' }}">{% if item.dollars is not none and (item.dollars > 0 or dd) %}${{ '%.0f'|format(item.dollars) }}{% else %}—{% endif %}</td>
             {% if show_now %}{% set nd = now_dollars.get(row.id) %}<td class="col-now-dollar">{{ ('$%.0f'|format(nd)) if nd is not none else '—' }}</td>{% endif %}
             {% if show_fit %}<td class="col-fit"><span class="fit-score">—</span></td>{% endif %}

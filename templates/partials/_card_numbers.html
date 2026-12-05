@@ -1,3 +1,8 @@
+{% macro redraft_scores(score, raw) -%}
+<span class="redraft-score-line"><small>Redraft score · </small><strong>{{ '%.1f'|format(score) }}/100</strong></span>
+<small class="redraft-raw">Raw season value · {{ '%.2f'|format(raw) }}</small>
+{%- endmacro %}
+
 {% macro projection_table(rows, pitching, heading='') %}
 {% set volume = 'IP' if pitching else 'PA' %}
 {% set defaults = ['K','QS','SV','HLD','ERA','WHIP','K_BB'] if pitching else ['HR','R','RBI','SB','AVG','OBP','SLG','OPS'] %}

@@ -74,8 +74,12 @@ def test_canonical_consumer_values_once_cold_and_reuses_filtered_full_board(
     assert target.id not in {row.player.id for row in ctx["results"]}
     assert ctx["canonical_results"][-1].player.id == target.id
     assert result is ctx["canonical_results"][-1]
-    if consumer == "card":
+    if consumer in ("detail", "card"):
         assert served["redraft_value_scale"] is ctx["redraft_value_scale"]
+    if consumer == "detail":
+        assert served["redraft_score"] == app_module._redraft_scaled_value(
+            result.total_value, ctx["redraft_value_scale"]
+        )
 
     valuation.reset_mock()
     args["position"] = "OF"
@@ -105,3 +109,27 @@ def test_search_extra_stays_below_floor_for_canonical_consumers(
     assert valuation.call_count == 1
     assert len(ctx["canonical_results"]) == 201
     assert all(row.player.id != below_floor.id for row in ctx["canonical_results"])
+
+
+def test_filtered_board_and_both_cards_show_the_same_score_and_raw_value(synthetic_board, monkeypatch):
+    from flask import render_template
+
+    target, _, _ = synthetic_board
+    monkeypatch.setattr(app_module, "render_template", render_template)
+    args = {"mode": "categories", "cats": "HR", "pcats": "K", "position": "OF", "search": target.name}
+    ctx = app_module._build_context(MultiDict(args))
+    result = ctx["results"][0]
+    assert result.player.id == target.id and result.total_value < 0
+    expected = app_module._redraft_scaled_value(result.total_value, ctx["redraft_value_scale"])
+    client = app_module.app.test_client()
+    card = f"/player/{target.id}"
+    for path, headers in [("/redraft", {}), (card, {}), (card, {"HX-Request": "true"})]:
+        response = client.get(path, query_string=args, headers=headers)
+        assert response.status_code == 200
+        html = response.get_data(as_text=True)
+        assert f"<strong>{expected:.1f}/100</strong>" in html
+        assert f"Raw season value · {result.total_value:.2f}" in html
+        if path == "/redraft":
+            assert f'data-sort-value="{result.total_value}"' in html
+        else:
+            assert "<summary>How we got this</summary>" in html

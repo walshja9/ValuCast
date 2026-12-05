@@ -1511,6 +1511,8 @@ def board_table(ctx):
             row["overall"] = published.get("overall")
             if value is None:
                 row["dollars"] = None
+        elif not dd:
+            row["redraft_score"] = _redraft_scaled_value(value, ctx["redraft_value_scale"])
         rows.append(row)
         if len(rows) == 1 or divider or tier != rows[-2]["tier"]:
             group_start = len(rows) - 1
@@ -3605,6 +3607,35 @@ def _draft_estimate_card(row, valuation=None):
     }
 
 
+def _dynasty_score_explanation(row, preset, score):
+    """Only explain a published score with the matching player's and format's inputs."""
+    data = getattr(row, "context", None) or {}
+    if type(score) not in (float, int) or not math.isfinite(score):
+        return None
+    if not row.is_prospect:
+        chain = (data.get("components") or {}).get("chain")
+        if preset == "5x5" and isinstance(chain, dict) and chain:
+            return {"source": "mlb_dynasty", "score": score, "chain": chain}
+        return None
+    curve = data.get("prospect_curve")
+    if not preset or not isinstance(curve, dict) or curve.get("method") != "v10_1_prospect_rank_curve":
+        return None
+    curve_scores = curve.get("curve_value_by_preset")
+    if not isinstance(curve_scores, dict) or curve.get("role") not in ("hitter", "pitcher"):
+        return None
+    curve_score = curve_scores.get(preset)
+    if getattr(row, "is_draft_slot_only", False):
+        pick = (row.prospect_components.get("slot_start") or {}).get("pick")
+        if not pick or not row.draft_estimate_rank or curve_score != score or curve.get("rank") != row.draft_estimate_rank:
+            return None
+        source = "draft"
+    else:
+        source = row.fantasy_rank_source(preset, score)
+        if source is None:
+            return None
+    return {"source": source, "score": score, "curve": curve, "curve_score": curve_score}
+
+
 def _draft_estimate_png(row, info):
     from PIL import Image, ImageDraw
 
@@ -4467,18 +4498,15 @@ def _card_value_fields(mode, row, context):
         )
         result = context.get("dyn_result")
         ranks = context.get("overall_ranks") or {}
-        value_notes = ["0-100 redraft scale"]
-        if dynasty_row is not None:
-            value_notes.extend(_dynasty_confidence_lines(dynasty_row))
+        raw_value = getattr(result, "total_value", None)
+        value_notes = _dynasty_confidence_lines(dynasty_row, include_range=False)
         momentum_label = _value_momentum_label(dynasty_row) if dynasty_row is not None else ""
         return {
             "headline": "REDRAFT VALUE CARD",
             "subtitle": subtitle,
             "meta": meta,
-            "value": _redraft_scaled_value(
-                getattr(result, "total_value", None),
-                context.get("redraft_value_scale"),
-            ),
+            "value": _redraft_scaled_value(raw_value, context.get("redraft_value_scale")),
+            "raw_value": raw_value,
             "rank": ranks.get(row.id),
             "momentum_label": momentum_label,
             "value_notes": value_notes,
@@ -4538,33 +4566,35 @@ def _player_value_card_png(row, context, mode):
 
     _graphic_glass_panel(img, draw, (48, 218, 1032, 410), radius=12)
     name_font = _graphic_font(48, bold=True)
-    draw.text((74, 250), _graphic_fit_text(draw, row.name, name_font, 610), fill=text, font=name_font)
+    name_width = _graphic_text_width(draw, row.name, name_font)
+    if name_width > 480:
+        name_font = _graphic_font(max(20, int(48 * 480 / name_width)), bold=True)
+    draw.text((74, 250), _graphic_fit_text(draw, row.name, name_font, 480), fill=text, font=name_font)
     meta = fields["meta"]
-    draw.text((76, 314), _graphic_fit_text(draw, meta, _graphic_font(22, mono=True), 610), fill=muted, font=_graphic_font(22, mono=True))
-    if items:
-        draw.text((76, 350), "vs MLB Statcast", fill=muted, font=_graphic_font(18, mono=True))
-
-    draw.rounded_rectangle((760, 244, 1002, 402), radius=8, fill=_GRAPHIC_PALETTE["card_2"], outline=_GRAPHIC_PALETTE["border"], width=1)
-    draw.text((780, 262), "VALUCAST VALUE", fill=muted, font=_graphic_font(13, bold=True))
-    value = fields["value"]
-    value_text = f"{float(value):.1f}" if isinstance(value, (int, float)) else "-"
-    draw.text((780, 282), value_text, fill=green, font=_graphic_font(38, bold=True, mono=True))
+    draw.text((76, 314), _graphic_fit_text(draw, meta, _graphic_font(22, mono=True), 480), fill=muted, font=_graphic_font(22, mono=True))
     rank = fields["rank"]
-    rank_text = f"#{rank}" if rank is not None else "#-"
-    draw.text((900, 294), rank_text, fill=muted, font=_graphic_font(18, bold=True, mono=True))
+    rank_line = f"#{rank} overall" if rank is not None else ""
+    if items:
+        rank_line = " · ".join(filter(None, (rank_line, "vs MLB Statcast")))
+    draw.text((76, 350), rank_line, fill=muted, font=_graphic_font(20, bold=True))
+
+    draw.rounded_rectangle((570, 244, 1002, 402), radius=8, fill=card_2, outline=border, width=1)
+    value = fields["value"]
+    raw_value = fields["raw_value"]
+    score_text = f"{value:.1f}/100" if value is not None else "—"
+    raw_text = f"{raw_value:.2f}" if raw_value is not None else "—"
+    draw.text((590, 254), f"Redraft score · {score_text}", fill=green, font=_graphic_font(31, bold=True))
+    draw.text((590, 298), f"Raw season value · {raw_text}", fill=text, font=_graphic_font(28))
     momentum_label = fields.get("momentum_label") or ""
-    note_y = 334
     if momentum_label:
         chip_font = _graphic_font(13, bold=True, mono=True)
         chip_text = _graphic_fit_text(draw, momentum_label, chip_font, 176)
         chip_w = min(198, _graphic_text_width(draw, chip_text, chip_font) + 22)
         accent = bar_low if momentum_label.startswith("DOWN") else green if momentum_label.startswith("UP") else muted
-        draw.rounded_rectangle((780, 324, 780 + chip_w, 348), radius=7, fill=_GRAPHIC_PALETTE["card_2"], outline=_GRAPHIC_PALETTE["border"], width=1)
-        draw.text((791, 329), chip_text, fill=accent, font=chip_font)
-        note_y = 356
-    value_notes = fields["value_notes"]
-    for idx, note in enumerate(value_notes[:2]):
-        draw.text((780, note_y + idx * 20), _graphic_fit_text(draw, note, _graphic_font(15, bold=True), 198), fill=muted, font=_graphic_font(15, bold=True))
+        draw.rounded_rectangle((590, 348, 590 + chip_w, 372), radius=7, fill=card_2, outline=border, width=1)
+        draw.text((601, 353), chip_text, fill=accent, font=chip_font)
+    for note in fields["value_notes"]:
+        draw.text((796, 350), _graphic_fit_text(draw, note, _graphic_font(17), 188), fill=muted, font=_graphic_font(17))
 
     y = 542
     if items:
@@ -9284,13 +9314,31 @@ def player_detail(player_id):
         )
         if context is None:
             abort(404)
+        row = context["row"]
         if "draft_estimate" in context:
-            return _render_player_detail("partials/player_detail_slot_only.html", mode, context["row"].name, context)
+            valuation = context["prospect_valuation"]
+            preset = valuation["preset"]
+            score = valuation["rows"].get(player_id, {}).get("value")
+            context["score_explanation"] = _dynasty_score_explanation(row, preset, score)
+            if context["score_explanation"]:
+                settings = parse_league_settings(request.args)
+                context["card_league_settings"] = settings
+                bids, _ = _dynasty_metadata(settings, preset=None if preset == "5x5" else preset)
+                context["card_dollars"] = bids.get(player_id)
+            return _render_player_detail("partials/player_detail_slot_only.html", mode, row.name, context)
         board = _build_dynasty_context(request.args, full_export=True)
         if mode == "prospects":
             _apply_prospect_board_context(board, request.args)
         context.update(_card_board_metadata(board, player_id))
-        row = context["row"]
+        context["card_league_settings"] = board.get("league_settings")
+        if row.is_prospect:
+            context["score_explanation"] = _dynasty_score_explanation(
+                row, context.get("card_prospect_format"), context.get("card_format_prospect_value"),
+            )
+        else:
+            context["score_explanation"] = _dynasty_score_explanation(
+                row, context.get("active_preset") or _prospect_value_format(request.args), context.get("headline_value"),
+            )
         preset = board["prospect_valuation"]["preset"] if mode == "prospects" else context["active_preset"]
         history = chart_value_history(row, preset) or ()
         value = (board["prospect_valuation"]["rows"].get(player_id, {}).get("value")
@@ -9338,6 +9386,8 @@ def player_detail(player_id):
 
     return _render_player_detail("partials/player_detail.html", mode, player_proj.name, {
         "player": player_proj, "result": result, "active_categories": ctx["active_categories"],
+        "redraft_value_scale": ctx["redraft_value_scale"],
+        "redraft_score": _redraft_scaled_value(result.total_value, ctx["redraft_value_scale"]) if result else None,
         "projection_format": {"cats": ctx["cats"], "pcats": ctx["pcats"]} if mode != "points" else None,
         "projection_split": projection_split, "actual_split": actual_split, "ros_split": ros_split,
         "card_age": player_proj.metadata.get("age") or getattr(row, "age", None),
