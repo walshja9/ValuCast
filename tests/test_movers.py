@@ -65,9 +65,10 @@ def test_build_movers_board_uses_rank_v1_score_and_native_policy():
         ],
     }
     history = [
-        {"date": _d(0), "board": [_rank_row(2, "Epoch Jump", 12, 42.0)]},
+        {"date": _d(0), "rank_version": "rank-v1-test", "board": [_rank_row(2, "Epoch Jump", 12, 42.0)]},
         {
             "date": _d(6),
+            "rank_version": "rank-v1-test",
             "board": [
                 _rank_row(1, "Clean Riser", 18, 45.0),
                 _rank_row(2, "Epoch Jump", 13, 60.0),
@@ -221,7 +222,7 @@ def test_default_board_reaches_the_epoch_not_the_14d_momentum_cap():
     from prospects.movers import build_movers_board
 
     # 7/7 bug: the page's "All" view spanned 14 days while the 21d/30d presets
-    # spanned 15 — the default board inherited the buys 14d momentum cap
+    # spanned 15 â€” the default board inherited the buys 14d momentum cap
     # instead of walking back to the scoring epoch, so "All" was the SHORTEST
     # window on the page. A slow 16-day climb (small daily steps, inside the
     # gap guard) must be measured in full on the default board.

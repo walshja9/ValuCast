@@ -9,6 +9,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from prospects.buy_history_hold import valid_score_transition
+
 MONITOR_PATH = ROOT / "data" / "models" / "valucast_prospect_buys_monitor.json"
 
 
@@ -58,10 +60,13 @@ def validate_buys_monitor(path: Path = MONITOR_PATH) -> tuple[dict | None, list[
         problems.append("monitoring must be an object")
     else:
         baseline = monitoring.get("verified_draft_history_hold")
+        generated = (payload.get("input_artifacts") or {}).get("buy_generated_at")
+        draft_hold = baseline and baseline == str(generated)[:10] and monitoring.get("next_action") == "await_second_draft_ranking_date"
+        score_hold = (valid_score_transition(monitoring.get("verified_score_method_hold"), generated)
+                      and monitoring.get("next_action") == "await_second_score_method_date")
         waiting = bool(
-            baseline and baseline == str((payload.get("input_artifacts") or {}).get("buy_generated_at"))[:10]
+            (draft_hold or score_hold)
             and payload.get("status") == "collecting" and (payload.get("validation") or {}).get("blockers") == []
-            and monitoring.get("next_action") == "await_second_draft_ranking_date"
             and monitoring.get("feeds_live_buys") is False and monitoring.get("ready_for_live_consumers") is False
         )
         if not waiting and monitoring.get("feeds_live_buys") is not True:

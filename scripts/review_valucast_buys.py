@@ -20,6 +20,7 @@ sys.path.insert(0, str(ROOT))
 from web import buy_score  # noqa: E402
 from web.valucast_buy_store import ValuCastBuyStore  # noqa: E402
 from prospects.buys import REVIEW_HISTORY_BLOCKER  # noqa: E402
+from prospects.buy_history_hold import valid_score_transition  # noqa: E402
 
 VALUCAST_BUYS_PATH = ROOT / "data" / "models" / "valucast_prospect_buys.json"
 OUTPUT_PATH = ROOT / "data" / "models" / "valucast_prospect_buys_review.json"
@@ -75,9 +76,11 @@ def build_review(
 
     approval_recorded = manual_approval or prior_approval
     draft_baseline = validation.get("draft_slot_baseline_date")
+    transition = validation.get("score_method_transition")
     neutral_momentum_launch = (
         history_limited_rate > MAX_HISTORY_LIMITED_RATE
         and not validation.get("requires_draft_method_history")
+        and not validation.get("requires_score_method_history")
         and (
             neutral_momentum_approval
             or (manual_approval and not prior_approval)
@@ -105,6 +108,7 @@ def build_review(
             "manual_approval_required_for_candidate_ready": True,
             "manual_approval_recorded": approval_recorded,
             **({"draft_slot_baseline_date": draft_baseline} if draft_baseline else {}),
+            **({"score_method_transition": transition} if valid_score_transition(transition, generated_at) else {}),
             "prior_approval_reused": prior_approval and not manual_approval,
             "dd_overlap_required_for_candidate_ready": False,
             "history_launch_approved": neutral_momentum_launch,
@@ -172,7 +176,8 @@ def _load_prior_approval(path: Path = OUTPUT_PATH) -> tuple[bool, bool]:
         source_policy.get("manual_approval_recorded") is True
         and (payload.get("review_status") == "candidate_ready" or (
             payload.get("review_status") == "blocked"
-            and source_policy.get("draft_slot_baseline_date") == str(payload.get("generated_at"))[:10]
+            and (source_policy.get("draft_slot_baseline_date") == str(payload.get("generated_at"))[:10]
+                 or valid_score_transition(source_policy.get("score_method_transition"), payload.get("generated_at")))
             and payload.get("blockers") == [REVIEW_HISTORY_BLOCKER]
         ))
     )
