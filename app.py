@@ -690,12 +690,6 @@ pitch_discipline_store = PitchDisciplineStore()
 # measures it. Observe-only; missing artifact -> no AAA-Statcast section.
 aaa_statcast_store = AaaStatcastStore()
 
-# Committed ValuCast rank-history snapshot (dated rank archive rolled per player).
-# DISPLAY-ONLY card context: ranks are relative and epoch-robust (survive score
-# re-baselines), so the trend proves early calls even after a re-baseline. Missing
-# artifact -> no rank-trend section. NEVER a value/rank/buy/AOTC input.
-rank_history_store = RankHistoryStore()
-
 # Committed FanGraphs FV + tool-grade snapshot (The Board) for player cards.
 # Display-only scouting reference; never feeds rank/value/score (independence).
 
@@ -1100,6 +1094,10 @@ def _value_momentum_label(row, *, for_chart=False, preset=None) -> str:
 
 dd_store, dynasty_data_source = _select_dynasty_store(public_snapshot_store)
 prospect_pool = prospect_percentiles.build_pool(dd_store.get_all()) if dd_store.is_available else {}
+rank_history_store = RankHistoryStore(withheld_ids=(
+    row.mlbam_id for row in dd_store.get_all()
+    if (getattr(row, "context", None) or {}).get("stale_scout_sample_season")
+))
 
 _DYNASTY_SNAPSHOT_IDENTITY_INDEX_CACHE = {}
 
@@ -1716,6 +1714,8 @@ def _prospect_rows(position=None, search=None, row_filter=None, limit=200, *, sc
                    valuation=None):
     """Sort before choosing each asset's best role and applying the display limit."""
     rows = dd_store.filter(pool="prospect", position=position, search=search)
+    if scouting:
+        rows = [row for row in rows if not (getattr(row, "context", None) or {}).get("stale_scout_sample_season")]
     if row_filter is not None:
         rows = [row for row in rows if row_filter(row)]
 
@@ -3626,7 +3626,7 @@ def _dynasty_score_explanation(row, preset, score):
     curve_score = curve_scores.get(preset)
     if getattr(row, "is_draft_slot_only", False):
         pick = (row.prospect_components.get("slot_start") or {}).get("pick")
-        if not pick or not row.draft_estimate_rank or curve_score != score or curve.get("rank") != row.draft_estimate_rank:
+        if not pick or not row.draft_estimate_rank or curve_score != score or curve.get("rank") != data.get("draft_slot_rank", row.draft_estimate_rank):
             return None
         source = "draft"
     else:
@@ -9102,6 +9102,8 @@ def _build_dynasty_player_detail_context(player_id, args, *, prospect_score_mode
             )
         if not isinstance(profile_stat_context, dict):
             profile_stat_context = {}
+        if profile_stat_context.get("stale_scout_sample_season") or "scout_list_rank" in profile_stat_context:
+            profile_stat_context = {**profile_stat_context, "prospect_model_rank": dd_row.scouting_rank}
         identity = _prospect_player_card_read(dd_row, stat_percentiles, profile_stat_context)
         # Measured shape comps (display-only artifact; absent players/artifact
         # simply render no section).

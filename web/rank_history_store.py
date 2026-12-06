@@ -18,6 +18,7 @@ NEVER a value/rank/buy/AOTC input -- card context only.
 from __future__ import annotations
 
 import json
+from collections.abc import Iterable
 from datetime import date
 from pathlib import Path
 
@@ -52,8 +53,10 @@ def _fmt_date(iso: str) -> str:
 class RankHistoryStore:
     """Lazy, fail-soft reader of the committed prospect rank-history artifact."""
 
-    def __init__(self, path: str | Path = _DEFAULT_PATH) -> None:
+    def __init__(self, path: str | Path = _DEFAULT_PATH, *, withheld_ids: Iterable[int | str] = ()) -> None:
         self._path = Path(path)
+        # An archived rank cannot be called "now" when the current Scout board withholds it.
+        self._withheld_ids = frozenset(map(str, withheld_ids))
         self._loaded = False
         self._players: dict[str, dict] = {}
         self._generated_at: str | None = None
@@ -132,7 +135,7 @@ class RankHistoryStore:
 
     # --- internals ---------------------------------------------------------
     def _lookup(self, mlbam_id) -> dict | None:
-        if mlbam_id is None or str(mlbam_id).strip() == "":
+        if mlbam_id is None or str(mlbam_id).strip() == "" or str(mlbam_id) in self._withheld_ids:
             return None
         self._ensure_loaded()
         # Read the table AFTER load: _ensure_loaded reassigns _players, so a reference

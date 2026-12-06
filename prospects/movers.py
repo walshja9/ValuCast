@@ -10,6 +10,7 @@ from typing import Any
 
 from prospects.buys import PROSPECT_BUYS_EPOCH, _identity_key, comparable_rank_history
 from prospects.rank_v1 import ARTIFACT_PATH as RANK_V1_PATH
+from prospects.rank_v1 import published_scout_rank
 from web.buy_score import clean_tail
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -105,11 +106,11 @@ def _history_by_key(payloads: list[dict]) -> dict[tuple[str, str], dict[str, dic
             if not isinstance(row, dict):
                 continue
             key = _identity_key(row)
-            if row.get("score_source") == "draft_slot_only":
+            rank = _clean_int(published_scout_rank(row))
+            if rank is None:
                 history.pop(key, None)
                 continue
             score = _clean_float(row.get("score"))
-            rank = _clean_int(row.get("rank"))
             if key and score is not None:
                 history.setdefault(key, {})[archive_date] = {
                     "date": archive_date,
@@ -182,7 +183,7 @@ def _current_rows(rank_payload: dict) -> list[dict]:
         if not isinstance(row, dict) or row.get("score_source") == "draft_slot_only":
             continue
         key = _identity_key(row)
-        rank = _clean_int(row.get("rank"))
+        rank = _clean_int(published_scout_rank(row))
         score = _clean_float(row.get("score"))
         # No current-rank cap here (7/2): capping the CURRENT rank made the biggest
         # crash-outs structurally invisible on the cooling side — the same
@@ -265,7 +266,7 @@ def _movement_sides(
         points_by_date[current_date] = {
             "date": current_date,
             "score": _clean_float(row.get("score")),
-            "rank": _clean_int(row.get("rank")),
+            "rank": _clean_int(published_scout_rank(row)),
             "row": row,
         }
         points = sorted(points_by_date.values(), key=lambda item: item["date"])
@@ -332,7 +333,7 @@ def build_movers_board(
 ) -> dict:
     generated_at = generated_at or rank_payload.get("generated_at") or datetime.now(timezone.utc).isoformat()
     current_date = _date_part(generated_at) or datetime.now(timezone.utc).date().isoformat()
-    history_payloads = comparable_rank_history(rank_payload, history_payloads or [], current_date)
+    history_payloads = comparable_rank_history(rank_payload, history_payloads or [], current_date, scout_positions=True)
     history = _history_by_key(history_payloads)
     # The default board is the page's "All" view, so it must walk back to the
     # scoring epoch, not the buys 14d momentum horizon. Without an explicit

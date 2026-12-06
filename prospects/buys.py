@@ -197,7 +197,7 @@ def _history_by_key(history_payloads: list[dict]) -> dict[tuple[str, str], list[
     return history
 
 
-def comparable_rank_history(rank: dict, history: list[dict], current_date: str) -> list[dict]:
+def comparable_rank_history(rank: dict, history: list[dict], current_date: str, *, scout_positions: bool = False) -> list[dict]:
     """Keep the current uninterrupted method, including on a rollback."""
     current_rules = draft_ranking_rules(rank)
     if current_rules is None:
@@ -208,7 +208,8 @@ def comparable_rank_history(rank: dict, history: list[dict], current_date: str) 
         day = _date_part(payload.get("date") or payload.get("generated_at"))
         if not day or day > current_date:
             continue
-        if draft_ranking_rules(payload) == current_rules:
+        same_positions = not scout_positions or payload.get("scout_list_method") == rank.get("scout_list_method")
+        if same_positions and draft_ranking_rules(payload) == current_rules:
             matching.append((day, payload))
         else:
             last_change = max(last_change, day)

@@ -474,6 +474,25 @@ def test_v11_contract_accepts_lower_minors_and_expanded_factual_sources():
     assert len(selected["features"]) > len(selected["baseline_features"])
 
 
+def test_pitcher_fallback_carries_the_qualified_season_through_the_dynasty_layer():
+    from prospects.dynasty import build_layer
+
+    contract = _contract()
+    old = contract["current"]["pitchers"][0]
+    old["sample_season"] = 2024
+    contract["current"]["pitchers"].append({**old, "sample_season": 2026, "innings_pitched": 11.7})
+    universal = build_shadow_model(contract, now="2026-12-05T00:00:00+00:00")
+    for payload in (universal, build_layer(universal)):
+        pitcher = next(p for p in payload["profiles"] if p["role"] == "pitcher")
+        assert pitcher["sample_season"] == 2024
+        assert pitcher["sample"] == 42
+
+    # Exactly 15 IP in the current season clears the existing eligibility rule.
+    contract["current"]["pitchers"][-1]["innings_pitched"] = 15
+    selected = _select_current_records(contract["current"], "pitcher")
+    assert [(p["sample_season"], p["innings_pitched"]) for p in selected] == [(2026, 15)]
+
+
 def test_current_record_selection_prefers_promoted_level_over_larger_old_stint():
     current = {
         "hitters": [
