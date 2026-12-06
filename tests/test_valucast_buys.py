@@ -1,8 +1,11 @@
 """Tests for ValuCast-owned prospect buy signals."""
 import json
+import shutil
 from copy import deepcopy
 from datetime import date, timedelta
 from types import SimpleNamespace
+
+import pytest
 
 from prospects.buys import (
     PROSPECT_BUYS_EPOCH_DATE,
@@ -160,6 +163,104 @@ def test_archived_score_method_survives_list_changes_and_rejects_unknowns(tmp_pa
     assert not comparable_rank_history(old, [missing_version], _d(3))
     unknown = {**scored, "prospect_score_method": ""}
     assert not comparable_rank_history(unknown, [unknown], _d(3))
+
+
+@pytest.mark.parametrize(("old_method", "new_method"), [
+    ({}, {"scout_list_method": "current_scout_positions_v2"}),
+    ({"scout_list_method": "current_scout_positions_v1"}, {"scout_list_method": "current_scout_positions_v2"}),
+    ({"scout_list_method": "current_scout_positions_v2"},
+     {"prospect_score_method": "verified_pitcher_history_counts_v1", "rank_version": "0.2.12"}),
+])
+def test_daily_publication_persists_first_score_method_date_and_resumes_buys(tmp_path, old_method, new_method):
+    from prospects.buys_monitor import build_buys_monitor
+    from prospects.rank_v1 import archive_rank
+    from quality.valucast_governor import _buy_promotion_check
+    from scripts.review_valucast_buys import _load_prior_approval
+    from scripts.validate_valucast_buys_monitor import validate_buys_monitor
+    from scripts.validate_valucast_quality_governor import validate_governor
+
+    rows = [_row(i, f"Player {i}", i, 60) for i in range(1, 51)]
+    base = dict(_rank_payload(rows), rank_version="0.2.10", candidate_count=len(rows), validation={})
+    published = tmp_path / "published"
+    published.mkdir()
+    approval = published / "review"
+    approval.write_text(json.dumps({"review_status": "candidate_ready", "source_policy": {"manual_approval_recorded": True}}))
+    archive_rank({**base, **old_method, "generated_at": _d(0)}, _d(0), published / "ranks")
+    statuses = []
+    for i in (1, 2):
+        stage = tmp_path / f"attempt-{i}"
+        shutil.copytree(published, stage)
+        current = {**base, **new_method, "generated_at": _d(i) + "T12:00:00Z"}
+        archive_rank(current, _d(i), stage / "ranks")
+        history = [json.loads(p.read_text()) for p in (stage / "ranks").glob("*.json")]
+        roster = _mlb_roster_status()
+        raw = build_buy_signals(current, history, mlb_roster_status=roster)
+        prior, neutral = _load_prior_approval(stage / "review")
+        review = build_review([], raw["board"][:40], SimpleNamespace(validation=raw["validation"]),
+                              prior_approval=prior, neutral_momentum_approval=neutral, generated_at=current["generated_at"])
+        buys = build_buy_signals(current, history, review, mlb_roster_status=roster)
+        check = _buy_promotion_check(buys, review, True)
+        active = buys["promotion"]["feeds_live_buys"]
+        governor = {"artifact":"valucast_quality_governor", "governor_version":"1", "status":"candidate_ready",
+                    "generated_at":current["generated_at"], "checks":[check, {"id":"prospect_draft_estimate_evidence", "status":"passed"}],
+                    "ready_for_buys_promotion":active, "surface_readiness":{"dynasty":True, "prospects":True, "buys":active, "movers":True}}
+        gov_file, monitor_file = stage / "governor", stage / "monitor"
+        gov_file.write_text(json.dumps(governor))
+        monitor_file.write_text(json.dumps(build_buys_monitor(buys, {"status":"collecting"})))
+        valid = not validate_governor(gov_file)[1] and not validate_buys_monitor(monitor_file)[1]
+        statuses.append((valid, active, buys["validation"]["history_limited_count"]))
+        if valid:  # The real workflow persists dated files only after its validators succeed.
+            (stage / "review").write_text(json.dumps(review))
+            shutil.copytree(stage, published, dirs_exist_ok=True)
+    assert statuses == [(True, False, 50), (True, True, 0)]
+
+
+def test_score_method_hold_rejects_ambiguous_history_and_unrelated_failures(tmp_path):
+    from prospects.buys_monitor import build_buys_monitor
+    from quality.valucast_governor import _buy_promotion_check
+    from scripts.validate_valucast_quality_governor import validate_governor
+
+    rows = [_row(i, f"Player {i}", i, 60) for i in range(1, 51)]
+    base = _rank_payload(rows)
+    old = {**base, "date": _d(0), "generated_at": _d(0), "scout_list_method": "positions_before"}
+    current = {**base, "date": _d(1), "scout_list_method": "positions_after"}
+
+    def check(history, *, manual=True, roster_ready=True):
+        roster = _mlb_roster_status(ready=roster_ready)
+        raw = build_buy_signals(current, history, mlb_roster_status=roster)
+        review = build_review([], raw["board"][:40], SimpleNamespace(validation=raw["validation"]),
+                              manual_approval=manual, neutral_momentum_approval=True, generated_at=current["generated_at"])
+        return build_buy_signals(current, history, review, mlb_roster_status=roster), review
+
+    for histories in ([old], [current], [old, old, current], [old, {**current, "board": rows[:-1]}],
+                      [old, {**current, "generated_at": _d(0)}], [{**old, "scout_list_method": ""}, current],
+                      [{**old, "rank_version": None}, current], [{**old, "board": []}, current],
+                      [{**old, "scout_list_method": "positions_after", "rank_version": "other"}, current]):
+        buys, review = check(histories)
+        assert not buys["promotion"]["feeds_live_buys"]
+        assert "verified_score_method_hold" not in _buy_promotion_check(buys, review, True)["metrics"]
+    for opts in ({"manual": False}, {"roster_ready": False}):
+        buys, review = check([old, current], **opts)
+        assert "verified_score_method_hold" not in _buy_promotion_check(buys, review, True)["metrics"]
+    buys, review = check([old, current])
+    passing = _buy_promotion_check(buys, review, True)
+    assert "verified_score_method_hold" in passing["metrics"]
+    assert "verified_score_method_hold" not in _buy_promotion_check(buys, review, False)["metrics"]
+    corrupt = deepcopy(review)
+    corrupt["source_policy"]["score_method_transition"]["current"]["rank_version"] = "wrong"
+    assert "verified_score_method_hold" not in _buy_promotion_check(buys, corrupt, True)["metrics"]
+    assert "verified_score_method_hold" not in _buy_promotion_check(buys, {**review, "blockers":["unrelated"]}, True)["metrics"]
+    bad = deepcopy(buys)
+    bad["validation"]["blockers"].append("unrelated")
+    assert build_buys_monitor(bad, {})["status"] == "blocked"
+    assert "verified_score_method_hold" not in _buy_promotion_check(bad, review, True)["metrics"]
+    path = tmp_path / "governor"
+    governor = {"artifact": "valucast_quality_governor", "governor_version": "1", "status": "candidate_ready",
+                "generated_at": current["generated_at"], "checks": [passing, {"id": "prospect_draft_estimate_evidence", "status": "passed"},
+                {"id": "unrelated", "status": "blocked"}], "ready_for_buys_promotion": False,
+                "surface_readiness": {"dynasty": True, "prospects": True, "movers": True, "buys": False}}
+    path.write_text(json.dumps(governor))
+    assert validate_governor(path)[1]
 
 
 def test_draft_release_waits_for_real_history_and_allows_only_this_daily_hold(tmp_path):

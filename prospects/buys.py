@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from prospects.buy_history_hold import BUY_HISTORY_BLOCKER, BUY_REVIEW_BLOCKER, REVIEW_HISTORY_BLOCKER, valid_score_transition
 from mlb.roster_status import (
     ARTIFACT_PATH as MLB_ROSTER_STATUS_PATH,
     active_roster_lookup,
@@ -51,9 +52,6 @@ PROSPECT_BUYS_EPOCH_DATE = "-".join(PROSPECT_BUYS_EPOCH.split("-")[:3])
 SIGNAL_RELEASE = "valucast_prospect_buys_v1"
 LOCKED_RELEASE_STATUS = "locked"
 MAX_HISTORY_LIMITED_RATE = 0.50
-BUY_HISTORY_BLOCKER = "ValuCast Buy momentum is launch-limited until review approves neutral-momentum launch or more dated history accumulates."
-BUY_REVIEW_BLOCKER = "ValuCast Buy review has not approved changing the public /buys source."
-REVIEW_HISTORY_BLOCKER = "ValuCast Buy momentum is history-limited until review approves neutral-momentum launch or more dated ValuCast score archives accumulate."
 PROMOTION_BOARD_SIZE = 40
 FEATURED_MIN_BOARDS = 3
 CONSENSUS_RANK_CAP = 600
@@ -351,6 +349,31 @@ def _draft_baseline_date(rank, all_history, comparable, today):
     return today if all(draft_ranking_rules(h) == {} for day, h in previous if day == last_day) else None
 
 
+def _score_transition(rank, all_history, comparable, today):
+    """Attest a new method against the latest earlier published rank and today's dated archive."""
+    if len(comparable) != 1 or comparable[0].get("date") != today or not rank.get("board"):
+        return None
+    dated = {h.get("date") for h in all_history if isinstance(h.get("date"), str) and h["date"] < today}
+    if not dated:
+        return None
+    latest = max(dated)
+    prior = [h for h in all_history if h.get("date") == latest]
+    if (len(prior) != 1 or not prior[0].get("board") or _date_part(prior[0].get("generated_at")) != latest
+            or draft_ranking_rules(prior[0]) != draft_ranking_rules(rank)):
+        return None
+    receipt = {"previous_date": latest, "date": today}
+    for label, row in (("previous", prior[0]), ("current", rank)):
+        method = _score_method(row)
+        if method is None:
+            return None
+        version, field, value = method
+        receipt[label] = {"rank_version": version, **({field: value} if field else {})}
+    if valid_score_transition(receipt, today) and comparable[0].get("generated_at") == rank.get("generated_at"):
+        if comparable[0].get("board") == rank["board"]:
+            return receipt
+    return None
+
+
 def _review_ready(review: dict | None) -> bool:
     return (review or {}).get("review_status") in {"candidate_ready", "approved"}
 
@@ -447,7 +470,9 @@ def build_buy_signals(
     today = _date_part(generated_at) or ""
     history_payloads = comparable_rank_history(rank_payload, all_history, today)
     require_draft_history = _requires_draft_history(rank_payload)
+    require_score_history = "prospect_score_method" in rank_payload or "scout_list_method" in rank_payload
     baseline = _draft_baseline_date(rank_payload, all_history, history_payloads, today) if require_draft_history else None
+    transition = _score_transition(rank_payload, all_history, history_payloads, today)
     history = _history_by_key(history_payloads)
     active_mlb_ids = _active_mlb_roster_ids(mlb_roster_status)
     mlb_roster_validation = (mlb_roster_status or {}).get("validation") or {}
@@ -540,7 +565,7 @@ def build_buy_signals(
     )
     review_ready = _review_ready(promotion_review)
     history_ready = history_limited_rate <= MAX_HISTORY_LIMITED_RATE
-    history_launch_approved = not require_draft_history and _history_launch_approved(promotion_review)
+    history_launch_approved = not (require_draft_history or require_score_history) and _history_launch_approved(promotion_review)
     top_quality = _top_board_quality(board)
     active_mlb_roster_overlap_count = sum(
         1 for row in board if str(row.get("mlbam_id")) in active_mlb_ids
@@ -585,13 +610,13 @@ def build_buy_signals(
     release_contract = _release_contract(ready_for_live_consumers, generated_at)
     review = promotion_review or {}
     history_only_hold = (
-        baseline and blockers == [BUY_REVIEW_BLOCKER, BUY_HISTORY_BLOCKER]
+        (baseline or transition) and blockers == [BUY_REVIEW_BLOCKER, BUY_HISTORY_BLOCKER]
         and bool(board) and history_limited_count == len(board)
         and not duplicate_keys and not missing_identity_count and mlb_roster_status_ready
         and (review.get("source_policy") or {}).get("manual_approval_recorded") is True
         and (review.get("source_policy") or {}).get("history_launch_approved") is False
         and review.get("review_status") == "blocked" and review.get("blockers") == [REVIEW_HISTORY_BLOCKER]
-        and _date_part(review.get("generated_at")) == baseline
+        and _date_part(review.get("generated_at")) == today
     )
 
     return {
@@ -634,8 +659,12 @@ def build_buy_signals(
         "validation": {
             "ready_for_live_consumers": ready_for_live_consumers,
             **({"requires_draft_method_history": True} if require_draft_history else {}),
+            **({"requires_score_method_history": True} if require_score_history else {}),
             **({"draft_slot_baseline_date": baseline} if baseline else {}),
-            **({"verified_draft_history_hold": baseline} if history_only_hold else {}),
+            **({"verified_draft_history_hold": baseline} if baseline and history_only_hold else {}),
+            **({"score_method_transition": transition} if transition else {}),
+            **({"verified_score_method_hold": transition} if transition and history_only_hold
+               and transition == (review.get("source_policy") or {}).get("score_method_transition") else {}),
             "candidate_count": len(rank_payload.get("board") or []),
             "eligible_count": len(scored),
             "excluded_score_source_count": excluded_score_source_count,
