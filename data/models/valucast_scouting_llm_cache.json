@@ -18,7 +18,7 @@
     },
     "514888_hitter": {
       "hard_ok": true,
-      "hash": "a59c9f33efd9ada3d00d0a78e399b7ad",
+      "hash": "72b10174403c52ad17669866374ee312",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -28,23 +28,23 @@
         "hard_ok": true,
         "league_average_scaffold_problems": [],
         "level_attribution_problems": [],
-        "ok": true,
+        "ok": false,
         "pa_consistency_problems": [],
         "role_vocab_problems": [],
-        "style_problems": [],
+        "style_problems": [
+          "more than 1 em-dash"
+        ],
         "triple_slash_problems": [],
         "uncalibrated_projection_claims": [],
         "unsupported_numbers": []
       },
       "prompt": "31bce485da6cd11f",
-      "reused_against_updated_grounding": true,
-      "team": "HOU",
-      "text": "The Statcast profile is almost entirely bottom-of-the-barrel contact quality: 85.6 mph average exit velocity, a 31.3% hard-hit rate, an xwOBA of .271, all sitting in the lowest tier of qualified hitters. What keeps him from being a simple fade story is a 22.1% whiff rate that grades out near the middle of the league, meaning he's still making decent enough contact to put balls in play, just without doing much damage when he does. If it works, he's a .257/.317/.407 second-division regular across 575 PA, useful but not someone you're building around at second base. At 36, the whole profile hinges on that contact quality holding: if it erodes even slightly, there's no power ceiling to absorb it, and what's left is a bench piece keeping a roster spot warm.",
-      "valid": true
+      "text": "The Statcast profile is almost entirely bottom-of-the-barrel: an xwOBA of .271 at the 2nd percentile, an average exit velocity of 85.6 mph at the 5th percentile, and a 37.2% chase rate that sits at the 13th. What keeps him from being written off entirely is that the underlying contact quality is bad enough that his projection \u2014 .257/.317/.407 across 574 PA \u2014 is actually reading some positive regression into the actual outcomes, not the other way around. At 36, the sprint speed at least registers as average, so he isn't costing you a base, but this is a profile that is leaning heavily on track record and name rather than anything the batted-ball data is saying right now.",
+      "valid": false
     },
     "518692_hitter": {
       "hard_ok": true,
-      "hash": "b0c55bd627d06b8f1601ca3fcd021e83",
+      "hash": "80962541eee33c94980fd2d069f30e71",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -63,9 +63,7 @@
         "unsupported_numbers": []
       },
       "prompt": "31bce485da6cd11f",
-      "reused_against_updated_grounding": true,
-      "team": "LAD",
-      "text": "The xBA at .290 is the number that makes you stop \u2014 98th percentile, built on contact quality that his actual average consistently undershoots. The raw contact metrics sit around league average, nothing loud, but Freeman turns those batted balls into results at a rate almost nobody matches, which is what a .363 xwOBA at 37 years old actually says. His projected line of .275/.355/.443 across 587 PA is modest power for the position, and the whole profile hinges on whether he stays healthy enough to let that contact skill keep doing its work. If he does, he's a productive everyday first baseman; if the ankle or the age starts costing him games, the modest raw tools don't leave much margin.",
+      "text": "The xBA of .290 at the 98th percentile is the number that reframes this whole profile. Exit velocity sits right at the middle of the pack at 89.5 mph, barrel rate is unremarkable at 8.1%, and yet the expected batting average lands near the top of the league because Freeman finds the gaps with a contact quality and placement that raw power metrics don't fully capture. The .363 xwOBA says he's producing like a genuine offensive force, and the projection's .275/.355/.443 line is a reasonable translation of that skill set into what a 37-year-old first baseman with a 25.3 ft/s sprint speed actually delivers on the field. If the gap between his contact quality and his counting stats holds, he's a .290-ish hitter with enough walks and gap power to anchor a lineup; if the body starts to blunt the bat-to-ball precision that drives that xBA, the middling exit velocity has nowhere to hide.",
       "valid": true
     },
     "519242_pitcher": {
@@ -127,7 +125,7 @@
     },
     "529017_pitcher": {
       "hard_ok": true,
-      "hash": "ea0b33d2856b4654f277b6dd28769add",
+      "hash": "7d3a62571fa3e42b3ce8d18b9ee8e278",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -153,7 +151,7 @@
     },
     "543037_pitcher": {
       "hard_ok": true,
-      "hash": "3e4366024abcd4c8bea748cfe6fcd37b",
+      "hash": "1296e552bd92d28c29c95cde902272de",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -371,7 +369,7 @@
     },
     "571448_hitter": {
       "hard_ok": true,
-      "hash": "cab26b73686a90a0be01a1285f493207",
+      "hash": "6a2d6f080c0af7bdfff5c88cb2727e31",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -780,7 +778,7 @@
     },
     "601713_pitcher": {
       "hard_ok": true,
-      "hash": "2e009aeb4b1232cefd7e2e2b4051af39",
+      "hash": "6dfcc42fa9f2941f4605f5b3c7f6d1c2",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -799,6 +797,8 @@
         "unsupported_numbers": []
       },
       "prompt": "31bce485da6cd11f",
+      "reused_against_updated_grounding": true,
+      "team": "WSN",
       "text": "The fastball sitting at 94.0 mph puts him in the 43rd percentile, and that's the whole tension in this profile. With 145 projected strikeouts across 137.6 projected innings, he's missing bats at a rate that suggests velocity isn't the story, but it does set a ceiling on how long the deception holds. The 4.093 ERA and 1.229 WHIP projection reads as a back-end starter getting by on craft, which works until a lineup catches up to the stuff. That's the hinge: if the sequencing holds, Washington gets a useful rotation piece; if it frays, 94.0 mph doesn't leave much margin.",
       "valid": true
     },
@@ -973,7 +973,7 @@
     },
     "606466_hitter": {
       "hard_ok": true,
-      "hash": "e0068e3c2b17e2b81db6a2af07a4fb87",
+      "hash": "6a5d1fed3e5bd68f1bbdf05673ba5086",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -1025,7 +1025,7 @@
     },
     "607074_pitcher": {
       "hard_ok": true,
-      "hash": "7535d160f49cf8c806b46e973c60cc6c",
+      "hash": "110eea23e1dca14f8dc7e233f81a857c",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -1118,7 +1118,7 @@
     },
     "608070_hitter": {
       "hard_ok": true,
-      "hash": "80a4cd827095ead7bd67f8863d280adc",
+      "hash": "13e2d69792acf5dc0f15669a82c7d612",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -1137,9 +1137,7 @@
         "unsupported_numbers": []
       },
       "prompt": "31bce485da6cd11f",
-      "reused_against_updated_grounding": true,
-      "team": "CLE",
-      "text": "The Statcast contact profile is genuinely unusual: a 15.3% whiff rate paired with an 11.0% walk rate produces a plate-discipline foundation that most hitters his age can't sustain, but the power underpinnings have softened, with a 4.1% barrel rate and 88.6 mph average exit velocity that both sit well below league average. The xSLG of .391 and xwOBA of .325 say the same thing \u2014 the gap between his projection (.796 OPS, 22 home runs) and his peak seasons isn't a batted-ball illusion. What keeps him valuable at 34 is the full picture: a projected 30 steals at 28.0 ft/s sprint speed, elite contact avoidance, and a walk rate that keeps the .343 OBP honest. The profile holds as long as the legs do, because if the speed erodes, the power ceiling isn't there to compensate.",
+      "text": "The Statcast contact profile here is quietly contradictory: a 12.7% strikeout rate that ranks in the 93rd percentile sitting alongside a 4.1% barrel rate that ranks in the 16th. He makes contact at an elite level, he just doesn't punish the ball when he does \u2014 88.6 mph average exit velocity, a 38.8% hard-hit rate, and an xSLG of .391 that sits in the 43rd percentile tell you the raw power isn't what it once was. The projection (.264/.343/.453, 22 home runs, 31 stolen bases across 590 PA) is essentially betting that his discipline and speed sustain the profile where the exit velocity can't, and that's a reasonable bet as long as the sprint speed at 28.0 ft/s holds at 34. If the legs go, you're left with a contact-first third baseman whose xwOBA (.325, 53rd percentile) grades as a solid-average hitter and nothing more.",
       "valid": true
     },
     "608324_hitter": {
@@ -1168,7 +1166,7 @@
     },
     "608331_pitcher": {
       "hard_ok": true,
-      "hash": "262ce4456e9c6f2bea5f9ea873c8d11d",
+      "hash": "7705b05810ed9e01fe30731c072942f9",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -1338,7 +1336,7 @@
     },
     "621439_hitter": {
       "hard_ok": true,
-      "hash": "be5e21afbf0146df33cf3e0342eb1263",
+      "hash": "b48663959a6809a3d40df7680b84f9aa",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -1501,7 +1499,7 @@
     },
     "624133_pitcher": {
       "hard_ok": true,
-      "hash": "85c2c9c22d07da07fa39ef9d31f663ff",
+      "hash": "b905147ca1a97db35e9e005f73592b2f",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -2146,7 +2144,7 @@
     },
     "650333_hitter": {
       "hard_ok": true,
-      "hash": "6718b28f63ab12c7536cf60652857b81",
+      "hash": "3203bd9a5e7092eb432ca4969b316f9a",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -2391,7 +2389,7 @@
     },
     "656546_pitcher": {
       "hard_ok": true,
-      "hash": "655d817b5058b03a8b1f18ed0d4c4c70",
+      "hash": "36b4b19bb69fe2b7a8d05d0685a090e4",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -2410,6 +2408,8 @@
         "unsupported_numbers": []
       },
       "prompt": "31bce485da6cd11f",
+      "reused_against_updated_grounding": true,
+      "team": "MIN",
       "text": "The strikeout profile is about as loud as it gets: a 34.9% K% and 38.0% whiff rate that both sit near the ceiling of the league, built on a 37.6% chase rate that tells you hitters aren't just missing pitches in the zone, they're chasing him out of it. The problem has always been the walks, and 10.3% BB% is still a real problem, the one number keeping a truly elite profile from being a tidy one. His xERA sits at 3.35 and the projection carries that forward at a 3.472 ERA over 63.0 innings with 20 saves and 77 strikeouts, which is a useful, high-leverage reliever as long as the control doesn't crater in a bad stretch. If he ever tightens the zone discipline, this becomes a different conversation; if he doesn't, the strikeouts are good enough to absorb most of the damage.",
       "valid": true
     },
@@ -2847,7 +2847,7 @@
     },
     "661395_pitcher": {
       "hard_ok": true,
-      "hash": "b2a218f09545e763cc1abcbaa234bd24",
+      "hash": "58d0ee7da0137ddc4636aca59b2ced0f",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -3533,7 +3533,7 @@
     },
     "664854_pitcher": {
       "hard_ok": true,
-      "hash": "da6928d34b6591c2927bb85cb14a3d32",
+      "hash": "1657e21e599585faa15d0e1ec307c06f",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -3552,6 +3552,8 @@
         "unsupported_numbers": []
       },
       "prompt": "31bce485da6cd11f",
+      "reused_against_updated_grounding": true,
+      "team": "BAL",
       "text": "98.7 mph fastball, 97th percentile. That's the whole profile in one number, and everything else follows from it. Projecting 15 saves and a 3.476 ERA across 62.0 innings, Helsley arrives in Baltimore as exactly what his arm suggests: a late-inning weapon capable of closing games, with a WHIP of 1.253 keeping him shy of the elite-closer tier. The read hinges on whether the velo holds through a full season at 32, because a tick or two off that heater turns a closer into a setup man real fast.",
       "valid": true
     },
@@ -3651,7 +3653,7 @@
     },
     "665161_hitter": {
       "hard_ok": true,
-      "hash": "115ac79587d253ca8db279f8167a50dd",
+      "hash": "28f9f3ca807fd626735ae43848500cc7",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -4308,7 +4310,7 @@
     },
     "668715_hitter": {
       "hard_ok": true,
-      "hash": "ba40425f7de13b65aeae8c4173ae33f7",
+      "hash": "bf49ba19377f7ba31db322adb4b651d7",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -4327,9 +4329,7 @@
         "unsupported_numbers": []
       },
       "prompt": "31bce485da6cd11f",
-      "reused_against_updated_grounding": true,
-      "team": "CIN",
-      "text": "The xSLG of .452 is the number that matters here, sitting well above what the .409 projection SLG implies, and the 12.4% barrel rate is what makes it credible \u2014 he hits the ball hard when he squares it, he just doesn't square it often enough to push his hard-hit rate past 39.1%. That gap between a 76th-percentile xwOBA and a 45th-percentile xBA is the whole tension: he generates real damage on contact, but his batting average consistently underperforms the underlying quality because the contact mix isn't pure enough to translate. The 26.2% chase rate is quietly his best attribute, keeping his walk rate right at league average and his strikeout rate in an acceptable range, so the floor here is a functional corner bat who runs a little (28.5 ft/s, 80th percentile) and hits 16 home runs in 466 projected plate appearances. If the barrels ever cluster against a consistent hard-hit rate rather than showing up in spite of a middling one, he has a real step forward in him; if not, .731 OPS is what he is.",
+      "text": "The xSLG sits at .452 and the barrel rate is 12.4%, both well above average, yet the actual slugging projection lands at .410 and the xBA at .246, which tells you the contact quality is there but the contact volume drags everything down. Steer's profile is essentially a barrel-rate weapon wrapped in a mediocre hit tool, with a 22.4% K% and a 25.3% whiff rate that keep the batting average suppressed enough to cap his ceiling. The whole thing hinges on whether that 26.2% chase rate, which grades out better than most, holds and gradually pulls those swing-and-miss numbers toward something less costly. If it does, you get a solid corner bat with genuine pop; if the strikeouts creep up, you're left with a low-average masher who gets platooned.",
       "valid": true
     },
     "668804_hitter": {
@@ -4800,7 +4800,7 @@
     },
     "669302_pitcher": {
       "hard_ok": true,
-      "hash": "56a2496dcc36b278a26c6fbb21bdf4b2",
+      "hash": "e695e58a7c4e7f7aa21ea87cf4aeb2c0",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -5313,7 +5313,7 @@
     },
     "671277_hitter": {
       "hard_ok": true,
-      "hash": "e5eaabaa1d032dda81d48fcd64145397",
+      "hash": "683f1033304198bb708234f76c639628",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -5365,7 +5365,7 @@
     },
     "671655_hitter": {
       "hard_ok": true,
-      "hash": "90ab47c9236691d54205066ca8f692b7",
+      "hash": "2cff54b09b362f87f646c54cf8981332",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -5391,7 +5391,7 @@
     },
     "671732_hitter": {
       "hard_ok": true,
-      "hash": "2496441cfe308c8500dd91fe1a7596e3",
+      "hash": "d6a230eba95ae869002cfd5f65fab9a8",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -5495,7 +5495,7 @@
     },
     "671976_hitter": {
       "hard_ok": true,
-      "hash": "2e556b4560663dc7f3bf78472f931dc2",
+      "hash": "979c56ef36b2669744ec30a7f9516d90",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -5514,12 +5514,14 @@
         "unsupported_numbers": []
       },
       "prompt": "31bce485da6cd11f",
+      "reused_against_updated_grounding": true,
+      "team": "CHW",
       "text": "The sprint speed is the one real asset here, and it's the only thing that separates this profile from forgettable. At 28.7 ft/s he's a legitimate burner, but the bat underneath it is soft: 87.5 mph average exit velocity and a 34.1% hard-hit rate both sit well below average, and the .314 xwOBA says the contact quality matches the underwhelming projection .702 OPS. The 18.3% strikeout rate is fine, which keeps him from being a total liability in the box, but the 7.5% walk rate doesn't do enough to compensate for the lack of thump. On a contender this is a late-inning defensive replacement and pinch-runner; on a White Sox rebuild he gets plate appearances, and 347 projected PA is an honest look at what happens when a team is short on alternatives.",
       "valid": true
     },
     "672012_hitter": {
       "hard_ok": true,
-      "hash": "4f640a84f0501e0f6c3ca56ba5959174",
+      "hash": "136245d8d5f8317fcc6ccef4dcb75845",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -5699,7 +5701,7 @@
     },
     "672695_hitter": {
       "hard_ok": true,
-      "hash": "1f0e396e5a3402c944a3759a09e69200",
+      "hash": "e893763992422ae1330cdd3e017ac4bd",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -5718,9 +5720,7 @@
         "unsupported_numbers": []
       },
       "prompt": "31bce485da6cd11f",
-      "reused_against_updated_grounding": true,
-      "team": "ARI",
-      "text": "The discipline is the profile. Perdomo's 20.9% chase rate and 11.8% whiff rate sit near the very top of the league, and that combination is why a shortstop with 87.6 mph average exit velocity and a 3.1% barrel rate is still projecting to a .372 OBP across 620 plate appearances. He earns his way on base almost entirely through plate command \u2014 his 14.1% walk rate is elite, and those walks are load-bearing. The projection's .404 SLG with 12 home runs reflects what soft-but-disciplined contact can produce when the approach holds, not what happens if he ever learns to punish a mistake.",
+      "text": "The walk rate and strikeout rate tell you almost everything: 14.1% BB and 12.6% K, both near the top of the league, with an 11.8% whiff rate that explains how a shortstop can be this hard to put away. The .333 xwOBA is a tidy, honest reflection of a player who beats pitchers with patience and contact quality rather than force, because the exit velocity and barrel rate sit near the bottom of the league and the gap between his xBA (.260) and xSLG (.355) is wide enough to be the whole argument. If the projection's 13 home runs and .372 OBP hold, he's a legitimate everyday shortstop whose value lives entirely in the on-base column. Take away the plate discipline, a slump in zone recognition or a league adjustment that crowds him in, and the power profile offers no floor to fall back on.",
       "valid": true
     },
     "672724_hitter": {
@@ -5955,7 +5955,7 @@
     },
     "675085_hitter": {
       "hard_ok": true,
-      "hash": "8bd3e23a7d398ffa867302b7ddffae61",
+      "hash": "8213bec98813674a958789a41a849425",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -6007,7 +6007,7 @@
     },
     "675455_hitter": {
       "hard_ok": true,
-      "hash": "420eba5d5d883625752877db8bccdbdf",
+      "hash": "ac20c50be1af6984562feef011d1958c",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -6519,7 +6519,7 @@
     },
     "677337_pitcher": {
       "hard_ok": true,
-      "hash": "a16721d8fe69d7bcb3c1cbb1c6e070ae",
+      "hash": "cb45509133d838477c365325ab620104",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -6575,7 +6575,7 @@
     },
     "677578_hitter": {
       "hard_ok": true,
-      "hash": "f997f16970921b9247b770c9ed9a08c0",
+      "hash": "3ff5121d7c1f14b2d3e3785149794ffb",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -6677,7 +6677,7 @@
     },
     "677800_hitter": {
       "hard_ok": true,
-      "hash": "7862c4591871e99b5fc6b17befa273e5",
+      "hash": "a430ae6083f165ef40e1a4f36065719c",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -6974,7 +6974,7 @@
     },
     "678577_hitter": {
       "hard_ok": true,
-      "hash": "44fb5bdeb5e838a4b898bd2546175d55",
+      "hash": "9d461f22380fe24a746fb58acdc4f21c",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -7908,7 +7908,7 @@
     },
     "682617_hitter": {
       "hard_ok": true,
-      "hash": "750c142fff976a07f5867b40d32e9b64",
+      "hash": "c3a5245d5fabfe86fd6bc95fa9089272",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -7990,7 +7990,7 @@
     },
     "682634_hitter": {
       "hard_ok": true,
-      "hash": "a76b5245165295d9da1f26edffa0e8cd",
+      "hash": "2d79eee458ab41711984875789fdad15",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -8239,7 +8239,7 @@
     },
     "682982_pitcher": {
       "hard_ok": true,
-      "hash": "94e6ebb66b7ba43298d3fb575bd433ac",
+      "hash": "91ca384543fcfbde16b869cf5bf34f36",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -8353,7 +8353,7 @@
     },
     "682995_pitcher": {
       "hard_ok": true,
-      "hash": "fd2204a956ad4d9a8de720821b4e3794",
+      "hash": "43c0479731ba295684ae5cea78f09f99",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -8479,7 +8479,7 @@
     },
     "683011_hitter": {
       "hard_ok": true,
-      "hash": "ff4f01813d6033953eba6098bc2a9017",
+      "hash": "b2a30711d5c1eb9da8e88c8c018ba85a",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -8498,7 +8498,7 @@
         "unsupported_numbers": []
       },
       "prompt": "31bce485da6cd11f",
-      "text": "The .299 OBP is the whole problem. Volpe's speed (28.3 ft/s, 76th percentile) gives him a path to stolen bases and infield hits that most shortstops can't replicate, but a .233/.299 projection across 320 PA means he's not getting on base enough for any of that to matter at the rate New York needs from an everyday player. Nine home runs with an OPS of .690 is a profile that works at the bottom of a lineup, barely, if the stolen base attempts (11 projected) stay efficient and the defense earns its keep. If the bat doesn't improve against big-league arms, he's a second-division regular held in place by his glove and his legs, not his bat.",
+      "text": "The .299 OBP is the whole problem. Volpe's speed sits at 28.3 ft/s, 76th percentile, and the 12 projected stolen bases across 322 PA keep him useful on the bases, but a shortstop who can't reach league-average on-base at .233 has to earn his spot on defense and legs alone. That's a thin margin. If the hit tool doesn't move, what remains is a bench piece with a good glove and wheels, not an everyday player for a lineup that expects production up the middle.",
       "valid": true
     },
     "683079_hitter": {
@@ -8546,7 +8546,7 @@
     },
     "683090_hitter": {
       "hard_ok": true,
-      "hash": "dc77553388e92e0b21bb3163e643312e",
+      "hash": "4ea004bb8eb26e333a509a83206ac928",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -8706,7 +8706,7 @@
     },
     "683352_pitcher": {
       "hard_ok": true,
-      "hash": "e6c3c7a81a16017e2eac7d85541df5c6",
+      "hash": "253c6c0c9181e215d072ca6cefbb22e7",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -8756,7 +8756,7 @@
     },
     "683363_pitcher": {
       "hard_ok": true,
-      "hash": "1387a88dc7036f04b1f6460351a55ff5",
+      "hash": "a5d8b12ef33f8beb47f90e41b872e498",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -8782,7 +8782,7 @@
     },
     "683454_hitter": {
       "hard_ok": true,
-      "hash": "b279e638da665932c9588c67976bb5d3",
+      "hash": "c105e2cc7149644c878fbecc74a889f2",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -8856,7 +8856,7 @@
     },
     "683679_hitter": {
       "hard_ok": true,
-      "hash": "92399ea02d6f7932b3c2e52299baaec1",
+      "hash": "f59d7b2481093ed86ac8d30d7c0167ab",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -9051,7 +9051,7 @@
     },
     "684516_pitcher": {
       "hard_ok": true,
-      "hash": "7227a5965a53caaed534c2919a726cb7",
+      "hash": "8605eebc76548c77220db14ee674d7a8",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -9103,7 +9103,7 @@
     },
     "685326_pitcher": {
       "hard_ok": true,
-      "hash": "82ea30e02cf69aba202fcacd8cb56d6e",
+      "hash": "74948975e16a35072cf30c411ea4cbe5",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -9155,7 +9155,7 @@
     },
     "686218_pitcher": {
       "hard_ok": true,
-      "hash": "46d531f6e7d07f700b55e0554acc0f58",
+      "hash": "0decb509e4586444ccfb506d441644fc",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -9174,6 +9174,8 @@
         "unsupported_numbers": []
       },
       "prompt": "31bce485da6cd11f",
+      "reused_against_updated_grounding": true,
+      "team": "LAD",
       "text": "The strikeout and chase numbers are loud enough to anchor a mid-rotation argument, but the barrel rate quietly undermines it. Sheehan's 31.6% whiff rate and 35.5% chase rate both grade out in the top tenth of the league, which explains the 28.0% K% and a 3.57 xERA that says he's been genuinely difficult to square up in the aggregate \u2014 but a 9.7% barrel rate sitting at the 14th percentile means the contact that does land tends to hurt, and that tension is what keeps the projection at a 3.754 ERA over 104.5 innings rather than something cleaner. If the stuff misses enough bats to suppress hard contact volume, he's a mid-rotation piece who earns those 7 wins; if hitters figure out how to elevate against him, the barrels come in bunches and those 15 projected home runs balloon fast.",
       "valid": true
     },
@@ -9272,7 +9274,7 @@
     },
     "686551_hitter": {
       "hard_ok": true,
-      "hash": "ecb8fc44b58731d0b320824c9fe0a60a",
+      "hash": "8936f28e812ea980728972913ea9ea67",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -9417,7 +9419,7 @@
     },
     "686752_pitcher": {
       "hard_ok": true,
-      "hash": "4d584c5428e0f9857ac49423244d9267",
+      "hash": "2d09c6ce0abcb774cfe0bf29d167b2b3",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -9436,12 +9438,14 @@
         "unsupported_numbers": []
       },
       "prompt": "31bce485da6cd11f",
+      "reused_against_updated_grounding": true,
+      "team": "TBR",
       "text": "Solid strikeout volume against 135.0 projected innings, but 20 home runs allowed is the number that keeps this profile from rounding into something better. Pepiot projects to 8 wins and a 4.175 ERA with a 1.287 WHIP, which is a back-end starter in a Tampa Bay rotation that will squeeze every bit of value out of him. The whole thing hinges on whether he can suppress contact in the zone \u2014 if the homer rate softens even a little, the strikeouts (138 projected) make him a useful mid-rotation piece; if it doesn't, he's a streamer you're managing around.",
       "valid": true
     },
     "686796_pitcher": {
       "hard_ok": true,
-      "hash": "f4e679b4929065dab7394f2be3980a05",
+      "hash": "b966a1fb3d140d23e08ce0fa0f0174e1",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -9519,7 +9523,7 @@
     },
     "686934_pitcher": {
       "hard_ok": true,
-      "hash": "876d8aacd1b1a3b0df5e6cb0a38c9a73",
+      "hash": "3575a8b6574ccf79f0400d83b1b2229b",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -9783,7 +9787,7 @@
     },
     "687273_pitcher": {
       "hard_ok": true,
-      "hash": "1ca909db988de67c8ed317394f89caa9",
+      "hash": "34937c2432cc4dfd242a1a949705cf26",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -9911,7 +9915,7 @@
     },
     "687394_hitter": {
       "hard_ok": true,
-      "hash": "803bcf86a2f13b9281837c833735fa34",
+      "hash": "077ff0c60602155428c61cf22e3033d0",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -9937,7 +9941,7 @@
     },
     "687396_pitcher": {
       "hard_ok": true,
-      "hash": "7482afcd35ed687d2fc3a410a6c4ff59",
+      "hash": "991ecd4d3c5369c7445b7c86292f2c2c",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -10157,7 +10161,7 @@
     },
     "687627_hitter": {
       "hard_ok": true,
-      "hash": "1b41cfc8acbc9013f25d75722fd4f2f8",
+      "hash": "817c40897df1ded2113e34b8ca55ff69",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -10223,7 +10227,7 @@
     },
     "687749_hitter": {
       "hard_ok": true,
-      "hash": "faec40ba8a38cb9ea3b36dc12fd4f367",
+      "hash": "9980119ffb644c314e2e2f3ab4cc6435",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -10275,7 +10279,7 @@
     },
     "687783_hitter": {
       "hard_ok": true,
-      "hash": "3aeec761db2c16949cdbe77542fb9f89",
+      "hash": "e03cb962f66953ec976d4917fd54a9ec",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -10433,7 +10437,7 @@
     },
     "688457_hitter": {
       "hard_ok": true,
-      "hash": "a04ebf8a4fc36fc4307b30ba02cfb291",
+      "hash": "5e2df9777ad24c3e2a437cbd23527338",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -10459,7 +10463,7 @@
     },
     "688460_hitter": {
       "hard_ok": true,
-      "hash": "c2bae17a200006f0e977ab19cbe0245d",
+      "hash": "dd2e8a4aeee6f1048d5bd3e26218900f",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -10567,7 +10571,7 @@
     },
     "689196_hitter": {
       "hard_ok": true,
-      "hash": "587cbe955f36e3454f6de3bdc835ae16",
+      "hash": "be1ea5045b89f4641503162c5dd68708",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -10593,7 +10597,7 @@
     },
     "689200_hitter": {
       "hard_ok": true,
-      "hash": "df8c9d59453d9080070f094e840daf5f",
+      "hash": "93447ffe232a10f2ac5ff3427e860c43",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -10643,7 +10647,7 @@
     },
     "689275_pitcher": {
       "hard_ok": true,
-      "hash": "ba706562490b1e212bbca1efebb61bbe",
+      "hash": "23bd41af3f5ccac537ccdfc0acf1f9ee",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -10709,7 +10713,7 @@
     },
     "689441_pitcher": {
       "hard_ok": true,
-      "hash": "5cb2ac83fd840d7d72db10141ad45a10",
+      "hash": "fe5bd9ac0dc1f73f64660a3b2478a264",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -10761,7 +10765,7 @@
     },
     "689818_pitcher": {
       "hard_ok": true,
-      "hash": "1de6c15f44a6416a4bcd8540196e40b4",
+      "hash": "73da9596c8472458e8bd57d7a32f60f1",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -10902,7 +10906,7 @@
     },
     "690961_hitter": {
       "hard_ok": true,
-      "hash": "a448f64f50067abcd71a01d86ff2ab31",
+      "hash": "6d07d451b6d90fe42de303fee1436e82",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -10928,7 +10932,7 @@
     },
     "690971_hitter": {
       "hard_ok": true,
-      "hash": "c582d865e3f45df96ddc6a406d593bc3",
+      "hash": "a3d2e6666c24b9b35bf0101c65fb1096",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -10954,7 +10958,7 @@
     },
     "690978_pitcher": {
       "hard_ok": true,
-      "hash": "7ae4199ac82138ee86ce23b1ae742cba",
+      "hash": "06bed823fb417a83301645dd131c7108",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -11134,7 +11138,7 @@
     },
     "691001_hitter": {
       "hard_ok": true,
-      "hash": "441ad5ec6651b87a293dd36b80f9c746",
+      "hash": "20d848c2880fbe0205b7cf7890556f79",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -11160,7 +11164,7 @@
     },
     "691002_hitter": {
       "hard_ok": true,
-      "hash": "bff2a5556352256c7f4f42b3f6f5edc6",
+      "hash": "9a0fc76c222eaf83f00c71e3e679fd24",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -11286,7 +11290,7 @@
     },
     "691021_hitter": {
       "hard_ok": true,
-      "hash": "14b253cba49611e1308271c06fc7bd72",
+      "hash": "6699d33c989beaf6c6f336094902dd91",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -11338,7 +11342,7 @@
     },
     "691024_hitter": {
       "hard_ok": true,
-      "hash": "4ead5217319729d6e6cb35c1d20aaa7b",
+      "hash": "8600981c5aad80fee79234e7170d609f",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -11428,7 +11432,7 @@
     },
     "691181_hitter": {
       "hard_ok": true,
-      "hash": "c3e83ddbdda3894e238abe4db3c3710e",
+      "hash": "4a29e88caf84020d9cf3a484e843d996",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -11480,7 +11484,7 @@
     },
     "691185_hitter": {
       "hard_ok": true,
-      "hash": "81c01cb98f4baeafd09518dfc3dd3053",
+      "hash": "ad0a6ff63c128dddb63989c49bf8b76e",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -11499,6 +11503,8 @@
         "unsupported_numbers": []
       },
       "prompt": "31bce485da6cd11f",
+      "reused_against_updated_grounding": true,
+      "team": "MIA",
       "text": "Fourteen stolen bases and a .143 average is not a tension worth resolving in his favor. Across 180 plate appearances at AAA, Acosta is hitting .143/.222/.236 with 54 strikeouts against just 16 walks, and the MLB-equivalent translation puts his strikeout rate at 26.9% while his walk rate translates to 8.4%, nearly identical to the 8.5% MLB mark. The speed is genuine and the walk rate translates cleanly, but neither matters if the contact doesn't come, and a .189 BABIP at AAA is a flashing sign that it isn't. If the bat finds a floor he's a bench piece who runs; if it doesn't, he's organizational depth with a stolen-base line nobody remembers.",
       "valid": true
     },
@@ -11547,7 +11553,7 @@
     },
     "691277_hitter": {
       "hard_ok": true,
-      "hash": "f7cef2faedbaf1acd4f1081688ed9321",
+      "hash": "7263843af05ce04163c04b73cbb01dd9",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -11573,7 +11579,7 @@
     },
     "691292_hitter": {
       "hard_ok": true,
-      "hash": "09e21b765045f740e79b9ff67b873864",
+      "hash": "608bb8b5bfa680576853c72cc2dc32f4",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -11614,7 +11620,7 @@
     },
     "691369_hitter": {
       "hard_ok": true,
-      "hash": "26f68bf31f342c3f47035060a37c4c28",
+      "hash": "776ec9e1f23b549e9ef6384ab8ce7430",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -11640,7 +11646,7 @@
     },
     "691373_hitter": {
       "hard_ok": true,
-      "hash": "5e4dae851be0200992d1181ff25407c2",
+      "hash": "4b6587a0b803b7e255cd01b3c76586be",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -11666,7 +11672,7 @@
     },
     "691384_pitcher": {
       "hard_ok": true,
-      "hash": "a929a38f20f83fbb039c0117e5957460",
+      "hash": "80abafd8b2552dfe10081837a12efe13",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -11744,7 +11750,7 @@
     },
     "691441_pitcher": {
       "hard_ok": true,
-      "hash": "e3bb0d19b478bcf973ade7c1208e237f",
+      "hash": "3e498b95e02753cc2d967c8f59cee8ef",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -11770,7 +11776,7 @@
     },
     "691458_hitter": {
       "hard_ok": true,
-      "hash": "943fd601403382891ef5191631e92084",
+      "hash": "7545df1337a85cc438c7abf1201a5c8e",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -11789,7 +11795,7 @@
         "unsupported_numbers": []
       },
       "prompt": "31bce485da6cd11f",
-      "text": "Seven home runs in 223 plate appearances is a part-time line, and the .434 slugging projection is what keeps it interesting. The sprint speed at the 14th percentile closes the door on any profile that isn't built entirely around the bat. If the power translates at a rate that pushes that slugging north of what a glove-and-legs third baseman offers, he fits as a low-end regular; if it doesn't, what's left is a bench bat waiting on a platoon role.",
+      "text": "Seven home runs in 225 projected plate appearances is a modest power line for a 23-year-old, and at 25.8 ft/s sprint speed he sits at the 14th percentile on the bases, so there's no speed cushion if the bat disappoints. The .266/.311/.434 projection in what looks like a part-time role points to a low-end regular if the contact holds, a bench bat if it doesn't. Everything here hinges on whether he earns more consistent exposure in St. Louis.",
       "valid": true
     },
     "691587_pitcher": {
@@ -11844,7 +11850,7 @@
     },
     "691620_hitter": {
       "hard_ok": true,
-      "hash": "7dfe8e65dc7bb7d3486009f0713a87f7",
+      "hash": "fff47bed66c0b18e1392e80c6c44db04",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -11937,7 +11943,7 @@
     },
     "691720_hitter": {
       "hard_ok": true,
-      "hash": "9197e877d4a0e1312d02501d16fe3a37",
+      "hash": "a292cdf03048e5a09098c0293e95ae37",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -11956,9 +11962,7 @@
         "unsupported_numbers": []
       },
       "prompt": "31bce485da6cd11f",
-      "reused_against_updated_grounding": true,
-      "team": "COL",
-      "text": "The walk rate is the tell. At 11.4%, Karros ranks in the 80th percentile, and his chase rate of 24.8% sits in the same neighborhood \u2014 a hitter who genuinely understands the zone, not one who's just slow to swing. The contact quality is squarely average across the board, 89.7 mph exit velocity and an 8.3% barrel rate that don't suggest a power ceiling beyond what the projection already has, 13 home runs in 466 plate appearances at Coors. Everything hinges on whether the zone discipline keeps translating into production against better stuff, because if pitchers learn to attack him early with strikes and suppress the walks, the bat-to-ball profile beneath it is too ordinary to carry a lineup spot on its own.",
+      "text": "The gap between his 11.4% walk rate and 24.8% chase rate is the whole profile in two numbers: Karros has genuine plate discipline, the kind that keeps his .334 xwOBA ahead of his raw contact metrics. The xBA and xSLG both sit right at the median, and 89.7 mph average exit velocity isn't a power ceiling anyone gets excited about, but the walk rate buys him enough base that the projection's .351 OBP lands as believable rather than optimistic. Coors distorts everything for a Colorado third baseman, so the honest translation is a league-average bat with above-average patience, a solid second-division regular if the chase rate holds and something closer to a bench piece if pitchers ever find ways to attack him inside the zone.",
       "valid": true
     },
     "691723_hitter": {
@@ -12054,7 +12058,7 @@
     },
     "691739_pitcher": {
       "hard_ok": true,
-      "hash": "7df014b161b165355d2300e3f25f6eda",
+      "hash": "f40820c9bc94a747c14f364c85c60740",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -12080,7 +12084,7 @@
     },
     "691765_pitcher": {
       "hard_ok": true,
-      "hash": "88f9b02e6fdcd3f0aefe122f467c1418",
+      "hash": "dc2a107696945fc875c3c5de347e7c18",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -12106,7 +12110,7 @@
     },
     "691775_hitter": {
       "hard_ok": true,
-      "hash": "236df2db518fffada7d702db4f592a30",
+      "hash": "abd11efc125ffe381a498c0255edb152",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -12132,7 +12136,7 @@
     },
     "691776_pitcher": {
       "hard_ok": true,
-      "hash": "69280c27caab2f662bf58165700e2fc8",
+      "hash": "b0bc75e5b0a196a9ef79015d9e1e25c4",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -12312,7 +12316,7 @@
     },
     "691789_hitter": {
       "hard_ok": true,
-      "hash": "691fa6330f5469aff7b9f6be017d2c4d",
+      "hash": "f91fb466de84636d1c1c35398bba6820",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -12442,7 +12446,7 @@
     },
     "691858_hitter": {
       "hard_ok": true,
-      "hash": "63b5cea6355794845b6aaa321493bad8",
+      "hash": "cf0a3b3bb8ba90066310d1cf519d107f",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -12468,7 +12472,7 @@
     },
     "691907_hitter": {
       "hard_ok": true,
-      "hash": "ab0c0cef7bf8a09211eb5561008a77b2",
+      "hash": "484e8fcf15f72831e845d78f96cc4a2c",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -12523,7 +12527,7 @@
     },
     "691946_pitcher": {
       "hard_ok": true,
-      "hash": "092c6ba8a55249d24257df5232987f54",
+      "hash": "23de175e7161c29291c68e926055a7dd",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -12549,7 +12553,7 @@
     },
     "692064_pitcher": {
       "hard_ok": true,
-      "hash": "7d35a0bfcf04b6722dbd6ebf32215478",
+      "hash": "d36a51341fb278802523ce8e986e4eb2",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -12575,7 +12579,7 @@
     },
     "692110_hitter": {
       "hard_ok": true,
-      "hash": "79c291da06ff232a83b6ed3db8b6fbdb",
+      "hash": "3923af6cefb5cd463d97f8377d22e159",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -12601,7 +12605,7 @@
     },
     "692150_hitter": {
       "hard_ok": true,
-      "hash": "1b093bdb77989e6a2def8fc79e65ed9e",
+      "hash": "c9dd19ff6a651e6a421baed155cc8176",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -12700,7 +12704,7 @@
     },
     "692371_hitter": {
       "hard_ok": true,
-      "hash": "e59780a144333db27a4058aa497ddb7c",
+      "hash": "f164a86c0cff178337fbc362f87dcab5",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -12752,7 +12756,7 @@
     },
     "692416_hitter": {
       "hard_ok": true,
-      "hash": "60a64d08b9695a57bf2ddc6fd6e1d26a",
+      "hash": "5e73af9954b62f50d1875f78c225f972",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -12927,7 +12931,7 @@
     },
     "693645_pitcher": {
       "hard_ok": true,
-      "hash": "8406de2a13c61f6eeb81280aff3f0061",
+      "hash": "6b2e07025ee3a67a16bcfdfb061f5ba0",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -12946,6 +12950,8 @@
         "unsupported_numbers": []
       },
       "prompt": "31bce485da6cd11f",
+      "reused_against_updated_grounding": true,
+      "team": "NYY",
       "text": "A 31.4% strikeout rate with a 6.4% walk rate is a genuinely elite combination, and his 2.85 xERA says the results aren't ahead of the underlying stuff. The 98.0 mph fastball generates the strikeouts; the contact quality metrics sit right around league average, which means he's winning by missing bats rather than by inducing weak contact. If the zone command holds at that walk rate, he profiles as a true frontline starter, and the ValuCast projection of 192.9 innings with a 3.324 ERA reflects a full workload at that level. The whole thing hinges on whether he can sustain that 6.4% BB% over a full season in New York.",
       "valid": true
     },
@@ -13022,7 +13028,7 @@
     },
     "693855_pitcher": {
       "hard_ok": true,
-      "hash": "8df996cc6a8e19bbfcdd8d5f574c0a22",
+      "hash": "19ee7a3ef720675ac8d418dee557396b",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -13041,6 +13047,8 @@
         "unsupported_numbers": []
       },
       "prompt": "31bce485da6cd11f",
+      "reused_against_updated_grounding": true,
+      "team": "TBR",
       "text": "The xERA sits at 3.55 and the chase rate is 35.3%, both of which say Seymour is a legitimate weapon when he gets hitters out of the zone. The problem is sitting right next to those numbers: a 91.4 mph fastball that ranks near the bottom of the league, which means his entire profile depends on hitters expanding and missing rather than a heater that earns respect. When the chase rate holds, the 28.7% strikeout rate and 6.5% walk rate paint a picture of a guy who controls at-bats well enough to start; when it slips, there isn't enough velocity to fall back on, and that 9.9% barrel rate suggests he gets punished quickly when he misses in the zone. The projection at 4.03 ERA over 124.8 innings is probably close to right: a back-end starter who outpitches his stuff in Tampa's system until the league makes an adjustment.",
       "valid": true
     },
@@ -13135,7 +13143,7 @@
     },
     "694183_hitter": {
       "hard_ok": true,
-      "hash": "f05b9e6e9c0f62129dc2a8a0dbe9c72f",
+      "hash": "a1cdca271ed0c49b5acdd6ffa5c62880",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -13187,7 +13195,7 @@
     },
     "694196_hitter": {
       "hard_ok": true,
-      "hash": "12824809013e19e340dcd75b6ba3d0b1",
+      "hash": "b2c2efd21abaa6deb7daaeef64e184a8",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -13213,7 +13221,7 @@
     },
     "694197_hitter": {
       "hard_ok": true,
-      "hash": "ba4cc51113ea4ed7675e035781173d17",
+      "hash": "c8bf93542be7a39c75c5851ce27fbd6b",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -13265,7 +13273,7 @@
     },
     "694208_hitter": {
       "hard_ok": true,
-      "hash": "57101c8a46214eec1743c0f48d8afb5a",
+      "hash": "fd1ec5c33cde971ddbd48e7a0306d028",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -13291,7 +13299,7 @@
     },
     "694211_hitter": {
       "hard_ok": true,
-      "hash": "f43c6940e6d3ff9f10f658096b777642",
+      "hash": "bcac5cdc254ce64f68d7bedd506d41eb",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -13317,7 +13325,7 @@
     },
     "694212_hitter": {
       "hard_ok": true,
-      "hash": "bec94b837f9881dd5e5962ffe2820061",
+      "hash": "fb51d18121336ded5c6a8826cdea05da",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -13343,7 +13351,7 @@
     },
     "694214_hitter": {
       "hard_ok": true,
-      "hash": "62268ff93bf1e8151dcb030d782da868",
+      "hash": "4586faa7df2e9294e782ddaf11845596",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -13369,7 +13377,7 @@
     },
     "694218_hitter": {
       "hard_ok": true,
-      "hash": "e587250e624dfee037c482c2ecef19cb",
+      "hash": "40c2e412e60a678e1276b380dcaced2d",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -13395,7 +13403,7 @@
     },
     "694224_hitter": {
       "hard_ok": true,
-      "hash": "fe5ed6d93d7645ee29530322c3974b6f",
+      "hash": "507fd747104fc8463f13bab070d3b3b4",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -13421,7 +13429,7 @@
     },
     "694230_hitter": {
       "hard_ok": true,
-      "hash": "a19d55c1e1817c134d0107300be5ad8b",
+      "hash": "d14dd8c671a796589574cc6a19a731f4",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -13523,7 +13531,7 @@
     },
     "694346_pitcher": {
       "hard_ok": true,
-      "hash": "79e5f6aa66a8461c8f371a35af86f7e0",
+      "hash": "5465ccd369d6e58911617d0b3b7d420e",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -13549,7 +13557,7 @@
     },
     "694351_hitter": {
       "hard_ok": true,
-      "hash": "b9c8da728af182405bfaa27c8533f9fb",
+      "hash": "c3774fbaa6ac2f61206d272e520b844c",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -13575,7 +13583,7 @@
     },
     "694357_pitcher": {
       "hard_ok": true,
-      "hash": "bdbdba1c3952c1fe54bccd61fa23897a",
+      "hash": "c1aeb5ce5b4ecb3f712d55f30c0e8d96",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -13627,7 +13635,7 @@
     },
     "694370_pitcher": {
       "hard_ok": true,
-      "hash": "2642758100b8b474233d18c7fd8aafa3",
+      "hash": "a971c9a30cdc21e0140cf6f28fd24f80",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -13653,7 +13661,7 @@
     },
     "694371_hitter": {
       "hard_ok": true,
-      "hash": "94a2861e7f7f48626602832e6fb3b6b0",
+      "hash": "dd0cc92ce79f4750e46433d65a06e04f",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -13731,7 +13739,7 @@
     },
     "694385_hitter": {
       "hard_ok": true,
-      "hash": "545f5a2dd640a06bb40a318802b7e2e5",
+      "hash": "fd4e6ed2883882f0ed98cba224ee622d",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -13835,7 +13843,7 @@
     },
     "694410_hitter": {
       "hard_ok": true,
-      "hash": "de7075e2fdee3cd94aeb44a294e47569",
+      "hash": "3813830ca01531c8dc97d0edc01f97d5",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -13887,7 +13895,7 @@
     },
     "694494_pitcher": {
       "hard_ok": true,
-      "hash": "b0b1a8850f04fd41043b6c7500003b6d",
+      "hash": "88523e3870d3f313e5dc5f518e75399c",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -13939,7 +13947,7 @@
     },
     "694514_hitter": {
       "hard_ok": true,
-      "hash": "70247eeb01ad3af83faf813684786277",
+      "hash": "3770b334aa66f58d1e7422a6423afcfb",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -14006,7 +14014,7 @@
     },
     "694580_hitter": {
       "hard_ok": true,
-      "hash": "326630e62e98f95f965310f1c135bb76",
+      "hash": "a4567bc8e14e94b904dd143fd8391e8e",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -14073,7 +14081,7 @@
     },
     "694673_hitter": {
       "hard_ok": true,
-      "hash": "0223f6131affe3693384fb76615bcb28",
+      "hash": "c3070427ab97431d0059c3a6128e4d17",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -14175,7 +14183,7 @@
     },
     "694749_hitter": {
       "hard_ok": true,
-      "hash": "854e618418c3a19f0d7a8ed67ab5917e",
+      "hash": "2f8628d92ec5af933f5ab141a466a821",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -14227,7 +14235,7 @@
     },
     "694754_hitter": {
       "hard_ok": true,
-      "hash": "c7bc0c15f90fa1054c3ef95a727dccd8",
+      "hash": "65fd6db1cdbc210fe8657d2b9c088c4d",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -14268,7 +14276,7 @@
     },
     "694795_pitcher": {
       "hard_ok": true,
-      "hash": "d710449c1969e65101392da79894cffc",
+      "hash": "541f613e2eb6aed00168879355bcac65",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -14294,7 +14302,7 @@
     },
     "694805_pitcher": {
       "hard_ok": true,
-      "hash": "5477d0473bd8b8e3a0ff0a8e6ed27798",
+      "hash": "0eec162390141ba1f9808e6d659bdcde",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -14320,7 +14328,7 @@
     },
     "694815_hitter": {
       "hard_ok": true,
-      "hash": "cbb8690ecc048920773e252aeb2028bf",
+      "hash": "66ba7f50579ee63a45ceb31d08567f20",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -14419,7 +14427,7 @@
     },
     "694876_hitter": {
       "hard_ok": true,
-      "hash": "e3c845ef5d4de646f8c8b2a449d7d810",
+      "hash": "2a413a66f679940814a7a1e0ac003903",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -14471,7 +14479,7 @@
     },
     "694966_hitter": {
       "hard_ok": true,
-      "hash": "6b40ea286a9f0b9834d7c41af900ec6c",
+      "hash": "f7aa042ef2c2afda51a007d9a7a18aed",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -14497,7 +14505,7 @@
     },
     "694968_pitcher": {
       "hard_ok": true,
-      "hash": "4f8c2ba87e7a3160454aa4ebdef1e28f",
+      "hash": "8f0b0a0d9d5249e7f0c14ef7bd41b146",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -14523,7 +14531,7 @@
     },
     "694973_pitcher": {
       "hard_ok": true,
-      "hash": "136b8d8245feb874831a88d776b56d24",
+      "hash": "f088d3a8e328bc57cce7c297b8dfb4a6",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -14549,7 +14557,7 @@
     },
     "694991_hitter": {
       "hard_ok": true,
-      "hash": "c5d4bc9eb35a540481896bcf83071bbc",
+      "hash": "e2d71a544773d3e461a777640d9fd19e",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -14575,7 +14583,7 @@
     },
     "695033_pitcher": {
       "hard_ok": true,
-      "hash": "3d1d7f1a4db445bf86d6ea7c545a655d",
+      "hash": "fa2a0de45eb7052ff11b7574c32fddfa",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -14601,7 +14609,7 @@
     },
     "695034_pitcher": {
       "hard_ok": true,
-      "hash": "d0370fb597587a2056da3db63e50ed2c",
+      "hash": "f5988bb9a62043b11c5eb80c274566dc",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -14729,7 +14737,7 @@
     },
     "695372_hitter": {
       "hard_ok": true,
-      "hash": "1e9a247fc2dd8ab765933d44c08b85f2",
+      "hash": "2d457062ac876da2a547cf073cf0632b",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -14755,7 +14763,7 @@
     },
     "695481_hitter": {
       "hard_ok": true,
-      "hash": "77f4a688f20f7dac66c8ef748a3f24a7",
+      "hash": "62bf2dc81794c3d93a334d3dee2b1e92",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -14822,7 +14830,7 @@
     },
     "695491_hitter": {
       "hard_ok": true,
-      "hash": "8babef914785dbeb8b59f042d0ba75b3",
+      "hash": "4a1fd738e401d45392939e20e86a7165",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -14848,7 +14856,7 @@
     },
     "695501_hitter": {
       "hard_ok": true,
-      "hash": "c469627abf585e4986a44c420c6e29d4",
+      "hash": "f17212a76a887f1642fca4cf8e121e8c",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -14874,7 +14882,7 @@
     },
     "695505_pitcher": {
       "hard_ok": true,
-      "hash": "bde940d5d1169de4bf9ddeca83fd208c",
+      "hash": "fb0ebdb2a440a6796c776a4f498c872d",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -14893,6 +14901,8 @@
         "unsupported_numbers": []
       },
       "prompt": "31bce485da6cd11f",
+      "reused_against_updated_grounding": true,
+      "team": "CIN",
       "text": "The walk rate is the whole argument. Burns generates whiffs on 32.0% of swings and gets hitters to chase at 34.3%, a combination that produces a 29.4 K% \u2014 but his 8.9 BB% sits right around league average, and that gap is what separates a frontline profile from a very good one. The 97.6 mph fastball explains the swing-and-miss; an 89.6 mph average exit velocity and an 8.2% barrel rate below the median suggest he's not getting hurt when hitters do make contact. If the walk rate tightens, the projection's 3.567 ERA over 178.6 innings undersells him; if it doesn't, he's a mid-rotation starter who misses enough bats to stay interesting but never quite clears the threshold.",
       "valid": true
     },
@@ -14924,7 +14934,7 @@
     },
     "695508_hitter": {
       "hard_ok": true,
-      "hash": "6f5cd796cc3cd169ca88f47bd6489ca7",
+      "hash": "b4859b6aa45555f616beec2619e9a387",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -14950,7 +14960,7 @@
     },
     "695521_hitter": {
       "hard_ok": true,
-      "hash": "9e1ed2559b139f2debfdb5359f6e556d",
+      "hash": "5b82a516a25bdfae9d1f0ceda68c4905",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -15002,7 +15012,7 @@
     },
     "695534_pitcher": {
       "hard_ok": true,
-      "hash": "2616ab231ab7647ff46911c52351a2ac",
+      "hash": "1bd01a9b74ba135bae0d1f71800ff7bf",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -15052,7 +15062,7 @@
     },
     "695558_pitcher": {
       "hard_ok": true,
-      "hash": "496e8b06367fcd19f20f2ef3a29e91a8",
+      "hash": "66bf642c60778ac4ed771bce8a8bb6d9",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -15130,7 +15140,7 @@
     },
     "695603_hitter": {
       "hard_ok": true,
-      "hash": "d48d0315dde3a02b82f6a3b2e8e9e200",
+      "hash": "38c5c00a5c88464c979d7530aadc748f",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -15149,6 +15159,8 @@
         "unsupported_numbers": []
       },
       "prompt": "31bce485da6cd11f",
+      "reused_against_updated_grounding": true,
+      "team": "COL",
       "text": "A 37% strikeout rate at AA is a wall, and right now Benny Montgomery is running straight into it. In 162 plate appearances at AA, he's hitting .203 with a .272 OBP, and while the 7 home runs show the raw power hasn't disappeared, the MLB-equivalent translation puts his K% at 31.2, well clear of the 22% mark that passes for normal in the majors, with his ISO translating to just .14. The whole profile hinges on whether he can get his contact rate to a point where the power matters, because right now a .284 BABIP isn't the problem: 60 strikeouts in 162 PA is. If the bat-to-ball doesn't come, what's left is a bench piece who needs favorable matchups to stay on a roster.",
       "valid": true
     },
@@ -15178,7 +15190,7 @@
     },
     "695620_pitcher": {
       "hard_ok": true,
-      "hash": "602974edd1fe18c7d3465d663d1cdd61",
+      "hash": "fb39166eb16f3a143c3a24f999d1c3d5",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -15219,7 +15231,7 @@
     },
     "695653_hitter": {
       "hard_ok": true,
-      "hash": "11f7e75cd951859e7fbdf1210c7965dd",
+      "hash": "509e492e9513a4c6e61c869e1de8a3e5",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -15269,7 +15281,7 @@
     },
     "695667_pitcher": {
       "hard_ok": true,
-      "hash": "53eaf988bc9d967435f3719b8033ce39",
+      "hash": "23152e80a3197a234b2ef48f1be3b9ad",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -15295,7 +15307,7 @@
     },
     "695670_hitter": {
       "hard_ok": true,
-      "hash": "c82d31caf1a8e3127bb8b8e5f8ed2e99",
+      "hash": "9f378c7d99c2a390ae6992cef6aace26",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -15321,7 +15333,7 @@
     },
     "695684_pitcher": {
       "hard_ok": true,
-      "hash": "9f24c6c739b3d4eb0fca14d9ecc78179",
+      "hash": "992d6f31b3db037393a2d32ce2b61a33",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -15347,7 +15359,7 @@
     },
     "695692_hitter": {
       "hard_ok": true,
-      "hash": "dfb2bd19c6760752722e6d2f573bab2b",
+      "hash": "de6afc54a986c22a73c34c900292373d",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -15416,7 +15428,7 @@
     },
     "695721_pitcher": {
       "hard_ok": true,
-      "hash": "e9d5e4eb8bd918f1177dd4622b404ac0",
+      "hash": "e2390cc43a95d115dff0f563dec44e86",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -15442,7 +15454,7 @@
     },
     "695722_hitter": {
       "hard_ok": true,
-      "hash": "33c6a164c1483d132d0e9e27851b6703",
+      "hash": "f230661721a8d4c0b90c84df6af20669",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -15520,7 +15532,7 @@
     },
     "695735_hitter": {
       "hard_ok": true,
-      "hash": "54c371b465feb380264caa288ca1883d",
+      "hash": "a3b7ba68e111c938ef8cd189cd07c7b3",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -15598,7 +15610,7 @@
     },
     "695763_hitter": {
       "hard_ok": true,
-      "hash": "bb2e5f6c5ea578dbbd04c7dabe1fe065",
+      "hash": "eabf2a61eade0f5eb7eb7030fd062556",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -15624,7 +15636,7 @@
     },
     "695766_pitcher": {
       "hard_ok": true,
-      "hash": "55eca8d94016ff8dcc15105df1864ffa",
+      "hash": "72b11d9883fdbbbda12330cbfe00e4ec",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -15650,7 +15662,7 @@
     },
     "695776_pitcher": {
       "hard_ok": true,
-      "hash": "3e8c1f10633274b987a59b8201ab4d2d",
+      "hash": "9dde7ddde26fcab383435a4650ee848b",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -15676,7 +15688,7 @@
     },
     "695778_pitcher": {
       "hard_ok": true,
-      "hash": "403907fb1f16cf1c0cbf455e50623281",
+      "hash": "f9fff60234825dac56752c7167a00427",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -15702,7 +15714,7 @@
     },
     "695780_hitter": {
       "hard_ok": true,
-      "hash": "0b5ac7dff399cb6906967d2c162cec9d",
+      "hash": "4ff25791d179993f96549e2a82dce7e5",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -15728,7 +15740,7 @@
     },
     "695930_hitter": {
       "hard_ok": true,
-      "hash": "2df33fb4ecde7ba00d39eff0a7f0b759",
+      "hash": "000cf99b2a383217b7362f69a5e05399",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -15778,7 +15790,7 @@
     },
     "696062_pitcher": {
       "hard_ok": true,
-      "hash": "eb1305e5ab0d2396ea97c9886cda922f",
+      "hash": "21427d71501021a27ba6bb6f2b8ae898",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -15804,7 +15816,7 @@
     },
     "696070_pitcher": {
       "hard_ok": true,
-      "hash": "1f3526b2436d741445e05ac835f61f57",
+      "hash": "607532da8f5c57a21b5106c1f15e7480",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -15856,7 +15868,7 @@
     },
     "696135_hitter": {
       "hard_ok": true,
-      "hash": "d7d0cce147568e8bf5ef16639e6f0787",
+      "hash": "89a07e448f4a642be77d2d1e99717b8f",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -15882,7 +15894,7 @@
     },
     "696143_pitcher": {
       "hard_ok": true,
-      "hash": "813a4013f3e227dfe2d251039ce15145",
+      "hash": "0743e297ff827efa9e7ab2d372f639c3",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -15908,7 +15920,7 @@
     },
     "696145_hitter": {
       "hard_ok": true,
-      "hash": "b97af85c2d17b91a78d459d99fc1b2f6",
+      "hash": "e9c72b9ec600ad76dc5b318d590622d5",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -15934,7 +15946,7 @@
     },
     "696146_pitcher": {
       "hard_ok": true,
-      "hash": "568956c3f3896fc79e43640085350446",
+      "hash": "9c222e3ecf97ee60df2328a911bfdecd",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -16083,7 +16095,7 @@
     },
     "696292_pitcher": {
       "hard_ok": true,
-      "hash": "c4f18d2ac76edbfa8bfc0f9a124cad37",
+      "hash": "fed6e2041d9ca89d26a8d534476b0164",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -16109,7 +16121,7 @@
     },
     "696486_hitter": {
       "hard_ok": true,
-      "hash": "8c33eeea803e62c6ccde12282649914a",
+      "hash": "469ab4d07c1b83c42d5f0461139b1c19",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -16175,7 +16187,7 @@
     },
     "698945_hitter": {
       "hard_ok": true,
-      "hash": "5fd0208f0a48c439fc884952ddb32ad2",
+      "hash": "f70247ac1def8a4b3467540a52832386",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -16253,7 +16265,7 @@
     },
     "699024_hitter": {
       "hard_ok": true,
-      "hash": "f61cd14aaea1380053497fb487858921",
+      "hash": "fea6ec1aa6c3f5fc091f92a547e3fdb4",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -16279,7 +16291,7 @@
     },
     "699043_hitter": {
       "hard_ok": true,
-      "hash": "2beb0a70e0da59bd05fb097d0ed25089",
+      "hash": "87c14f987f628256a5ba76ee51bb8f6c",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -16305,7 +16317,7 @@
     },
     "699044_pitcher": {
       "hard_ok": true,
-      "hash": "8bda51ce536f06f1db01a6800a62778c",
+      "hash": "c49c6422c9f784eedc1670b837e63b4a",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -16331,7 +16343,7 @@
     },
     "699071_pitcher": {
       "hard_ok": true,
-      "hash": "556afcc01a6360392d6caae894745dcf",
+      "hash": "443910ce3252c5b183d6b159e7ce27e5",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -16357,7 +16369,7 @@
     },
     "699073_hitter": {
       "hard_ok": true,
-      "hash": "e8915c867b5d3437ad4b7d6ddd6627e4",
+      "hash": "6c194aa91f43d979b0fa7ee1d5fd9a30",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -16400,7 +16412,7 @@
     },
     "699115_hitter": {
       "hard_ok": true,
-      "hash": "e9f2936505cb62899a09f1bf68b01041",
+      "hash": "649aad31ac7233f82b34db6d910e4521",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -16426,7 +16438,7 @@
     },
     "699130_hitter": {
       "hard_ok": true,
-      "hash": "358351c44f482b96b2aa58ec71974fbe",
+      "hash": "f4c85c085e5afb8f330a971feca1a4f3",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -16478,7 +16490,7 @@
     },
     "699151_pitcher": {
       "hard_ok": true,
-      "hash": "8df7d2427d44bf695311bcbdd0c1c13e",
+      "hash": "edd17b72a2780a46243803300fa8e74c",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -16504,7 +16516,7 @@
     },
     "699232_hitter": {
       "hard_ok": true,
-      "hash": "d999bd652f0e8ca25b7e84b07d2ea90e",
+      "hash": "80de48b24641f0af7291ae24e3d545c7",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -16630,7 +16642,7 @@
     },
     "699712_hitter": {
       "hard_ok": true,
-      "hash": "b25b388a07a2e540579e6c013c1c95bf",
+      "hash": "8144293e98aff66146d13ce91b9e4fc5",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -16680,7 +16692,7 @@
     },
     "699944_pitcher": {
       "hard_ok": true,
-      "hash": "917deac3354ff2102e3c767e8dc7a3bd",
+      "hash": "3ccdda5d9ab3536aa256b2c83deeb272",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -16706,7 +16718,7 @@
     },
     "700072_pitcher": {
       "hard_ok": true,
-      "hash": "04b36fa165a850228d86dab4e7bc0b3d",
+      "hash": "c50dc3f6499c2e57990050f44942ab52",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -16732,7 +16744,7 @@
     },
     "700164_hitter": {
       "hard_ok": true,
-      "hash": "3b504b6ee5ddc3e187bd1c4b27cd9db8",
+      "hash": "ca2e36a5ed55e4eb9c17ba18a1f133dd",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -16969,7 +16981,7 @@
     },
     "700321_hitter": {
       "hard_ok": true,
-      "hash": "e0e499335e4384dc1e0ad1b8aa1a7d13",
+      "hash": "1d8a7150d43ccfee1a068873378b54bc",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -17083,7 +17095,7 @@
     },
     "700731_hitter": {
       "hard_ok": true,
-      "hash": "253fa3a298d8bbdac4725773d254a7db",
+      "hash": "862b82f54f882ec15813688d20fc3cc8",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -17109,7 +17121,7 @@
     },
     "700842_pitcher": {
       "hard_ok": true,
-      "hash": "0b6220f7fd12652318176f923f7b910d",
+      "hash": "aa34f0129c2a9301882c9f234c0a80b4",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -17135,7 +17147,7 @@
     },
     "700924_pitcher": {
       "hard_ok": true,
-      "hash": "7fb8f46a1d7eeab397ee1f92c831c0ee",
+      "hash": "7692ceec2a5708d5ebf349b63ce5bb43",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -17258,7 +17270,7 @@
     },
     "701328_pitcher": {
       "hard_ok": true,
-      "hash": "741746646334ea5549216a86f250f27d",
+      "hash": "785a97a24fe3dfd7990685cec023529b",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -17284,7 +17296,7 @@
     },
     "701333_hitter": {
       "hard_ok": true,
-      "hash": "93685e50e5dd88dfb661e9ed318515a2",
+      "hash": "2be62299418915ad8515528544322d6e",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -17310,7 +17322,7 @@
     },
     "701337_hitter": {
       "hard_ok": true,
-      "hash": "f6e1a3ac4c887732ead20422a2ef9817",
+      "hash": "2594595efa1d25d05b703b796b497bc0",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -17336,7 +17348,7 @@
     },
     "701339_hitter": {
       "hard_ok": true,
-      "hash": "21c424ddabeffd417050c8c10db01970",
+      "hash": "af5d818d562f459941ae7d8f27155a5c",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -17407,7 +17419,7 @@
     },
     "701358_hitter": {
       "hard_ok": true,
-      "hash": "7ea72365a7158b70a24ce4a9fa78df99",
+      "hash": "24db83acc36d4b6034450f5e234c8c6d",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -17426,14 +17438,12 @@
         "unsupported_numbers": []
       },
       "prompt": "31bce485da6cd11f",
-      "reused_against_updated_grounding": true,
-      "team": "HOU",
-      "text": "The barrel rate is legitimate \u2014 11.2% puts him in the upper quarter of the league, but the 29.1% whiff rate is eating the contact quality alive, and an xBA of .235 doesn't leave much margin. Speed at 29.2 ft/s covers the outfield and adds value on the bases, but neither of those things fixes a strikeout rate near 26.1% for a guy whose swing-and-miss keeps the walks at just 7.7%. If the contact improves even modestly, the power and speed combination produces a solid everyday outfielder. If the whiff rate holds, a .313 OBP across 526 projected PA is probably the ceiling, and he settles in as a second-division regular at best.",
+      "text": "An 11.2% barrel rate paired with a 26.1% strikeout rate is the whole tension in this profile. His xSLG sits at .420 and his Hard-Hit% at 43.5%, both pointing toward above-average raw pop, while an xBA of .235 and xwOBA of .316 show the contact frequency keeps undercutting the damage. Speed at 29.2 ft/s puts him at the 92nd percentile, and ValuCast's projection of 10 steals across 523 PA reflects a tool that will show up regardless of the swing decisions. The strikeout rate is the dependency: if it stays at 26.1%, he's a bench outfielder who flashes power and runs; if it comes down, the barrel rate and speed together profile as an everyday corner.",
       "valid": true
     },
     "701364_pitcher": {
       "hard_ok": true,
-      "hash": "56a3bd8ea93ef1f1031d4ec923439d15",
+      "hash": "2ca6e2d1aff9bb9fb156943bf0d51d99",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -17459,7 +17469,7 @@
     },
     "701373_hitter": {
       "hard_ok": true,
-      "hash": "454d7139a4a682a2c1801089cca141f6",
+      "hash": "1f510b4196b49e5ad80ab232bfbf89db",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -17485,7 +17495,7 @@
     },
     "701388_pitcher": {
       "hard_ok": true,
-      "hash": "0fae493a22d03c8f0256afd3ce64bd71",
+      "hash": "efa893ce4a685d19e3c3f12c0634f822",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -17530,7 +17540,7 @@
     },
     "701394_hitter": {
       "hard_ok": true,
-      "hash": "996a68ccedbcf75b46d1d6c5a19b5e25",
+      "hash": "594e7be83446ed5080e9f50e2efddc01",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -17634,7 +17644,7 @@
     },
     "701481_hitter": {
       "hard_ok": true,
-      "hash": "12708dcb462c36857e034f1fda0dadea",
+      "hash": "b8a5276d9602e18d0b163bf4ff00977c",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -17660,7 +17670,7 @@
     },
     "701527_hitter": {
       "hard_ok": true,
-      "hash": "570c7480f3a9bc87f49e93b2d2ec3806",
+      "hash": "51723370b41ed94c5b525f861cdc5c1d",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -17712,7 +17722,7 @@
     },
     "701542_pitcher": {
       "hard_ok": true,
-      "hash": "48d9bc3a3fe693dd415d030080288174",
+      "hash": "348952d470f945e2f69ddce3ca8e97a3",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -17731,12 +17741,14 @@
         "unsupported_numbers": []
       },
       "prompt": "31bce485da6cd11f",
+      "reused_against_updated_grounding": true,
+      "team": "NYY",
       "text": "The contact numbers are where this profile gets uncomfortable. A 44.0% hard-hit rate and 90.9 mph average exit velocity sit at the very bottom of the league, and an xERA of 4.35 reflects that damage honestly. What keeps Warren functional is that his K% and BB% both land in roughly the same neighborhood, 23.3% strikeouts and 8.0% walks, giving him enough margin to survive contact he can't prevent. The projection's 4.158 ERA across 158.6 innings is a reasonable read on a back-end starter who limits walks but can't miss bats consistently enough to hide the hard contact; if that contact rate doesn't regress, the ERA climbs and the rotation spot gets fragile fast.",
       "valid": true
     },
     "701590_pitcher": {
       "hard_ok": true,
-      "hash": "3f9106bd0fc558d36eca47c41fbfd7e4",
+      "hash": "bb823b1643da1e33b9a5a5d2a59d19af",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -17762,7 +17774,7 @@
     },
     "701616_hitter": {
       "hard_ok": true,
-      "hash": "99983c4b9e3f77f7469b6fc56c9e9463",
+      "hash": "97d2696ffc78cd651f73184195ee82ac",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -17788,7 +17800,7 @@
     },
     "701649_hitter": {
       "hard_ok": true,
-      "hash": "22d457d8fb120e4f351fa0527990e923",
+      "hash": "80f1f1baa49fc17c6197b50cac79cb64",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -17999,7 +18011,7 @@
     },
     "701771_hitter": {
       "hard_ok": true,
-      "hash": "0484852af26052fce174b32ae3172c83",
+      "hash": "dcf7f960f0b677b15ee43eb759ddcfde",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -18025,7 +18037,7 @@
     },
     "701778_hitter": {
       "hard_ok": true,
-      "hash": "47385e274620d28b71d87fb400c96415",
+      "hash": "fbd691cd9c9f1a05e9a2b828b894ee8f",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -18066,7 +18078,7 @@
     },
     "701785_hitter": {
       "hard_ok": true,
-      "hash": "584b8ce7f256d656e596641e9fb96f32",
+      "hash": "3b9d09c31373a0caaf5df631916ff6cc",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -18092,7 +18104,7 @@
     },
     "701795_pitcher": {
       "hard_ok": true,
-      "hash": "0e216a6284c4288efa2c0eba4581d505",
+      "hash": "1f6ac322b48c8dc557ad0ae8cc874c99",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -18170,7 +18182,7 @@
     },
     "701831_hitter": {
       "hard_ok": true,
-      "hash": "9e3fb68b0d8efafe603a8327a7ed449f",
+      "hash": "f50c77ca90d8a99099149a918b32753d",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -18222,7 +18234,7 @@
     },
     "701906_hitter": {
       "hard_ok": true,
-      "hash": "2b052196148b1f8c1959960a9553d2c7",
+      "hash": "1f3006678149d5fd25f18af04aa4dfd9",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -18378,7 +18390,7 @@
     },
     "702253_hitter": {
       "hard_ok": true,
-      "hash": "19fbba1d9198aa37eb37ef8cf2f412e8",
+      "hash": "0d975bcc1a30bbec8e5cdfea0fb24b35",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -18430,7 +18442,7 @@
     },
     "702258_hitter": {
       "hard_ok": true,
-      "hash": "481812f39287ac36242da59e9bedfd9c",
+      "hash": "f04a052b9ef9861f382f5656b090bde8",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -18456,7 +18468,7 @@
     },
     "702261_hitter": {
       "hard_ok": true,
-      "hash": "394d045c1a261a052d68192fce17b1e0",
+      "hash": "fc5a6c602fee4cbcc1883b435ad3042f",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -18496,7 +18508,7 @@
     },
     "702264_hitter": {
       "hard_ok": true,
-      "hash": "0f110f05075f22474110eaaf4ec80d6b",
+      "hash": "3c2742f1007abf6472e9695941af9ed3",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -18536,7 +18548,7 @@
     },
     "702270_hitter": {
       "hard_ok": true,
-      "hash": "055d0ed4a106f70f81a1a9e47a88b16b",
+      "hash": "810e63c675140e0d404e9f79bb94503e",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -18603,7 +18615,7 @@
     },
     "702274_pitcher": {
       "hard_ok": true,
-      "hash": "8668a7166358999d49bad7899fbb85ab",
+      "hash": "7f232b814598cb463e7d74bea8ce4b79",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -18653,7 +18665,7 @@
     },
     "702281_pitcher": {
       "hard_ok": true,
-      "hash": "6be62198282bff1dab3f3f4e12c017c7",
+      "hash": "22b8265a9ef9c7078396f4f5ead3172f",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -18734,7 +18746,7 @@
     },
     "702302_hitter": {
       "hard_ok": true,
-      "hash": "3c783125ab147b38ca22e09446130761",
+      "hash": "3a7744be1a68fc10482b4561183324cf",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -18812,7 +18824,7 @@
     },
     "702436_pitcher": {
       "hard_ok": true,
-      "hash": "c415464d44760fbb1ca77a878ccc5604",
+      "hash": "deac1368a9262038e2df52f1b9a148f6",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -18853,7 +18865,7 @@
     },
     "702484_pitcher": {
       "hard_ok": true,
-      "hash": "5a2d0e837fe96199536802f078736101",
+      "hash": "2a010a59161ab8214e9b24f51a5259b6",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -18893,7 +18905,7 @@
     },
     "702491_hitter": {
       "hard_ok": true,
-      "hash": "c8b2a6c909ec23a616e1e1c58776dffd",
+      "hash": "aed707cce800ece01d8511fefb351a3c",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -18919,7 +18931,7 @@
     },
     "702505_pitcher": {
       "hard_ok": true,
-      "hash": "b43a16c8d0efe3f1dc792673c7fc391a",
+      "hash": "532864ee399a2e5b5c627f08a63027e5",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -18960,7 +18972,7 @@
     },
     "702518_hitter": {
       "hard_ok": true,
-      "hash": "28178425fb89ab5cca7ca3d93fb64852",
+      "hash": "78fa3a22f9ebc2a0644700b2df39c200",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -19000,7 +19012,7 @@
     },
     "702539_pitcher": {
       "hard_ok": true,
-      "hash": "364edaa8cb226508070ebb0b347c4d79",
+      "hash": "7429324d26e4c72d392c0b2872babb6a",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -19026,7 +19038,7 @@
     },
     "702540_hitter": {
       "hard_ok": true,
-      "hash": "00572743ced7aae2f094e3b706202ca6",
+      "hash": "656941ce4285c136e6a83df297b60898",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -19052,7 +19064,7 @@
     },
     "702544_hitter": {
       "hard_ok": true,
-      "hash": "a71087ef9674b766e8c6f060c39b3e75",
+      "hash": "5f3f550899f1961058352c29e58dfd32",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -19092,7 +19104,7 @@
     },
     "702556_hitter": {
       "hard_ok": true,
-      "hash": "f234ea4f2a03ca7ec7ff41991dce121b",
+      "hash": "62c06d75d1492e3e3fbaa3df902cb455",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -19118,7 +19130,7 @@
     },
     "702566_pitcher": {
       "hard_ok": true,
-      "hash": "18f339e576dc96a2c25a2352418a95a1",
+      "hash": "c2abb2fde30742c1d4847bf03e2e230e",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -19144,7 +19156,7 @@
     },
     "702571_pitcher": {
       "hard_ok": true,
-      "hash": "42a18717eed4f876b5179c60994d833f",
+      "hash": "842fe67508a42454d9dd256fca5baef7",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -19199,7 +19211,7 @@
     },
     "702610_hitter": {
       "hard_ok": true,
-      "hash": "64895fbb981f11b34eb85b5487f5dc99",
+      "hash": "215a8eda50d82279bfb7f9e68ff02a90",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -19251,7 +19263,7 @@
     },
     "702619_hitter": {
       "hard_ok": true,
-      "hash": "b2b4b3253c99f653d5d39a98bb24c3b6",
+      "hash": "79f2d6282ff65ae47f8129b3c11dbb3b",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -19292,7 +19304,7 @@
     },
     "702650_pitcher": {
       "hard_ok": true,
-      "hash": "f1c001faf3e3f967a5692a59a8177e50",
+      "hash": "ac4a9a5d69d0c4e82805da46482e5fa1",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -19318,7 +19330,7 @@
     },
     "702652_hitter": {
       "hard_ok": true,
-      "hash": "35a93f28c24f815499b52211a30442c3",
+      "hash": "52ffe1934236dd3d78307887e2991bde",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -19344,7 +19356,7 @@
     },
     "702662_hitter": {
       "hard_ok": true,
-      "hash": "13ea8dbc3116046ba1102d3f8e8f6294",
+      "hash": "159ba44f17026e51895bd07c0c818114",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -19396,7 +19408,7 @@
     },
     "702679_hitter": {
       "hard_ok": true,
-      "hash": "b3baef7934869ad8cf179c31fd46c9c7",
+      "hash": "ff470740c71b33534faea5b9c7635858",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -19422,7 +19434,7 @@
     },
     "702693_hitter": {
       "hard_ok": true,
-      "hash": "5700337dd941cb6e2e88ba668f34b6fb",
+      "hash": "36052f45f21a71b079f463edcdfc8c1e",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -19448,7 +19460,7 @@
     },
     "702695_hitter": {
       "hard_ok": true,
-      "hash": "3943fe48130ba839eda85684e4db6d8a",
+      "hash": "3773558fa0e6f461b61338287b4cb4f7",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -19474,7 +19486,7 @@
     },
     "702726_hitter": {
       "hard_ok": true,
-      "hash": "1e4406a7bbf21c0558b1b94e5f8618d4",
+      "hash": "890d86107cca939ce66ee0481ff51668",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -19541,7 +19553,7 @@
     },
     "702885_pitcher": {
       "hard_ok": true,
-      "hash": "43059b35d1a140a40a9bfdec18bf5c56",
+      "hash": "75e83947ea7f96294ebc1b1925913e9b",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -19582,7 +19594,7 @@
     },
     "702977_hitter": {
       "hard_ok": true,
-      "hash": "75745b12187e4752c52c9b6580228f62",
+      "hash": "230b8e4266f690c49e6dbf2b7c60e9cf",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -19608,7 +19620,7 @@
     },
     "702995_hitter": {
       "hard_ok": true,
-      "hash": "f90ffb4eea53fa23983d66e47a659221",
+      "hash": "daa0cb8a6e4d25f695ad8a18a0284fc3",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -19678,7 +19690,7 @@
     },
     "703155_hitter": {
       "hard_ok": true,
-      "hash": "39ef918befed02777e6ca239fd28c307",
+      "hash": "aee26d0c23ea72bcd51b281861b60893",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -19704,7 +19716,7 @@
     },
     "703156_hitter": {
       "hard_ok": true,
-      "hash": "93ae5ce56ac33c467ffe1089b8aeeaa7",
+      "hash": "e668ae927a037abe17a40752e28b5b40",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -19730,7 +19742,7 @@
     },
     "703177_hitter": {
       "hard_ok": true,
-      "hash": "16728e317eaaee26ec8b501beea5d74a",
+      "hash": "952bbbb3bed9c7d1f05f04b43cebf099",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -19756,7 +19768,7 @@
     },
     "703185_hitter": {
       "hard_ok": true,
-      "hash": "12ab7ba8b6951d3e8ab9db9626316888",
+      "hash": "72c3da678fe01252441f76c53ff123d1",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -19782,7 +19794,7 @@
     },
     "703186_pitcher": {
       "hard_ok": true,
-      "hash": "07fefffa1859f374d6f6eeba6354c1f1",
+      "hash": "7f2e91e93f42c95aff0d219c2a7391bf",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -19808,7 +19820,7 @@
     },
     "703190_hitter": {
       "hard_ok": true,
-      "hash": "047f7321919436bdf73427cdf25b152f",
+      "hash": "e9a9e8c658a93992052ba5bf2c91dc67",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -19834,7 +19846,7 @@
     },
     "703197_hitter": {
       "hard_ok": true,
-      "hash": "e8d6260e252acc1a7779e76696134a76",
+      "hash": "dfa23c2633d0d37d27daf557e214af4c",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -19886,7 +19898,7 @@
     },
     "703448_hitter": {
       "hard_ok": true,
-      "hash": "0d3fc64fa4e26989a80f1300a304543d",
+      "hash": "e6cc8997e0409875e413d98724f86b24",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -19938,7 +19950,7 @@
     },
     "703477_hitter": {
       "hard_ok": true,
-      "hash": "67ae224209ed0bea54c5c91f7ae04670",
+      "hash": "76dab5b6075fcb0006ae1c9245358382",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -19964,7 +19976,7 @@
     },
     "703492_hitter": {
       "hard_ok": true,
-      "hash": "abdd23b4116a5be05ec03679e0864f7c",
+      "hash": "ab05d8415d4a6937e451358620968562",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -20212,7 +20224,7 @@
     },
     "703639_hitter": {
       "hard_ok": true,
-      "hash": "7f01e72b1337f9b089b0107815c4be5d",
+      "hash": "6c401a5f84230f6d41ee5095126ed8e1",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -20252,7 +20264,7 @@
     },
     "703725_pitcher": {
       "hard_ok": true,
-      "hash": "05b1bccb4305ca0e5c29190087828a9c",
+      "hash": "f89c16d6015ff84e44ecd9d38427a5df",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -20328,7 +20340,7 @@
     },
     "800060_hitter": {
       "hard_ok": true,
-      "hash": "83c10c42fba7440075f7636387b36571",
+      "hash": "7f5c90e37273dc0887d191ab9b8d7e8c",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -20369,7 +20381,7 @@
     },
     "800169_hitter": {
       "hard_ok": true,
-      "hash": "280d756d80107b934e6efe028b77ef29",
+      "hash": "e24c6003c1c44e71537ab574867e729a",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -20395,7 +20407,7 @@
     },
     "800176_hitter": {
       "hard_ok": true,
-      "hash": "58755edb3165ff407261e9b534e49ed9",
+      "hash": "6509f8e5cf3f0e62fe6841eac8f1bca6",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -20421,7 +20433,7 @@
     },
     "800198_hitter": {
       "hard_ok": true,
-      "hash": "d3b3a3121345ae08bb215021408e5036",
+      "hash": "5775086f925fe36f651bb3418e2b69ae",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -20447,7 +20459,7 @@
     },
     "800201_hitter": {
       "hard_ok": true,
-      "hash": "1f601d9cae21c0e8dfed2e3ee721897c",
+      "hash": "902e43fa1035f36e0085a56b2b6d9df0",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -20473,7 +20485,7 @@
     },
     "800208_hitter": {
       "hard_ok": true,
-      "hash": "82b2099ee35581cdd7699ee8a1bb2692",
+      "hash": "3a7b11a16b6c3f5ef1e49ea686bb7176",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -20499,7 +20511,7 @@
     },
     "800281_hitter": {
       "hard_ok": true,
-      "hash": "14b31c9956489521d3399e6f99bcfc4e",
+      "hash": "6c517bedbf0a0e6a102edc9f972bc0ad",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -20551,7 +20563,7 @@
     },
     "800305_hitter": {
       "hard_ok": true,
-      "hash": "8ce0020f6e8c799eca68b662017a85ae",
+      "hash": "1413121cfda8c5033c36558df75c78bb",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -20577,7 +20589,7 @@
     },
     "800306_hitter": {
       "hard_ok": true,
-      "hash": "d2a51a54bee2020f7eddcdde10fb79c7",
+      "hash": "329ef4a6ef4efa3e11fa2f6f8f74fdb3",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -20731,7 +20743,7 @@
     },
     "800406_hitter": {
       "hard_ok": true,
-      "hash": "4e8cbb78d4a9b48c718b53279ffe9387",
+      "hash": "7391fd80020d6b82e76368b5aa9ab39d",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -20757,7 +20769,7 @@
     },
     "800419_hitter": {
       "hard_ok": true,
-      "hash": "a4fae47c4ae12efc2e199f33fcba7ea0",
+      "hash": "c6a419e44d57a5fc63aee9a856e56520",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -20783,7 +20795,7 @@
     },
     "800421_hitter": {
       "hard_ok": true,
-      "hash": "4a882ba98302f6f1e25541d790f02c4e",
+      "hash": "9e3be0f2fe49b9fd05c97ff48882962a",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -20809,7 +20821,7 @@
     },
     "800449_hitter": {
       "hard_ok": true,
-      "hash": "0448300882a9cbe1dbfcba54e46249df",
+      "hash": "fca1f6fbd2e9afc3e3652340b106700d",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -20861,7 +20873,7 @@
     },
     "800473_hitter": {
       "hard_ok": true,
-      "hash": "34f98a29906043929f81fd7a1739c21e",
+      "hash": "8e227fd4c12e5321dde3b388725b500b",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -20930,7 +20942,7 @@
     },
     "800522_hitter": {
       "hard_ok": true,
-      "hash": "10a861d4ba7e403ba70e092e4c14e388",
+      "hash": "db964c5f3bd55257f06d3ce55c1823d6",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -20956,7 +20968,7 @@
     },
     "800537_pitcher": {
       "hard_ok": true,
-      "hash": "457c9b18f146c2cf47ccde07aeceb6f5",
+      "hash": "df4997d620a2c134bf173034ce54db8b",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -20982,7 +20994,7 @@
     },
     "800540_hitter": {
       "hard_ok": true,
-      "hash": "545cb1be7c06406835c602b7538b47dc",
+      "hash": "e31e228df9c493c379881048b6d874f9",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -21008,7 +21020,7 @@
     },
     "800543_hitter": {
       "hard_ok": true,
-      "hash": "200e47864c860add6e986d0301bc2d4f",
+      "hash": "b03bc2d0ecba876b092a4225edbd5809",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -21034,7 +21046,7 @@
     },
     "800569_hitter": {
       "hard_ok": true,
-      "hash": "21f56d14a6c23e14abfeae8edf229bee",
+      "hash": "95ecd98509bcc6388d8d443af65d195f",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -21060,7 +21072,7 @@
     },
     "800571_pitcher": {
       "hard_ok": true,
-      "hash": "48552a4838c8b54c3896e9b5cfa0dc20",
+      "hash": "1a524c2d1581b7f5c86dbb78997612ba",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -21086,7 +21098,7 @@
     },
     "800600_pitcher": {
       "hard_ok": true,
-      "hash": "46dfe21926ccb48e64e6f2a665f60711",
+      "hash": "5459f210a92f994240184b5fee109d14",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -21152,7 +21164,7 @@
     },
     "800614_hitter": {
       "hard_ok": true,
-      "hash": "ef6389437bd3318837fc515ccefffdbc",
+      "hash": "b56cfa227424b82552e71acd310a44ba",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -21193,7 +21205,7 @@
     },
     "800624_pitcher": {
       "hard_ok": true,
-      "hash": "4b45c07ec28d31349f0982dcb108f143",
+      "hash": "105e527bcb21d7dbfc0d868f370cc296",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -21219,7 +21231,7 @@
     },
     "800724_hitter": {
       "hard_ok": true,
-      "hash": "f3a02cfaec4ee193801f7a8bd0b0729f",
+      "hash": "c77035dd88513c975105d54bc21b88ce",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -21262,7 +21274,7 @@
     },
     "801078_pitcher": {
       "hard_ok": true,
-      "hash": "c1722c20ff15df511300af0c1aa0ca5b",
+      "hash": "92570957d3c80e2d493e2e56df6d0fdd",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -21366,7 +21378,7 @@
     },
     "801194_hitter": {
       "hard_ok": true,
-      "hash": "4c42adeb8fe8552c754b21cc8cdef7a0",
+      "hash": "20990943cc3157e2d99819a158721089",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -21469,7 +21481,7 @@
     },
     "801406_hitter": {
       "hard_ok": true,
-      "hash": "77f721bfcbf3ba64a102c733fa544ae1",
+      "hash": "e2f19baba7cbbe637bdc34aadfab7a89",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -21495,7 +21507,7 @@
     },
     "801464_hitter": {
       "hard_ok": true,
-      "hash": "9e7a99dcbf738a22d58b01dce53ccdfc",
+      "hash": "2140d2f87feffd9c806bc6c22357be6a",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -21521,7 +21533,7 @@
     },
     "801501_hitter": {
       "hard_ok": true,
-      "hash": "4353967b21b93011f9f7cfc1dde5be07",
+      "hash": "4ddbb493902f0f02ec093761eeaf6285",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -21578,7 +21590,7 @@
     },
     "801523_hitter": {
       "hard_ok": true,
-      "hash": "462041861a4e8a3768223994c8b1429a",
+      "hash": "823ba2de8d2eb301ddb7030300866649",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -21629,7 +21641,7 @@
     },
     "801594_pitcher": {
       "hard_ok": true,
-      "hash": "de9c0ab5e4b62b3bb33fd44ada295128",
+      "hash": "56513a038d5ea755b4d9af1456bd6ff5",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -21681,7 +21693,7 @@
     },
     "801725_pitcher": {
       "hard_ok": true,
-      "hash": "251645a72dfa0ab35fbab75642ac6c81",
+      "hash": "48f7d91e9bc4be218579a9db96a3dc3b",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -21707,7 +21719,7 @@
     },
     "801737_pitcher": {
       "hard_ok": true,
-      "hash": "e035f65331630423f91f9f611e84d18b",
+      "hash": "57e810dbb6a8743b8592b7f83f5d43e4",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -21733,7 +21745,7 @@
     },
     "801739_pitcher": {
       "hard_ok": true,
-      "hash": "41c08335586736f0ea43a449d8000a5e",
+      "hash": "e56bd32cf9421b1e7f95f032576617e2",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -21774,7 +21786,7 @@
     },
     "801957_hitter": {
       "hard_ok": true,
-      "hash": "61ebd371876590ba263e17caaf3b2a26",
+      "hash": "09f40484b513c9aef61cec6fdf9da026",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -21800,7 +21812,7 @@
     },
     "801978_hitter": {
       "hard_ok": true,
-      "hash": "26b167e18a72820a0068ec9dbdfce656",
+      "hash": "d625e85ade2888f40fafb2966c9ba7a7",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -21852,7 +21864,7 @@
     },
     "802018_hitter": {
       "hard_ok": true,
-      "hash": "da9c24378f26d460c770fdc7f8ba4b13",
+      "hash": "69b6239ca861d7af8197b1035e65507e",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -21930,7 +21942,7 @@
     },
     "802355_hitter": {
       "hard_ok": true,
-      "hash": "f253c859def25ca88be0266fd20883bb",
+      "hash": "f8c43ed728f1f24c67ba480b63b0037c",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -21982,7 +21994,7 @@
     },
     "802397_hitter": {
       "hard_ok": true,
-      "hash": "5812f410fd113eb3c79728829a346531",
+      "hash": "6047dbff0b7a0fd2a2d3c7fbf21665f0",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -22008,7 +22020,7 @@
     },
     "802408_pitcher": {
       "hard_ok": true,
-      "hash": "96213ef9a5111d9c8f92f7af90f90b95",
+      "hash": "484b21df97f44f5c42df396b29c9e0b2",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -22086,7 +22098,7 @@
     },
     "802412_pitcher": {
       "hard_ok": true,
-      "hash": "5d8c972e59a3f9c3979bb7294a4b171f",
+      "hash": "6d6afa410d87724d8febb350d8ea2e81",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -22138,7 +22150,7 @@
     },
     "802416_pitcher": {
       "hard_ok": true,
-      "hash": "a714bbae86c5951cd14afe422fc16b9a",
+      "hash": "03d9f117a8424c540a497c334ea98f8a",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -22164,7 +22176,7 @@
     },
     "802419_pitcher": {
       "hard_ok": true,
-      "hash": "65cbbb88b9c8384a8b20aee5ea614d0b",
+      "hash": "499632aae61f95607f7e1f0d93b3158f",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -22209,7 +22221,7 @@
     },
     "802506_hitter": {
       "hard_ok": true,
-      "hash": "c09876ba0c8a8bf19c7e2446f879ceef",
+      "hash": "fe8b214e25b1f04d3b206cb05a1b057b",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -22235,7 +22247,7 @@
     },
     "802511_hitter": {
       "hard_ok": true,
-      "hash": "bc7c3afbc52310a7a522b66a67e57f4d",
+      "hash": "089c823b751a4d7d84dfb35f56221947",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -22313,7 +22325,7 @@
     },
     "803033_hitter": {
       "hard_ok": true,
-      "hash": "14d3c0adf68b59e2205eaf4a7ebd031c",
+      "hash": "014c1cec297eceabaa2eedb2aea0461e",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -22339,7 +22351,7 @@
     },
     "803135_pitcher": {
       "hard_ok": true,
-      "hash": "d454c64fedc8427e905e57d1915e8ff0",
+      "hash": "0e059f0b643232872143765243affbe3",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -22394,7 +22406,7 @@
     },
     "803175_hitter": {
       "hard_ok": true,
-      "hash": "ea61b7c9ad6d39baea3826e0f5925292",
+      "hash": "145e4b97c018da3bcc9219cb8166dd48",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -22420,7 +22432,7 @@
     },
     "803241_hitter": {
       "hard_ok": true,
-      "hash": "e256d365342c8e52384b49bb3fbe8605",
+      "hash": "0129af8915bedd590f1509b8aad72cfc",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -22446,7 +22458,7 @@
     },
     "803244_pitcher": {
       "hard_ok": true,
-      "hash": "f4ba27ae2d9a204d7437a31ca3a30ebd",
+      "hash": "ee3730f0b4f28daf0016975ee2e9b3bf",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -22486,7 +22498,7 @@
     },
     "803285_pitcher": {
       "hard_ok": true,
-      "hash": "a3b316489d9fc5a4e215bbdaaaf11274",
+      "hash": "77aecfb78b6cce8592cac252a5861b34",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -22512,7 +22524,7 @@
     },
     "803349_pitcher": {
       "hard_ok": true,
-      "hash": "dd76dafafaeaeafd0fba8e0612687415",
+      "hash": "a509df6df334e9c79916c09ddbad7e00",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -22538,7 +22550,7 @@
     },
     "803385_hitter": {
       "hard_ok": true,
-      "hash": "80e1eb26ce3623ae511a7ec511d45c6b",
+      "hash": "046125058590f266e8d925979ff1df4d",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -22564,7 +22576,7 @@
     },
     "803516_pitcher": {
       "hard_ok": true,
-      "hash": "ab39be1f28213a6e79928792f828f375",
+      "hash": "c03908847b7c852b011d93d8f744a332",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -22590,7 +22602,7 @@
     },
     "803679_hitter": {
       "hard_ok": true,
-      "hash": "3c34dcd2615a96a6aa38ea753bda6950",
+      "hash": "91244ea368438c35609e9a1bb20361e6",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -22616,7 +22628,7 @@
     },
     "803723_hitter": {
       "hard_ok": true,
-      "hash": "27885e2cf4f32576bdc10af49bedcfe8",
+      "hash": "de9eee9162f5c42b9127d01ec5dff4d6",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -22642,7 +22654,7 @@
     },
     "803745_hitter": {
       "hard_ok": true,
-      "hash": "ea5e88288f158b0edcf763dadd13cf79",
+      "hash": "736a31ffdf79e2a31782053bf8462a21",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -22668,7 +22680,7 @@
     },
     "803833_pitcher": {
       "hard_ok": true,
-      "hash": "10875bca9047e61ef2a940a23e3e3ac6",
+      "hash": "2e9daa927719abe698b3e6ab78407307",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -22709,7 +22721,7 @@
     },
     "803849_hitter": {
       "hard_ok": true,
-      "hash": "4a1c5d99dbfda25f184f1b1238e5179b",
+      "hash": "1379057dd4f139e6a11d35e393f06b2a",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -22735,7 +22747,7 @@
     },
     "804109_hitter": {
       "hard_ok": true,
-      "hash": "fd709f427a67575c78ab4e3be54a8280",
+      "hash": "334cc8e3ca94568b30d94d1d86c7eeee",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -22839,7 +22851,7 @@
     },
     "804467_pitcher": {
       "hard_ok": true,
-      "hash": "44d14e9817ba2e381b71a7720641fee1",
+      "hash": "b65ad4a1e9adb080e22b13288358ff06",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -22891,7 +22903,7 @@
     },
     "804530_pitcher": {
       "hard_ok": true,
-      "hash": "e70a1295249c507cc786e81082fc0b7d",
+      "hash": "225b48375ec4e9411b928e37d161bbd9",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -22917,7 +22929,7 @@
     },
     "804541_pitcher": {
       "hard_ok": true,
-      "hash": "d44a0265272bb77d79b48eb0573fc2e2",
+      "hash": "90f1e83237867b3d11a1dbab85f8c073",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -22962,7 +22974,7 @@
     },
     "804558_hitter": {
       "hard_ok": true,
-      "hash": "41e2b755398da754295c9034fc8b7ac6",
+      "hash": "b44528db441c6d296090f11643038d7a",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -22988,7 +23000,7 @@
     },
     "804560_hitter": {
       "hard_ok": true,
-      "hash": "487edac5eaec65ae6f93806fb66541fd",
+      "hash": "4d128cbb53b452ac8ab1f6108ca6eb06",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -23040,7 +23052,7 @@
     },
     "804614_hitter": {
       "hard_ok": true,
-      "hash": "25ab55b97dcfa49d7b824786765a244e",
+      "hash": "c4c033dbe44437b1a1d2fdb9a6a4ee19",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -23092,7 +23104,7 @@
     },
     "804636_pitcher": {
       "hard_ok": true,
-      "hash": "cf46172c165cae2135716369d0e7c834",
+      "hash": "b7aa80afeb4c1c2974cff356844b9279",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -23187,7 +23199,7 @@
     },
     "804817_pitcher": {
       "hard_ok": true,
-      "hash": "9bfc64f621c299a4daace369181e4e53",
+      "hash": "cf1c9fb86864f4298856597beccbecf1",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -23213,7 +23225,7 @@
     },
     "804858_hitter": {
       "hard_ok": true,
-      "hash": "c37d486335a9e089043cacafa44fd39b",
+      "hash": "4271367656803730735ea81c6c5290c9",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -23239,7 +23251,7 @@
     },
     "804942_pitcher": {
       "hard_ok": true,
-      "hash": "5bd39d113ddf51007202e2bb7be5e641",
+      "hash": "d28cc3af52c96e2d592fce4d933fe449",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -23291,7 +23303,7 @@
     },
     "804973_pitcher": {
       "hard_ok": true,
-      "hash": "ae4974d669fed0ab353e2a11966154f2",
+      "hash": "92b0fc38311feb009634f3602013a39c",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -23317,7 +23329,7 @@
     },
     "804981_pitcher": {
       "hard_ok": true,
-      "hash": "fcebf44955c4f0921cbbcd637a18e437",
+      "hash": "9c85fa51ad81f616f68f02d58482f79d",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -23343,7 +23355,7 @@
     },
     "804995_hitter": {
       "hard_ok": true,
-      "hash": "dd1f215bc7e49f7261c4541cc4a02afc",
+      "hash": "05ee342e235e5d8b7b8be1ce718e7ad8",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -23395,7 +23407,7 @@
     },
     "805074_pitcher": {
       "hard_ok": true,
-      "hash": "0297e84d7831a757ae1f66f0b0d9f07b",
+      "hash": "6bbb54648183578450381cba271d4f01",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -23421,7 +23433,7 @@
     },
     "805082_hitter": {
       "hard_ok": true,
-      "hash": "acb337ce68c2082d6fb890b5f4f8324d",
+      "hash": "c50b83c7b03d2e8656217fcec35bb1cb",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -23499,7 +23511,7 @@
     },
     "805127_hitter": {
       "hard_ok": true,
-      "hash": "b051192925e9371e8ece45658d21f293",
+      "hash": "1e218b18e8a264f756e73bfda04f5991",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -23525,7 +23537,7 @@
     },
     "805207_hitter": {
       "hard_ok": true,
-      "hash": "50402e539dcb5d03894a26b096e5ba44",
+      "hash": "facbccaaf2faf4ba1469b86e4576f2ac",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -23650,7 +23662,7 @@
     },
     "805346_hitter": {
       "hard_ok": true,
-      "hash": "5b10b95eb92fb7d282a7dc02db4a7bd6",
+      "hash": "8658f66d1a865b02c4e24f8908507509",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -23676,7 +23688,7 @@
     },
     "805347_hitter": {
       "hard_ok": true,
-      "hash": "22654ba9a64e232604f208e5a7eef782",
+      "hash": "9e5357f0fe1842f4f32e43777ee637f1",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -23773,7 +23785,7 @@
     },
     "805427_pitcher": {
       "hard_ok": true,
-      "hash": "4be67104f55522ae013d07a5ac1b9c8e",
+      "hash": "8a00658cbd9d7007284d122859b30a79",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -23851,7 +23863,7 @@
     },
     "805704_hitter": {
       "hard_ok": true,
-      "hash": "3ca65cbb358d290baabcbd7f7ed54c5b",
+      "hash": "f022fcd20f32feb9e083a11911cd6fda",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -23877,7 +23889,7 @@
     },
     "805706_pitcher": {
       "hard_ok": true,
-      "hash": "ac032ae0bacf766612ac539af3d92b75",
+      "hash": "5897b0f996ff85261ccb8139f2b986ed",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -23941,7 +23953,7 @@
     },
     "805785_hitter": {
       "hard_ok": true,
-      "hash": "acf2019258eb4ab3b9308865e46737a7",
+      "hash": "4d0e7f4a00d502c232655c9dcc13ebad",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -23997,7 +24009,7 @@
     },
     "805795_hitter": {
       "hard_ok": true,
-      "hash": "03e4e171d3e119b6d5b06ae1e2d8e2bf",
+      "hash": "8d1b117911572f242f11612b714c8bdc",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -24023,7 +24035,7 @@
     },
     "805796_hitter": {
       "hard_ok": true,
-      "hash": "33d10d01263580665ec4e8c98fd24d07",
+      "hash": "8add068c47e11e4aac34320437556cf7",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -24049,7 +24061,7 @@
     },
     "805799_hitter": {
       "hard_ok": true,
-      "hash": "3d8278a7ef6cd41c574022c67d25265f",
+      "hash": "7d816a2d1ef95dd99dfa6f321cf00f01",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -24075,7 +24087,7 @@
     },
     "805804_hitter": {
       "hard_ok": true,
-      "hash": "34192332338b651fc5a6edf49168b4a5",
+      "hash": "4e4b60ae2d3a9de82003b260bdbeb144",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -24101,7 +24113,7 @@
     },
     "805805_hitter": {
       "hard_ok": true,
-      "hash": "ae3398f10083be0838744a03eb0bfb13",
+      "hash": "0671a89e5cb05a815ba1e3c8e48b7775",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -24179,7 +24191,7 @@
     },
     "805809_pitcher": {
       "hard_ok": true,
-      "hash": "ba297032317c5785cb1c08d64c22712b",
+      "hash": "cd7f63baec7abf70962db1c2dca8fc3e",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -24205,7 +24217,7 @@
     },
     "805810_hitter": {
       "hard_ok": true,
-      "hash": "b1a8147df13caa14df90884e1a8f2fe0",
+      "hash": "9f69dd3c35ffe873d4e7e1f39eb1645e",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -24257,7 +24269,7 @@
     },
     "805904_hitter": {
       "hard_ok": true,
-      "hash": "89b02ce91957c391db021ae3efc2902c",
+      "hash": "837245bfb78fe629237cb9e0ba1d3674",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -24283,7 +24295,7 @@
     },
     "805906_pitcher": {
       "hard_ok": true,
-      "hash": "38c4feb1a278a784d30bbe97bf9a0d81",
+      "hash": "3a599be5c06181b6dfa9b6e8a0f233f2",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -24309,7 +24321,7 @@
     },
     "805953_hitter": {
       "hard_ok": true,
-      "hash": "b3749e63faea2fddbe4186c5df0dabc0",
+      "hash": "d46bfaa1a027fa946008b78bb49b4b46",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -24328,6 +24340,8 @@
         "unsupported_numbers": []
       },
       "prompt": "31bce485da6cd11f",
+      "reused_against_updated_grounding": true,
+      "team": "HOU",
       "text": "The 92nd-percentile ISO across AA & A+ & A is loud, and so are the 47 stolen bases. The problem is that a 30 K% in the minors translates to 34.2% against big-league pitching, which is where profiles like this go to die. His .242 average and .340 OBP across 504 PA already show the contact hole isn't hidden by a friendly BABIP, and the power, while genuine in shape at .242 ISO, translates to roughly league-average at the MLB level. If the strikeout rate doesn't come down meaningfully before he runs out of development runway, what's left is a speed-and-pop profile without enough on-base to carry a lineup spot.",
       "valid": true
     },
@@ -24372,7 +24386,7 @@
     },
     "806027_hitter": {
       "hard_ok": true,
-      "hash": "7d07562e5d6adbb2bc7aac8f4d73ca3a",
+      "hash": "7778583c37c3db8fc80a298c563026ff",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -24398,7 +24412,7 @@
     },
     "806039_hitter": {
       "hard_ok": true,
-      "hash": "de2bf598b6d9c219d301a79e4b6b09a0",
+      "hash": "bba5371cb9ff78a0708bd37fdfc3426f",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -24424,7 +24438,7 @@
     },
     "806046_pitcher": {
       "hard_ok": true,
-      "hash": "0798d7509b66d832d3abcbc43b0032f8",
+      "hash": "a7cd777e50ef815da7f707511df84b44",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -24450,7 +24464,7 @@
     },
     "806053_hitter": {
       "hard_ok": true,
-      "hash": "d06431338c19aa6b4c6a8f0b4ecd944b",
+      "hash": "a43d42484cad9461d79c6552cdc46ee7",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -24476,7 +24490,7 @@
     },
     "806061_hitter": {
       "hard_ok": true,
-      "hash": "85587d000a23ccbcbc737ffe0e8c062d",
+      "hash": "86672d3de31245fbfebebad131cd5388",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -24502,7 +24516,7 @@
     },
     "806064_pitcher": {
       "hard_ok": true,
-      "hash": "981e59a5c405407b64bf549d082ef532",
+      "hash": "9c95b790b15c4e32fe02a0ae50f356c7",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -24552,7 +24566,7 @@
     },
     "806071_hitter": {
       "hard_ok": true,
-      "hash": "c18e1ff0fc441ee27a3fd8fba5d08f78",
+      "hash": "d5625c747133db43178d765116183984",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -24578,7 +24592,7 @@
     },
     "806077_hitter": {
       "hard_ok": true,
-      "hash": "81735ac3830227586d72afc3c74c8edf",
+      "hash": "7355ef07ec40a9724572de695ff9e5fc",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -24628,7 +24642,7 @@
     },
     "806191_hitter": {
       "hard_ok": true,
-      "hash": "ba291d52c1748a2753853bfe52aee752",
+      "hash": "2014666444d6aadcb3cd306e69bd7871",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -24678,7 +24692,7 @@
     },
     "806210_hitter": {
       "hard_ok": true,
-      "hash": "6527ed55bf5c15c98b075443dbd2541d",
+      "hash": "d5b119048fed8d71539e3a82ab88f6b7",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -24704,7 +24718,7 @@
     },
     "806221_hitter": {
       "hard_ok": true,
-      "hash": "404df335d075b4bf15bea7df60f25248",
+      "hash": "20e708fcaab95f0452681863641f27b8",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -24756,7 +24770,7 @@
     },
     "806230_hitter": {
       "hard_ok": true,
-      "hash": "9f8fe77a1885a06f4becec2fb7eebdf8",
+      "hash": "1b28e58c01eef3c53d551fe7dc030329",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -24782,7 +24796,7 @@
     },
     "806233_hitter": {
       "hard_ok": true,
-      "hash": "2b0a3f64b0ce5ce2ac9da18717edd7c0",
+      "hash": "b7f05c1961fc72de2c34c6384cd1c484",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -24822,7 +24836,7 @@
     },
     "806245_hitter": {
       "hard_ok": true,
-      "hash": "9af30f3c3e1536dc14bd445388113522",
+      "hash": "46da03719ad7d85404a6d4f5505f3461",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -24841,12 +24855,14 @@
         "unsupported_numbers": []
       },
       "prompt": "31bce485da6cd11f",
+      "reused_against_updated_grounding": true,
+      "team": "MIN",
       "text": "Eight home runs and 23 walks in 105 plate appearances at A-ball is the kind of line that makes you lean in hard before you remember the .203 average. The BABIP at .186 is dragging that average into the floor, so the contact quality hasn't shown up in hits, but the underlying discipline, a 22% walk rate against a 27% strikeout rate, translates to 11.5% walks and 26.8% strikeouts in an MLB context. Everything here hinges on whether the contact improves enough to let the power and patience play together, because a catcher who can't make consistent contact at A-ball has a short runway. If the batted-ball luck normalizes and the strikeout rate stays manageable, there's a useful receiver in here; if the average stays buried, this profile shrinks to organizational depth.",
       "valid": true
     },
     "806252_hitter": {
       "hard_ok": true,
-      "hash": "281f20d81528e96d6153d8815cf91204",
+      "hash": "be683ef48086f376b664160e8e6fc817",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -24872,7 +24888,7 @@
     },
     "806258_pitcher": {
       "hard_ok": true,
-      "hash": "ba10688698f3728d7195707cd6258916",
+      "hash": "6ace7df4255d03d6199b99fa6724c7e0",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -25000,7 +25016,7 @@
     },
     "806872_hitter": {
       "hard_ok": true,
-      "hash": "95619b5df1ba5639936017cb1a7e1955",
+      "hash": "aca8048923954dd06fff8ef110daecf4",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -25026,7 +25042,7 @@
     },
     "806884_hitter": {
       "hard_ok": true,
-      "hash": "f00ac9c35a385f2df9886f571aea430e",
+      "hash": "9f12b2ebfc44950b88105dc4c793dfeb",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -25052,7 +25068,7 @@
     },
     "806953_hitter": {
       "hard_ok": true,
-      "hash": "cd3c22794473d0f2844c62a5173c786f",
+      "hash": "127a20745cbb90a21863ad24a8de062f",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -25078,7 +25094,7 @@
     },
     "806956_hitter": {
       "hard_ok": true,
-      "hash": "3b255b487412ded8d2aec22e61ed647f",
+      "hash": "ee1c1dc60d8ed4e76179f29356ee7658",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -25104,7 +25120,7 @@
     },
     "806957_hitter": {
       "hard_ok": true,
-      "hash": "d9ed9518f3e19671747ebcb0ded5d8dd",
+      "hash": "76074ed0d8d5fff8ac9d9081b84d2d47",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -25130,7 +25146,7 @@
     },
     "806958_hitter": {
       "hard_ok": true,
-      "hash": "72d97719dfbc24e70aed33d242ba18da",
+      "hash": "25f0a7009956a91d6c5e772d780072e3",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -25156,7 +25172,7 @@
     },
     "806964_hitter": {
       "hard_ok": true,
-      "hash": "84416143f76a506adee89ca9a5253887",
+      "hash": "78f4a7d5818c599a63cbb122b1c59181",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -25182,7 +25198,7 @@
     },
     "806965_hitter": {
       "hard_ok": true,
-      "hash": "85a39b10cc21ceb769e3329f3c83da39",
+      "hash": "ffe8e7a63ed5bcd5b57c8aaf739c5944",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -25201,14 +25217,12 @@
         "unsupported_numbers": []
       },
       "prompt": "31bce485da6cd11f",
-      "reused_against_updated_grounding": true,
-      "team": "MIA",
-      "text": "The walk rate is the whole argument, and it's also the whole problem. At 20 years old in A+, Caba has drawn 71 walks against 90 strikeouts across 373 plate appearances, and that 19% walk rate sits at the 96th percentile among hitters in this pool \u2014 a genuinely rare trait at this level and age. The translation, though, is honest: that discipline brings a K% of 27.3% and a BB% of 13.1% to MLB context, above-average patience but real swing-and-miss, and the .142 ISO at A+ translates to .115, well below a league-average MLB power profile. If the contact quality and raw power develop in the next two to three years, the on-base skill becomes a real foundation; if they don't, he's a bench piece whose most valuable tool never quite had enough around it to matter.",
+      "text": "The walk rate is the whole profile. At A+ in 373 plate appearances, Caba has drawn 71 walks against 90 strikeouts, which translates to a 13.1% walk rate while the MLB average sits at 8.5%, and that discipline is what's pushing a .236 average into a .389 on-base. The power isn't there yet, the translated ISO sits at .115 below an MLB average of .150, so the profile hinges entirely on whether that walk rate survives as the competition sharpens and pitchers stop offering four-seamers in the zone. If it holds, he's a low-end regular at short who gets on base; if it doesn't, the bat doesn't carry him anywhere.",
       "valid": true
     },
     "806980_hitter": {
       "hard_ok": true,
-      "hash": "fe790a7fe44e93fa959590ea027afd81",
+      "hash": "98703e7f2ae95aa5d05848972facb058",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -25234,7 +25248,7 @@
     },
     "806983_hitter": {
       "hard_ok": true,
-      "hash": "cf07a37039f037107ce584304ca82b3a",
+      "hash": "d5b3585b53aca8b14c0a66030ee79e68",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -25253,12 +25267,14 @@
         "unsupported_numbers": []
       },
       "prompt": "31bce485da6cd11f",
+      "reused_against_updated_grounding": true,
+      "team": "BOS",
       "text": "The .216 ISO at A+ is loud for a 21-year-old, 16 home runs in 400 plate appearances at a level where most bats are still learning the difference between a fastball and a cutter. That's what keeps Yophery Rodriguez interesting. The translation cools it down fast: the raw power flattens to a .148 MLB equivalent ISO, sitting right at league average, while a 23% strikeout rate at A+ becomes 26.7% against big-league pitching, well above the typical mark. If the contact doesn't sharpen, what's left is a bench bat with some pop but an .318 OBP that won't play anywhere.",
       "valid": true
     },
     "806985_hitter": {
       "hard_ok": true,
-      "hash": "abebae4ae7b614235e550c2dcbb46d06",
+      "hash": "3a44cd4425b5aedef681ee0ff1d6ea06",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -25284,7 +25300,7 @@
     },
     "806988_hitter": {
       "hard_ok": true,
-      "hash": "4f25e91d5f1b7399bbffc65dd317faab",
+      "hash": "9ad3a47e788467d7474bafddc5db0412",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -25325,7 +25341,7 @@
     },
     "806994_hitter": {
       "hard_ok": true,
-      "hash": "5aa966fe6762aea8d2a2cca51bd3f1f8",
+      "hash": "ad259f008f1f3ace5e07027f9124a8d0",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -25351,7 +25367,7 @@
     },
     "807061_hitter": {
       "hard_ok": true,
-      "hash": "b903b6f35f849af395af84607ac3b065",
+      "hash": "bfa39a809491e379bbd70fded57e7916",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -25377,7 +25393,7 @@
     },
     "807080_hitter": {
       "hard_ok": true,
-      "hash": "e36f58303b80d03c7ee53d5081655619",
+      "hash": "f01e18bf174f616b7dc1c39c18ff2d48",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -25403,7 +25419,7 @@
     },
     "807083_hitter": {
       "hard_ok": true,
-      "hash": "af02f7c28f1f789fbaf0b67699e5f132",
+      "hash": "d04fc12b2fdb5de97afc77b2f6de1edf",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -25429,7 +25445,7 @@
     },
     "807257_hitter": {
       "hard_ok": true,
-      "hash": "586bda3147118bb3597dc2821488a6df",
+      "hash": "4d9311d392827070aa2e5d89dc092895",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -25474,7 +25490,7 @@
     },
     "807276_hitter": {
       "hard_ok": true,
-      "hash": "8e0db1e33c81cf83e03c768050bc44e8",
+      "hash": "410e6dd8f3ee879404016f56ca60c8ad",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -25525,7 +25541,7 @@
     },
     "807284_pitcher": {
       "hard_ok": true,
-      "hash": "6ca5526cd494f44be2fa76459f7d9e62",
+      "hash": "53bc86ddc36c9277c9950eb81d1661ac",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -25575,7 +25591,7 @@
     },
     "807300_hitter": {
       "hard_ok": true,
-      "hash": "4fc091b924be5cf15f6354f723e690ba",
+      "hash": "7b68df197914700c6608c219e0669923",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -25601,7 +25617,7 @@
     },
     "807311_hitter": {
       "hard_ok": true,
-      "hash": "e26e48575e2ff25ac7a674eb6d9b4040",
+      "hash": "b137bb40837ec37348d0d6de5e616674",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -25627,7 +25643,7 @@
     },
     "807314_pitcher": {
       "hard_ok": true,
-      "hash": "c01a747abef13d3b3d5fcc1a1a3d828d",
+      "hash": "91ef3d710fbfcf99a9c16671a2267725",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -25760,7 +25776,7 @@
     },
     "807720_hitter": {
       "hard_ok": true,
-      "hash": "b1ce5035c3f6673320733b41e1df1723",
+      "hash": "8faea7821ac45784d46f38ced4d00f44",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -25786,7 +25802,7 @@
     },
     "807726_hitter": {
       "hard_ok": true,
-      "hash": "526bcdacbb67b3327f90b955ad8ab7d8",
+      "hash": "2eff0ed4e9c01878a381a851ee501764",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -25812,7 +25828,7 @@
     },
     "807727_hitter": {
       "hard_ok": true,
-      "hash": "d5a01da0fc043cf0645b7fa94214f6a1",
+      "hash": "b223d033e2e5676f2285a314c4263fdc",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -25838,7 +25854,7 @@
     },
     "807739_pitcher": {
       "hard_ok": true,
-      "hash": "72fdbc07b950fa5186796dd8a5aca89b",
+      "hash": "a8e01a29d6134831b19310325c3c8a58",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -25864,7 +25880,7 @@
     },
     "807742_hitter": {
       "hard_ok": true,
-      "hash": "d5396a1f0b2d2658d90f0e1fc1dd59cc",
+      "hash": "ca566e527e96763586af8d0dca71fb8b",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -25890,7 +25906,7 @@
     },
     "807743_pitcher": {
       "hard_ok": true,
-      "hash": "6788eef3dc1972eb9fd2bb7e10199cb3",
+      "hash": "eb4cfea60a95aab6a8e3f3507662d735",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -26092,7 +26108,7 @@
     },
     "808087_pitcher": {
       "hard_ok": true,
-      "hash": "cf7b01e3d1c7e4cbea879f0de3142c43",
+      "hash": "d17a2dc51eac872e437464ae4079e98d",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -26185,7 +26201,7 @@
     },
     "808232_hitter": {
       "hard_ok": true,
-      "hash": "3c25b94809c36e89621831110e735e50",
+      "hash": "23112ec6907566470f36835d3737735f",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -26211,7 +26227,7 @@
     },
     "808234_hitter": {
       "hard_ok": true,
-      "hash": "37b3aeff4633a05547df5955149f2430",
+      "hash": "f287fa2b456f3a97787477ea78a38ddb",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -26237,7 +26253,7 @@
     },
     "808236_hitter": {
       "hard_ok": true,
-      "hash": "edfd7aef578ac58401f0310ecd206154",
+      "hash": "2c3a09f39572d2b855899cb5065659d2",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -26263,7 +26279,7 @@
     },
     "808250_pitcher": {
       "hard_ok": true,
-      "hash": "05c2ba2f5694fa5192a743bbe8e05d29",
+      "hash": "9d0d07dca9e01b3c38198e6040918891",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -26289,7 +26305,7 @@
     },
     "808265_hitter": {
       "hard_ok": true,
-      "hash": "51f43df61e1ca17b701ec4a96ff38f55",
+      "hash": "3e1fb480b4aa0e31e4d26c9b9066f794",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -26315,7 +26331,7 @@
     },
     "808269_hitter": {
       "hard_ok": true,
-      "hash": "d91f8e1cb13a9df171669f6d52844849",
+      "hash": "382cc2d076400f6b3dfa111bc8c9aec1",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -26341,7 +26357,7 @@
     },
     "808277_hitter": {
       "hard_ok": true,
-      "hash": "10562b7a728a01b7e1681644db278320",
+      "hash": "cb648c4a57f2ac52ef7b9d9a6a736b24",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -26395,7 +26411,7 @@
     },
     "808307_hitter": {
       "hard_ok": true,
-      "hash": "42c2d2ffff237cd4204150b21ebdda95",
+      "hash": "524b507d4e37e8022855bc85dccad282",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -26435,7 +26451,7 @@
     },
     "808326_hitter": {
       "hard_ok": true,
-      "hash": "6aa7faad1a222c8e165448f10634fa64",
+      "hash": "bb646cb48ad8cf1242713c6c3f4d0edf",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -26461,7 +26477,7 @@
     },
     "808329_pitcher": {
       "hard_ok": true,
-      "hash": "6bc8862fea028a9996c3a7c6eebe8c4c",
+      "hash": "42eed3b93bb834c7b145d60fbb9cd2f6",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -26502,7 +26518,7 @@
     },
     "808365_hitter": {
       "hard_ok": true,
-      "hash": "96713a7819a9bd55d9b2644689218eb0",
+      "hash": "f2646383657714b845a681e764c58445",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -26569,7 +26585,7 @@
     },
     "808535_hitter": {
       "hard_ok": true,
-      "hash": "b692c6eae1698d6b033c4e77f70d0c33",
+      "hash": "b604336c216c075f509ef517571538cf",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -26595,7 +26611,7 @@
     },
     "808675_hitter": {
       "hard_ok": true,
-      "hash": "f271acc4b15e1882f9dac2b793245994",
+      "hash": "a1e976599075d06d4e31b8df440b6082",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -26636,7 +26652,7 @@
     },
     "808959_hitter": {
       "hard_ok": true,
-      "hash": "372f6fd6bc882ff2d88f4487173b29f4",
+      "hash": "0462c5f5d510e1b4bb36514a96d35fc1",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -26655,9 +26671,7 @@
         "unsupported_numbers": []
       },
       "prompt": "31bce485da6cd11f",
-      "reused_against_updated_grounding": true,
-      "team": "CHW",
-      "text": "The power is undeniable and the contact problem is just as real. Murakami barrels 20.5% of balls he swings at and hits 56.8% of them hard, both figures at the top of the sport, yet his 42.3% whiff rate sits at the 1st percentile and his 35.4% strikeout rate matches it there. What saves the profile is a 16.6% walk rate, elite enough that his xwOBA lands at .351 even as his xBA craters to .204, which is exactly the tension the projection captures: 31 home runs and a .455 slug against a .216 average across 550 PA. If he can't find a way to make more contact, the batting average stays buried and the value hinges entirely on whether the walks hold and the barrels keep translating.",
+      "text": "A 20.5% barrel rate and a 42.3% whiff rate living in the same body \u2014 that's the Murakami puzzle, and it doesn't resolve cleanly. The raw contact quality is as loud as it gets: 93.9 mph average exit velocity, 56.8% hard-hit rate, an xSLG of .469 that lines up with the projection's .454 SLG across 552 PA. What keeps the .216 projected average honest is that xBA of .204, which tells you the strikeouts aren't obscuring hidden contact quality, they're eating into what should be a devastating offensive profile. A 16.6% walk rate gives him a path to .338 OBP despite all the empty swings, and 31 projected home runs are entirely believable given the barrel numbers, so the floor here is a low-end regular who slugs and walks and doesn't hit for average; the ceiling, if the 35.4% strikeout rate ever softens, looks like a middle-of-the-order force.",
       "valid": true
     },
     "808963_pitcher": {
@@ -26740,7 +26754,7 @@
     },
     "809092_hitter": {
       "hard_ok": true,
-      "hash": "f8f6109f0c93e10112691cd432e5c19d",
+      "hash": "ea4685bfa2a5b5647d4965bfc25fd3e5",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -26817,7 +26831,7 @@
     },
     "809229_pitcher": {
       "hard_ok": true,
-      "hash": "4b5f2a986a5b10a04ff24009db3f8bc1",
+      "hash": "b9bf2bc27e22bee3c4d62b78a0d71cae",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -26843,7 +26857,7 @@
     },
     "809254_pitcher": {
       "hard_ok": true,
-      "hash": "ef13ae03078e9c408b094689ed806543",
+      "hash": "0cf6aaa28dc1e7eb86817caed732cc84",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -26909,7 +26923,7 @@
     },
     "809707_hitter": {
       "hard_ok": true,
-      "hash": "599803b2a0b4e1c45ac28da0e02604a4",
+      "hash": "05ae8b01bf4aee239149d4da0896adb5",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -26935,7 +26949,7 @@
     },
     "809733_pitcher": {
       "hard_ok": true,
-      "hash": "35b87a963011a523764f7a9dec617494",
+      "hash": "65510ddb709b34048ad1859c19132665",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -26961,7 +26975,7 @@
     },
     "809840_pitcher": {
       "hard_ok": true,
-      "hash": "aff72e651aa7013826aed275efdd7ec1",
+      "hash": "b2e12d9437339b89349f201437819e92",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -27023,7 +27037,7 @@
     },
     "809944_hitter": {
       "hard_ok": true,
-      "hash": "087d3c64eadad5cc5def6da977e1be2a",
+      "hash": "2b1cc71061cc93e7ab22813f44e74ceb",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -27049,7 +27063,7 @@
     },
     "811287_hitter": {
       "hard_ok": true,
-      "hash": "e99389619500d703492047ab61623421",
+      "hash": "eae3466d42cb6d99ee75d6fe53d30645",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -27075,7 +27089,7 @@
     },
     "811289_hitter": {
       "hard_ok": true,
-      "hash": "6f1b8b83bad37d22a791d86213ec1a41",
+      "hash": "acb9a89deeef12494bd5ccbb8587d5b0",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -27101,7 +27115,7 @@
     },
     "811290_pitcher": {
       "hard_ok": true,
-      "hash": "ab2614bb19443dda67fcb09fb879f0db",
+      "hash": "fbb22b88879c04c756dbf5ce5e8d8cca",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -27179,7 +27193,7 @@
     },
     "811307_pitcher": {
       "hard_ok": true,
-      "hash": "2dfa836b6c355058d61dbc4d82abb5c7",
+      "hash": "1dfdd273b79933d46ae0a065f1f7c942",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -27205,7 +27219,7 @@
     },
     "811309_pitcher": {
       "hard_ok": true,
-      "hash": "23360f97f028523626a61a2950db578b",
+      "hash": "35be64efc4af317a3a1005208562c67d",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -27231,7 +27245,7 @@
     },
     "811315_pitcher": {
       "hard_ok": true,
-      "hash": "4d7343d29ce0bfd3a3fbfe4eb9e29ce9",
+      "hash": "1e001ed13f9bc08fb771f4c807db4040",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -27271,7 +27285,7 @@
     },
     "811666_pitcher": {
       "hard_ok": true,
-      "hash": "d147944c7850afec1a522d5db0e120c7",
+      "hash": "7a92602b5188bfbb661355ce8d12426a",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -27297,7 +27311,7 @@
     },
     "811765_hitter": {
       "hard_ok": true,
-      "hash": "e5b4dc559bfa57963132f28f26b76f5d",
+      "hash": "b2d564dfb4588f9a19a8df7b9b28e885",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -27323,7 +27337,7 @@
     },
     "811965_hitter": {
       "hard_ok": true,
-      "hash": "bae39d02bdef2fcc16840961b5e33fae",
+      "hash": "738f66571fbaf9addee3fa797f51840f",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -27389,7 +27403,7 @@
     },
     "812668_hitter": {
       "hard_ok": true,
-      "hash": "fed97f66bdf8f75a399de008ca742e1f",
+      "hash": "431239aaf1c388f996298ac61874ad59",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -27415,7 +27429,7 @@
     },
     "813075_hitter": {
       "hard_ok": true,
-      "hash": "500602e99c6f2d18c0ec0aa4ac4f93b9",
+      "hash": "1cd9c1cf752611672db88f999cf4713b",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -27441,7 +27455,7 @@
     },
     "813314_hitter": {
       "hard_ok": true,
-      "hash": "b89007016de8fdb30b41b58e307d5a9f",
+      "hash": "c12a6943ec37ac090bbbbac8e12c5b17",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -27519,7 +27533,7 @@
     },
     "813533_pitcher": {
       "hard_ok": true,
-      "hash": "56b41c71f10bd34ce6e5e87d0ba4f4ab",
+      "hash": "7cb55a2ae52f628cc8457921ef5bb8d2",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -27608,7 +27622,7 @@
     },
     "813833_hitter": {
       "hard_ok": true,
-      "hash": "134f19743bf8abf25e66cc85068f27df",
+      "hash": "30087fe0f7570ed3f96cc5a655a19aae",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -27737,7 +27751,7 @@
     },
     "813916_hitter": {
       "hard_ok": true,
-      "hash": "9c6d723e1122e519f6878674a354b16f",
+      "hash": "26a7db4fdf990820d75aa1a0d6999cf4",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -27763,7 +27777,7 @@
     },
     "813930_hitter": {
       "hard_ok": true,
-      "hash": "8cfc72f54ffc41807a1a3f1a437b2f84",
+      "hash": "6a4fadf088bc29bfb1aac49b5dc8da61",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -27789,7 +27803,7 @@
     },
     "813935_hitter": {
       "hard_ok": true,
-      "hash": "f7d3a883fbf5cbacd0b4b75bfb13bdc8",
+      "hash": "1e05529eba4246b3420c053c2f842cd4",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -27871,7 +27885,7 @@
     },
     "814154_hitter": {
       "hard_ok": true,
-      "hash": "613064000c8502658c0b51c99ac2e405",
+      "hash": "68ff20f7690bb8d88b19d6c06d23dc9d",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -27912,7 +27926,7 @@
     },
     "814299_hitter": {
       "hard_ok": true,
-      "hash": "b4a29b7129eff9e6840142a4c0e9f570",
+      "hash": "3f7d7ca8b831a97ba40a60a4a14a5557",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -27938,7 +27952,7 @@
     },
     "814307_hitter": {
       "hard_ok": true,
-      "hash": "0086b22a47dd43d12af36d22c083fa2e",
+      "hash": "56798738f018660fabdfa252e2d3e800",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -28031,7 +28045,7 @@
     },
     "814409_hitter": {
       "hard_ok": true,
-      "hash": "0c7aba425cb28f8b4e539486987eab85",
+      "hash": "715673ed015766f7ceab8f5d20dd6a35",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -28057,7 +28071,7 @@
     },
     "814414_hitter": {
       "hard_ok": true,
-      "hash": "ee800f768fdfa8027322e35d42ae058f",
+      "hash": "d0e26220d1bcf534e90e19905744217e",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -28124,7 +28138,7 @@
     },
     "814444_hitter": {
       "hard_ok": true,
-      "hash": "edd9032ca9ec69381347a2a32708271c",
+      "hash": "4a6c3d5de982b62ec6912bf0d201da20",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -28150,7 +28164,7 @@
     },
     "814450_hitter": {
       "hard_ok": true,
-      "hash": "2e62ec32c5e03bc1d356f5001b8fd15c",
+      "hash": "08eb79bc98878bb9b418f4ebdaa0d7e4",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -28176,7 +28190,7 @@
     },
     "814455_hitter": {
       "hard_ok": true,
-      "hash": "cbfdc8eb55e9f3c019fb60539bcf1059",
+      "hash": "abb9fe1eed242499d9c6b286a1fa863f",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -28202,7 +28216,7 @@
     },
     "814458_hitter": {
       "hard_ok": true,
-      "hash": "ca95c399ae0d58f2c2acf328b427d34a",
+      "hash": "babf1cc2faf1db2f6e81459daccb7e7a",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -28243,7 +28257,7 @@
     },
     "814490_pitcher": {
       "hard_ok": true,
-      "hash": "388ab5fe38f8ba32e210c2715b58f62a",
+      "hash": "39b423b9f636359d586e30c426ef8083",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -28269,7 +28283,7 @@
     },
     "814505_hitter": {
       "hard_ok": true,
-      "hash": "423ef4b29ae026e87865067a7274a796",
+      "hash": "27505c5c69932eb004506fb8d345698a",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -28321,7 +28335,7 @@
     },
     "814696_hitter": {
       "hard_ok": true,
-      "hash": "b8b6fd4b1eb226ac248f3dabfb1f19b2",
+      "hash": "1bd0c11bbdb125fb665daac0cd385b15",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -28362,7 +28376,7 @@
     },
     "815071_pitcher": {
       "hard_ok": true,
-      "hash": "b652019dbd0bc01ee35e0b0038547485",
+      "hash": "8c8a9b57c8926a757bed1583299d0f4e",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -28428,7 +28442,7 @@
     },
     "815147_hitter": {
       "hard_ok": true,
-      "hash": "071214dcc03449d02fd51e26cca510b0",
+      "hash": "267952a39d3a25a21c1aecf8f77b766d",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -28454,7 +28468,7 @@
     },
     "815148_pitcher": {
       "hard_ok": true,
-      "hash": "714d97b6479815b76be862101ae287b9",
+      "hash": "1f73e0eeb03e7ffc7125b441620dbce7",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -28508,7 +28522,7 @@
     },
     "815195_hitter": {
       "hard_ok": true,
-      "hash": "d3c4715bf5a792a3d3c061cf04b57687",
+      "hash": "4fad662f23f988e48a80bde8961755bf",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -28607,7 +28621,7 @@
     },
     "815304_hitter": {
       "hard_ok": true,
-      "hash": "7947bd995925ee3d2e72c2add450a89e",
+      "hash": "7406f0c0350eaea1080f0149d7587ef6",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -28633,7 +28647,7 @@
     },
     "815348_pitcher": {
       "hard_ok": true,
-      "hash": "f702f0fe383ef569864d99d413d0f2bc",
+      "hash": "dfa2bdf74aa2424b0d96efc2b0695674",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -28659,7 +28673,7 @@
     },
     "815352_hitter": {
       "hard_ok": true,
-      "hash": "d300ec05f79f13d7facb675f81b91ede",
+      "hash": "dbd470794a3e3b3b737e421557344f87",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -28685,7 +28699,7 @@
     },
     "815380_hitter": {
       "hard_ok": true,
-      "hash": "9cebd6e3ec3b783a1820eeda2d6269ec",
+      "hash": "b17193b1b148d93404e0f7136e96cbe8",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -28711,7 +28725,7 @@
     },
     "815394_hitter": {
       "hard_ok": true,
-      "hash": "fa13ee039d819e7213e67b54e88f309e",
+      "hash": "051f7f461de416684c4926473185a92b",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -28737,7 +28751,7 @@
     },
     "815464_hitter": {
       "hard_ok": true,
-      "hash": "71327e3b6ce461f4d87a4934f672c7cc",
+      "hash": "da7eab8b221a7b192138b0248228093a",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -28779,7 +28793,7 @@
     },
     "815520_hitter": {
       "hard_ok": true,
-      "hash": "dea9495d1bb22b7adfd0cc4e421478a5",
+      "hash": "f6fe12964b23b9b89c7ec436a1a23ac1",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -28805,7 +28819,7 @@
     },
     "815549_pitcher": {
       "hard_ok": true,
-      "hash": "418a4c718cf9379a52c46cf21b4c5066",
+      "hash": "a648caffcdb8431aed4363979ace5d1a",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -28831,7 +28845,7 @@
     },
     "815552_pitcher": {
       "hard_ok": true,
-      "hash": "0c19b427c0b01a86e5bc54175a8b0f46",
+      "hash": "d163c975f2bcc3d744e424c7bdc15e5d",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -28857,7 +28871,7 @@
     },
     "815589_hitter": {
       "hard_ok": true,
-      "hash": "a22c7645bdfaa33c31dc1abb15198601",
+      "hash": "96117320692eb663fa2aff2edfd791f2",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -28883,7 +28897,7 @@
     },
     "815598_pitcher": {
       "hard_ok": true,
-      "hash": "3ee641b1281b1ac452d009397195ab14",
+      "hash": "453abaf967be19fd19be38471c8c5f61",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -28909,7 +28923,7 @@
     },
     "815608_hitter": {
       "hard_ok": true,
-      "hash": "213ba211b719fdc33fb5be04fb3b35fa",
+      "hash": "b37b2d6af7871ef81dd8921d1ad54e63",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -28935,7 +28949,7 @@
     },
     "815617_hitter": {
       "hard_ok": true,
-      "hash": "8adb8aca4a59b054496e618a0d013348",
+      "hash": "8f80832f26121e079124cda6dda3b8cb",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -28987,7 +29001,7 @@
     },
     "815690_hitter": {
       "hard_ok": true,
-      "hash": "627c8fb20adbf0ae8141033b8ad50e22",
+      "hash": "1e9025eaf2810e58e8daf2a564fc46fb",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -29013,7 +29027,7 @@
     },
     "815785_pitcher": {
       "hard_ok": true,
-      "hash": "410f49ff8b1534f06d6c2981cb515c49",
+      "hash": "1489cc981a9428b0d905f7f83f7870e5",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -29039,7 +29053,7 @@
     },
     "815787_hitter": {
       "hard_ok": true,
-      "hash": "2633369f6c9fcca404f6e4fad52b0c42",
+      "hash": "ad308e7a05260645c5a7d81e2d117f0f",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -29065,7 +29079,7 @@
     },
     "815789_pitcher": {
       "hard_ok": true,
-      "hash": "d0a2ee28f155b611753373dc2ab869cb",
+      "hash": "4e7cf72b9494e8de8f5b48e14af431fd",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -29091,7 +29105,7 @@
     },
     "815792_hitter": {
       "hard_ok": true,
-      "hash": "330dc25ac8ee8025d15698f934771e08",
+      "hash": "f24a4ccf4ac5968094bc06911f08df90",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -29140,7 +29154,7 @@
     },
     "815814_hitter": {
       "hard_ok": true,
-      "hash": "06f82ed14a821346cc2a570dc787c4e9",
+      "hash": "e91d5bc720ad0d8df4122dd855cf061b",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -29166,7 +29180,7 @@
     },
     "815816_hitter": {
       "hard_ok": true,
-      "hash": "4059fa90329326a38a2d4fb40bcc7079",
+      "hash": "28f29b8b8afadd2fd20565f4ebb6e28a",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -29192,7 +29206,7 @@
     },
     "815818_hitter": {
       "hard_ok": true,
-      "hash": "f59cfb310a53debd41c1c39033d05155",
+      "hash": "2c83ebd898bf51d3d457bd0771220f3c",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -29218,7 +29232,7 @@
     },
     "815824_hitter": {
       "hard_ok": true,
-      "hash": "938c9a7b5709f1a269f7b0585aa6168b",
+      "hash": "b2668f4280b0ffe772415c2b46c1b81b",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -29244,7 +29258,7 @@
     },
     "815825_pitcher": {
       "hard_ok": true,
-      "hash": "253b1be085b51938c7c63a90f9c975dd",
+      "hash": "3d432a156dc7aaca0e8604c1fcb590e4",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -29285,7 +29299,7 @@
     },
     "815832_hitter": {
       "hard_ok": true,
-      "hash": "62858f52f892f409a20f43d06f703031",
+      "hash": "ae7d1854fd8dec2287cb5cfbd4b4ddf8",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -29337,7 +29351,7 @@
     },
     "815843_hitter": {
       "hard_ok": true,
-      "hash": "cfbfbcfd59fd45ca34e236ea96e7a039",
+      "hash": "44375c1d20d1c26b4a52ba728de854b5",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -29377,7 +29391,7 @@
     },
     "815873_hitter": {
       "hard_ok": true,
-      "hash": "cffc4fa1fdeff8ea1097344ca17d3d5a",
+      "hash": "119eda78785def32f9a711883730ce70",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -29403,7 +29417,7 @@
     },
     "815888_hitter": {
       "hard_ok": true,
-      "hash": "a0849e2ae4ef6edd0b9f593af161841c",
+      "hash": "5c86ca3170f6680669c2282ea0cff604",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -29429,7 +29443,7 @@
     },
     "815889_hitter": {
       "hard_ok": true,
-      "hash": "5b960f7e4d703efa9a0999ba951d2518",
+      "hash": "c89e233e70d4584a94b09c2178d644ee",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -29455,7 +29469,7 @@
     },
     "815896_hitter": {
       "hard_ok": true,
-      "hash": "cccc32c68468cfa89b903a8ed442b837",
+      "hash": "b6391f03ca8b7c1373b34c93c0b925fc",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -29481,7 +29495,7 @@
     },
     "815897_hitter": {
       "hard_ok": true,
-      "hash": "99a7626523f72049edad21c689a6f728",
+      "hash": "013548e93ba0d6ee107ec5300acb3eb1",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -29548,7 +29562,7 @@
     },
     "815906_hitter": {
       "hard_ok": true,
-      "hash": "907897ec0e60480be844e74c0b1708c4",
+      "hash": "b403dcd7df7e1c0e2d14ec2aa3df1595",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -29574,7 +29588,7 @@
     },
     "815908_hitter": {
       "hard_ok": true,
-      "hash": "f9e10383dae2b430f8ed6168690c1768",
+      "hash": "aef6d7c3e8e30396d32e8a30b8986084",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -29615,7 +29629,7 @@
     },
     "815929_hitter": {
       "hard_ok": true,
-      "hash": "67020a6525216f2880fa58ab9c682cfd",
+      "hash": "d66ac7aff26f9d61adb923cf3c6c49d0",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -29641,7 +29655,7 @@
     },
     "815931_hitter": {
       "hard_ok": true,
-      "hash": "c0e5a03eec5c8fe000947d14f58cc783",
+      "hash": "e71e157b4a2ec23eeebbb49b4cccd1d8",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -29667,7 +29681,7 @@
     },
     "815983_hitter": {
       "hard_ok": true,
-      "hash": "fa3262d2fb18207320ea12f4db34b556",
+      "hash": "564a9ae73625766090844fde96deb6a3",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -29719,7 +29733,7 @@
     },
     "816111_hitter": {
       "hard_ok": true,
-      "hash": "83a0cd6e8c1c2decd8da9e761b2469f5",
+      "hash": "9f6e29834bc89b908efe6441664a58aa",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -29745,7 +29759,7 @@
     },
     "816113_hitter": {
       "hard_ok": true,
-      "hash": "684e5b376fe550d0a739779a2541cce5",
+      "hash": "5ed9356487296c982ca2fa52206bc9db",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -29802,7 +29816,7 @@
     },
     "816152_hitter": {
       "hard_ok": true,
-      "hash": "955e6e2c8668167de498345b87153a38",
+      "hash": "364814d55d2809d3db1522999e4feecd",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -29854,7 +29868,7 @@
     },
     "820831_hitter": {
       "hard_ok": true,
-      "hash": "04c98becae2eafd78e9b9720c03528ac",
+      "hash": "e308bbd752f8059060bfd170b9d31866",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -29920,7 +29934,7 @@
     },
     "820986_hitter": {
       "hard_ok": true,
-      "hash": "0b1406a2bf2c0247068d0a916f246a40",
+      "hash": "62eff0c5bf561261ec1c98bccf3066fc",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -29946,7 +29960,7 @@
     },
     "821041_hitter": {
       "hard_ok": true,
-      "hash": "bd37532f92f9b1c21ee97765207565ba",
+      "hash": "5dff7fd9e74a7520dbcdefcd8b832caa",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -29972,7 +29986,7 @@
     },
     "821100_hitter": {
       "hard_ok": true,
-      "hash": "47ae08f4c8acc7cae1a5df1f5b989a73",
+      "hash": "6a8389cbc357adf77f7bf36078b9b669",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -29998,7 +30012,7 @@
     },
     "821116_pitcher": {
       "hard_ok": true,
-      "hash": "8d56a9234199f5cd59c65492efc39bbc",
+      "hash": "68e074f54ce893c7004d2a74ff852ddd",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -30024,7 +30038,7 @@
     },
     "821136_hitter": {
       "hard_ok": true,
-      "hash": "c2b0308482d364bbf64fa0dfdfb0ee72",
+      "hash": "bb8fba82f2026ceadb315d77dca23976",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -30050,7 +30064,7 @@
     },
     "821139_hitter": {
       "hard_ok": true,
-      "hash": "eaac4ceae738c0d411ef0e64f71e97ca",
+      "hash": "b7baff4c849b418647e4f212149c2f91",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -30076,7 +30090,7 @@
     },
     "821150_hitter": {
       "hard_ok": true,
-      "hash": "99afde2450663059e46437297f285b28",
+      "hash": "9c459648d4d6afdf41b098c072f99993",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -30116,7 +30130,7 @@
     },
     "821181_hitter": {
       "hard_ok": true,
-      "hash": "8ae3b3f89a1cf97097ea0a535060e943",
+      "hash": "623316aaf32334020b1e18025d8f43e3",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -30142,7 +30156,7 @@
     },
     "821187_hitter": {
       "hard_ok": true,
-      "hash": "baaad00fe926314b74e72a8a3dd21822",
+      "hash": "c5a30be7122be2165657fda5938d04d7",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -30168,7 +30182,7 @@
     },
     "821270_hitter": {
       "hard_ok": true,
-      "hash": "9a5af94a2aec5c75855bf123d1be8ff2",
+      "hash": "686654ca0e8b1212cd4757cc2a04f2fb",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -30194,7 +30208,7 @@
     },
     "821273_hitter": {
       "hard_ok": true,
-      "hash": "3936e8a16531dfeae1ee35159e7b3bcc",
+      "hash": "2047c9d9cfa45f69b6685f25ea65d988",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -30220,7 +30234,7 @@
     },
     "821613_hitter": {
       "hard_ok": true,
-      "hash": "f010d65852007b1a8912fa878ebff568",
+      "hash": "451ac0b694098e45d48447361c92d7a9",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -30246,7 +30260,7 @@
     },
     "821765_hitter": {
       "hard_ok": true,
-      "hash": "5ee6962dee6caa282d8f2df67e72dc9e",
+      "hash": "9ac93600d0c22d2122777397961adc59",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -30298,7 +30312,7 @@
     },
     "821931_hitter": {
       "hard_ok": true,
-      "hash": "81e35ad2822039c432e9a07d0d5b0997",
+      "hash": "62a2c7d1b9398274d69a123d1d01c020",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -30324,7 +30338,7 @@
     },
     "822518_hitter": {
       "hard_ok": true,
-      "hash": "da39c92ce7dbf10fc8d49a4b76bda213",
+      "hash": "2dd8506a536062a85eeaaeff2b6a824a",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -30350,7 +30364,7 @@
     },
     "822578_hitter": {
       "hard_ok": true,
-      "hash": "879f7f71da40769a60ac94cc01808df9",
+      "hash": "0b4b233223f738fcf505e52e8ab146a6",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -30400,7 +30414,7 @@
     },
     "823369_pitcher": {
       "hard_ok": true,
-      "hash": "3e0d3e3c5d9bfb796c3c5b3a7e74021d",
+      "hash": "2e0058662bd8e2de767fe6e3608d527b",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -30452,7 +30466,7 @@
     },
     "823658_hitter": {
       "hard_ok": true,
-      "hash": "1cdacd0077ac9e9375975b991b28a513",
+      "hash": "dcbecd5bda1792011f878d851952e971",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -30478,7 +30492,7 @@
     },
     "823719_hitter": {
       "hard_ok": true,
-      "hash": "ae2791f544dcdf8f0898163ad482298a",
+      "hash": "cd5e6578f4c82b4d9b678f41890836d6",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -30530,7 +30544,7 @@
     },
     "823779_hitter": {
       "hard_ok": true,
-      "hash": "44a63855545e9ca39a7ed6046a5329a3",
+      "hash": "29559dc02833504ce81282763a96b8c8",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -30556,7 +30570,7 @@
     },
     "823787_hitter": {
       "hard_ok": true,
-      "hash": "9b2b4b17d435022dd35a92f08a293b00",
+      "hash": "09aed90c48106f24872e27d18ed4398d",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -30582,7 +30596,7 @@
     },
     "823807_hitter": {
       "hard_ok": true,
-      "hash": "88ebb3d2b964e77431a502fff42413cd",
+      "hash": "6040e00aae3cea000ef8ec05dd26ba34",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -30608,7 +30622,7 @@
     },
     "824026_pitcher": {
       "hard_ok": true,
-      "hash": "562a5129f0a5b7af5da7bdce19cfd5ec",
+      "hash": "83c563d31a33e476d074c20962b2fff8",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -30634,7 +30648,7 @@
     },
     "824028_hitter": {
       "hard_ok": true,
-      "hash": "59af37cb0f02f2bddd6faa02511f132d",
+      "hash": "7bf10a54839a9eba3e7717486a0554ae",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -30660,7 +30674,7 @@
     },
     "824604_pitcher": {
       "hard_ok": true,
-      "hash": "a71b4088b2f0016b5f8a6a9d3bec49e6",
+      "hash": "7731f2eea6401e13ae5660e23fb93f12",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -30686,7 +30700,7 @@
     },
     "824620_pitcher": {
       "hard_ok": true,
-      "hash": "81b87ef9cb88062ed764b01caa006e9a",
+      "hash": "0cec9b382208737e6bc9688dccee649a",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -30762,7 +30776,7 @@
     },
     "824713_hitter": {
       "hard_ok": true,
-      "hash": "2c840832c6029d0df1579625f7770e23",
+      "hash": "9fd2cd4c6dff206228e164ffe7e209b2",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -30805,7 +30819,7 @@
     },
     "825576_pitcher": {
       "hard_ok": true,
-      "hash": "189e4d45bf01ea70a70e15a71fba6e1e",
+      "hash": "26b3b8e67572276c910b16d93543078f",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -30847,7 +30861,7 @@
     },
     "825761_hitter": {
       "hard_ok": true,
-      "hash": "604d28eed940917c71bca0823982d6f5",
+      "hash": "e29b282250168cb68905993ba87d52e8",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -30873,7 +30887,7 @@
     },
     "825927_hitter": {
       "hard_ok": true,
-      "hash": "7dcb4b09170b6fe60b2fdaf93ceb7721",
+      "hash": "7a7fd33f23fff0019c9adf35aa567b42",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -30940,7 +30954,7 @@
     },
     "826536_pitcher": {
       "hard_ok": true,
-      "hash": "c41e2d7e014037baf4ef6f6b69152925",
+      "hash": "325d163bb58804fe4f95b7769734c530",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -30966,7 +30980,7 @@
     },
     "826723_hitter": {
       "hard_ok": true,
-      "hash": "30a706ba89eac0dcc532b37995d8a5dc",
+      "hash": "50c8f26a478b1894ad68c0ef7db7c097",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -30992,7 +31006,7 @@
     },
     "826928_hitter": {
       "hard_ok": true,
-      "hash": "f9d3fe7e589dfe42af616cdc2b35f994",
+      "hash": "f90515066b7616d8ab03da5a0957c3f2",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -31115,7 +31129,7 @@
     },
     "827292_pitcher": {
       "hard_ok": true,
-      "hash": "c6a5103f686190b022780634377b72f0",
+      "hash": "8ee6b5cd28c55e478ab0cba95fefce88",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -31141,7 +31155,7 @@
     },
     "827408_pitcher": {
       "hard_ok": true,
-      "hash": "fdc70f6054afa1070895bb3f2878f827",
+      "hash": "9dd8a57c21549d741b8ded742f27da0f",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -31218,7 +31232,7 @@
     },
     "827517_hitter": {
       "hard_ok": true,
-      "hash": "cdd09a02121d978e0ec90886849e9179",
+      "hash": "706047380610012775218d2f9cbb8aa0",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -31345,7 +31359,7 @@
     },
     "827719_hitter": {
       "hard_ok": true,
-      "hash": "6ead7a33e57c979c8519098315832134",
+      "hash": "6cafa5189b38354d0186af1735af343f",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -31371,7 +31385,7 @@
     },
     "827734_pitcher": {
       "hard_ok": true,
-      "hash": "281daa5b501a25ca760de9e3d98623cc",
+      "hash": "309f661313049c048c6c5b5418eac1d1",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -31397,7 +31411,7 @@
     },
     "828076_hitter": {
       "hard_ok": true,
-      "hash": "4f22a5a9494f91b43b6df0c92d662a46",
+      "hash": "83ce40e8617b8948f63c2e9a812aa3e0",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -31438,7 +31452,7 @@
     },
     "828098_hitter": {
       "hard_ok": true,
-      "hash": "5e7ba310815385e97d0674d539027ca9",
+      "hash": "53b8128940289afd5e0e4ad560d397ed",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -31464,7 +31478,7 @@
     },
     "828137_pitcher": {
       "hard_ok": true,
-      "hash": "d6d2b70f05b68e40da9fb36c70e47279",
+      "hash": "558b40b456c9b42bc96babe088f54562",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -31490,7 +31504,7 @@
     },
     "828148_hitter": {
       "hard_ok": true,
-      "hash": "57c591280fd917e1fd13351c1d0b8024",
+      "hash": "8a57ec104c88207bb8bb6697c96cf974",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -31530,7 +31544,7 @@
     },
     "828237_hitter": {
       "hard_ok": true,
-      "hash": "d48b99320b762a8fbaedccfaee745ebc",
+      "hash": "323362e3a32925e597773d6a804c62f7",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -31556,7 +31570,7 @@
     },
     "828244_pitcher": {
       "hard_ok": true,
-      "hash": "67d5d17469e73d9ba7d6dfacbddd1e5f",
+      "hash": "00d582387ad9d05d6311a918ff163f0d",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -31582,7 +31596,7 @@
     },
     "828262_hitter": {
       "hard_ok": true,
-      "hash": "d8999662996cb3f16f659fe578558654",
+      "hash": "3588e7ef6410f1bed05c634cef220484",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -31608,7 +31622,7 @@
     },
     "828318_hitter": {
       "hard_ok": true,
-      "hash": "476060a3a4f7778756afa05e25dcb94f",
+      "hash": "5cb95682165d0d294db4cb7d763a479f",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -31691,7 +31705,7 @@
     },
     "828599_hitter": {
       "hard_ok": true,
-      "hash": "46a453b769e7aaab52ef463251358445",
+      "hash": "7df15d1bdeddb120d98394403e85b542",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -31717,7 +31731,7 @@
     },
     "828667_hitter": {
       "hard_ok": true,
-      "hash": "5dfce613a66726cc3d00286195419a3e",
+      "hash": "d3a2d90ce238278f5149225a43cb0805",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -31757,7 +31771,7 @@
     },
     "828685_hitter": {
       "hard_ok": true,
-      "hash": "2a1e5505c65e7447751994359666800c",
+      "hash": "249fe9b6db9bec4e31e63efa4369512a",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -31783,7 +31797,7 @@
     },
     "828714_hitter": {
       "hard_ok": true,
-      "hash": "532393f7ad0a00aa7cce97752439bc60",
+      "hash": "15f568d7ff7008ac21dc7caac0ca96ed",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -31809,7 +31823,7 @@
     },
     "828824_hitter": {
       "hard_ok": true,
-      "hash": "2da5fa54ce6263065e118812ea690ecb",
+      "hash": "81d61024f761f21a3368663b529e2d7b",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -31835,7 +31849,7 @@
     },
     "828900_hitter": {
       "hard_ok": true,
-      "hash": "cad1b2e555e62511227cb52c7b2a8f10",
+      "hash": "dc03dde2de6648f2e4814dc0c97b10f5",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -31861,7 +31875,7 @@
     },
     "829033_hitter": {
       "hard_ok": true,
-      "hash": "f883a3c3144dd82ed47a39afcd63a21d",
+      "hash": "95a03472d9cf9150ba0f9bd4716b83e0",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -31887,7 +31901,7 @@
     },
     "829034_hitter": {
       "hard_ok": true,
-      "hash": "045582401d4ecad31f2c5e76f400d902",
+      "hash": "4c630ff39513f8699554f1821a808f2c",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -31913,7 +31927,7 @@
     },
     "829037_hitter": {
       "hard_ok": true,
-      "hash": "ea5e75b860abbae6ad6402757de824a3",
+      "hash": "3051bb36b45061b352aa89d54c824eb7",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -31968,7 +31982,7 @@
     },
     "829073_hitter": {
       "hard_ok": true,
-      "hash": "1d51a884628dc500dc24d4ecd8ca701c",
+      "hash": "63a9ba615bce0fd2b82b5addcf6bf104",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -32009,7 +32023,7 @@
     },
     "829398_hitter": {
       "hard_ok": true,
-      "hash": "d8eee2f1a207f091626dbfeaaa175967",
+      "hash": "a08c238d93553387bfcaa87864a8d07e",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -32035,7 +32049,7 @@
     },
     "829741_hitter": {
       "hard_ok": true,
-      "hash": "09a294f7c0b6a6d3e3a492545df89107",
+      "hash": "39941a64cae83b2bda8f1819e2b540aa",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -32168,7 +32182,7 @@
     },
     "832420_hitter": {
       "hard_ok": true,
-      "hash": "5ac629574d30791ef9b469ed271cd4d6",
+      "hash": "1dec5720973ca30bb696e9b409084df1",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -32194,7 +32208,7 @@
     },
     "832562_pitcher": {
       "hard_ok": true,
-      "hash": "a35e01e90ee679b9cb63262143d6e457",
+      "hash": "176120898b6a094e6027e7b21652e44b",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -32220,7 +32234,7 @@
     },
     "833382_hitter": {
       "hard_ok": true,
-      "hash": "87bc8de21c54dc1c6867715d9b3e2b2e",
+      "hash": "23154b3cce263638f3436a3ef268d195",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -32246,7 +32260,7 @@
     },
     "834962_hitter": {
       "hard_ok": true,
-      "hash": "500332574487ce2c65adb360af9b669f",
+      "hash": "782c94347c4d823f2623ff8f6edacbd4",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -32298,7 +32312,7 @@
     },
     "835279_hitter": {
       "hard_ok": true,
-      "hash": "381657da17906431518a2f04fdc7f13d",
+      "hash": "288ad43f949dfc21551f561f59ead8ca",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -32324,7 +32338,7 @@
     },
     "835727_hitter": {
       "hard_ok": true,
-      "hash": "3a0d3995ffb94f80d1ef60d9c7d47585",
+      "hash": "c6be61eccd5ffe2713b4b8dd249bc206",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],
@@ -32350,7 +32364,7 @@
     },
     "836058_hitter": {
       "hard_ok": true,
-      "hash": "326225e4ed919325701218dee91940f3",
+      "hash": "acd80d472b6b20408ecf80f89fd49213",
       "model": "claude-sonnet-4-6",
       "problems": {
         "banned": [],

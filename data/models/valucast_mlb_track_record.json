@@ -1,9 +1,9 @@
 {
   "artifact": "valucast_mlb_track_record",
   "cache": {
-    "fetched_count": 0,
+    "fetched_count": 1,
     "missing_history_count": 0,
-    "pruned_player_count": 0
+    "pruned_player_count": 2
   },
   "contract": {
     "eligibility": {
@@ -29,7 +29,7 @@
   },
   "contract_name": "ValuCast MLB Track Record Contract",
   "contract_version": "0.1.1",
-  "generated_at": "2026-12-05",
+  "generated_at": "2026-12-06",
   "profiles": [
     {
       "career": {
@@ -3725,94 +3725,6 @@
         "current_season": 0.0,
         "prior_mlb": 2615.0,
         "recent_3yr_prior": 1042.0
-      }
-    },
-    {
-      "career": {
-        "1B": 554.0,
-        "2B": 138.0,
-        "3B": 8.0,
-        "AB": 3302.0,
-        "AVG": 0.2396,
-        "BB": 243.0,
-        "CS": 18.0,
-        "G": 1033.0,
-        "H": 791.0,
-        "HBP": 11.0,
-        "HR": 91.0,
-        "NSB": 25.0,
-        "OBP": 0.2918,
-        "OPS": 0.6607,
-        "PA": 3587.0,
-        "R": 351.0,
-        "RBI": 349.0,
-        "SB": 43.0,
-        "SF": 25.0,
-        "SLG": 0.3689,
-        "SO": 730.0,
-        "TB": 1218.0
-      },
-      "current_season": {},
-      "experience_band": "established",
-      "mlb_debut_date": "2016-08-02",
-      "mlbam_id": 606115,
-      "prior_mlb": {
-        "1B": 554.0,
-        "2B": 138.0,
-        "3B": 8.0,
-        "AB": 3302.0,
-        "AVG": 0.2396,
-        "BB": 243.0,
-        "CS": 18.0,
-        "G": 1033.0,
-        "H": 791.0,
-        "HBP": 11.0,
-        "HR": 91.0,
-        "NSB": 25.0,
-        "OBP": 0.2918,
-        "OPS": 0.6607,
-        "PA": 3587.0,
-        "R": 351.0,
-        "RBI": 349.0,
-        "SB": 43.0,
-        "SF": 25.0,
-        "SLG": 0.3689,
-        "SO": 730.0,
-        "TB": 1218.0
-      },
-      "recent_3yr_prior": {
-        "1B": 120.0,
-        "2B": 32.0,
-        "3B": 1.0,
-        "AB": 802.0,
-        "AVG": 0.217,
-        "BB": 53.0,
-        "CS": 2.0,
-        "G": 252.0,
-        "H": 174.0,
-        "HBP": 2.0,
-        "HR": 21.0,
-        "NSB": 0.0,
-        "OBP": 0.2647,
-        "OPS": 0.6026,
-        "PA": 866.0,
-        "R": 69.0,
-        "RBI": 61.0,
-        "SB": 2.0,
-        "SF": 8.0,
-        "SLG": 0.3379,
-        "SO": 183.0,
-        "TB": 271.0
-      },
-      "role": "hitter",
-      "source": "mlb_stats_api_year_by_year_and_current_actuals",
-      "track_record_certainty": 78.34,
-      "track_record_floor_score": 44.46,
-      "volume": {
-        "career": 3587.0,
-        "current_season": 0.0,
-        "prior_mlb": 3587.0,
-        "recent_3yr_prior": 866.0
       }
     },
     {
@@ -30829,6 +30741,94 @@
         "current_season": 0.0,
         "prior_mlb": 259.0,
         "recent_3yr_prior": 259.0
+      }
+    },
+    {
+      "career": {
+        "1B": 7.0,
+        "2B": 1.0,
+        "3B": 0.0,
+        "AB": 54.0,
+        "AVG": 0.2037,
+        "BB": 6.0,
+        "CS": 2.0,
+        "G": 19.0,
+        "H": 11.0,
+        "HBP": 1.0,
+        "HR": 3.0,
+        "NSB": -1.0,
+        "OBP": 0.2951,
+        "OPS": 0.684,
+        "PA": 61.0,
+        "R": 7.0,
+        "RBI": 5.0,
+        "SB": 1.0,
+        "SF": 0.0,
+        "SLG": 0.3889,
+        "SO": 17.0,
+        "TB": 21.0
+      },
+      "current_season": {},
+      "experience_band": "minimal_mlb_track_record",
+      "mlb_debut_date": "2025-08-18",
+      "mlbam_id": 691185,
+      "prior_mlb": {
+        "1B": 7.0,
+        "2B": 1.0,
+        "3B": 0.0,
+        "AB": 54.0,
+        "AVG": 0.2037,
+        "BB": 6.0,
+        "CS": 2.0,
+        "G": 19.0,
+        "H": 11.0,
+        "HBP": 1.0,
+        "HR": 3.0,
+        "NSB": -1.0,
+        "OBP": 0.2951,
+        "OPS": 0.684,
+        "PA": 61.0,
+        "R": 7.0,
+        "RBI": 5.0,
+        "SB": 1.0,
+        "SF": 0.0,
+        "SLG": 0.3889,
+        "SO": 17.0,
+        "TB": 21.0
+      },
+      "recent_3yr_prior": {
+        "1B": 7.0,
+        "2B": 1.0,
+        "3B": 0.0,
+        "AB": 54.0,
+        "AVG": 0.2037,
+        "BB": 6.0,
+        "CS": 2.0,
+        "G": 19.0,
+        "H": 11.0,
+        "HBP": 1.0,
+        "HR": 3.0,
+        "NSB": -1.0,
+        "OBP": 0.2951,
+        "OPS": 0.684,
+        "PA": 61.0,
+        "R": 7.0,
+        "RBI": 5.0,
+        "SB": 1.0,
+        "SF": 0.0,
+        "SLG": 0.3889,
+        "SO": 17.0,
+        "TB": 21.0
+      },
+      "role": "hitter",
+      "source": "mlb_stats_api_year_by_year_and_current_actuals",
+      "track_record_certainty": 5.87,
+      "track_record_floor_score": 37.64,
+      "volume": {
+        "career": 61.0,
+        "current_season": 0.0,
+        "prior_mlb": 61.0,
+        "recent_3yr_prior": 61.0
       }
     },
     {
@@ -86743,12 +86743,12 @@
   },
   "validation": {
     "blockers": [],
-    "coverage_rate": 0.957,
+    "coverage_rate": 0.9579,
     "duplicate_identity_count": 0,
     "missing_history_count": 0,
     "missing_history_sample": [],
     "profile_count": 1091,
     "ready_for_mlb_dynasty_layer": true,
-    "tracked_identity_count": 1140
+    "tracked_identity_count": 1139
   }
 }

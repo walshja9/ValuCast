@@ -96,9 +96,7 @@
   ],
   "artifact": "valucast_quality_governor",
   "blockers": [],
-  "buy_blockers": [
-    "ValuCast-owned Buy signals are not approved for public promotion."
-  ],
+  "buy_blockers": [],
   "checks": [
     {
       "id": "mlb_top_value_gap",
@@ -110,13 +108,13 @@
           "mlbam_id": 694192,
           "name": "Jackson Chourio",
           "rank": 2,
-          "value": 94.33
+          "value": 94.28
         },
         "top": {
           "mlbam_id": 691406,
           "name": "Junior Caminero",
           "rank": 1,
-          "value": 94.74
+          "value": 94.69
         }
       },
       "status": "passed",
@@ -154,7 +152,7 @@
               "SP"
             ],
             "rank": 9,
-            "value": 80.04
+            "value": 80.0
           },
           {
             "name": "Tarik Skubal",
@@ -233,10 +231,10 @@
       "id": "prospect_transition_continuity",
       "message": "Prospect transition calibration is continuous across the latest vintages.",
       "metrics": {
-        "baseline_date": "2026-12-04",
+        "baseline_date": "2026-12-05",
         "bucket_step_threshold": 6.0,
-        "current_date": "2026-12-05",
-        "evaluated_matched_row_count": 3207,
+        "current_date": "2026-12-06",
+        "evaluated_matched_row_count": 3226,
         "hitter_count": 0,
         "incident_count": 0,
         "model_delta_limit": 1.0,
@@ -487,7 +485,7 @@
       "id": "recent_signal_report",
       "message": "Recent movement signal is available for cards and scouting reports.",
       "metrics": {
-        "archive_day_span": 148,
+        "archive_day_span": 149,
         "blockers": [],
         "report_present": true,
         "report_status": "candidate_ready",
@@ -646,34 +644,33 @@
     },
     {
       "id": "buy_promotion_gate",
-      "message": "ValuCast-owned Buy signals are not approved for public promotion.",
+      "message": "ValuCast-owned Buy signals pass promotion checks.",
       "metrics": {
         "buy_artifact_present": true,
         "buy_review_present": true,
-        "buy_validation_ready": false,
+        "buy_validation_ready": true,
         "history_launch_approved": false,
-        "history_limited_count": 174,
-        "history_limited_rate": 1.0,
-        "history_ready": false,
+        "history_limited_count": 0,
+        "history_limited_rate": 0.0,
+        "history_ready": true,
         "low_confidence_rate": 0.0,
         "max_history_limited_rate": 0.5,
         "max_low_confidence_rate": 0.35,
         "max_pedigree_rate": 0.35,
         "pedigree_rate": 0.0,
         "public_board_ready": true,
-        "review_ready": false,
-        "review_status": "blocked",
-        "row_count": 174,
-        "verified_draft_history_hold": "2026-12-05"
+        "review_ready": true,
+        "review_status": "candidate_ready",
+        "row_count": 174
       },
-      "status": "blocked"
+      "status": "passed"
     },
     {
       "id": "movers_surface_gate",
       "message": "ValuCast Prospect Movers artifact is ready for public display.",
       "metrics": {
         "cooling_count": 0,
-        "generated_at": "2026-12-05T00:00:00+00:00",
+        "generated_at": "2026-12-06T00:00:00+00:00",
         "movers_artifact_present": true,
         "policy_ok": true,
         "rising_count": 0
@@ -722,21 +719,21 @@
     "mlb_stability_top_n": 25,
     "two_way_policy_rank_limit": 200
   },
-  "generated_at": "2026-12-05T02:13:05.696760+00:00",
+  "generated_at": "2026-12-06T12:18:37.481758+00:00",
   "governor_name": "ValuCast Quality Governor",
   "governor_version": "0.2.5",
   "metrics": {
     "generated_dates": {
-      "buy_review": "2026-12-05",
-      "buy_signals": "2026-12-05",
-      "milb_stat_freshness_audit": "2026-12-05",
-      "mlb_layer": "2026-12-05",
-      "movers": "2026-12-05",
-      "prospect_card_data_audit": "2026-12-05",
-      "prospect_coverage_audit": "2026-12-05",
-      "prospect_rank": "2026-12-05",
-      "public_snapshot": "2026-12-05",
-      "recent_signal_report": "2026-12-05"
+      "buy_review": "2026-12-06",
+      "buy_signals": "2026-12-06",
+      "milb_stat_freshness_audit": "2026-12-06",
+      "mlb_layer": "2026-12-06",
+      "movers": "2026-12-06",
+      "prospect_card_data_audit": "2026-12-06",
+      "prospect_coverage_audit": "2026-12-06",
+      "prospect_rank": "2026-12-06",
+      "public_snapshot": "2026-12-06",
+      "recent_signal_report": "2026-12-06"
     },
     "mlb_count": 1270,
     "prospect_count": 3226,
@@ -744,7 +741,7 @@
   },
   "mover_blockers": [],
   "next_allowed_step": "wire_public_consumers",
-  "ready_for_buys_promotion": false,
+  "ready_for_buys_promotion": true,
   "ready_for_movers": true,
   "ready_for_public_snapshot": true,
   "source_policy": {
@@ -756,15 +753,13 @@
   },
   "status": "candidate_ready",
   "surface_blockers": {
-    "buys": [
-      "ValuCast-owned Buy signals are not approved for public promotion."
-    ],
+    "buys": [],
     "dynasty": [],
     "movers": [],
     "prospects": []
   },
   "surface_readiness": {
-    "buys": false,
+    "buys": true,
     "dynasty": true,
     "movers": true,
     "prospects": true
