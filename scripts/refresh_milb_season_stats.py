@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from prospects.pitcher_history_counts import verified_api_counts
 from scraper.season import context_season  # noqa: E402
 
 RAW_DIR = ROOT / "data" / "prospects" / "raw"
@@ -172,7 +173,9 @@ def _pitcher_row(split: dict, sport_id: int, fetched_date: str) -> dict:
     games_started = _int(stat.get("gamesStarted"))
     pitches = _number(stat.get("numberOfPitches"))
     strikes = _number(stat.get("strikes"))
+    history_counts = verified_api_counts(stat)
     return {
+        **({"verified_pitcher_counts": history_counts} if history_counts is not None else {}),
         **_base_row(split, "pitcher", sport_id, fetched_date),
         "position": "P",
         "innings_pitched": round(innings, 1),

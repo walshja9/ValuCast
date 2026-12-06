@@ -2242,3 +2242,22 @@ def test_run_prospect_rank_v1_writes_artifact_and_archive(tmp_path):
     assert payload["input_artifacts"]["investment_evidence_applied_count"] == 1
     assert "dd_adapter_version" not in payload["input_artifacts"]
     assert (tmp_path / "archive" / "2026-06-13.json").exists()
+
+
+def test_verified_pitcher_counts_mark_the_scoring_method_without_changing_selector():
+    from prospects import pitcher_history_counts
+
+    contract = _input_contract()
+    rank = build_prospect_rank_v1(_universe(), _dynasty_layer(), _prospect_model(), contract)
+    assert "prospect_score_method" not in rank
+
+    contract["current"]["pitcher_counts_method"] = pitcher_history_counts.METHOD
+    repaired = build_prospect_rank_v1(_universe(), _dynasty_layer(), _prospect_model(), contract)
+    assert repaired["prospect_score_method"] == pitcher_history_counts.METHOD
+    assert repaired["rank_version"] == pitcher_history_counts.RANK_VERSION
+    assert repaired["scout_list_method"] == pitcher_history_counts.SCOUT_LIST_METHOD
+    assert repaired["board"] == rank["board"]
+
+    contract["current"]["pitcher_counts_method"] = "unknown"
+    with pytest.raises(ValueError, match="Unrecognized"):
+        build_prospect_rank_v1(_universe(), _dynasty_layer(), _prospect_model(), contract)
