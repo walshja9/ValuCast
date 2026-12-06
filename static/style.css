@@ -1596,6 +1596,9 @@ thead th { color: var(--c-muted); font-size: 12px; font-weight: 600; letter-spac
 .vc-rank-trend-spark { width: 100%; max-width: 480px; height: 60px; display: block; margin-top: .55rem; }
 .vc-rank-trend-line { stroke: var(--c-signal); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
 .vc-rank-trend-dot { fill: var(--c-signal); }
+.vc-rank-trend-break { stroke: var(--c-muted); stroke-dasharray: 3 3; }
+.vc-rank-trend-legend { margin: .35rem 0 0; padding: 0; list-style: none; font-size: .75rem; }
+.vc-rank-trend-legend li::before { content: ""; display: inline-block; width: .8rem; margin-right: .4rem; border-top: 1px dashed currentColor; vertical-align: middle; }
 .vc-rank-trend-caption { font-size: .72rem; color: var(--c-muted); margin-top: .4rem; }
 
 /* MLB-equivalent peripherals */

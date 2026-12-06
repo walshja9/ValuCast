@@ -37,8 +37,7 @@ def test_trend_caption_exact_form(tmp_path):
         {"1": _player([["2026-06-18", 1], ["2026-07-14", 7]], name="Franklin Arias")},
     )
     trend = RankHistoryStore(path).trend_for(1)
-    # Caption is exactly "Best #<best> (<Mon D>) - now #<latest>".
-    assert trend["caption"] == "Best #1 (Jun 18) - now #7"
+    assert trend["caption"] == "Best #1 (Jun 18) · #7 on Jul 14, 2026"
     assert trend["best_rank"] == 1 and trend["best_date"] == "Jun 18"
     assert trend["latest_rank"] == 7 and trend["latest_date"] == "Jul 14"
 
@@ -49,7 +48,7 @@ def test_axis_is_inverted_best_rank_at_top(tmp_path):
     # #1 at the bottom and misrepresent the receipt.
     path = _write_artifact(tmp_path, {"1": _player([["2026-06-18", 1], ["2026-06-19", 50]])})
     trend = RankHistoryStore(path).trend_for(1)
-    coords = [tuple(map(float, pt.split(","))) for pt in trend["points"].split()]
+    coords = [tuple(map(float, pt.split(","))) for pt in trend["segments"][0]["points"].split()]
     y_best, y_worst = coords[0][1], coords[1][1]
     assert y_best < y_worst  # rank 1 sits ABOVE rank 50
 
@@ -59,7 +58,7 @@ def test_x_spreads_across_width(tmp_path):
         tmp_path, {"1": _player([["2026-06-18", 1], ["2026-06-19", 3], ["2026-06-20", 2]])}
     )
     trend = RankHistoryStore(path).trend_for(1)
-    coords = [tuple(map(float, pt.split(","))) for pt in trend["points"].split()]
+    coords = [tuple(map(float, pt.split(","))) for pt in trend["segments"][0]["points"].split()]
     xs = [x for x, _ in coords]
     assert xs[0] == 0.0
     assert xs[-1] == trend["view_w"]
@@ -69,13 +68,43 @@ def test_x_spreads_across_width(tmp_path):
 def test_dot_sits_on_latest_point(tmp_path):
     path = _write_artifact(tmp_path, {"1": _player([["2026-06-18", 1], ["2026-06-19", 4]])})
     trend = RankHistoryStore(path).trend_for(1)
-    coords = [tuple(map(float, pt.split(","))) for pt in trend["points"].split()]
-    assert (trend["dot_x"], trend["dot_y"]) == (round(coords[-1][0], 1), round(coords[-1][1], 1))
+    segment = trend["segments"][0]
+    coords = [tuple(map(float, pt.split(","))) for pt in segment["points"].split()]
+    assert (segment["dot_x"], segment["dot_y"]) == (round(coords[-1][0], 1), round(coords[-1][1], 1))
 
 
-def test_single_point_series_is_not_a_trend(tmp_path):
+def test_single_point_has_a_date_without_a_movement_claim(tmp_path):
     path = _write_artifact(tmp_path, {"1": _player([["2026-06-18", 5]])})
-    assert RankHistoryStore(path).trend_for(1) == {}
+    assert RankHistoryStore(path).trend_for(1)["caption"] == "Last recorded #5 on Jun 18, 2026"
+
+
+def test_method_breaks_rollback_and_absent_dates_are_not_joined(tmp_path):
+    from scripts.build_prospect_rank_history import build_history
+    archive = tmp_path / "archive"
+    archive.mkdir()
+    days = [
+        ("2026-12-01", None, 1), ("2026-12-02", "v1", 21), ("2026-12-03", "v1", None),
+        ("2026-12-04", "v1", 20), ("2026-12-05", "v1", 19), ("2026-12-06", None, 30),
+        ("2026-12-07", "v1", 29),
+    ]
+    for day, method, rank in days:
+        row = {"mlbam_id": 7, "rank_v1_rank": 2, "scout_list_rank": rank}
+        payload = {"projections": [row], **({"scout_list_method": method} if method else {})}
+        (archive / f"{day}.json").write_text(json.dumps(payload))
+    artifact = build_history(archive)
+    assert [x["method"] for x in artifact["method_periods"]] == [None, "v1", None, "v1"]
+    path = tmp_path / "history.json"
+    path.write_text(json.dumps(artifact))
+    trend = RankHistoryStore(path).trend_for(7)
+    assert [len(s["points"].split()) for s in trend["segments"]] == [1, 1, 2, 1, 1]
+    assert [b["date"] for b in trend["breaks"]] == ["Dec 2, 2026", "Dec 6, 2026", "Dec 7, 2026"]
+    assert all(b["date"] in trend["aria_label"] for b in trend["breaks"])
+    assert [p["rank"] for p in trend["observations"]] == [1, 21, 20, 19, 30, 29]
+    assert trend["best_rank"] == 29 and "Best #1" not in trend["caption"]
+    assert trend["includes_legacy"]
+    withheld = RankHistoryStore(path, withheld_ids=[7]).trend_for(7)
+    assert withheld["caption"] == "Last recorded #29 on Dec 7, 2026"
+    assert withheld["observations"] == trend["observations"]
 
 
 def test_unknown_player_returns_empty(tmp_path):
