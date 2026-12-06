@@ -76,7 +76,7 @@
             {% if item.span %}<td class="col-tier" rowspan="{{ item.span }}"><span>{% if item.tier %}Tier {{ item.tier }}{% endif %}</span></td>{% endif %}
             {% if prospect %}
             <td class="col-rank" data-mobile-label="VC Scout" aria-label="VC Scout rank">
-                {% if draft_estimate %}<a href="/methodology#draft-estimate" onclick="event.stopPropagation()" aria-label="Draft estimate. How this player is ranked" title="Based on draft position until the player earns a VC Scout rank">Draft est.</a>{% else %}{{ scout_rank or '—' }}{% endif %}
+                {% if draft_estimate %}<a href="/methodology#draft-estimate" onclick="event.stopPropagation()" aria-label="Draft estimate. How this player is ranked" title="Based on draft position until the player earns a VC Scout rank">Draft est.</a>{% else %}{{ scout_rank or '—' }}{% if row.is_estimated_scout_grade %}<small class="scout-estimate">Est. grade</small>{% endif %}{% endif %}
             </td>
             <td class="col-fantasy-rank" data-mobile-label="Dynasty {{ format_label }}" aria-label="Dynasty Prospect Rank ({{ format_label }})">{{ item.rank or '—' }}</td>
             {% else %}

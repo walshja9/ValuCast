@@ -65,6 +65,7 @@ html[data-vc-shell] main:has(#league-setup) { padding-block: 0 2rem; }
 #rankings-container .game-board > thead .col-tier { width: 22px; }
 #rankings-container .game-board > thead .col-rank { width: 48px; }
 #rankings-container .prospect-board > thead :is(.col-rank,.col-fantasy-rank) { width: 7.2em; text-align: right; }
+#rankings-container .prospect-board .scout-estimate { display: block; white-space: normal; font: 500 11px/1.2 var(--font-body); }
 #rankings-container .prospect-board > thead .col-fantasy-rank { width: 10em; }
 #rankings-container .prospect-board > thead :is(.col-rank,.col-fantasy-rank) .sort-btn {
     display: inline-block; max-width: 100%; white-space: normal; line-height: 1.1; text-align: right;

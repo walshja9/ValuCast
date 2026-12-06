@@ -1064,3 +1064,30 @@ def test_also_shrink_pulls_named_features_toward_mean_but_leaves_others_fixed():
         else:
             # Every non-pedigree feature is identical in both passes.
             assert pedigree_out[index] == default_out[index]
+
+
+def test_primary_performance_sample_follows_scored_record_through_rank_components():
+    from prospects.rank_v1 import _score_components
+
+    contract = _contract()
+    small = contract["current"]["hitters"][0]
+    small.update(level="AAA", plate_appearances=105, sample_season=2026, source_kind="current_season")
+    large = {**small, "level": "AA", "plate_appearances": 300}
+    contract["current"]["hitters"].append(large)
+    model = build_shadow_model(contract, now="2026-06-12T00:00:00+00:00")
+    hitter = next(row for row in model["ranked"] if row["role"] == "hitter")
+    assert (hitter["level"], hitter["sample"], hitter["sample_season"]) == ("AA", 300.0, 2026)
+
+    # Force an admitted main-score component so this checks the two independent data paths.
+    scored = {**hitter, "role_gate": "passed", "impact_gate": "passed"}
+    value, source, components = _score_components(scored, {"role": "hitter"}, small)
+    assert components["primary_performance_line"] == {
+        "role": "hitter", "level": "AA", "sample": 300.0, "sample_unit": "PA", "sample_season": 2026,
+    }
+    assert components["factual_current_context"]["level"] == "AAA"
+    assert components["factual_current_context"]["sample"] == 105.0
+    assert "primary_performance_line" not in _score_components(None, {"role": "hitter"}, small)[2]
+    without_sample = {key: value for key, value in scored.items() if key != "sample"}
+    old_value, old_source, old_components = _score_components(without_sample, {"role": "hitter"}, small)
+    assert (old_value, old_source) == (value, source)
+    assert old_components == {key: value for key, value in components.items() if key != "primary_performance_line"}
