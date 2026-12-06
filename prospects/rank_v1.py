@@ -31,6 +31,7 @@ from prospects.model import (
     MIN_CURRENT_SAMPLE as MODEL_MIN_CURRENT_SAMPLE,
     _eligible_current as model_eligible_line,
 )
+from prospects import pitcher_history_counts
 from prospects.stage1_contract import build_stage1_contract
 from prospects.universe import ARTIFACT_PATH as PROSPECT_UNIVERSE_PATH
 from scraper.season import context_season
@@ -2918,6 +2919,15 @@ def build_prospect_rank_from_stage1(
                 "class_year": slot_start_class, "max_pick": slot_rule.SLOT_START_MAX_PICK,
                 "score_source": slot_rule.SLOT_ONLY_SOURCE, "requires_model_score_for_handoff": True,
             }
+    count_method = (input_contract.get("current") or {}).get("pitcher_counts_method")
+    if score_source == "prospect_model_v0_6" and count_method:
+        if count_method != pitcher_history_counts.METHOD:
+            raise ValueError("Unrecognized pitcher history counting method")
+        payload.update(
+            prospect_score_method=count_method,
+            rank_version=pitcher_history_counts.RANK_VERSION,
+            scout_list_method=pitcher_history_counts.SCOUT_LIST_METHOD,
+        )
     return payload
 
 

@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from prospects.pitcher_history_counts import METHOD as HISTORY_COUNT_METHOD
 from scraper.season import context_season
 from scripts.refresh_milb_season_stats import (
     RAW_DIR,
@@ -95,6 +96,8 @@ def _row_name(row: dict) -> str:
 def _slim_row(row: dict, season: int | None) -> dict:
     fields = HITTER_FIELDS if row.get("role") == "hitter" else PITCHER_FIELDS
     slim = {field: row.get(field) for field in fields}
+    if row.get("role") == "pitcher" and row.get("verified_pitcher_counts") is not None:
+        slim["verified_pitcher_counts"] = row["verified_pitcher_counts"]
     slim["season"] = season
     return slim
 
@@ -150,6 +153,30 @@ def card_history_bytes(payload: dict) -> bytes:
 
 def write_card_history(payload: dict, path: Path = CARD_HISTORY_PATH) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
+    # Older normalized season caches predate verified count metadata. Keep an
+    # existing verified record only when the complete displayed stint is identical.
+    if path.exists():
+        previous = _json(path)
+        prior = {}
+        for records in previous.get("players", {}).values():
+            for row in records:
+                facts = row.get("verified_pitcher_counts")
+                if row.get("role") == "pitcher" and facts is not None:
+                    key = tuple(row.get(k) for k in PITCHER_FIELDS)
+                    if key in prior and prior[key] != facts:
+                        raise ValueError("Conflicting saved counts for one historical pitcher stint")
+                    prior[key] = facts
+        for records in payload.get("players", {}).values():
+            for row in records:
+                if row.get("role") != "pitcher":
+                    continue
+                facts = prior.get(tuple(row.get(k) for k in PITCHER_FIELDS))
+                if facts is None:
+                    continue
+                if "verified_pitcher_counts" in row and row["verified_pitcher_counts"] != facts:
+                    raise ValueError("Historical pitcher count sources disagree for the same stint")
+                row["verified_pitcher_counts"] = facts
+    payload["_meta"]["pitcher_counts_method"] = HISTORY_COUNT_METHOD
     tmp = path.with_suffix(path.suffix + ".tmp")
     tmp.write_bytes(card_history_bytes(payload))
     os.replace(tmp, path)

@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo
 
 from quality.finite import dumps_strict, require_finite, require_finite_inputs
 
+from prospects.pitcher_history_counts import scoring_line
 from prospects.gate import decide_gate
 from prospects import model as _prospect_model_flags
 from prospects.level_translation_challenger import (
@@ -914,6 +915,7 @@ def score_current(contract: dict, role_targets: dict) -> list[dict]:
     for role in ("hitter", "pitcher"):
         targets = role_targets[role]
         for record in _select_current_records(contract["current"], role):
+            record = scoring_line(record, role)
             service_fact = service.get((int(record["mlbam_id"]), role))
             if service_fact is None or service_fact.get("graduated"):
                 continue

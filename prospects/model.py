@@ -15,6 +15,7 @@ from pathlib import Path
 from statistics import mean, pstdev
 from zoneinfo import ZoneInfo
 
+from prospects.pitcher_history_counts import scoring_line
 from prospects.gate import _round as _gate_round, decide_gate
 from prospects.input_contract import VALUCAST_INPUT_PATH, validate_factual_contract
 from prospects.level_translation_challenger import (
@@ -1504,6 +1505,7 @@ def score_current(
             ) > _display_record_key(incumbent, role):
                 current_season_by_player[mid] = current_record
         for record in _select_current_records(current, role):
+            record = scoring_line(record, role)
             service_fact = service.get((int(record["mlbam_id"]), role))
             if service_fact is None or service_fact.get("graduated"):
                 continue

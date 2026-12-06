@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from prospects.input_contract import VALUCAST_INPUT_PATH
+from prospects.pitcher_history_counts import METHOD as PITCHER_COUNTS_METHOD
 from scraper.season import context_season
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -652,6 +653,12 @@ def _sanitize_current_row(
         **_only(draft_facts.get(str(mlbam_id), {}), _DRAFT_FIELDS),
         **_availability_for_row(row, role, availability_by_key, fetched_date),
     }
+    if (
+        role == "pitcher"
+        and source_kind == "latest_milb_history"
+        and row.get("verified_pitcher_counts") is not None
+    ):
+        out["verified_pitcher_counts"] = row["verified_pitcher_counts"]
     out["mlbam_id"] = mlbam_id
     out["role"] = role
     out["sample_season"] = sample_season
@@ -791,6 +798,11 @@ def _current_rows(
             continue
         rows["hitters" if role == "hitter" else "pitchers"].append(row)
         covered.add(key)
+    count_method = (milb_history.get("_meta") or {}).get("pitcher_counts_method")
+    if count_method:
+        if count_method != PITCHER_COUNTS_METHOD:
+            raise ValueError("Unsupported pitcher history count method")
+        rows["pitcher_counts_method"] = count_method
     return rows
 
 
