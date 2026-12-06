@@ -5,9 +5,10 @@
 {% set last_season = row.context.stale_scout_sample_season if row.context is defined else none %}
 {% if last_season %}
     {% set source = row.fantasy_rank_source(card_prospect_format|default(none), card_format_prospect_value|default(none)) %}
+    {% set stint = {'hitter': 'batting stint', 'pitcher': 'pitching stint'}.get(row.role, 'stint') %}
     <p class="profile-note prospect-rank-read">
-        No current VC Scout rank. His last qualifying pitching stint was in {{ last_season }}.
-        {% if label and source == "pitcher" %}His {{ label }} fantasy value still uses that {{ last_season }} performance.
+        No current VC Scout rank. His last qualifying {{ stint }} was in {{ last_season }}.
+        {% if label and source in ('hitter', 'pitcher') and source == row.role %}His {{ label }} fantasy value still uses that {{ last_season }} performance.
         {% elif label and source == "mlb" %}His {{ label }} fantasy value comes from his MLB projection.{% endif %}
     </p>
 {% elif scout and fantasy and label and (scout - fantasy)|abs >= 25 and row.fantasy_rank_source is defined %}

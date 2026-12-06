@@ -26,24 +26,31 @@ from prospects.rank_v1 import (
 )
 
 
-def test_only_old_fallback_loses_public_scout_position_and_keeps_pricing_row():
+@pytest.mark.parametrize(("role", "position", "sample_unit", "sample_field", "thin_sample"), [
+    ("pitcher", "P", "IP", "innings_pitched", 11.7),
+    ("hitter", "SS", "PA", "plate_appearances", 49),
+])
+def test_only_old_fallback_loses_public_scout_position_and_keeps_pricing_row(
+    role, position, sample_unit, sample_field, thin_sample,
+):
     from scripts.build_public_dynasty_snapshot import _prospect_rows
 
-    cases = {41: 2024, 42: 2025, 43: 2026, 44: 2024}
+    cases = {41: 2024, 42: 2025, 43: 2026, 44: 2024, 45: None}
     layer = _dynasty_layer()
     inputs = _input_contract()
     model = _prospect_model()
     players = []
     for player_id, sample_year in cases.items():
-        profile = {**_profile(player_id, 0.85), "role": "pitcher", "sample": 40,
-                   "position": "P", "sample_unit": "IP", "sample_season": sample_year}
+        profile = {**_profile(player_id, 0.85), "role": role, "sample": 100,
+                   "position": position, "sample_unit": sample_unit, "sample_season": sample_year}
         layer["profiles"].append(profile)
-        players.append({**profile, "positions": ["P"], "mlb_team": "SEA"})
-        inputs["current"]["pitchers"].append({**profile, "sample_season": 2026,
-                                             "sample_staleness_years": 0, "innings_pitched": 11.7})
+        players.append({**profile, "positions": [position], "mlb_team": "SEA"})
+        inputs["current"][role + "s"].append({**profile, "sample_season": 2026,
+                                             "sample_staleness_years": 0, sample_field: thin_sample})
     # A native model grade is independent of the universal fallback cutoff.
-    model["ranked"].append({**model["ranked"][0], "mlbam_id": 44, "role": "pitcher"})
+    model["ranked"].append({**model["ranked"][0], "mlbam_id": 44, "role": role})
     rank = build_prospect_rank_v1(_universe(players), layer, model, inputs)
+    assert rank["scout_list_method"] == "current_scout_positions_v2"
     board = rank["board"]
     withheld = [r for r in board if r.get("stale_scout_sample_season")]
     assert [(r["mlbam_id"], r["stale_scout_sample_season"]) for r in withheld] == [(41, 2024)]
