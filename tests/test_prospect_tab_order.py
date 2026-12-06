@@ -219,6 +219,89 @@ def test_single_player_share_keeps_selected_format_for_draft_rank(board):
     assert ".png?v=" in preview and "&amp;format=points" in preview
 
 
+def set_grade_evidence_player(source, trace, **fields):
+    record = prospect(14, "North Leader", 4, prospect_model_rank=2, prospect_model_score=88).metadata
+    player = PublicSnapshotRow.from_snapshot({
+        **record, "score_source": source, "components": {"primary_performance_line": trace}, **fields,
+    })
+    site.dd_store._rows = [player]
+    site.dd_store._by_id = {player.id: player}
+    return player
+
+
+@pytest.mark.parametrize(("source", "board_rank", "grade_note"), [
+    ("prospect_model_v0_6", "2", "Graded on: 333 PA at Double-A"),
+    ("universal_fallback", "2 Est. grade", "Est. grade"),
+    ("prospect_pedigree_v0_7", "2 Est. grade", "Est. grade"),
+    ("identity_only_fallback", "2 Est. grade", "Est. grade"),
+    ("draft_slot_only", "Draft est.", ""),
+    ("unknown_source", "2", ""),
+])
+def test_scout_grade_evidence_is_tied_to_its_numeric_rank_and_source(board, source, board_rank, grade_note):
+    player = set_grade_evidence_player(
+        source, {"role": "hitter", "level": "AA", "sample": 333, "sample_unit": "PA"},
+        confidence="low", combined_season_stat_line={
+            "role": "hitter", "levels": ["AAA", "AA"], "sample": 501,
+            "sample_unit": "PA", "season": 2026, "ops": .987,
+        },
+    )
+    row = rendered_rows(board.get("/prospects"))[player.id]
+    assert cells(row, "col-rank") == board_rank
+    assert cells(row, "col-fantasy-rank") == "4"
+
+    for headers in ({}, {"HX-Request": "true"}):
+        response = board.get("/player/14?mode=prospects", headers=headers)
+        assert response.status_code == 200
+        html = response.get_data(as_text=True)
+        if grade_note:
+            tile = re.search(r'<dt><a href="/methodology#vc-scout-rank".*?</div>', html, re.S)[0]
+            visible = " ".join(re.sub(r"<[^>]+>", " ", tile).split())
+            assert "#2" in visible and grade_note in visible
+        assert ("Est. grade" in html) == (grade_note == "Est. grade")
+        assert ("Graded on:" in html) == grade_note.startswith("Graded on:")
+
+
+@pytest.mark.parametrize("trace", [
+    None,
+    {"role": "pitcher", "level": "AA", "sample": 333, "sample_unit": "IP"},
+    {"role": "hitter", "level": "AA", "sample": 333, "sample_unit": "IP"},
+    {"role": "hitter", "level": "AA", "sample": 0, "sample_unit": "PA"},
+])
+def test_card_suppresses_unverified_scout_samples(board, trace):
+    set_grade_evidence_player("prospect_model_v0_6", trace, context={
+        "prospect_model_rank": 2, "prospect_model_score": 88, "stat_line_level": "AAA",
+        "stat_line_sample": 501, "stat_line_sample_unit": "PA",
+    })
+    response = board.get("/player/14?mode=prospects", headers={"HX-Request": "true"})
+    assert response.status_code == 200
+    assert "Graded on:" not in response.get_data(as_text=True)
+
+
+def test_pitcher_scout_sample_uses_innings_on_a_single_level_card(board):
+    set_grade_evidence_player("prospect_model_v0_6", {
+        "role": "pitcher", "level": "AAA", "sample": 42, "sample_unit": "IP",
+    }, role="pitcher", positions=["P"])
+    response = board.get("/player/14?mode=prospects", headers={"HX-Request": "true"})
+    visible = " ".join(re.sub(r"<[^>]+>", " ", response.get_data(as_text=True)).split())
+    assert response.status_code == 200 and "Graded on: 42 IP at Triple-A" in visible
+
+
+@pytest.mark.parametrize(("source", "recorded", "score"), [
+    ("prospect_model_v0_6", "universal_fallback", 33.0),
+    ("prospect_model_v0_6", "prospect_model_v0_6", None),
+    ("universal_fallback", "universal_fallback", 33.0),
+])
+def test_contradictory_grade_evidence_is_not_displayed(source, recorded, score):
+    base = prospect(14, "North Leader", 4, prospect_model_rank=2, prospect_model_score_source=recorded)
+    row = PublicSnapshotRow.from_snapshot({**base.metadata, "score_source": source, "components": {
+        "model_score": score,
+        "primary_performance_line": {"role": "hitter", "level": "AA", "sample": 333, "sample_unit": "PA"},
+    }})
+    assert row.scouting_rank == 2
+    assert not row.is_estimated_scout_grade
+    assert row.scout_graded_sample is None
+
+
 def test_scout_pool_counts_a_slot_estimate_without_assigning_it_a_scout_grade():
     estimate = prospect(12, "Draft Estimate", 1, draft_slot_rank=2)
     rows = [

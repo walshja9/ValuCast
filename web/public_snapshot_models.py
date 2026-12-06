@@ -23,7 +23,7 @@ from .prospect_context import (
     uncertainty_note,
     why_rank_chips,
 )
-from .prospect_percentiles import card_line
+from .prospect_percentiles import card_line, named_sample_levels
 
 
 # cfr is a deep stat-formula list (scale ~1-5700) on a different axis than the
@@ -172,6 +172,40 @@ class PublicSnapshotRow:
         if not self.is_prospect or self.is_draft_slot_only or self.context.get("stale_scout_sample_season"):
             return None
         return self._recorded_rank("scout_list_rank") or self._recorded_rank("prospect_model_rank") or (self.prospect_rank if self._legacy_scouting_order else None)
+
+    @property
+    def _scout_grade_source(self) -> str | None:
+        if self.scouting_rank is None:
+            return None
+        source = self.metadata.get("score_source")
+        recorded = self.context.get("prospect_model_score_source")
+        if source and recorded and source != recorded:
+            return None
+        return source or recorded or self.value_source
+
+    @property
+    def is_estimated_scout_grade(self) -> bool:
+        return (self._scout_grade_source in ("universal_fallback", "prospect_pedigree_v0_7", "identity_only_fallback")
+                and self.prospect_components.get("model_score") is None)
+
+    @property
+    def scout_graded_sample(self) -> str | None:
+        components = self.prospect_components
+        line = components.get("primary_performance_line")
+        if self._scout_grade_source != "prospect_model_v0_6" or not isinstance(line, dict):
+            return None
+        score = components.get("model_score")
+        if "model_score" in components and (type(score) not in (int, float) or not isfinite(score)):
+            return None
+        unit = {"hitter": "PA", "pitcher": "IP"}.get(self.role)
+        sample, level, season = line.get("sample"), line.get("level"), line.get("sample_season")
+        if (not unit or line.get("role") != self.role or line.get("sample_unit") != unit
+                or level not in ("A", "A+", "AA", "AAA")
+                or type(sample) not in (int, float) or not isfinite(sample) or sample <= 0
+                or (unit == "PA" and not float(sample).is_integer())):
+            return None
+        label = f"{_format_sample(float(sample), unit)} at {named_sample_levels([level])[0]}"
+        return f"{label} ({season})" if type(season) is int and 1900 <= season <= 2100 else label
 
     @property
     def draft_estimate_rank(self) -> int | None:

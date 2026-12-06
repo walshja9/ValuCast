@@ -1361,6 +1361,17 @@ def _score_components(
         "sample_reliability": _round(reliability_score),
     }
     normalization_component = _model_score_normalization_component(model_profile)
+    # These fields belong to the same predictor row that supplied model_score.
+    # The rank builder may choose a different row for current factual context.
+    if model_score is not None and source == "prospect_model_v0_6":
+        sample = model_profile.get("sample")
+        if (model_profile.get("role") == role and model_profile.get("level")
+                and model_profile.get("sample_unit") == {"hitter": "PA", "pitcher": "IP"}.get(role)
+                and type(sample) in (int, float) and math.isfinite(sample) and sample > 0):
+            keys = ("role", "level", "sample", "sample_unit", "sample_season")
+            components["primary_performance_line"] = {
+                key: model_profile[key] for key in keys if model_profile.get(key) is not None
+            }
     if normalize_role_quantiles and normalization_component:
         components["model_score_normalization"] = normalization_component
     if current_context:
