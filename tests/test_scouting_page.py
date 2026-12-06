@@ -174,7 +174,7 @@ def _arias_card_html():
 
 def test_prospect_card_renders_vc_rank_trend_block():
     # Arias is #1 on 2026-06-18 in the committed rank-history artifact; the card must
-    # surface the inverted-axis sparkline + a caption that names the #1 peak.
+    # surface the inverted-axis sparkline and keep the dated #1 observation.
     response = _arias_card_html()
     html = response.data.decode("utf-8")
 
@@ -183,8 +183,7 @@ def test_prospect_card_renders_vc_rank_trend_block():
     assert "VC Scout rank trend" in html
     assert "vc-rank-trend-spark" in html          # the SVG sparkline rendered
     assert "vc-rank-trend-line" in html           # the polyline path rendered
-    assert "Best #1 (Jun 18)" in html             # caption anchors on the #1 peak
-    assert "#1" in html
+    assert "<td>2026-06-18</td><td>#1</td>" in html
 
 
 def test_prospect_card_survives_missing_rank_history_artifact(monkeypatch):

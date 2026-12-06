@@ -73,9 +73,13 @@ def test_chart_starts_new_scout_period_and_never_uses_a_withheld_pricing_rank(tm
         (archive / f"{day}.json").write_text(json.dumps({
             "date": day, "scout_list_method": "current_scout_positions_v2", "projections": rows}))
     history = b.build_history(archive)
-    assert "1" not in history["players"]
-    assert history["players"]["2"]["series"] == [["2026-06-16", 96], ["2026-06-17", 95]]
-    assert history["archive_dates"] == ["2026-06-16", "2026-06-17"]
+    assert history["players"]["1"]["series"] == [["2026-06-15", 96]]
+    assert history["players"]["2"]["series"] == [["2026-06-15", 97], ["2026-06-16", 96], ["2026-06-17", 95]]
+    assert history["archive_dates"] == ["2026-06-15", "2026-06-16", "2026-06-17"]
+    assert history["method_periods"] == [
+        {"start": "2026-06-15", "method": previous_method},
+        {"start": "2026-06-16", "method": "current_scout_positions_v2"},
+    ]
     assert _row(1, 96) in json.loads((archive / "2026-06-15.json").read_text())["projections"]
 
 
@@ -100,6 +104,14 @@ def test_top_n_boundary_is_inclusive():
     payload = b.build_history(archive)
     assert "1" in payload["players"]
     assert "2" not in payload["players"]
+
+
+def test_draft_estimate_and_stale_pricing_rank_are_never_scout_observations(tmp_path):
+    archive = _make_at(tmp_path, {"2026-12-06": [
+        {**_row(1, 9), "rank_v1_score_source": "draft_slot_only"},
+        {**_row(2, 20), "stale_scout_sample_season": 2024}, _row(3, 30),
+    ]})
+    assert set(b.build_history(archive)["players"]) == {"3"}
 
 
 def test_player_ranked_once_is_kept_with_all_ranked_points():
