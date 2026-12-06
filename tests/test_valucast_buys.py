@@ -93,6 +93,7 @@ def _history():
     return [
         {
             "date": _d(0),
+            "rank_version": "0.1.0",
             "board": [
                 {"mlbam_id": 1, "role": "hitter", "score": 53.0},
                 {"mlbam_id": 2, "role": "hitter", "score": 60.0},
@@ -118,6 +119,47 @@ def test_buy_window_curve_favors_sweet_spot_not_obvious_elite():
     assert buy_window_score(4) < buy_window_score(80)
     assert buy_window_score(80) == 1.0
     assert buy_window_score(500) < buy_window_score(80)
+
+
+def test_buy_momentum_requires_the_current_uninterrupted_score_method():
+    from prospects.buys import comparable_rank_history
+
+    old = _rank_payload([_row(1, "Window", 80, 48.0)])
+    old.update(scout_list_method="current_scout_positions_v1", candidate_count=1, validation={})
+    current = {
+        **old, "scout_list_method": "current_scout_positions_v2",
+        "date": _d(3), "generated_at": _d(3) + "T12:00:00Z",
+        "board": [_row(1, "Window", 80, 50.0)],
+    }
+    histories = [{**current, "date": _d(0)}, {**old, "date": _d(2)}, current]
+    assert comparable_rank_history(current, histories, _d(3)) == [current]
+    neutral = build_buy_signals(current, [current])["board"][0]
+    fixed = build_buy_signals(current, list(reversed(histories)))["board"][0]
+    assert fixed["score_history"] == neutral["score_history"]
+    assert fixed["terms"]["momentum"] == neutral["terms"]["momentum"]
+    next_day = {**current, "date": _d(4), "generated_at": _d(4) + "T12:00:00Z"}
+    assert comparable_rank_history(next_day, histories + [next_day], _d(4)) == [current, next_day]
+
+
+def test_archived_score_method_survives_list_changes_and_rejects_unknowns(tmp_path):
+    from prospects.buys import comparable_rank_history
+    from prospects.rank_v1 import archive_rank
+
+    old = _rank_payload([_row(1, "Window", 80, 48.0)])
+    old.update(date=_d(2), candidate_count=1, validation={})
+    scored = {**old, "prospect_score_method": "score_a", "scout_list_method": "original_positions"}
+    path, _ = archive_rank(scored, _d(3), tmp_path)
+    archived = json.loads(path.read_text())
+    assert archived["prospect_score_method"] == "score_a"
+    changed_list = {**scored, "scout_list_method": "new_positions"}
+    assert comparable_rank_history(changed_list, [archived], _d(4)) == [archived]
+    assert not comparable_rank_history(changed_list, [archived], _d(4), scout_positions=True)
+    for bad in (old, {**scored, "rank_version": "other"}, {**scored, "prospect_score_method": None}):
+        assert not comparable_rank_history(scored, [bad], _d(3))
+    missing_version = {key: value for key, value in old.items() if key != "rank_version"}
+    assert not comparable_rank_history(old, [missing_version], _d(3))
+    unknown = {**scored, "prospect_score_method": ""}
+    assert not comparable_rank_history(unknown, [unknown], _d(3))
 
 
 def test_draft_release_waits_for_real_history_and_allows_only_this_daily_hold(tmp_path):
@@ -266,6 +308,7 @@ def test_build_buy_signals_can_be_candidate_ready_after_review():
     history = [
         {
             "date": _d(0),
+            "rank_version": "0.1.0",
             "board": [
                 {"mlbam_id": index, "role": "hitter", "score": 53.0}
                 for index in range(1, 45)
@@ -444,6 +487,7 @@ def test_validator_rejects_ready_v1_payload_without_locked_release_contract():
     history = [
         {
             "date": _d(0),
+            "rank_version": "0.1.0",
             "board": [
                 {"mlbam_id": index, "role": "hitter", "score": 53.0}
                 for index in range(1, 45)
@@ -476,6 +520,7 @@ def test_validator_rejects_ready_legacy_signal_version_even_with_ready_flags():
     history = [
         {
             "date": _d(0),
+            "rank_version": "0.1.0",
             "board": [
                 {"mlbam_id": index, "role": "hitter", "score": 53.0}
                 for index in range(1, 45)
@@ -536,7 +581,7 @@ def test_build_valucast_board_exposes_spark_history_after_real_history_accumulat
 
 
 def test_build_valucast_board_window_days_widens_displayed_curve():
-    # Plan 013: the /buys window pills were inert — build_valucast_board never
+    # Plan 013: the /buys window pills were inert â€” build_valucast_board never
     # passed window_days to clean_tail, capping every curve at 14 days. A wider
     # window must now re-span the displayed history.
     payload = build_buy_signals(_rank_payload(), _history())
@@ -561,7 +606,7 @@ def test_build_valucast_board_window_days_widens_displayed_curve():
 
 def test_build_valucast_board_spark_history_excludes_epoch_steps():
     # 7/3 review: the sparkline must show the SAME cleaned series the momentum
-    # term scores — a 14-pt re-baseline step was rendering as a fake green
+    # term scores â€” a 14-pt re-baseline step was rendering as a fake green
     # "UP +15" surge on the public share graphic while momentum read neutral.
     payload = build_buy_signals(_rank_payload(), _history())
     payload["board"][0]["score_history"] = [

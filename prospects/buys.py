@@ -197,10 +197,24 @@ def _history_by_key(history_payloads: list[dict]) -> dict[tuple[str, str], list[
     return history
 
 
+def _score_method(rank: dict) -> tuple | None:
+    """Identify the scoring method recorded at publication, including before it had its own ID."""
+    version = rank.get("rank_version")
+    for field in ("prospect_score_method", "scout_list_method"):
+        if field in rank:
+            method = rank[field]
+            if not isinstance(method, str) or not method.strip():
+                return None
+            return version, field, method
+    # Before method IDs, the archived ranking version identified the formula.
+    return version, None, None
+
+
 def comparable_rank_history(rank: dict, history: list[dict], current_date: str, *, scout_positions: bool = False) -> list[dict]:
     """Keep the current uninterrupted method, including on a rollback."""
     current_rules = draft_ranking_rules(rank)
-    if current_rules is None:
+    current_method = _score_method(rank)
+    if current_rules is None or current_method is None:
         return []
     matching = []
     last_change = ""
@@ -209,12 +223,13 @@ def comparable_rank_history(rank: dict, history: list[dict], current_date: str, 
         if not day or day > current_date:
             continue
         same_positions = not scout_positions or payload.get("scout_list_method") == rank.get("scout_list_method")
-        if same_positions and draft_ranking_rules(payload) == current_rules:
+        archived_method = _score_method(payload)
+        if same_positions and archived_method == current_method and draft_ranking_rules(payload) == current_rules:
             matching.append((day, payload))
         else:
             last_change = max(last_change, day)
     matching.sort(key=lambda entry: entry[0])
-    return [payload for day, payload in matching if day >= last_change]
+    return [payload for day, payload in matching if day > last_change]
 
 
 def _load_history_payloads(path: Path = RANK_ARCHIVE_DIR) -> list[dict]:
