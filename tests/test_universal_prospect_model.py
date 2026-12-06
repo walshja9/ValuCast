@@ -474,6 +474,23 @@ def test_v11_contract_accepts_lower_minors_and_expanded_factual_sources():
     assert len(selected["features"]) > len(selected["baseline_features"])
 
 
+def test_hitter_fallback_needs_fifty_pa_at_one_level_to_replace_the_older_season():
+    from prospects.dynasty import build_layer
+
+    contract = _contract()
+    old = contract["current"]["hitters"][0]
+    old["sample_season"] = 2024
+    stints = contract["current"]["hitters"]
+    stints.extend({**old, "sample_season": 2026, "level": level, "plate_appearances": 49}
+                  for level in ("AA", "AAA"))
+    universal = build_shadow_model(contract, now="2026-12-05T00:00:00+00:00")
+    for payload in (universal, build_layer(universal)):
+        hitter = next(p for p in payload["profiles"] if p["role"] == "hitter")
+        assert (hitter["sample_season"], hitter["sample"]) == (2024, 180)
+    stints[-1]["plate_appearances"] = 50
+    assert _select_current_records(contract["current"], "hitter") == [stints[-1]]
+
+
 def test_pitcher_fallback_carries_the_qualified_season_through_the_dynasty_layer():
     from prospects.dynasty import build_layer
 

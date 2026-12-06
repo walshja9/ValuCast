@@ -2613,8 +2613,8 @@ def build_prospect_rank_from_stage1(
             pipeline_by_mlbam, hkb_by_mlbam,
         )
         # The latest factual line may be a short return from injury. The universal
-        # profile contains the actual qualifying (15+ IP) line used for this grade.
-        if role == "pitcher" and source in {"universal_fallback", PEDIGREE_SCORE_SOURCE}:
+        # profile records the qualifying stint used by the grade (50+ PA or 15+ IP).
+        if source in {"universal_fallback", PEDIGREE_SCORE_SOURCE}:
             sample_season = _clean_float((layer_profile or {}).get("sample_season"))
             if (scouting_season and sample_season is not None and sample_season.is_integer()
                     and scouting_season - sample_season >= INACTIVE_BOARD_EXCLUSION_STALENESS_YEARS):
@@ -2758,7 +2758,7 @@ def build_prospect_rank_from_stage1(
         "status": "candidate_ready" if not validation["blockers"] else "blocked",
         "rank_name": rank_name,
         "rank_version": rank_version,
-        "scout_list_method": "current_scout_positions_v1",
+        "scout_list_method": "current_scout_positions_v2",
         "generated_at": generated_at,
         "candidate_count": len(rows) + (len(slot_rows) if slot_pool_roster is not None else 0),
         "ranked_count": len(board),

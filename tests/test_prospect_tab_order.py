@@ -71,11 +71,12 @@ def cells(row, column):
     return " ".join(re.sub(r"<[^>]*>", " ", match[1]).split())
 
 
-def test_old_pitching_fallback_stays_searchable_for_fantasy_and_off_scout_exports(board):
+@pytest.mark.parametrize(("role", "position"), [("pitcher", "SP"), ("hitter", "SS")])
+def test_old_fallback_stays_searchable_for_fantasy_and_off_scout_exports(board, role, position):
     stale = PublicSnapshotRow.from_snapshot({
         **prospect(15, "Example Return", 1, prospect_model_rank=1, prospect_model_score=65,
                    stale_scout_sample_season=2024).metadata,
-        "role": "pitcher", "positions": ["SP"], "score_source": "universal_fallback",
+        "role": role, "positions": [position], "score_source": "universal_fallback",
     })
     current = prospect(16, "Example Active", 2, prospect_model_rank=2, scout_list_rank=1,
                        prospect_model_score=64)

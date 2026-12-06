@@ -18,7 +18,7 @@ def card(scout=108, rank=10, preset="5x5", selected=44.09, role="hitter", trace=
             "mlb_layer_value_by_preset": {"5x5": 44.09, "obp": 20.3},
         }
     row = PublicSnapshotRow.from_snapshot({
-        "id": "test", "name": "Test Prospect", "player_type": "prospect", "rank": 140,
+        "id": "test", "name": "Test Prospect", "player_type": "prospect", "role": role, "rank": 140,
         "updated_at": "2026-12-04", "prospect_rank": 10, "value": 44.09, "value_scale": "0-100",
         "value_by_preset": {"5x5": 44.09, "obp": 28.5}, "score_source": source,
         "value_source": "valucast_prospect_rank_curve_v10_1",
@@ -44,13 +44,20 @@ def test_salas_style_mlb_lift_and_opposite_rank_direction():
     assert card(projection_note=None) == basis
 
 
-def test_withheld_scout_rank_explains_the_actual_fantasy_value_source():
-    start = "No current VC Scout rank. His last qualifying pitching stint was in 2024."
-    assert card(role="pitcher", stale_year=2024, preset="obp", selected=28.5) == (
+@pytest.mark.parametrize(("role", "stint"), [("pitcher", "pitching"), ("hitter", "batting")])
+def test_withheld_scout_rank_explains_the_actual_fantasy_value_source(role, stint):
+    start = f"No current VC Scout rank. His last qualifying {stint} stint was in 2024."
+    assert card(role=role, stale_year=2024, preset="obp", selected=28.5) == (
         start + " His OBP fantasy value still uses that 2024 performance."
     )
-    assert card(role="pitcher", stale_year=2024) == start + " His 5×5 fantasy value comes from his MLB projection."
-    assert card(role="pitcher", stale_year=2024, preset=None, selected=None) == start
+    assert card(role=role, stale_year=2024) == start + " His 5×5 fantasy value comes from his MLB projection."
+    assert card(role=role, stale_year=2024, preset=None, selected=None) == start
+
+
+def test_withheld_rank_does_not_invent_a_role_or_a_fantasy_value_source():
+    assert card(role=None, stale_year=2024, trace={}) == (
+        "No current VC Scout rank. His last qualifying stint was in 2024."
+    )
 
 
 @pytest.mark.parametrize(("preset", "role", "stats", "expected"), [
