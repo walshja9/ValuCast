@@ -169,13 +169,15 @@ class PublicSnapshotRow:
 
     @property
     def scouting_rank(self) -> int | None:
-        if not self.is_prospect or self.is_draft_slot_only:
+        if not self.is_prospect or self.is_draft_slot_only or self.context.get("stale_scout_sample_season"):
             return None
-        return self._recorded_rank("prospect_model_rank") or (self.prospect_rank if self._legacy_scouting_order else None)
+        return self._recorded_rank("scout_list_rank") or self._recorded_rank("prospect_model_rank") or (self.prospect_rank if self._legacy_scouting_order else None)
 
     @property
     def draft_estimate_rank(self) -> int | None:
-        return self._recorded_rank("draft_slot_rank") if self.is_prospect and self.is_draft_slot_only else None
+        if self.is_prospect and self.is_draft_slot_only:
+            return self._recorded_rank("scout_list_rank") or self._recorded_rank("draft_slot_rank")
+        return None
 
     @property
     def fantasy_prospect_rank(self) -> int | None:
@@ -200,7 +202,8 @@ class PublicSnapshotRow:
                 return None
             if mlb > curve:
                 return "mlb" if mlb == final else None
-        if curve == final and type(trace.get("rank")) is int and trace["rank"] == self.scouting_rank:
+        pricing_rank = self._recorded_rank("prospect_model_rank") or self.scouting_rank
+        if curve == final and type(trace.get("rank")) is int and trace["rank"] == pricing_rank:
             role = trace.get("role")
             return role if role in ("hitter", "pitcher") else None
         return None
@@ -215,7 +218,7 @@ class PublicSnapshotRow:
 
     @property
     def prospect_score(self) -> float | None:
-        if not self.is_prospect or self.is_draft_slot_only:
+        if not self.is_prospect or self.is_draft_slot_only or self.context.get("stale_scout_sample_season"):
             return None
         return self.context.get(
             "prospect_model_score", self.value if self.value_source in _RAW_PROSPECT_SCORE_SOURCES else None,
@@ -628,6 +631,8 @@ class PublicSnapshotRow:
 
     @property
     def prospect_score_range_label(self) -> str | None:
+        if self.context.get("stale_scout_sample_season"):
+            return None
         context = self.uncertainty_context
         lower = _clean_float(context.get("lower"))
         upper = _clean_float(context.get("upper"))
@@ -641,6 +646,8 @@ class PublicSnapshotRow:
 
     @property
     def uncertainty_note(self) -> str | None:
+        if self.context.get("stale_scout_sample_season"):
+            return None
         return uncertainty_note(self.uncertainty_context)
 
     @property

@@ -26,6 +26,35 @@ from prospects.rank_v1 import (
 )
 
 
+def test_only_old_fallback_loses_public_scout_position_and_keeps_pricing_row():
+    from scripts.build_public_dynasty_snapshot import _prospect_rows
+
+    cases = {41: 2024, 42: 2025, 43: 2026, 44: 2024}
+    layer = _dynasty_layer()
+    inputs = _input_contract()
+    model = _prospect_model()
+    players = []
+    for player_id, sample_year in cases.items():
+        profile = {**_profile(player_id, 0.85), "role": "pitcher", "sample": 40,
+                   "position": "P", "sample_unit": "IP", "sample_season": sample_year}
+        layer["profiles"].append(profile)
+        players.append({**profile, "positions": ["P"], "mlb_team": "SEA"})
+        inputs["current"]["pitchers"].append({**profile, "sample_season": 2026,
+                                             "sample_staleness_years": 0, "innings_pitched": 11.7})
+    # A native model grade is independent of the universal fallback cutoff.
+    model["ranked"].append({**model["ranked"][0], "mlbam_id": 44, "role": "pitcher"})
+    rank = build_prospect_rank_v1(_universe(players), layer, model, inputs)
+    board = rank["board"]
+    withheld = [r for r in board if r.get("stale_scout_sample_season")]
+    assert [(r["mlbam_id"], r["stale_scout_sample_season"]) for r in withheld] == [(41, 2024)]
+    assert [r["rank"] for r in board] == list(range(1, len(board) + 1))
+    assert [r.get("scout_list_rank", r["rank"]) for r in board if r not in withheld] == list(range(1, len(board)))
+    public = _prospect_rows(rank, rank["generated_at"])
+    held = next(r for r in public if r["mlbam_id"] == 41)
+    assert held["context"]["stale_scout_sample_season"] == 2024
+    assert held["prospect_rank"] == withheld[0]["rank"]
+
+
 def test_rank_v1_wrapper_equals_shared_core_exactly():
     universe = _universe()
     layer = _dynasty_layer()
@@ -2140,6 +2169,7 @@ def test_run_rank_v1_leaves_previous_artifact_on_stage1_rejection(tmp_path):
             dynasty_layer_path=layer_path,
             prospect_model_path=model_path,
             input_contract_path=input_path,
+            investment_evidence_path=None,
             availability_path=None,
             mlb_roster_status_path=None,
             artifact_path=artifact_path,

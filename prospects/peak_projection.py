@@ -17,6 +17,7 @@ from typing import Any
 from prospects.availability import LEVEL_ETA_HINTS
 from prospects.availability import eta_window
 from prospects.rank_v1 import ARTIFACT_PATH as RANK_V1_PATH
+from prospects.rank_v1 import published_scout_rank
 from prospects.slot_start import SLOT_ONLY_SOURCE
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -638,6 +639,8 @@ def _projection_row(row: dict) -> dict:
         "level": row.get("level"),
         "age": row.get("age"),
         "rank_v1_rank": row.get("rank"),
+        **({"scout_list_rank": published_scout_rank(row)}
+           if "scout_list_rank" in row or "stale_scout_sample_season" in row else {}),
         "rank_v1_score": _round(row.get("score")),
         "rank_v1_score_source": row.get("score_source"),
         "peak_score": peak_score,
@@ -847,6 +850,7 @@ def build_peak_projection(rank_payload: dict, generated_at: str | None = None) -
         "artifact": ARTIFACT_NAME,
         "v2": _v2_summary(projections),
         "projection_version": PROJECTION_VERSION,
+        **({"scout_list_method": rank_payload["scout_list_method"]} if "scout_list_method" in rank_payload else {}),
         "status": PROJECTION_STATUS,
         "generated_at": generated_at,
         "generated_by": "valucast",
@@ -900,6 +904,7 @@ def archive_peak_projection(
     archive = {
         "date": date_str,
         "projection_version": payload["projection_version"],
+        **({"scout_list_method": payload["scout_list_method"]} if "scout_list_method" in payload else {}),
         "generated_at": payload["generated_at"],
         "projection_count": payload["validation"]["projection_count"],
         "validation": payload["validation"],

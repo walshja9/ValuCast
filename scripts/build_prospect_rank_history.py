@@ -61,13 +61,14 @@ def _archive_dates(archive_dir: Path) -> list[str]:
 def _iter_ranked_rows(payload: dict, date: str):
     """Yield (mlbam_id_str, name, rank) for in-universe rows on one date.
 
-    In-universe = rank_v1_rank is an int <= TOP_N. Null / missing / out-of-band ranks
+    A published Scout position takes precedence over the legacy rank_v1_rank.
+    Null / missing / out-of-band ranks
     are skipped here (never fabricated). Raises ValueError on a duplicate mlbam_id
     AMONG the included rows -- the only duplicate that would corrupt a series entry.
     """
     seen: set[str] = set()
     for row in payload.get("projections") or ():
-        rank = row.get("rank_v1_rank")
+        rank = row.get("scout_list_rank", row.get("rank_v1_rank"))
         if not isinstance(rank, int) or isinstance(rank, bool) or rank > TOP_N:
             continue
         mlbam = row.get("mlbam_id")
@@ -86,11 +87,20 @@ def _iter_ranked_rows(payload: dict, date: str):
 
 def build_history(archive_dir: Path = ARCHIVE_DIR) -> dict:
     """Aggregate the dated archive into per-player rank series + summaries."""
-    dates = _archive_dates(archive_dir)
+    dates = []
+    scout_method = None
     # player_key -> {"name": str, "series": [[date, rank], ...]}  (dates ascending)
     players: dict[str, dict] = {}
-    for date in dates:
+    for date in _archive_dates(archive_dir):
         payload = json.loads((archive_dir / f"{date}.json").read_text(encoding="utf-8"))
+        current_method = payload.get("scout_list_method")
+        if current_method != scout_method:
+            # A change in who gets a Scout position can move every subsequent
+            # rank on unchanged performance. Start a new dated comparison window.
+            players.clear()
+            dates.clear()
+        scout_method = current_method
+        dates.append(date)
         for key, name, rank in _iter_ranked_rows(payload, date):
             entry = players.get(key)
             if entry is None:

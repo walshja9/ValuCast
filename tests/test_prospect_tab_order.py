@@ -71,6 +71,26 @@ def cells(row, column):
     return " ".join(re.sub(r"<[^>]*>", " ", match[1]).split())
 
 
+def test_old_pitching_fallback_stays_searchable_for_fantasy_and_off_scout_exports(board):
+    stale = PublicSnapshotRow.from_snapshot({
+        **prospect(15, "Example Return", 1, prospect_model_rank=1, prospect_model_score=65,
+                   stale_scout_sample_season=2024).metadata,
+        "role": "pitcher", "positions": ["SP"], "score_source": "universal_fallback",
+    })
+    current = prospect(16, "Example Active", 2, prospect_model_rank=2, scout_list_rank=1,
+                       prospect_model_score=64)
+    site.dd_store._rows = [stale, current]
+    site.dd_store._by_id = {r.id:r for r in site.dd_store._rows}
+    assert stale.scouting_rank is None and stale.prospect_score is None
+    assert stale.fantasy_prospect_rank == 1
+    assert current.scouting_rank == 1
+    assert list(rendered_rows(board.get("/prospects?limit=all"))) == [current.id]
+    assert list(rendered_rows(board.get("/prospects?rank_by=fantasy&search=Return"))) == [stale.id]
+    svg = board.get("/prospects/graphic?limit=50")
+    assert svg.status_code == 200
+    assert b"Example Return" not in svg.data and b"Example Active" in svg.data
+
+
 @pytest.mark.parametrize(("query", "format_label", "scout_active", "fantasy_active", "available"), [
     ("", "5×5", True, False, True),
     ("rank_by=fantasy", "5×5", False, True, True),

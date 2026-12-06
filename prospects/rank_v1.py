@@ -33,6 +33,7 @@ from prospects.model import (
 )
 from prospects.stage1_contract import build_stage1_contract
 from prospects.universe import ARTIFACT_PATH as PROSPECT_UNIVERSE_PATH
+from scraper.season import context_season
 from quality.finite import (
     NonFiniteValueError,
     dumps_strict,
@@ -336,6 +337,16 @@ def _date_part(value: Any) -> str | None:
 
 def _generated_date(payload: dict) -> str | None:
     return _date_part(payload.get("generated_at"))
+
+
+def _mark_current_scout_positions(board: list[dict]) -> None:
+    """Reserve no current Scout position for stale fallbacks. Keep every pricing position."""
+    withheld = 0
+    for row in board:
+        if "stale_scout_sample_season" in row:
+            withheld += 1
+        elif withheld:
+            row["scout_list_rank"] = row["rank"] - withheld
 
 
 def _model_lookup(
@@ -2456,6 +2467,8 @@ def build_prospect_rank_from_stage1(
     manual_graduated_excluded_count = 0
     board = []
     active_mlb_roster_board = []
+    report_date = _generated_date(prospect_universe)
+    scouting_season = context_season(int(report_date[:4])) if report_date and report_date[:4].isdigit() else None
 
     for universe_row in rows:
         role = universe_row.get("role")
@@ -2588,6 +2601,13 @@ def build_prospect_rank_from_stage1(
             target_board[-1], key[0], sts_by_mlbam, fg_by_mlbam, pl_by_mlbam,
             pipeline_by_mlbam, hkb_by_mlbam,
         )
+        # The latest factual line may be a short return from injury. The universal
+        # profile contains the actual qualifying (15+ IP) line used for this grade.
+        if role == "pitcher" and source in {"universal_fallback", PEDIGREE_SCORE_SOURCE}:
+            sample_season = _clean_float((layer_profile or {}).get("sample_season"))
+            if (scouting_season and sample_season is not None and sample_season.is_integer()
+                    and scouting_season - sample_season >= INACTIVE_BOARD_EXCLUSION_STALENESS_YEARS):
+                target_board[-1]["stale_scout_sample_season"] = int(sample_season)
 
     for row in board + active_mlb_roster_board:
         require_finite(row["score"], f"prospect rank {row['mlbam_id']}/{row['role']}.score")
@@ -2663,6 +2683,7 @@ def build_prospect_rank_from_stage1(
             draft_class=slot_start_class, slot_rows=slot_rows,
         )
 
+    _mark_current_scout_positions(board)
     dynasty_layer_context = {
         "generated_at": stage1.get("generated_date"),
         "layer_version": stage1.get("layer_version"),
@@ -2726,6 +2747,7 @@ def build_prospect_rank_from_stage1(
         "status": "candidate_ready" if not validation["blockers"] else "blocked",
         "rank_name": rank_name,
         "rank_version": rank_version,
+        "scout_list_method": "current_scout_positions_v1",
         "generated_at": generated_at,
         "candidate_count": len(rows) + (len(slot_rows) if slot_pool_roster is not None else 0),
         "ranked_count": len(board),
@@ -2952,6 +2974,13 @@ def draft_ranking_rules(payload: dict) -> dict | None:
     return rules
 
 
+def published_scout_rank(row: dict) -> int | None:
+    """The displayed Scout position; the separate rank field always drives pricing."""
+    if "stale_scout_sample_season" in row or row.get("score_source") == "draft_slot_only":
+        return None
+    return row.get("scout_list_rank", row.get("rank"))
+
+
 def archive_rank(
     payload: dict,
     date_str: str,
@@ -2962,6 +2991,7 @@ def archive_rank(
     archive = {
         "date": date_str,
         "rank_version": payload["rank_version"],
+        **({"scout_list_method": payload["scout_list_method"]} if "scout_list_method" in payload else {}),
         "generated_at": payload["generated_at"],
         "candidate_count": payload["candidate_count"],
         "ranked_count": payload["ranked_count"],

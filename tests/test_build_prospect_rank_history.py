@@ -59,6 +59,20 @@ def test_null_rank_is_omitted():
     assert series == [["2026-06-15", 10], ["2026-06-17", 11]]
 
 
+def test_chart_starts_new_scout_period_and_never_uses_a_withheld_pricing_rank(tmp_path):
+    archive = _make_at(tmp_path, {"2026-06-15": [_row(1, 96), _row(2, 97)]})
+    for day, scout_rank in (("2026-06-16", 96), ("2026-06-17", 95)):
+        rows = [{**_row(1, 96), "scout_list_rank": None},
+                {**_row(2, 97), "scout_list_rank": scout_rank}]
+        (archive / f"{day}.json").write_text(json.dumps({
+            "date": day, "scout_list_method": "current_scout_positions_v1", "projections": rows}))
+    history = b.build_history(archive)
+    assert "1" not in history["players"]
+    assert history["players"]["2"]["series"] == [["2026-06-16", 96], ["2026-06-17", 95]]
+    assert history["archive_dates"] == ["2026-06-16", "2026-06-17"]
+    assert _row(1, 96) in json.loads((archive / "2026-06-15.json").read_text())["projections"]
+
+
 # --- top-N filter excludes never-ranked players ----------------------------
 def test_top_n_filter_excludes_never_ranked_players():
     # Player 2 never cracks the top-N (rank always > TOP_N) -> excluded entirely.

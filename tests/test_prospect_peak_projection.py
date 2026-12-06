@@ -143,6 +143,18 @@ def test_peak_summary_labels_the_sample_level():
     assert "199 AA PA" in text
 
 
+def test_peak_archive_separates_scout_positions_from_pricing_positions(tmp_path):
+    import json
+    from prospects.peak_projection import archive_peak_projection, build_peak_projection
+    rows = [{**_row(1), "stale_scout_sample_season": 2024}, {**_row(2), "scout_list_rank": 1}]
+    rank = {**_rank_payload(rows), "scout_list_method": "current_scout_positions_v1"}
+    peak = build_peak_projection(rank)
+    path, _ = archive_peak_projection(peak, "2026-06-15", tmp_path)
+    dated = json.loads(path.read_text(encoding="utf-8"))
+    assert dated["scout_list_method"] == rank["scout_list_method"]
+    assert [(r["rank_v1_rank"], r["scout_list_rank"]) for r in dated["projections"]] == [(1, None), (2, 1)]
+
+
 def test_peak_summary_without_level_omits_the_label():
     # No level in the context -> the cite falls back to the bare sample (no dangling label).
     row = {

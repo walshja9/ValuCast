@@ -109,6 +109,29 @@ def test_movers_wired_into_daily_public_build_and_publish_workflow():
     assert hasattr(freshness, "VALUCAST_MOVERS")
 
 
+def test_scout_movers_compare_only_eligible_dates_on_current_list():
+    from prospects.movers import build_movers_board
+
+    method = {"scout_list_method": "current_scout_positions_v1"}
+    def payload(offset, rows):
+        return {"date": _d(offset), "generated_at": _d(offset) + "T12:00:00Z", "board": rows}
+    def moved(pid, score, listed, stale=False):
+        row = _rank_row(pid, f"P{pid}", 100 + pid, score)
+        row["scout_list_rank"] = listed
+        if stale:
+            row["stale_scout_sample_season"] = 2024
+        return row
+    current = {**method, **payload(3, [moved(1, 46, None, stale=True), moved(2, 46, 97), moved(3, 46, 98)])}
+    old = payload(0, [moved(i, 40, 103+i) for i in (1, 2, 3)])
+    assert not build_movers_board(current, [old])["rising"]
+    days = [
+        {**method, **payload(1, [moved(i, 41, 105+i) for i in (1, 2, 3)])},
+        {**method, **payload(2, [moved(3, 44, None, stale=True)])},
+    ]
+    movers = build_movers_board(current, [old, *days])
+    assert [(r["name"], r["current_rank"], r["rank_delta"]) for r in movers["rising"]] == [("P2", 97, 10)]
+
+
 def test_build_movers_board_window_variants_floor_the_start():
     from prospects.movers import build_movers_board
 

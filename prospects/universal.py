@@ -964,6 +964,7 @@ def score_current(contract: dict, role_targets: dict) -> list[dict]:
                     "age": record.get("age"),
                     "level": record.get("level"),
                     "sample": round(sample, 1),
+                    "sample_season": record.get("sample_season"),
                     "sample_unit": "PA" if role == "hitter" else "IP",
                     "sample_reliability": round(reliability, 3),
                     "outcomes": outcomes,

@@ -1,4 +1,5 @@
 """Prospect model intervals travel with model scores, never dynasty values."""
+import json
 import re
 from dataclasses import replace
 from types import SimpleNamespace
@@ -300,6 +301,50 @@ def test_dynasty_share_ignores_a_prospect_mode_query(prospect_card, monkeypatch)
     assert response.status_code == 200
     assert rendered["prospect_score_mode"] is False
     assert rendered["headline_value"] == 64.0
+
+
+@pytest.mark.parametrize(("scout_update", "public_rank"), [
+    ({"stale_scout_sample_season": 2024}, None),
+    ({"scout_list_rank": 11}, 11),
+    ({}, 12),
+])
+def test_both_share_images_use_the_public_scout_status(prospect_card, monkeypatch, tmp_path, scout_update, public_rank):
+    from PIL import ImageDraw
+    from web.rank_history_store import RankHistoryStore
+
+    monkeypatch.setitem(app_module.app.config, "TESTING", True)
+    row = replace(prospect_card, mlbam_id=123, context={**prospect_card.context, **scout_update})
+    monkeypatch.setattr(app_module.dd_store, "get_by_id", lambda _: row)
+    monkeypatch.setattr(app_module.dd_store, "get_all", lambda: [row])
+    history = tmp_path / "history.json"
+    history.write_text(json.dumps({"players": {"123": {"series": [
+        ["2026-11-28", 18], ["2026-11-29", public_rank or 12],
+    ]}}}), encoding="utf-8")
+    monkeypatch.setattr(app_module, "rank_history_store", RankHistoryStore(
+        history, withheld_ids=[123] if public_rank is None else [],
+    ))
+
+    painted = []
+    draw_text = ImageDraw.ImageDraw.text
+
+    def capture_text(draw, xy, value, *args, **kwargs):
+        painted.append(str(value))
+        return draw_text(draw, xy, value, *args, **kwargs)
+
+    monkeypatch.setattr(ImageDraw.ImageDraw, "text", capture_text)
+    client = app_module.app.test_client()
+    for surface in ("dynasty", "prospects"):
+        painted.clear()
+        response = client.get(f"/{surface}/player-card/{row.id}.png")
+        assert response.status_code == 200 and response.data.startswith(b"\x89PNG\r\n\x1a\n")
+        text = " ".join(painted)
+        assert painted
+        if public_rank is None:
+            assert "now #" not in text and "Scouting rank #" not in text and "VC Scout rank #" not in text
+        elif surface == "dynasty":
+            assert f"Scouting rank #{public_rank}" in text
+        else:
+            assert f"VC Scout rank #{public_rank}" in text and f"now #{public_rank}" in text
 
 
 def test_prospect_score_context_keeps_a_zero_score(prospect_card, monkeypatch):

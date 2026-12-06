@@ -10,7 +10,7 @@ from web.public_snapshot_models import PublicSnapshotRow
 
 
 def card(scout=108, rank=10, preset="5x5", selected=44.09, role="hitter", trace=None, source="prospect_model_v0_6",
-         projection_note="His 2027 projection is 8 home runs in 303 plate appearances."):
+         projection_note="His 2027 projection is 8 home runs in 303 plate appearances.", stale_year=None):
     if trace is None:
         trace = {
             "method": "v10_1_prospect_rank_curve", "rank": scout, "role": role,
@@ -22,7 +22,7 @@ def card(scout=108, rank=10, preset="5x5", selected=44.09, role="hitter", trace=
         "updated_at": "2026-12-04", "prospect_rank": 10, "value": 44.09, "value_scale": "0-100",
         "value_by_preset": {"5x5": 44.09, "obp": 28.5}, "score_source": source,
         "value_source": "valucast_prospect_rank_curve_v10_1",
-        "context": {"prospect_model_rank": scout, "prospect_curve": trace},
+        "context": {"prospect_model_rank": scout, "prospect_curve": trace, "stale_scout_sample_season": stale_year},
     })
     html = app.jinja_env.get_template("partials/_prospect_rank_explanation.html").render(
         row=row, card_prospect_format=preset, card_prospect_format_label={"obp": "OBP", "5x5": "5×5"}.get(preset),
@@ -42,6 +42,15 @@ def test_salas_style_mlb_lift_and_opposite_rank_direction():
     assert card() == f"{basis} His 2027 projection is 8 home runs in 303 plate appearances."
     assert card(scout=3, rank=31) == card()
     assert card(projection_note=None) == basis
+
+
+def test_withheld_scout_rank_explains_the_actual_fantasy_value_source():
+    start = "No current VC Scout rank. His last qualifying pitching stint was in 2024."
+    assert card(role="pitcher", stale_year=2024, preset="obp", selected=28.5) == (
+        start + " His OBP fantasy value still uses that 2024 performance."
+    )
+    assert card(role="pitcher", stale_year=2024) == start + " His 5×5 fantasy value comes from his MLB projection."
+    assert card(role="pitcher", stale_year=2024, preset=None, selected=None) == start
 
 
 @pytest.mark.parametrize(("preset", "role", "stats", "expected"), [

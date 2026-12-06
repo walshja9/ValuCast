@@ -935,6 +935,7 @@ def _prospect_rows(
                         else "model_season_age_fallback"
                     ),
                     "valucast_rank_v1": row.get("rank"),
+                    **{k: row[k] for k in ("stale_scout_sample_season", "scout_list_rank") if k in row},
                     **facts,
                     # External-board comparison context (CFR/HKB/Pipeline): kept,
                     # labeled, never feeds a ValuCast score.

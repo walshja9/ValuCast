@@ -134,6 +134,7 @@ def build_layer(universal: dict, backtest: dict | None = None) -> dict:
                     "age",
                     "level",
                     "sample",
+                    "sample_season",
                     "sample_unit",
                     "sample_reliability",
                 )
