@@ -3686,6 +3686,19 @@
       "team": "DET"
     },
     {
+      "claim_consensus_rank": 300,
+      "claim_date": "2026-12-07",
+      "claim_divergence": 89,
+      "claim_valucast_rank": 211,
+      "identity_key": "806988_hitter",
+      "mlbam_id": "806988",
+      "name": "Welbyn Francisca",
+      "outcome": "open",
+      "role": "hitter",
+      "side": "higher",
+      "team": "CLE"
+    },
+    {
       "age_days": 60,
       "claim_consensus_rank": 108,
       "claim_date": "2026-06-24",
@@ -7933,7 +7946,7 @@
     "launch_date": "2026-06-16",
     "model_move_floor_spots": 10
   },
-  "generated_at": "2026-12-06T12:26:20.662398+00:00",
+  "generated_at": "2026-12-07T12:23:32.131216+00:00",
   "generated_by": "valucast",
   "signal_name": "ValuCast Gaps Claim Ledger",
   "signal_version": "0.1.0",
@@ -7954,11 +7967,11 @@
     "expiry_days": 60,
     "higher": {
       "expired_unresolved": 50,
-      "open": 3,
+      "open": 4,
       "resolved_by_callup": 10,
       "resolved_by_consensus_move": 49,
       "retracted_by_model_move": 134,
-      "total": 246
+      "total": 247
     },
     "lower": {
       "expired_unresolved": 70,

@@ -3,15 +3,16 @@
   "board": [],
   "cooling": [],
   "epoch": "2026-12-01",
-  "generated_at": "2026-12-06T00:00:00+00:00",
+  "generated_at": "2026-12-07T00:00:00+00:00",
   "input_artifacts": {
     "prospect_rank_v1_count": 3226,
     "prospect_rank_v1_status": "candidate_ready",
     "prospect_rank_v1_version": "0.2.10",
     "rank_archive_dates": [
-      "2026-12-06"
+      "2026-12-06",
+      "2026-12-07"
     ],
-    "rank_history_artifact_count": 1
+    "rank_history_artifact_count": 2
   },
   "rising": [],
   "signal_name": "ValuCast Prospect Movers",
@@ -39,13 +40,11 @@
     "score_delta_threshold": 2.0
   },
   "validation": {
-    "below_threshold_count": 0,
-    "blockers": [
-      "Fewer than two Rank v1 archive days are available; mover board may be sparse."
-    ],
+    "below_threshold_count": 3197,
+    "blockers": [],
     "cooling_count": 0,
     "excluded_step_guard_count": 0,
-    "history_limited_count": 3197,
+    "history_limited_count": 0,
     "ready_for_public_surface": true,
     "rising_count": 0
   },

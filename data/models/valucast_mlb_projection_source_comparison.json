@@ -16,7 +16,7 @@
       "SLG",
       "OPS"
     ],
-    "horizon_days": 171,
+    "horizon_days": 172,
     "horizon_sufficient": true,
     "metric": "rate_stat_mae_ratio_vs_forward_actuals",
     "min_horizon_days": 30,
@@ -8791,12 +8791,12 @@
     "steamer_ros_git_commit": "2e59439f8fea42a33c15108cc92e6208d4383d01",
     "window": {
       "as_of": "2026-06-18",
-      "elapsed_days": 171,
-      "proration_factor": 1.6931,
+      "elapsed_days": 172,
+      "proration_factor": 1.703,
       "proration_method": "calendar_days_elapsed_over_regular_season_days_remaining; projection rows are treated as rest-of-season counts",
       "remaining_days_at_freeze": 101,
       "season_end": "2026-09-27",
-      "through": "2026-12-06"
+      "through": "2026-12-07"
     }
   },
   "gate": {
@@ -8810,9 +8810,9 @@
     "reason": "does not beat steamer_ros: -9.84% < required 2.0%",
     "sample_size": 759,
     "status": "fallback",
-    "validated_through": "2026-12-06"
+    "validated_through": "2026-12-07"
   },
-  "generated_at": "2026-12-06T11:37:00.158090+00:00",
+  "generated_at": "2026-12-07T11:35:29.842357+00:00",
   "in_house_season": 2026,
   "live_source_flip": {
     "automatic": false,
@@ -8838,7 +8838,7 @@
       "reason": "does not beat steamer_ros: -4.91% < required 2.0%",
       "sample_size": 392,
       "status": "fallback",
-      "validated_through": "2026-12-06"
+      "validated_through": "2026-12-07"
     },
     "pitchers": {
       "activated_at": null,
@@ -8851,7 +8851,7 @@
       "reason": "does not beat steamer_ros: -19.69% < required 2.0%",
       "sample_size": 367,
       "status": "fallback",
-      "validated_through": "2026-12-06"
+      "validated_through": "2026-12-07"
     }
   },
   "role_scores": {
@@ -8933,13 +8933,13 @@
       "value_delta": 96.21
     },
     {
-      "live_value": 94.69,
+      "live_value": 94.68,
       "marcel_value": null,
       "mlbam_id": "691406",
       "name": "Junior Caminero",
       "only_in": "live",
       "role": "hitter",
-      "value_delta": -94.69
+      "value_delta": -94.68
     },
     {
       "live_value": 94.28,
@@ -8951,22 +8951,22 @@
       "value_delta": -94.28
     },
     {
-      "live_value": 91.17,
+      "live_value": 91.16,
       "marcel_value": null,
       "mlbam_id": "804606",
       "name": "Konnor Griffin",
       "only_in": "live",
       "role": "hitter",
-      "value_delta": -91.17
+      "value_delta": -91.16
     },
     {
-      "live_value": 88.38,
+      "live_value": 88.37,
       "marcel_value": null,
       "mlbam_id": "691718",
       "name": "Pete Crow-Armstrong",
       "only_in": "live",
       "role": "hitter",
-      "value_delta": -88.38
+      "value_delta": -88.37
     },
     {
       "live_value": 12.05,
@@ -8987,31 +8987,31 @@
       "value_delta": -87.94
     },
     {
-      "live_value": 87.76,
+      "live_value": 87.75,
       "marcel_value": null,
       "mlbam_id": "682829",
       "name": "Elly De La Cruz",
       "only_in": "live",
       "role": "hitter",
-      "value_delta": -87.76
+      "value_delta": -87.75
     },
     {
-      "live_value": 84.53,
+      "live_value": 84.52,
       "marcel_value": null,
       "mlbam_id": "677951",
       "name": "Bobby Witt Jr.",
       "only_in": "live",
       "role": "hitter",
-      "value_delta": -84.53
+      "value_delta": -84.52
     },
     {
-      "live_value": 4.23,
+      "live_value": 4.22,
       "marcel_value": 88.45,
       "mlbam_id": "640448",
       "name": "Kyle Finnegan",
       "only_in": null,
       "role": "pitcher",
-      "value_delta": 84.22
+      "value_delta": 84.23
     },
     {
       "live_value": 15.84,
@@ -9032,40 +9032,40 @@
       "value_delta": 83.08
     },
     {
-      "live_value": 83.05,
+      "live_value": 83.04,
       "marcel_value": null,
       "mlbam_id": "805808",
       "name": "Kevin McGonigle",
       "only_in": "live",
       "role": "hitter",
-      "value_delta": -83.05
+      "value_delta": -83.04
     },
     {
-      "live_value": 79.11,
+      "live_value": 79.1,
       "marcel_value": null,
       "mlbam_id": "665487",
       "name": "Fernando Tatis Jr.",
       "only_in": "live",
       "role": "hitter",
-      "value_delta": -79.11
+      "value_delta": -79.1
     },
     {
-      "live_value": 14.07,
+      "live_value": 14.08,
       "marcel_value": 92.41,
       "mlbam_id": "650489",
       "name": "Willi Castro",
       "only_in": null,
       "role": "hitter",
-      "value_delta": 78.34
+      "value_delta": 78.33
     },
     {
-      "live_value": 5.63,
+      "live_value": 5.62,
       "marcel_value": 83.03,
       "mlbam_id": "642701",
       "name": "Dennis Santana",
       "only_in": null,
       "role": "pitcher",
-      "value_delta": 77.4
+      "value_delta": 77.41
     },
     {
       "live_value": 24.55,
@@ -9077,13 +9077,13 @@
       "value_delta": 75.45
     },
     {
-      "live_value": 74.89,
+      "live_value": 74.88,
       "marcel_value": null,
       "mlbam_id": "701538",
       "name": "Jackson Merrill",
       "only_in": "live",
       "role": "hitter",
-      "value_delta": -74.89
+      "value_delta": -74.88
     },
     {
       "live_value": 73.52,
@@ -9104,31 +9104,31 @@
       "value_delta": -73.29
     },
     {
-      "live_value": 72.51,
+      "live_value": 72.5,
       "marcel_value": null,
       "mlbam_id": "695506",
       "name": "Jac Caglianone",
       "only_in": "live",
       "role": "hitter",
-      "value_delta": -72.51
+      "value_delta": -72.5
     },
     {
-      "live_value": 70.86,
+      "live_value": 70.87,
       "marcel_value": null,
       "mlbam_id": "805999",
       "name": "A.J. Ewing",
       "only_in": "live",
       "role": "hitter",
-      "value_delta": -70.86
+      "value_delta": -70.87
     },
     {
-      "live_value": 70.23,
+      "live_value": 70.26,
       "marcel_value": null,
       "mlbam_id": "703607",
       "name": "Henry Bolte",
       "only_in": "live",
       "role": "hitter",
-      "value_delta": -70.23
+      "value_delta": -70.26
     },
     {
       "live_value": 70.17,

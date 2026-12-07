@@ -102,7 +102,7 @@
       "id": "mlb_top_value_gap",
       "message": "Top MLB dynasty value is within the maximum spike threshold.",
       "metrics": {
-        "gap": 0.41,
+        "gap": 0.4,
         "max_allowed_gap": 18.0,
         "second": {
           "mlbam_id": 694192,
@@ -114,7 +114,7 @@
           "mlbam_id": 691406,
           "name": "Junior Caminero",
           "rank": 1,
-          "value": 94.69
+          "value": 94.68
         }
       },
       "status": "passed",
@@ -152,7 +152,7 @@
               "SP"
             ],
             "rank": 9,
-            "value": 80.0
+            "value": 79.99
           },
           {
             "name": "Tarik Skubal",
@@ -160,7 +160,7 @@
               "SP"
             ],
             "rank": 24,
-            "value": 66.11
+            "value": 66.14
           }
         ],
         "reliever_count": 0,
@@ -231,9 +231,9 @@
       "id": "prospect_transition_continuity",
       "message": "Prospect transition calibration is continuous across the latest vintages.",
       "metrics": {
-        "baseline_date": "2026-12-05",
+        "baseline_date": "2026-12-06",
         "bucket_step_threshold": 6.0,
-        "current_date": "2026-12-06",
+        "current_date": "2026-12-07",
         "evaluated_matched_row_count": 3226,
         "hitter_count": 0,
         "incident_count": 0,
@@ -485,7 +485,7 @@
       "id": "recent_signal_report",
       "message": "Recent movement signal is available for cards and scouting reports.",
       "metrics": {
-        "archive_day_span": 149,
+        "archive_day_span": 150,
         "blockers": [],
         "report_present": true,
         "report_status": "candidate_ready",
@@ -670,7 +670,7 @@
       "message": "ValuCast Prospect Movers artifact is ready for public display.",
       "metrics": {
         "cooling_count": 0,
-        "generated_at": "2026-12-06T00:00:00+00:00",
+        "generated_at": "2026-12-07T00:00:00+00:00",
         "movers_artifact_present": true,
         "policy_ok": true,
         "rising_count": 0
@@ -719,21 +719,21 @@
     "mlb_stability_top_n": 25,
     "two_way_policy_rank_limit": 200
   },
-  "generated_at": "2026-12-06T12:18:37.481758+00:00",
+  "generated_at": "2026-12-07T12:13:15.386638+00:00",
   "governor_name": "ValuCast Quality Governor",
   "governor_version": "0.2.5",
   "metrics": {
     "generated_dates": {
-      "buy_review": "2026-12-06",
-      "buy_signals": "2026-12-06",
-      "milb_stat_freshness_audit": "2026-12-06",
-      "mlb_layer": "2026-12-06",
-      "movers": "2026-12-06",
-      "prospect_card_data_audit": "2026-12-06",
-      "prospect_coverage_audit": "2026-12-06",
-      "prospect_rank": "2026-12-06",
-      "public_snapshot": "2026-12-06",
-      "recent_signal_report": "2026-12-06"
+      "buy_review": "2026-12-07",
+      "buy_signals": "2026-12-07",
+      "milb_stat_freshness_audit": "2026-12-07",
+      "mlb_layer": "2026-12-07",
+      "movers": "2026-12-07",
+      "prospect_card_data_audit": "2026-12-07",
+      "prospect_coverage_audit": "2026-12-07",
+      "prospect_rank": "2026-12-07",
+      "public_snapshot": "2026-12-07",
+      "recent_signal_report": "2026-12-07"
     },
     "mlb_count": 1270,
     "prospect_count": 3226,
