@@ -5,3 +5,8 @@ plans/034-post-2026-prospect-challenger-epoch.md text eol=lf
 data/projections/current.json -text
 data/projections/ros.json -text
 data/actuals/current.json -text
+
+# Preserve the exact bytes of the interim formula's registered code (CRLF, pinned by SHA-256
+# in prospects/scout_clean/interim.py).
+prospects/scout_stints.py -text
+scripts/build_scout_stint_factors.py -text
