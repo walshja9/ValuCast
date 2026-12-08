@@ -9,6 +9,7 @@ from decimal import Decimal
 
 from flask import Blueprint, Flask, Response, abort, current_app, redirect, render_template, request, url_for
 from web.private_scout_store import PreviewUnavailable
+from web.prospect_percentiles import named_sample_levels
 from web.value_spark import build_spark
 
 
@@ -193,7 +194,8 @@ def query_link(endpoint, **overrides):
 
 @blueprint.app_context_processor
 def template_tools():
-    return dict(display_name=display_name, states=STATES, format_label=format_label, query_link=query_link)
+    return dict(display_name=display_name, states=STATES, format_label=format_label, query_link=query_link,
+                named_sample_levels=named_sample_levels)
 
 
 @blueprint.app_template_filter("scout_history_date")

@@ -104,6 +104,23 @@ def test_card_comp_rows_and_empty_states(profile, expected):
     assert len(section.select("li")) == min(3, len(profile["comps"]))
     assert ("2025" in text) == bool(profile["target_season"])
     assert "Past player 4" not in text
+    if profile["comps"]:
+        assert "Past prospects whose stat line, at a similar age (within a year) and the same level, was closest to his. Each label is that player's best MLB season in the six years after the season shown: history, not this prospect's forecast." in text
+        for outcome in section.select(".comp-outcome"):
+            assert outcome.select_one('[aria-hidden="true"]').get_text(strip=True) == "→"
+            assert outcome.select_one(".sr-only").get_text(strip=True) == "became"
+
+
+@pytest.mark.parametrize("level, phrase", [
+    ("A", "at Single-A"), ("A+", "at High-A"), ("AA", "at Double-A"),
+    ("AAA", "at Triple-A"), ("MLB", "in the majors"),
+])
+def test_prior_comp_season_spells_out_its_level(level, phrase):
+    profile = {**target([person(1)]), "target_level": level}
+    app = create_app(SimpleNamespace())
+    with app.test_request_context():
+        html = render_template("scout_comps.html", comps=profile, board=BOARD)
+    assert BeautifulSoup(html, "html.parser").select_one(".comp-target").text == f"Based on his 2025 season {phrase}."
 
 
 def test_registered_native_card_uses_verified_local_comps_for_ranked_and_unranked(tmp_path, monkeypatch):
@@ -127,6 +144,11 @@ def test_registered_native_card_uses_verified_local_comps_for_ranked_and_unranke
     manifest = {"launch_date":"2026-12-08", "legacy_sha256":"e"*64, "comps_sha256":digest,
                 "files":{key:"c"*64 for key in scout_release.SCOUT_FILES}}
     app = Flask(__name__)
+    second["p_regular"] = .9
+    with pytest.raises(ValueError, match="must be nested"):
+        scout_release.register(app, manifest, release_dir)
+    assert "scout_release" not in app.blueprints
+    second["p_regular"] = .5
     scout_release.register(app, manifest, release_dir)
     path.unlink()  # Serving must require no more file reads or name lookups.
     response = app.test_client().get("/scout/players/11?format=obp")

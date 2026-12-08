@@ -238,6 +238,14 @@
         or 120 innings for a pitcher), and an impact season (that workload with an OPS at least 10% above the MLB average
         that season, or an ERA at least 10% below it). Cards show the same chances as four outcomes that add up to 100%:
         his best season in those six years. Starting and relief innings both count toward the workload thresholds.</p>
+        <p><strong>Statistically, he profiles like.</strong> A Scout card can name three past prospects whose stat line in one season was
+        closest to his: same role, same level (Triple-A or the majors for a player already in the majors), within a year
+        of his age. His side uses his most recent season with at least 150 plate appearances or batters faced at Single-A
+        or above. The comparisons come from the 2012-2019 classes and are rebuilt once per grading season, not nightly.
+        Next to each name is that player's best MLB season in the six seasons after the one compared, using the same four
+        outcomes and thresholds as the card. That is what happened to him, not a forecast for this prospect, and the
+        comparisons play no part in the grade or the four percentages. A card with no qualifying season, or no close
+        match, shows no names. For the shortened 2020 season the workload thresholds are scaled to its 60 games.</p>
         <p><strong>What it counts.</strong> Every stint from Single-A up over the last three seasons, including MLB time before
         he is established. Each line is adjusted for its league and level. A short stint is pulled toward what we would
         expect from his age, level and draft profile until it carries enough playing time to stand on its own.
@@ -283,15 +291,17 @@
             On the cards, each format's league-fit rank compares players within their hitter or pitcher
             group. Outside dynasty rankings, values and prospect rankings provide comparison context.</p>
         </details>
+    </section>
 
+    <section aria-label="Historical MLB comparisons">
         <details>
-            <summary>How historical MLB comparisons work</summary>
+            <summary>{% if scout_pricing_date %}Closest MLB Shapes and pitcher shape comps on prospect share cards{% else %}How historical MLB comparisons work{% endif %}</summary>
             <p><strong>Closest MLB Shapes</strong> compares a hitter's MLB-equivalent strikeout rate,
             walk rate and isolated power (ISO) with MLB regulars aged 26 or younger who had at
             least 400 plate appearances in a season from 2000&ndash;2025. Each rate is measured
             against regulars from the same season. The public pipeline rebuilds the comparisons nightly.
             The card also shows separate matches for power (ISO), contact (K%) and approach (BB%).</p>
-            <p>The outcome bars count distinct players from the 2000&ndash;2020 matches with
+            <p>The outcome counts cover distinct players from the 2000&ndash;2020 matches with
             five complete follow-up seasons. The cutoffs use average annual plate appearances:
             450+ with a 110+ era-relative OPS for an above-average regular, otherwise 400+
             for an everyday regular, 150+ for limited playing time, and under 150 for faded out.
@@ -303,9 +313,9 @@
             ValuCast does not convert that distance into a match percentage.</p>
             <p><strong>Survivorship bias.</strong> Every match already earned a qualifying MLB
             season. A prospect who never got that opportunity cannot appear in the comparison,
-            so the bars cannot tell you his odds of reaching MLB. The comparisons omit defense
+            so those counts cannot tell you his odds of reaching MLB. The comparisons omit defense
             and speed, require a high-confidence translation with enough playing time, and carry
-            no weight in the player's score.{% if scout_pricing_date %} For his chances, including the chance he never reaches MLB, see the VC Scout grade, which is scored on every prospect in its test group, including those who never reached MLB.{% endif %}</p>
+            no weight in the player's score.</p>
         </details>
     </section>
 

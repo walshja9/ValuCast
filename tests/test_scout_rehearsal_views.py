@@ -1,5 +1,6 @@
 import csv
 import io
+import re
 from types import SimpleNamespace
 
 from bs4 import BeautifulSoup
@@ -14,6 +15,7 @@ from web.scout_release import scout_page
     ((.81, .52, .30), [30, 22, 29, 19]),
     ((.9945, .9368, .6789), [68, 26, 6, 0]),
     ((.75, .50, .125), [13, 37, 25, 25]),  # Equal remainders go to the higher displayed outcome.
+    ((.625, .375, .125), [13, 25, 25, 37]),
     ((1, 1, 1), [100, 0, 0, 0]),
     ((0, 0, 0), [0, 0, 0, 100]),
 ])
@@ -70,9 +72,14 @@ def test_card_shows_one_active_price_per_role_and_unpriced_stays_blank():
         return BeautifulSoup(response.data, "html.parser")
     page = doc()
     assert [b.text for b in page.select(".odds li b")] == ["13%", "17%", "20%", "50%"]
-    assert "450 PA" in page.select_one(".odds").get_text() and "OPS" in page.select_one(".odds").get_text()
+    assert not re.search(r"\bstar\b", page.get_text(" ", strip=True), re.IGNORECASE)
+    assert page.select(".odds li span")[1].text == "Everyday player (450 PA in a season), but no impact season"
+    assert "Starting and relief" not in page.get_text()
+    assert page.select(".odds li span")[0].text == "Impact season (450 or more PA with an OPS at least 10% above the MLB average)"
     assert "Best MLB season within six years" in page.get_text() and "31.00/100" in page.get_text()
-    assert "The grade averages his chances of reaching each" in page.get_text()
+    assert page.select_one(".odds + p").text == (
+        "The grade averages his chances of reaching the majors, a full-time season and an impact season."
+    )
     assert [p.text.strip() for p in page.select('[data-active-value]')] == ["222.22", "5.56"]
     assert "111.11" not in page.get_text() and "Repriced" not in page.get_text()
     assert "Private preview" not in page.get_text() and "Current prices" not in page.get_text()
@@ -88,6 +95,8 @@ def test_card_shows_one_active_price_per_role_and_unpriced_stays_blank():
     row.update(forecast_source="pick, age and school type", forecast_role="pitcher", counted_stints="")
     draft_card = doc()
     assert [m["value"] for m in draft_card.select(".odds meter")] == ["13", "17", "20", "50"]
+    assert not re.search(r"\bstar\b", draft_card.get_text(" ", strip=True), re.IGNORECASE)
+    assert draft_card.select(".odds li span")[1].text == "Rotation starter (120 or more innings in a season), but no impact season"
     assert "120 or more innings" in draft_card.select_one(".odds").get_text()
     assert "ERA at least 10% below" in draft_card.select_one(".odds").get_text()
     assert "Starting and relief innings both count" in draft_card.get_text()

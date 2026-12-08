@@ -14,9 +14,10 @@
 .comp-name{font-weight:650}
 .comp-record{color:var(--muted)}
 .comp-outcome{margin-left:auto}
-.comp-outcome::before{content:"→ ";color:var(--muted)}
+.comp-arrow{color:var(--muted)}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 @media(max-width:480px){
-  .comp-list li{gap:.35rem;font-size:.8125rem}
+  .comp-list li{flex-wrap:wrap;white-space:normal;overflow-wrap:anywhere;gap:.35rem;font-size:.8125rem}
   .comp-record{font-size:.75rem}
 }
 .card-player-id::before{content:" · "}
