@@ -344,7 +344,7 @@ def test_both_share_images_use_the_public_scout_status(prospect_card, monkeypatc
         elif surface == "dynasty":
             assert f"Scouting rank #{public_rank}" in text
         else:
-            assert f"VC Scout rank #{public_rank}" in text and f"now #{public_rank}" in text
+            assert f"VC Scout rank #{public_rank}" in text and f"#{public_rank} on Nov 29, 2026" in text
 
 
 def test_prospect_score_context_keeps_a_zero_score(prospect_card, monkeypatch):

@@ -11,6 +11,7 @@ from typing import Any
 from prospects.buys import PROSPECT_BUYS_EPOCH, _identity_key, comparable_rank_history
 from prospects.rank_v1 import ARTIFACT_PATH as RANK_V1_PATH
 from prospects.rank_v1 import published_scout_rank
+from prospects.scout_history import CLEAN_METHOD, valid_archive_date
 from web.buy_score import clean_tail
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -330,10 +331,19 @@ def build_movers_board(
     rank_payload: dict,
     history_payloads: list[dict] | None = None,
     generated_at: str | None = None,
+    *,
+    scout_history_start: str | None = None,
 ) -> dict:
     generated_at = generated_at or rank_payload.get("generated_at") or datetime.now(timezone.utc).isoformat()
     current_date = _date_part(generated_at) or datetime.now(timezone.utc).date().isoformat()
     history_payloads = comparable_rank_history(rank_payload, history_payloads or [], current_date, scout_positions=True)
+    if rank_payload.get("scout_list_method") == CLEAN_METHOD:
+        launch = scout_history_start or rank_payload.get("scout_history_start")
+        if not valid_archive_date(launch):
+            history_payloads = []
+        else:
+            history_payloads = [p for p in history_payloads
+                                if _date_part(p.get("date") or p.get("generated_at")) >= launch]
     history = _history_by_key(history_payloads)
     # The default board is the page's "All" view, so it must walk back to the
     # scoring epoch, not the buys 14d momentum horizon. Without an explicit

@@ -1,3 +1,6 @@
+from bs4 import BeautifulSoup
+
+import app as site
 from app import app
 
 
@@ -112,15 +115,22 @@ def test_prospect_player_detail_surfaces_scouting_and_role_context(monkeypatch):
         "role_profile": {"projected_volume": 123, "projected_volume_unit": "PA"},
         "scouting_report": {"report": "The contact rate improved."},
     })
-    client = app.test_client()
-
-    response = client.get(
-        "/player/vc_prospect_808265_hitter?mode=prospects",
-        headers={"HX-Request": "true"},
-    )
+    response = _arias_card_html()
     html = response.data.decode("utf-8")
 
     assert response.status_code == 200
+    if site.SCOUT_MANIFEST is not None:
+        data = app.extensions["public_scout"]
+        row = data.by_id[808265]
+        card = BeautifulSoup(html, "html.parser")
+        assert card.h1.get_text(strip=True) == row["name"]
+        assert card.select_one("[data-scout-rank]")["data-scout-rank"] == str(row["clean_rank"])
+        assert [float(meter["value"]) for meter in card.select(".odds meter")] == [
+            row[field] for field in ("p_established", "p_regular", "p_star")]
+        assert 'A regular (450 PA in a season)' in html
+        assert 'Graded on:' in html
+        assert 'Through the 2026 season' in html
+        return
     opportunity = '<h4><a href="/methodology#opportunity" aria-label="How ValuCast assesses opportunity">Opportunity</a></h4>'
     assert html.count(opportunity) == 1
     assert html.index("The contact rate improved.") < html.index(opportunity) < html.index("123 PA")
@@ -166,25 +176,45 @@ def test_mlb_player_detail_surfaces_role_tracker_context():
 
 
 def _arias_card_html():
-    return app.test_client().get(
+    client = app.test_client()
+    response = client.get(
         "/player/vc_prospect_808265_hitter?mode=prospects",
         headers={"HX-Request": "true"},
     )
+    if site.SCOUT_MANIFEST is not None:
+        assert response.status_code == 200
+        assert "/scout/players/808265" in response.headers["HX-Redirect"]
+        return client.get(response.headers["HX-Redirect"])
+    return response
 
 
 def test_prospect_card_renders_vc_rank_trend_block():
     # Arias is #1 on 2026-06-18 in the committed rank-history artifact; the card must
-    # surface the inverted-axis sparkline + a caption that names the #1 peak.
+    # surface the inverted-axis sparkline and keep the dated #1 observation.
     response = _arias_card_html()
     html = response.data.decode("utf-8")
 
     assert response.status_code == 200
+    if site.SCOUT_MANIFEST is not None:
+        # Compare every rendered observation with the recorded clean history.
+        # The older dated series remains available when the legacy selector is restored.
+        start = site.SCOUT_MANIFEST["launch_date"]
+        history = site.rank_history_store.trend_for(808265)["observations"]
+        assert history and all(item["date"] >= start for item in history)
+        card = BeautifulSoup(html, "html.parser")
+        panel = card.select_one("[data-history-start]")
+        assert panel["data-history-start"] == start
+        assert [(item["data-history-observation"], item["data-history-rank"])
+                for item in panel.select("[data-history-observation]")] == [
+                    (item["date"], str(item["rank"]) if item["rank"] is not None else "") for item in history]
+        if len(history) == 1:
+            assert not panel.select("svg,polyline")
+        return
     # The dated series is the model's scouting order.
     assert "VC Scout rank trend" in html
     assert "vc-rank-trend-spark" in html          # the SVG sparkline rendered
     assert "vc-rank-trend-line" in html           # the polyline path rendered
-    assert "Best #1 (Jun 18)" in html             # caption anchors on the #1 peak
-    assert "#1" in html
+    assert "<td>2026-06-18</td><td>#1</td>" in html
 
 
 def test_prospect_card_survives_missing_rank_history_artifact(monkeypatch):
@@ -193,15 +223,20 @@ def test_prospect_card_survives_missing_rank_history_artifact(monkeypatch):
     import app as app_module
     from web.rank_history_store import RankHistoryStore
 
-    monkeypatch.setattr(
-        app_module,
-        "rank_history_store",
-        RankHistoryStore(path="data/models/__does_not_exist__.json"),
-    )
+    missing = RankHistoryStore(path="data/models/__does_not_exist__.json")
+    monkeypatch.setattr(app_module, "rank_history_store", missing)
+    if site.SCOUT_MANIFEST is not None:
+        monkeypatch.setitem(app.config, "SCOUT_RANK_HISTORY", lambda pid: {
+            **missing.trend_for(pid), "public_start_date": site.SCOUT_MANIFEST["launch_date"]})
     response = _arias_card_html()
     html = response.data.decode("utf-8")
 
     assert response.status_code == 200
+    if site.SCOUT_MANIFEST is not None:
+        panel = BeautifulSoup(html, "html.parser").select_one("[data-history-start]")
+        assert "No VC Scout rank recorded since launch." in panel.get_text()
+        assert not panel.select("[data-history-observation],svg")
+        return
     # AUDIT: the renamed scouting-history block still hides when history is unavailable.
     assert "VC Scout rank trend" not in html
     assert "vc-rank-trend-spark" not in html

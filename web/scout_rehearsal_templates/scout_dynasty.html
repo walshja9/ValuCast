@@ -1,0 +1,10 @@
+{% extends "scout_base.html" %}{% from "scout_ui.html" import price_cell,pager,format_select,daily_move with context %}
+{% block title %}Dynasty prices{% endblock %}{% block content %}
+<header class="page-title"><div><p class="eyebrow">MLB and prospects · {{price_date}} snapshot</p><h1>Dynasty prices</h1><p class="lede">MLB players and prospects, in overall dynasty rank order.</p></div></header>
+<form class="controls"><label class="search">Find a player<input type="search" name="q" value="{{request.args.get('q','')}}" placeholder="Player name or MLB ID"></label>
+{{format_select(formats,fmt)}}<button>Apply</button></form>
+<div class="tools"><h2>{{format_label(fmt)}} dynasty values</h2><a href="{{url_for('scout_release.dynasty_download',mode='dd_dynasty',preset=fmt)}}">Download CSV</a></div>{{pager(page,pages,total,page_size,'dynasty')}}
+<div class="table-scroll" role="region" aria-label="Overall dynasty values" tabindex="0"><table class="data dynasty-table"><caption class="sr">Overall dynasty board, ordered by dynasty rank</caption><thead><tr><th class="left" scope="col">Player</th><th scope="col">Dynasty value</th><th scope="col">Fantasy prospect rank</th><th scope="col">Overall dynasty rank</th></tr></thead><tbody>
+{% for row,price in rows %}<tr data-price-id="{{row.id}}"><th scope="row" class="player">{% if row.id in scout_price_ids %}<a href="{{url_for('scout_release.card',pid=row.mlbam_id,format=fmt)}}">{{display_name(row)}}</a>{% else %}{{display_name(row)}}{% endif %}<small>{{ 'MLB' if row.player_type=='mlb' else 'Prospect' }} · {{row.role|title}}</small></th>{% for key in ['value','prospect_rank','dynasty_rank'] %}<td>{% if key == 'value' %}<span data-dynasty-value>{{price_cell(price,key)}}</span>{{daily_move(price_points(row.id,fmt))}}{% else %}{{price_cell(price,key)}}{% endif %}</td>{% endfor %}</tr>
+{% else %}<tr><td colspan="4" class="nothing">No players match these filters.</td></tr>{% endfor %}
+</tbody></table></div>{{pager(page,pages,total,page_size,'dynasty')}}{% endblock %}

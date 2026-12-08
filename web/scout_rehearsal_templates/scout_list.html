@@ -1,0 +1,20 @@
+{% extends "scout_base.html" %}{% from "scout_ui.html" import price_cell,pager,format_select with context %}
+{% block content %}
+<header class="page-title"><div><p class="eyebrow">Prospect board · Through the 2026 season</p><h1>VC Scout</h1><p class="lede">Six-season outlook for 2027–2032. </p></div>
+<div class="tally"><strong>{{ "{:,}".format(board.counts.ranked) }}</strong><span>ranked prospects</span></div></header>
+<form class="controls" action="{{url_for('scout_release.scout_list')}}" aria-label="Scout filters"><label class="search">Find a player<input type="search" name="q" value="{{request.args.get('q') or request.args.get('search','')}}" placeholder="Player name or MLB ID"></label>
+{% if request.args.get('callups') in ('debuted','undebuted','milb') %}<label>MLB debut<select name="callups"><option value="">All</option><option value="debuted"{% if request.args.get('callups')=='debuted' %} selected{% endif %}>Debuted</option><option value="undebuted"{% if request.args.get('callups')!='debuted' %} selected{% endif %}>Not debuted</option></select></label>{% endif %}
+<label class="listing-filter">Listing<select name="state"><option value="">All listings</option>{% for key,label in states.items() %}<option value="{{key}}"{% if request.args.get('state')==key %} selected{% endif %}>{{label}}</option>{% endfor %}</select></label>
+<label>Role<select name="role"><option value="">All roles</option>{% for key in ['hitter','pitcher'] %}<option value="{{key}}"{% if request.args.get('role')==key %} selected{% endif %}>{{key|title}}</option>{% endfor %}</select></label>
+{{format_select(formats,fmt)}}<button type="submit">Apply</button>{% if request.args.get('q') or request.args.get('role') or request.args.get('state') %}<a href="{{url_for('scout_release.scout_list',format=fmt)}}">Clear filters</a>{% endif %}</form>
+<div class="tools"><div class="section-title"><h2>{{format_label(fmt)}} prospects</h2><p class="fine">Values from the {{price_date}} snapshot.</p></div><div><a href="{{query_link('download',page=none)}}">Download CSV</a></div></div>
+{{pager(page,pages,total,page_size,'scout_list')}}
+<div class="table-scroll" tabindex="0" role="region" aria-label="Scout rankings and fantasy prices"><table class="data"><caption class="sr">Scout ranks and fantasy values in {{format_label(fmt)}}</caption><thead>
+<tr><th scope="col">Scout rank</th><th scope="col" class="left">Player</th><th scope="col">Grade / 100</th><th scope="col">Dynasty value</th><th scope="col">Fantasy prospect rank</th><th scope="col">Overall dynasty rank</th></tr></thead><tbody>
+{% for row,role,price in rows %}<tr data-role="{{role or ''}}" data-listing-state="{{row.listing_state}}" data-forecast-role="{{row.forecast_role or ''}}" data-listed-role="{{row.listed_role or ''}}" data-mlbam-id="{{row.mlbam_id}}" data-scout-rank="{{row.clean_rank if row.clean_rank is not none else ''}}">
+<td class="scout">{% if row.clean_rank is not none %}{{row.clean_rank|rank_label}}{% else %}<span aria-label="Unranked">—</span>{% endif %}</td>
+<th scope="row" class="player"><a href="{{url_for('scout_release.card',pid=row.mlbam_id,format=fmt)}}">{{display_name(row)}}</a><small>{% if row.listing_state!='ranked' %}{{states[row.listing_state]}}{% else %}{{ (role or 'Draft pick')|title }}{% endif %}</small></th>
+<td>{{ "%.2f"|format(row.grade) if row.grade is not none else '—' }}</td>{% for key in ['value','prospect_rank','dynasty_rank'] %}<td>{{price_cell(price,key)}}</td>{% endfor %}</tr>
+{% else %}<tr><td colspan="6" class="nothing">No players match these filters.</td></tr>{% endfor %}
+</tbody></table></div>{{pager(page,pages,total,page_size,'scout_list')}}
+{% endblock %}

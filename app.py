@@ -937,7 +937,14 @@ def _native_prospect_movers_strip(limit: int = 8, path: Path = VALUCAST_MOVERS_P
     return strip[:limit]
 
 
-public_snapshot_store = PublicSnapshotStore(PUBLIC_SNAPSHOT_PATH)
+from web import scout_release
+
+SCOUT_MANIFEST = scout_release.selected_manifest(
+    scout_release.SELECTOR, scout_release.RELEASE_DIR, legacy_path=PUBLIC_SNAPSHOT_PATH)
+public_snapshot_store = PublicSnapshotStore(
+    scout_release.RELEASE_DIR / "public_dynasty_snapshot.json" if SCOUT_MANIFEST else PUBLIC_SNAPSHOT_PATH)
+if SCOUT_MANIFEST and not public_snapshot_store.ready_for_live_consumers:
+    raise ValueError("The selected Scout dynasty snapshot has not passed publication checks")
 valucast_buy_store = ValuCastBuyStore(VALUCAST_BUYS_PATH)
 
 # Universal prospect profiles for the live settings-aware re-ranking adapter —
@@ -1098,6 +1105,9 @@ rank_history_store = RankHistoryStore(withheld_ids=(
     row.mlbam_id for row in dd_store.get_all()
     if (getattr(row, "context", None) or {}).get("stale_scout_sample_season")
 ))
+if SCOUT_MANIFEST:
+    app.config["SCOUT_DEBUTED_IDS"] = lambda: _debuted_prospect_ids()
+    rank_history_store = scout_release.register(app, SCOUT_MANIFEST, scout_release.RELEASE_DIR)
 
 _DYNASTY_SNAPSHOT_IDENTITY_INDEX_CACHE = {}
 
@@ -1708,6 +1718,11 @@ def _prospect_valuation(args):
 
 def _prospect_uses_fantasy_order(args, valuation):
     return args.get("rank_by") == "fantasy" and valuation["has_fantasy_ranks"]
+
+
+def _show_release_scout(mode):
+    return (SCOUT_MANIFEST is not None and mode == "prospects"
+            and request.args.get("rank_by") not in ("fantasy", "league"))
 
 
 def _prospect_rows(position=None, search=None, row_filter=None, limit=200, *, scouting=None, pool=None,
@@ -5564,6 +5579,8 @@ def index():
     if mode in ("dd_dynasty", "prospects"):
         if not dd_store.is_available:
             abort(503, description="The requested rankings are unavailable. Please try again later.")
+        if _show_release_scout(mode):
+            return scout_release.scout_page("scout_list")
         ctx = _build_dynasty_context(args)
         if mode == "prospects":
             _apply_prospect_board_context(ctx, args)
@@ -5581,6 +5598,8 @@ def rankings():
     if mode in ("dd_dynasty", "prospects"):
         if not dd_store.is_available:
             abort(503, description="The requested rankings are unavailable. Please try again later.")
+        elif _show_release_scout(mode):
+            return scout_release.scout_page("scout_list")
         else:
             ctx = _build_dynasty_context(request.args)
             if mode == "prospects":
@@ -5759,6 +5778,7 @@ def methodology():
     }
     return render_template(
         "methodology.html", methodology_page=True, scorecard=scorecard,
+        scout_pricing_date=app.config.get("SCOUT_PRICING_DATE"),
         sensitivity=sensitivity, forward_gate=forward_gate,
         methodology_changelog=glossary_registry.get("changelog") or [],
         hit_weights=",".join(str(w) for w in hp.season_weights),
@@ -8990,6 +9010,7 @@ def health_ready():
     ready = all(stores.values())
     body = {
         "ready": ready,
+        "scout_active": "clean" if SCOUT_MANIFEST else "legacy",
         "stores": stores,
         "public_snapshot": {
             "available": public_snapshot_store.is_available,
@@ -9305,6 +9326,10 @@ def _card_board_metadata(board, player_id):
 @app.route("/player/<player_id>")
 def player_detail(player_id):
     mode = request.args.get("mode")
+    if SCOUT_MANIFEST and mode in (None, "prospects", "dd_dynasty"):
+        match = re.fullmatch(r"(?:vc_prospect_)?(\d+)(?:_(?:hitter|pitcher))?", player_id)
+        if match and int(match[1]) in app.extensions["public_scout"].by_id:
+            return scout_release.scout_page("card", pid=int(match[1]))
     if mode is None:
         mode = ("dd_dynasty" if _home_board_mode(request.args) == "dd_dynasty" and dd_store.is_available
                 and dd_store.get_by_id(player_id) else "categories")
@@ -9525,6 +9550,8 @@ def export_csv():
     if mode in ("dd_dynasty", "prospects"):
         if not dd_store.is_available:
             abort(503, description="Rankings export is unavailable. Please try again later.")
+        if _show_release_scout(mode):
+            return scout_release.scout_page("download")
         ctx = _build_dynasty_context(request.args, full_export=True)
         if mode == "prospects":
             _apply_prospect_board_context(ctx, request.args)
@@ -9556,6 +9583,10 @@ def export_csv():
             overall = published.get("overall") if mode == "prospects" else ctx["preset_rank_by_id"].get(row.id, row.dynasty_rank)
             prospect_rank = (published.get("rank") if mode == "prospects" and valuation["preset"] != "5x5"
                              else row.prospect_rank)
+            if mode == "dd_dynasty" and active_preset and row.is_prospect:
+                rank_by_preset = (getattr(row, "context", None) or {}).get("fantasy_prospect_rank_by_preset")
+                if rank_by_preset is not None:
+                    prospect_rank = rank_by_preset.get(active_preset)
             csv_row = [
                 overall,
                 _csv_safe(row.name), row.player_type.upper(),

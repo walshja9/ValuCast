@@ -1,0 +1,79 @@
+"""Select the reviewed Scout edition at application startup."""
+import hashlib
+import json
+from datetime import date
+from pathlib import Path
+
+from flask import current_app, make_response, request, url_for
+
+from web.private_scout_store import load_pair
+from web.rank_history_store import RankHistoryStore
+from web.scout_rehearsal_views import blueprint, scout_history_date
+
+
+ROOT = Path(__file__).resolve().parents[1]
+RELEASE_DIR = ROOT / "data" / "scout_release"
+SELECTOR = ROOT / "config" / "scout_release.json"
+SCOUT_FILES = ("board.json", "prices.json", "card-details.json")
+FILES = {*SCOUT_FILES, "rank-history.json", "price-history.json", "public_dynasty_snapshot.json"}
+APPROVED_BOARD = "5c52fab689a053fefb5ef24240c00e478da86fac994d5f85245fa061347c00b6"
+APPROVED_DETAILS = "ec1f3c59fae1c7f4b618feed106b6868c550a6509d69ca36ed6894dc4651d333"
+
+
+def sha256(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def selected_manifest(selector, directory, *, legacy_path=None, legacy_hash=None):
+    active = json.loads(selector.read_bytes())["active"]
+    if active == "legacy":
+        return None
+    if active != "clean":
+        raise ValueError("Unknown Scout release selector")
+    manifest = json.loads((directory / "manifest.json").read_bytes())
+    if manifest["legacy_sha256"] != (legacy_hash or sha256(legacy_path)):
+        raise ValueError("Scout release used a different legacy snapshot")
+    if date.fromisoformat(manifest["launch_date"]) > date.fromisoformat(manifest["release_date"]):
+        raise ValueError("Scout release predates its launch")
+    hashes = manifest["files"]
+    if set(hashes) != FILES:
+        raise ValueError("Incomplete Scout release files")
+    if hashes["board.json"] != APPROVED_BOARD or hashes["card-details.json"] != APPROVED_DETAILS:
+        raise ValueError("Scout board or card details differ from the reviewed edition")
+    for name in FILES:
+        if sha256(directory / name) != hashes[name]:
+            raise ValueError(f"Scout release fingerprint mismatch for {name}")
+    return manifest
+
+
+def register(app, manifest, directory):
+    paths = [directory / name for name in SCOUT_FILES]
+    edition, _ = load_pair(paths, [manifest["files"][name] for name in SCOUT_FILES])
+    if edition.prices["snapshot_sha256"] != manifest["legacy_sha256"]:
+        raise ValueError("Scout prices belong to another snapshot")
+    app.register_blueprint(blueprint, url_prefix="/scout")
+    app.extensions["public_scout"] = edition
+    launch = manifest["launch_date"]
+    history = RankHistoryStore(directory / "rank-history.json", scout_history_start=launch)
+    app.config["SCOUT_RANK_HISTORY"] = lambda pid: {**history.trend_for(pid), "public_start_date": launch}
+    app.config["SCOUT_PRICING_DATE"] = scout_history_date(launch)
+    prices = json.loads((directory / "price-history.json").read_bytes())
+    app.config["DYNASTY_PRICE_HISTORIES"] = {
+        (key, fmt): values for key, formats in prices.items() for fmt, values in formats.items()
+    }
+    return history
+
+
+def scout_page(endpoint, **route):
+    name = f"scout_release.{endpoint}"
+    response = make_response(current_app.view_functions[name](**route))
+    if request.headers.get("HX-Request") == "true" and endpoint != "download":
+        args = request.args.to_dict()
+        args.pop("mode", None)
+        args.update(route)
+        response.headers["HX-Redirect"] = url_for(name, **args)
+    return response

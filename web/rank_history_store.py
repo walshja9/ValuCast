@@ -1,65 +1,50 @@
-"""Committed ValuCast rank-history snapshot for prospect cards.
-
-NETWORK-FREE at runtime: reads data/models/valucast_prospect_rank_history.json, built
-by scripts/build_prospect_rank_history.py from the committed dated rank archive. A
-missing or malformed artifact degrades to "no rank-trend section" -- never an exception
-and never a fetch (the same fail-soft posture as AaaStatcastStore / PitchDisciplineStore).
-
-Modeled on web/aaa_statcast_store.py: lazy _ensure_loaded, fail-soft to empty, keyed by
-str(mlbam_id). One card surface:
-  * trend_for(mlbam) -> {sparkline geometry (rank axis INVERTED so #1 is at the top),
-                         caption, best/latest ranks+dates} for a tracked prospect, or {}
-                         when the player isn't in the artifact / has < 2 series points.
-
-DISPLAY-ONLY: ranks are relative and epoch-robust (they survive score re-baselines), so
-this proves ValuCast's early calls (Arias #1 on 2026-06-18) even after a re-baseline.
-NEVER a value/rank/buy/AOTC input -- card context only.
-"""
+"""Read the retained Scout archive and show positions eligible for the selected public method."""
 from __future__ import annotations
 
 import json
+from bisect import bisect_right
 from collections.abc import Iterable
 from datetime import date
 from pathlib import Path
+from prospects.scout_history import CLEAN_METHOD, valid_archive_date
 
-_DEFAULT_PATH = (
-    Path(__file__).parent.parent / "data" / "models" / "valucast_prospect_rank_history.json"
-)
-
-# Minimum series points to render a trend (a single dot is not a "trend").
-_MIN_POINTS = 2
-
-# Sparkline viewBox. The path uses non-scaling stroke + preserveAspectRatio in the
-# template, so these are geometry units, not pixels; the SVG scales to its container.
-_VIEW_W = 240.0
-_VIEW_H = 60.0
-_PAD_Y = 6.0  # vertical inset so the #1 dot and the worst-rank dot aren't clipped.
-
-_MONTHS = (
-    "", "Jan", "Feb", "Mar", "Apr", "May", "Jun",
-    "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-)
+_DEFAULT_PATH = Path(__file__).parent.parent / "data" / "models" / "valucast_prospect_rank_history.json"
+_VIEW_W = 240
+_VIEW_H = 60
+_PAD_Y = 6
+_METHOD_NOTES = {
+    "current_scout_positions_v1": "Updated eligibility for pitchers with older grades",
+    "current_scout_positions_v2": "Updated eligibility for prospects with older grades",
+}
 
 
-def _fmt_date(iso: str) -> str:
-    """'2026-06-18' -> 'Jun 18' (no leading zero on the day). Passthrough on junk."""
-    try:
-        d = date.fromisoformat(iso)
-    except (TypeError, ValueError):
-        return str(iso)
-    return f"{_MONTHS[d.month]} {d.day}"
+def _date_label(iso: str, year: bool = False) -> str:
+    d = date.fromisoformat(iso)
+    return f"{d:%b} {d.day}" + (f", {d.year}" if year else "")
+
+
+def _break_label(day: str, method: str | None) -> str:
+    moment = date.fromisoformat(day)
+    full_date = f"{moment:%B} {moment.day}, {moment.year}"
+    if method == CLEAN_METHOD:
+        return f"VC Scout rankings resumed on {full_date}. Ranks across the gap are not compared."
+    return f"{_METHOD_NOTES.get(method, 'Scouting method changed')} on {full_date}."
 
 
 class RankHistoryStore:
-    """Lazy, fail-soft reader of the committed prospect rank-history artifact."""
+    """Read the small rank-only artifact once per process, including legacy snapshots."""
 
-    def __init__(self, path: str | Path = _DEFAULT_PATH, *, withheld_ids: Iterable[int | str] = ()) -> None:
+    def __init__(self, path: str | Path = _DEFAULT_PATH, *, withheld_ids: Iterable[int | str] = (),
+                 scout_history_start: str | None = None) -> None:
         self._path = Path(path)
-        # An archived rank cannot be called "now" when the current Scout board withholds it.
         self._withheld_ids = frozenset(map(str, withheld_ids))
+        self._public_start = scout_history_start
         self._loaded = False
-        self._players: dict[str, dict] = {}
-        self._generated_at: str | None = None
+        self._players = {}
+        self._dates = []
+        self._indices = {}
+        self._starts = []
+        self._methods = {}
 
     def _ensure_loaded(self) -> None:
         if self._loaded:
@@ -67,99 +52,132 @@ class RankHistoryStore:
         self._loaded = True
         try:
             raw = json.loads(self._path.read_text(encoding="utf-8"))
-            if not isinstance(raw, dict):
-                raw = {}
-            players = raw.get("players")
-            self._players = players if isinstance(players, dict) else {}
-            self._generated_at = raw.get("generated_at")
         except (OSError, ValueError):
-            # Missing/unreadable/malformed -> empty store; the card renders without
-            # a rank-trend section.
-            self._players, self._generated_at = {}, None
+            return
+        if not isinstance(raw, dict) or not isinstance(raw.get("players"), dict):
+            return
+        dates = raw.get("archive_dates", [])
+        periods = raw.get("method_periods", [])
+        if not isinstance(dates, list) or not isinstance(periods, list):
+            return
+        if not all(valid_archive_date(d) for d in dates) or dates != sorted(set(dates)):
+            return
+        indices = {d: i for i, d in enumerate(dates)}
+        for period in periods:
+            if not isinstance(period, dict) or not isinstance(period.get("start"), str):
+                return
+            start = period["start"]
+            method = period.get("method")
+            if start not in indices or (self._starts and start <= self._starts[-1]):
+                return
+            if method is not None and not isinstance(method, str):
+                return
+            self._starts.append(start)
+            self._methods[start] = method
+        if raw.get("schema_version") == 2 and (not self._starts or self._starts[0] != dates[0]):
+            return
+        self._dates, self._indices, self._players = dates, indices, raw["players"]
 
     def trend_for(self, mlbam_id: str | int | None) -> dict:
-        """Card-ready rank-trend section, {} when unavailable or too sparse.
-
-        Returns (all pre-computed for the template, no JS):
-          {"points": "x,y x,y ...",  # polyline points, rank axis inverted (#1 at top)
-           "dot_x","dot_y",          # highlight dot on the latest point
-           "view_w","view_h",        # viewBox dims
-           "best_rank","best_date","latest_rank","latest_date",  # date strings 'Jun 18'
-           "caption",                # "Best #1 (Jun 18) - now #7"
-           "n_points"}
-        """
-        record = self._lookup(mlbam_id)
-        if not isinstance(record, dict):
-            return {}
-        series = record.get("series")
-        if not isinstance(series, list) or len(series) < _MIN_POINTS:
-            return {}
-        # Normalize to clean (date, rank) tuples; drop any malformed entry defensively.
-        pts = [
-            (d, r) for d, r in (
-                p for p in series if isinstance(p, (list, tuple)) and len(p) == 2
-            )
-            if isinstance(r, int) and not isinstance(r, bool)
-        ]
-        if len(pts) < _MIN_POINTS:
-            return {}
-
-        best_rank = record.get("best_rank")
-        best_date = record.get("best_rank_date")
-        latest_rank = record.get("latest_rank")
-        latest_date = record.get("latest_date")
-        # Fall back to the series itself if the summary fields are missing/bad, so the
-        # section still renders coherently rather than dropping.
-        if not isinstance(best_rank, int) or not isinstance(best_date, str):
-            best_date, best_rank = min(pts, key=lambda dr: (dr[1], dr[0]))
-        if not isinstance(latest_rank, int) or not isinstance(latest_date, str):
-            latest_date, latest_rank = pts[-1]
-
-        coords = self._project(pts)
-        dot_x, dot_y = coords[-1]
-        return {
-            "points": " ".join(f"{x:.1f},{y:.1f}" for x, y in coords),
-            "dot_x": round(dot_x, 1),
-            "dot_y": round(dot_y, 1),
-            "view_w": _VIEW_W,
-            "view_h": _VIEW_H,
-            "best_rank": best_rank,
-            "best_date": _fmt_date(best_date),
-            "latest_rank": latest_rank,
-            "latest_date": _fmt_date(latest_date),
-            "caption": (
-                f"Best #{best_rank} ({_fmt_date(best_date)}) - now #{latest_rank}"
-            ),
-            "n_points": len(pts),
-        }
-
-    # --- internals ---------------------------------------------------------
-    def _lookup(self, mlbam_id) -> dict | None:
-        if mlbam_id is None or str(mlbam_id).strip() == "" or str(mlbam_id) in self._withheld_ids:
-            return None
         self._ensure_loaded()
-        # Read the table AFTER load: _ensure_loaded reassigns _players, so a reference
-        # captured before load would be the stale pre-load empty dict.
-        return self._players.get(str(mlbam_id))
+        key = str(mlbam_id)
+        record = self._players.get(key)
+        if not isinstance(record, dict) or not isinstance(record.get("series"), list):
+            return {}
+        points = []
+        for item in record["series"]:
+            if not isinstance(item, (list, tuple)) or len(item) != 2:
+                return {}
+            day, rank = item
+            if not valid_archive_date(day) or type(rank) is not int or rank < 1:
+                return {}
+            if (points and day <= points[-1][0]) or (self._indices and day not in self._indices):
+                return {}
+            points.append((day, rank))
+        if not points:
+            return {}
 
-    @staticmethod
-    def _project(pts: list[tuple[str, int]]) -> list[tuple[float, float]]:
-        """Map (date, rank) points to SVG coords with the RANK AXIS INVERTED.
+        clean = bool(self._starts and self._methods[self._starts[-1]] == CLEAN_METHOD)
+        if self._public_start is not None and not clean:
+            return {}
+        if self._starts:
+            def clean_day(day):
+                return self._methods[self._starts[bisect_right(self._starts, day) - 1]] == CLEAN_METHOD
 
-        x spreads evenly across the width by index (dates are unevenly spaced but the
-        trend reads as an ordered sequence). y is inverted so rank #1 (the best) sits at
-        the TOP of the chart and larger rank numbers fall toward the bottom.
-        """
-        n = len(pts)
-        ranks = [r for _, r in pts]
-        lo, hi = min(ranks), max(ranks)
-        span = hi - lo
-        usable_h = _VIEW_H - 2 * _PAD_Y
-        coords: list[tuple[float, float]] = []
-        for i, (_, rank) in enumerate(pts):
-            x = 0.0 if n == 1 else (_VIEW_W * i / (n - 1))
-            # frac=0 for the best rank (lo) -> top; frac=1 for the worst -> bottom.
-            frac = 0.0 if span == 0 else (rank - lo) / span
-            y = _PAD_Y + frac * usable_h
-            coords.append((x, y))
-        return coords
+            if clean:
+                if not valid_archive_date(self._public_start):
+                    return {}
+                points = [point for point in points if point[0] >= self._public_start and clean_day(point[0])]
+                if not points:
+                    return {}
+            else:
+                points = [point for point in points if not clean_day(point[0])]
+                if not points:
+                    return {}
+
+        first, latest = points[0][0], points[-1][0]
+        newest_archive = self._dates[-1] if self._dates else latest
+        start_day = date.fromisoformat(first)
+        days_wide = max(1, (date.fromisoformat(newest_archive) - start_day).days)
+
+        def x_pos(day):
+            return round(_VIEW_W * (date.fromisoformat(day) - start_day).days / days_wide, 1)
+
+        ranks = [rank for _, rank in points]
+        high, low = min(ranks), max(ranks)
+        scale = (_VIEW_H - 2 * _PAD_Y) / max(1, low - high)
+        segments = []
+        previous_period = previous_index = None
+        for i, (day, rank) in enumerate(points):
+            period = bisect_right(self._starts, day)
+            index = self._indices.get(day, i)
+            if not segments or previous_period != period or index != previous_index + 1:
+                segments.append([])
+            x, y = x_pos(day), round(_PAD_Y + (rank - high) * scale, 1)
+            segments[-1].append((x, y))
+            previous_period, previous_index = period, index
+        paths = [
+            {"points": " ".join(f"{x:.1f},{y:.1f}" for x, y in group),
+             "dot_x": group[-1][0], "dot_y": group[-1][1]}
+            for group in segments
+        ]
+        breaks = [
+            {"x": x_pos(d), "date": _date_label(d, True),
+             "description": _METHOD_NOTES.get(self._methods[d], "Scouting method changed"),
+             "label": _break_label(d, self._methods[d])}
+            for previous, d in zip(self._starts, self._starts[1:])
+            if first < d <= newest_archive and (
+                self._methods[d] == CLEAN_METHOD if clean
+                else self._methods[d] != CLEAN_METHOD and self._methods[previous] != CLEAN_METHOD
+            )
+        ]
+        includes_legacy = not self._starts or any(
+            self._methods[self._starts[bisect_right(self._starts, day) - 1]] is None
+            for day, _ in points
+        )
+
+        # An older chart may outlive a withholding decision. Date every rank,
+        # including the last snapshot in the file, without calling it today's rank.
+        latest_rank = points[-1][1]
+        period_start = self._starts[previous_period - 1] if previous_period else first
+        best_date, best_rank = min((p for p in points if p[0] >= period_start), key=lambda p: (p[1], p[0]))
+        latest_label = _date_label(latest, True)
+        if key in self._withheld_ids or latest < newest_archive or len(points) == 1:
+            caption = f"Last recorded #{latest_rank} on {latest_label}"
+        elif breaks:
+            caption = f"Latest method · #{latest_rank} on {latest_label}"
+        else:
+            best_label = _date_label(best_date, year=best_date[:4] != latest[:4])
+            caption = f"Best #{best_rank} ({best_label}) · #{latest_rank} on {latest_label}"
+        labels = [f"Last recorded #{latest_rank} on {latest_label}"]
+        if len(points) > 1:
+            labels.insert(0, f"#{points[0][1]} on {_date_label(first, True)}")
+        labels.extend(b["label"].rstrip(".") for b in breaks)
+        return {
+            "segments": paths, "breaks": breaks, "includes_legacy": includes_legacy,
+            "observations": [{"date": day, "rank": rank} for day, rank in points],
+            "view_w": _VIEW_W, "view_h": _VIEW_H,
+            "best_rank": best_rank, "best_date": _date_label(best_date),
+            "latest_rank": latest_rank, "latest_date": _date_label(latest),
+            "caption": caption, "aria_label": ". ".join(labels) + ".", "n_points": len(points),
+        }

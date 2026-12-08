@@ -1,0 +1,15 @@
+{% macro price_cell(record, field) -%}
+{%- if record and record[field] is not none -%}
+{%- if field == 'value' %}{{ "%.2f"|format(record[field]) }}{% else %}{{ record[field]|rank_label }}{% endif -%}
+{%- else -%}<span class="empty" aria-label="Unavailable">—</span>{%- endif -%}
+{%- endmacro %}
+{% macro daily_move(points) -%}
+{%- if points|length > 1 -%}
+{%- set delta = (points[-1][1] - points[-2][1])|round(2) -%}
+{%- if delta %}<small data-value-change="{{'%+.2f'|format(delta)}}" aria-label="Value change since {{points[-2][0]}}">{{'↑' if delta > 0 else '↓'}} {{'%.2f'|format(delta|abs)}}</small>{% endif -%}
+{%- endif -%}
+{%- endmacro %}
+{% macro format_select(formats, fmt) -%}<label>Scoring format<select name="format">{% if fmt=='custom' %}<option value="custom" selected>Custom (no published price)</option>{% endif %}{% for f in formats %}<option value="{{f}}"{% if f==fmt %} selected{% endif %}>{{format_label(f)}}</option>{% endfor %}</select></label>{%- endmacro %}
+{% macro pager(page,pages,total,size,endpoint) -%}
+<div class="pager"><span>{% if total %}{{"{:,}".format(1+(page-1)*size)}}–{{"{:,}".format([total,page*size]|min)}} of {{ "{:,}".format(total) }} players{% else %}0 players{% endif %}</span>
+<nav aria-label="Results pages">{% if page>1 %}<a href="{{query_link(endpoint,page=page-1)}}">← Previous</a>{% endif %}{% if page<pages %}<a href="{{query_link(endpoint,page=page+1)}}">Next →</a>{% endif %}</nav></div>{%- endmacro %}

@@ -12,7 +12,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from web.public_snapshot_store import PublicSnapshotStore
+from prospects.slot_start import SLOT_ONLY_SOURCE
+from web.public_snapshot_store import CLEAN_SIGNED_PICK_SOURCE, PublicSnapshotStore
 
 ROOT = Path(__file__).resolve().parents[1]
 SNAPSHOT_PATH = ROOT / "data" / "public" / "public_dynasty_snapshot.json"
@@ -56,8 +57,8 @@ def _is_active_callup_bridge(row) -> bool:
 
 def _row_status(row) -> tuple[str, list[str]]:
     problems: list[str] = []
-    if row.is_draft_slot_only:
-        # The snapshot reader already checked the signing and any observed stat line.
+    if row.is_draft_slot_only or row.metadata.get("score_source") in (SLOT_ONLY_SOURCE, CLEAN_SIGNED_PICK_SOURCE):
+        # The snapshot reader already checked this source's signing and any observed stat line.
         return "ready", []
     active_callup_bridge = _is_active_callup_bridge(row)
     if not _identity_key(row):
@@ -127,9 +128,11 @@ def build_prospect_card_data_audit(
             if row.is_prospect and row.prospect_rank is not None
         ]
     rows.sort(key=lambda row: (row.prospect_rank or 999999, row.name))
-    estimates = [row for row in rows if row.is_draft_slot_only]
-    if estimates:
-        modeled = [row for row in rows if not row.is_draft_slot_only]
+    estimates = [row for row in rows if row.metadata.get("score_source") == SLOT_ONLY_SOURCE or row.is_draft_slot_only]
+    signed_picks = [row for row in rows if row.metadata.get("score_source") == CLEAN_SIGNED_PICK_SOURCE]
+    if estimates or signed_picks:
+        draft_ids = {row.id for row in estimates + signed_picks}
+        modeled = [row for row in rows if row.id not in draft_ids]
         top50, top200 = modeled[:TOP50_N], modeled[:TOP200_N]
     else:
         top50 = [row for row in rows if (row.prospect_rank or 999999) <= TOP50_N]
@@ -191,6 +194,9 @@ def build_prospect_card_data_audit(
     if estimates:
         metrics["draft_estimate_count"] = len(estimates)
         metrics["draft_estimates_with_stat_lines"] = sum(bool(row.stat_line) for row in estimates)
+    if signed_picks:
+        metrics["clean_signed_pick_count"] = len(signed_picks)
+        metrics["clean_signed_picks_with_stat_lines"] = sum(bool(row.stat_line) for row in signed_picks)
     return {
         "artifact": ARTIFACT_NAME,
         "audit_version": AUDIT_VERSION,
@@ -222,7 +228,8 @@ def build_prospect_card_data_audit(
             "watch_top50": top50_watch[:15],
             "watch_top200": top200_watch[:25],
         },
-        "cards": cards + [dict(_card_row(row), card_type="draft_estimate") for row in estimates],
+        "cards": (cards + [dict(_card_row(row), card_type="draft_estimate") for row in estimates]
+                  + [dict(_card_row(row), card_type=CLEAN_SIGNED_PICK_SOURCE) for row in signed_picks]),
     }
 
 

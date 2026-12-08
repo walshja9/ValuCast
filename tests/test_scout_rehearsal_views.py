@@ -1,0 +1,87 @@
+from types import SimpleNamespace
+
+from bs4 import BeautifulSoup
+from flask import Flask
+import pytest
+
+from web.scout_rehearsal_views import create_app, filtered, selected_format
+
+
+@pytest.mark.parametrize("preset", ["dd_7x7", "ops_7x7"])
+def test_old_league_fit_presets_have_no_published_price(preset):
+    data = SimpleNamespace(prices={"formats":["5x5","7x7","7x7_ops"]})
+    app = Flask(__name__)
+    with app.test_request_context("/prospects?preset="+preset):
+        assert selected_format(data) == "custom"
+    with app.test_request_context("/prospects?format=7x7_ops&preset="+preset):
+        assert selected_format(data) == "7x7_ops"
+
+
+@pytest.mark.parametrize(("view", "ids"), [("debuted",[12]),("undebuted",[14]),("milb",[14])])
+def test_saved_callup_filter_uses_native_debut_map_with_global_order(view, ids):
+    app = Flask(__name__)
+    app.config["SCOUT_DEBUTED_IDS"] = lambda: {"12":"2 PA"}
+    data = SimpleNamespace(board={"players":[{"mlbam_id":14},{"mlbam_id":12}]})
+    with app.test_request_context("/prospects?callups="+view):
+        assert [r["mlbam_id"] for r in filtered(data)] == ids
+
+
+def test_card_shows_one_active_price_per_role_and_unpriced_stays_blank():
+    row = dict(mlbam_id=101, name="Invented player", clean_rank=44, grade=31.0,
+               p_established=.5, p_regular=.3, p_star=.13, forecast_role="hitter",
+               listed_role="hitter", counted_stints="2026 AA TEX 200 PA", other_stints_2024_2026="",
+               games_since_draft=None, draft_picks=None, forecast_source="clean", injury_note=None,
+               listing_state="ranked")
+    def price(value, source, rank):
+        return dict(value=value, prospect_rank=17, dynasty_rank=42, source=source, source_rank=rank)
+    old = price(111.11, "Legacy Scout pricing rank", 285)
+    new = price(222.22, "Clean Scout rank", 44)
+    carried = price(5.56, "Legacy Scout pricing rank", 1502)
+    carried.update(prospect_rank=2205, dynasty_rank=4076)
+    first = dict(mlbam_id=101, id="a", role="hitter", prices={"5x5":dict(current=old, repriced=new)})
+    second = dict(mlbam_id=101, id="b", role="pitcher", prices={"5x5":dict(current=old, repriced=carried)})
+    board = dict(counts={"ranked":1}, players=[row], grading_season=2026)
+    edition = SimpleNamespace(board=board, by_id={101:row}, details={}, dynasty_by_id={"a":first},
+                              prices=dict(players={"101":"a"}, dynasty=[first,second], formats=["5x5"],
+                                          snapshot_generated_at="2026-12-06"))
+    app = create_app(SimpleNamespace(get=lambda:edition))
+    history = dict(public_start_date="2027-01-05", view_w=240, view_h=60, aria_label="Recorded Scout ranks",
+                   segments=[], observations=[dict(date="2027-01-05", rank=44)])
+    app.config["SCOUT_RANK_HISTORY"] = lambda pid: history
+    client = app.test_client()
+    def doc():
+        response = client.get("/players/101")
+        assert response.status_code == 200
+        return BeautifulSoup(response.data, "html.parser")
+    page = doc()
+    assert [p.text.strip() for p in page.select('[data-active-value]')] == ["222.22", "5.56"]
+    assert "111.11" not in page.get_text() and "Repriced" not in page.get_text()
+    assert "Private preview" not in page.get_text() and "Current prices" not in page.get_text()
+    assert "VC Scout rank #44" in page.get_text()
+    assert "Fantasy pricing rank #1,502" in page.get_text()
+    assert "#2,205" in page.get_text() and "#4,076" in page.get_text()
+    assert "It stays at its January 5, 2027 value until he gets a VC Scout grade as a pitcher." in page.get_text()
+    panel = page.select_one('section[aria-labelledby="history-title"]')
+    assert panel["data-history-start"] == "2027-01-05"
+    assert [(p["data-history-observation"], p["data-history-rank"]) for p in panel.select("[data-history-observation]")] == [("2027-01-05","44")]
+    assert "January 5, 2027" in panel.get_text() and "#44" in panel.get_text()
+    assert not panel.select("svg, details")
+    history["observations"] += [dict(date="2027-01-06", rank=None), dict(date="2027-01-07", rank=43)]
+    history["segments"] = [dict(points="0,30",dot_x=0,dot_y=30), dict(points="240,10",dot_x=240,dot_y=10)]
+    panel = doc().select_one('section[aria-labelledby="history-title"]')
+    assert [p["points"] for p in panel.select("polyline")] == ["0,30","240,10"]
+    assert [p["data-history-rank"] for p in panel.select("[data-history-observation]")] == ["44","","43"]
+    assert "Unranked" in panel.get_text()
+    row.update(clean_rank=None, grade=None, forecast_role=None, listing_state="missed_season")
+    first["prices"]["5x5"]["repriced"] = None
+    edition.prices["dynasty"] = [first]
+    history.update(segments=[], observations=[dict(date="2027-01-05",rank=None)])
+    page = doc()
+    assert page.select_one("[data-scout-rank]")["data-scout-rank"] == ""
+    assert not page.select("[data-active-value]")
+    assert "No price listed" in page.get_text()
+    panel = page.select_one('section[aria-labelledby="history-title"]')
+    assert "No VC Scout rank recorded since launch." in panel.get_text() and "#" not in panel.get_text()
+    assert not panel.select("svg,[data-history-observation]")
+    first["prices"]["5x5"]["repriced"] = carried
+    assert "It stays at its January 5, 2027 value until he gets a VC Scout grade for this role." in doc().get_text()

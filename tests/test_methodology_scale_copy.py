@@ -11,14 +11,14 @@ from mlb.value_table import cached_value_table, score
 TEMPLATES = Path(__file__).resolve().parents[1] / "templates"
 
 
-def render_article(target=2027, published=2026):
+def render_article(target=2027, published=2026, scout_pricing_date=None):
     # Render just the article, without opening any board, market data or outcome files.
     env = Environment(loader=ChoiceLoader([
         DictLoader({"base.html": "{% block content %}{% endblock %}"}),
         FileSystemLoader(TEMPLATES),
     ]))
     return env.get_template("methodology.html").render(
-        preseason=True, hp_paused=target != published, target_season=target,
+        preseason=True, hp_paused=target != published, target_season=target, scout_pricing_date=scout_pricing_date,
         hp_season_context={"target_season": target, "in_house_season": published},
         worked={"ex": [(3, 90), (4, 100), (5, 110)], "weights": [3, 2, 1]},
         methodology_changelog=[
@@ -31,6 +31,25 @@ def render_article(target=2027, published=2026):
 @pytest.fixture(scope="module")
 def page():
     return render_article()
+
+
+def test_public_scout_methodology_uses_its_recorded_launch_date_and_keeps_the_full_article(page):
+    from bs4 import BeautifulSoup
+    clean = BeautifulSoup(render_article(scout_pricing_date="January 5, 2027"), "html.parser")
+    assert clean.select_one("#fantasy-pricing-rank").get_text(strip=True) == "Fantasy pricing rank"
+    definition = clean.select_one("#fantasy-pricing-rank + dd").get_text(" ", strip=True)
+    assert "previous prospect list" in definition and "today's prices" in definition
+    assert "January 5, 2027 value until that role gets a VC Scout grade" in clean.get_text(" ", strip=True)
+    assert clean.select_one("#draft-estimate").get_text(strip=True) == "Drafted, not yet graded"
+    assert all(clean.select_one("#" + key) for key in ("model-validation","auction-value","plate-discipline","methodology-changelog"))
+    survivorship = clean.find("strong", string="Survivorship bias.").parent.get_text(" ", strip=True)
+    assert "chance he never reaches MLB" in survivorship
+    exact = "Among prospects our model could grade, we compared it with FanGraphs' 2013–2020 preseason prospect lists. When the two disagreed about which of two hitters, or two pitchers, would produce more 5×5 value over the next six seasons, our model picked the better one about as often as FanGraphs did."
+    assert clean.get_text(" ", strip=True).count(exact) == 1
+    assert "prespecified tolerance" not in clean.get_text()
+    assert "switch-day" not in clean.get_text() and "draft-estimate" in page
+    assert "first 75 picks" not in clean.select_one("#draft-estimate + dd").get_text().lower()
+    assert "fantasy-pricing-rank" not in page and exact not in page
 
 
 def test_scale_examples_match_the_published_5x5_curve(page):

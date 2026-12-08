@@ -72,6 +72,7 @@ def test_recent_signal_report_uses_valucast_archives(tmp_path):
     assert payload["signals"][0]["score_delta_3d"] == 5.0
     assert payload["signals"][0]["rank_delta_3d"] == 12
     assert payload["signals"][0]["buy_rank"] == 4
+    assert payload["source_policy"]["rank_label"] == "Fantasy pricing rank"
     assert payload["source_policy"]["external_rankings_used"] is False
 
 

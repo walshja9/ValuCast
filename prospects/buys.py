@@ -202,14 +202,14 @@ def comparable_rank_history(rank: dict, history: list[dict], current_date: str, 
     current_rules = draft_ranking_rules(rank)
     if current_rules is None:
         return []
+    method_field = "scout_list_method" if scout_positions else "pricing_rank_method"
     matching = []
     last_change = ""
     for payload in history:
         day = _date_part(payload.get("date") or payload.get("generated_at"))
         if not day or day > current_date:
             continue
-        same_positions = not scout_positions or payload.get("scout_list_method") == rank.get("scout_list_method")
-        if same_positions and draft_ranking_rules(payload) == current_rules:
+        if payload.get(method_field) == rank.get(method_field) and draft_ranking_rules(payload) == current_rules:
             matching.append((day, payload))
         else:
             last_change = max(last_change, day)

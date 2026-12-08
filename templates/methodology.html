@@ -61,11 +61,27 @@
             <dt id="dynasty-value">ValuCast Value</dt>
             <dd>On Dynasty, this is a 0–100 display score for long-term fantasy value. MLB scores
             depend on the selected format. Prospect values start from VC Scout rank and role.
+            {% if scout_pricing_date %}When his MLB projection is worth more, that sets his price instead.
+            A price carried from a previous fantasy pricing rank or draft slot stays at its {{ scout_pricing_date }} value until that role gets a VC Scout grade.{% endif %}
             <a href="#dynasty-value-scale">See the Dynasty scale.</a> On Redraft, the raw season value
             measures one season in your scoring format and can be negative. The board, player card
             and share graphic pair it with the <a href="#redraft-score-scale">Redraft score</a> out of 100.</dd>
             {% import "partials/_prospect_rank_definitions.html" as rank_defs %}
             <dt id="valucast-rank"><span id="vc-scout-rank">VC Scout rank</span></dt>
+            {% if scout_pricing_date %}
+            <dd>{{ rank_defs.vc_scout }} The Prospects board opens in VC Scout rank order. Each grade is the average
+            of three overlapping chances over six MLB seasons. The rank orders the grades from highest to lowest.
+            “Graded on” lists the stints counted. In his draft year, a first-round or prospect promotion incentive
+            pick is graded on his draft pick, age and school type.</dd>
+            <dt id="draft-estimate">Drafted, not yet graded</dt>
+            <dd>A signed pick who has yet to play at Single-A or above or receive a draft-year grade. Signed first-round
+            and prospect promotion incentive picks can receive a grade before their first Single-A game in their draft
+            year. Other signed picks stay unranked until they reach Single-A. After the draft year, the listing
+            continues while the player is younger than 26 on July 1.</dd>
+            <dt id="fantasy-pricing-rank">Fantasy pricing rank</dt>
+            <dd>The rank a carried price comes from, on our previous prospect list. His fantasy prospect rank can
+            differ, because it places him among all prospects at today's prices.</dd>
+            {% else %}
             <dd>{{ rank_defs.vc_scout }} The Prospects board opens in <strong>VC Scout rank</strong> order. VC Scout grades
             a player's MLB potential from the evidence on record. Its 0–100 grade determines his
             place among eligible prospects. “Graded on” identifies the stint used by the primary scouting model.
@@ -78,6 +94,7 @@
             Once a hitter records 50 plate appearances in one stint from Single-A through Triple-A,
             his own performance begins to count. Draft position can still lift his rank, with its
             weight falling to half at 200 plate appearances across those levels.</dd>
+            {% endif %}
             <dt id="dynasty-prospect-rank">Dynasty Prospect Rank</dt>
             <dd>{{ rank_defs.dynasty_prospect }} The label names the scoring format. For example,
             Dynasty Prospect Rank (5×5) uses standard 5×5 scoring. Role and VC Scout rank establish
@@ -95,10 +112,17 @@
             <dd>How stable the card's assessment is given its evidence and uncertainty. A High label
             does not promise a particular outcome. An unrated player has no confidence assessment.</dd>
             <dt id="value-trend">Value trend</dt>
+            {% if scout_pricing_date %}
+            <dd>The change in published dynasty value over the dates shown. For prospects, each role and scoring
+            format starts a new series when its pricing method changes. After another comparable price is recorded,
+            an arrow can show a change. The chart appears after seven comparable days. The VC Scout rank chart
+            separately tracks his position among ranked prospects from the day the new list went public.</dd>
+            {% else %}
             <dd>The change in published Dynasty display score over the dates shown. The value
             chart currently needs at least two compatible standard 5×5 observations. A flat line
             means the displayed score held steady. The separate VC Scout rank chart tracks a
             prospect's position relative to other prospects.</dd>
+            {% endif %}
             <dt id="league-context">League settings</dt>
             <dd>The scoring format tells you which categories or points rules the board uses.
             League size, budget and roster depth determine the auction dollars available and
@@ -207,6 +231,33 @@
 
     <section id="prospect-rank">
         <h2>How VC Scout grades prospects</h2>
+        {% if scout_pricing_date %}
+        <p>The VC Scout grade, out of 100, is the average of a prospect’s chances of reaching three MLB milestones
+        within six seasons. The chances overlap because a star season meets all three milestones.</p>
+        <ul>
+            <li><strong>Established.</strong> At least one MLB season with 300 plate appearances or 50 innings.</li>
+            <li><strong>Regular or rotation starter.</strong> At least one MLB season with 450 plate appearances for a hitter or 120 innings for a pitcher. Starting and relief innings both count.</li>
+            <li><strong>Star.</strong> That workload with an OPS at least 10% above the MLB average that season, or an ERA at least 10% below it.</li>
+        </ul>
+        <p><strong>What it counts.</strong> Every stint from Single-A up over the last three seasons, including MLB time before
+        he is established. Each line is adjusted for its league and level. A short stint is pulled toward what we would
+        expect from his age, level and draft profile until it carries enough playing time to stand on its own.
+        Recent seasons count most. Age for level, draft pick, draft age and school type are also weighed.</p>
+        <p><strong>What it leaves out.</strong> Outside rankings, scouting grades, market prices and injury discounts.
+        Injury status shows on the card as dated information only.</p>
+        <p><strong>How it was checked.</strong> The method was set in writing before testing. It was fitted only on
+        seasons whose outcomes were already known at each date and scored on 2012–2019 prospects against a forecast
+        from draft pick, age and school type alone. It beat that forecast for hitters and pitchers. A separate
+        check on 2022 pitchers, held back from the main test, also passed.</p>
+        <p>Among prospects our model could grade, we compared it with FanGraphs' 2013–2020 preseason prospect lists. When the two disagreed about which of two hitters, or two pitchers, would produce more 5×5 value over the next six seasons, our model picked the better one about as often as FanGraphs did.</p>
+        <p><strong>Who is ranked.</strong> Players younger than 26 on July 1 with a stint from Single-A through Triple-A
+        this season. In their draft year, signed first-round and prospect promotion incentive picks can also receive a
+        grade from pick, age and school type before reaching Single-A. Other signed picks who have yet to reach Single-A
+        are listed without a rank. Prospects who missed the season are also listed without a rank, with any dated roster
+        move on their card.</p>
+        <details>
+            <summary>Category Fit</summary>
+        {% else %}
         <p>The VC Scout grade is a 0–100 statistical assessment of MLB potential.
         It weighs current performance against the player's age, level and playing time.
         Two prospects with the same batting line can receive different grades if one is younger,
@@ -228,6 +279,7 @@
             draft or signing pedigree in the lower minors and account for upper-level pitchers
             with small samples and upper-level
             hitters with a full sample but limited game impact.</p>
+        {% endif %}
             <p><strong>Category Fit</strong> reorders players for the categories you select.
             On the cards, each format's league-fit rank compares players within their hitter or pitcher
             group. Outside dynasty rankings, values and prospect rankings provide comparison context.</p>
@@ -254,7 +306,7 @@
             season. A prospect who never got that opportunity cannot appear in the comparison,
             so the bars cannot tell you his odds of reaching MLB. The comparisons omit defense
             and speed, require a high-confidence translation with enough playing time, and carry
-            no weight in the player's score.</p>
+            no weight in the player's score.{% if scout_pricing_date %} For his chances, including the chance he never reaches MLB, see the VC Scout grade, which is scored on every prospect in its test group, including those who never reached MLB.{% endif %}</p>
         </details>
     </section>
 
@@ -391,7 +443,7 @@
     </section>
 
     <section>
-        <h2 id="sensitivity">How sensitive are the prospect rankings?</h2>
+        <h2 id="sensitivity">How sensitive {% if scout_pricing_date %}were the previous{% else %}are the{% endif %} prospect rankings?</h2>
         {% if sensitivity %}
         <p>On {{ editorial_date(sensitivity.generated_at) }}, ValuCast rescored
         {{ "{:,}".format(sensitivity.board_size) }} prospects, changing one assumption at a

@@ -1,0 +1,45 @@
+{% extends "scout_base.html" %}{% from "scout_ui.html" import price_cell,format_select with context %}
+{% block title %}{{display_name(row)}}{% endblock %}{% block content %}
+<header class="page-title"><div><p class="eyebrow"><a href="{{url_for('scout_release.scout_list',format=fmt)}}">VC Scout</a> / Player card</p><h1>{{display_name(row)}}</h1>{% if not row.name %}<p>Name not yet recorded</p>{% endif %}<p class="lede card-meta"><span>{% if role %}{{role|title}} · {% endif %}Through the 2026 season</span><span class="card-player-id">MLB&nbsp;ID&nbsp;{{row.mlbam_id}}</span></p>{% if two_way %}<p class="lede">{{two_way}}</p>{% endif %}</div>
+</header>
+<section class="metrics" aria-label="Scout forecast"><div class="rank-tile" data-scout-rank="{{row.clean_rank if row.clean_rank is not none else ''}}"><h2>VC Scout rank</h2>
+{% if row.clean_rank is not none %}<strong>{{row.clean_rank|rank_label}}</strong><span>of {{"{:,}".format(board.counts.ranked)}} ranked prospects</span>
+<p class="grade-source"><b>Graded on:</b> {{summary if row.forecast_source=='clean' else 'draft pick, age and school type'}}</p>
+{% else %}<strong aria-label="Unranked">—</strong><span>Unranked</span>{% endif %}</div><div class="forecast">
+{% if row.grade is not none %}<p class="eyebrow">2027–2032 forecast</p><h2>VC Scout grade {{'%.2f'|format(row.grade)}}/100</h2>
+<p>The grade is the average of the three chances below. They overlap because a star season meets all three milestones, so the percentages can add up to more than 100%.</p>
+{% set star = 'A star (that workload with an OPS at least 10% above the MLB average)' if role=='hitter' else 'A star (that workload with an ERA at least 10% below the MLB average)' if role=='pitcher' else 'A star (that workload with an OPS at least 10% above or ERA at least 10% below the MLB average)' %}
+<ul class="odds">{% for title,prob in [('Established (a season of 300 PA or 50 innings)',row.p_established),(regular,row.p_regular),(star,row.p_star)] %}<li><div><span>{{title}}</span><b>{{'{:.1%}'.format(prob)}}</b></div><meter min="0" max="1" value="{{prob}}" aria-label="{{title}}">{{'{:.1%}'.format(prob)}}</meter></li>{% endfor %}</ul>
+{% if role=='pitcher' or not role %}<p class="fine">Starting and relief innings both count toward the workload thresholds.</p>{% endif %}
+{% else %}<h2>{{states[row.listing_state]}}</h2><p>{% if row.listing_state=='signed_unranked' %}He gets a VC Scout grade once he plays at Single‑A or above.{% elif row.listing_state=='missed_season' %}He gets a new grade once he plays at Single‑A or above again.{% elif details.age_reason=='disputed' %}Not graded while his listed age is in dispute.{% elif details.age_reason=='age' %}Not graded. VC Scout grades players younger than 26 on July 1.{% else %}VC Scout grades players younger than 26 on July 1. The saved eligibility reason is age 26 or older, or a disputed age.{% endif %}</p>{% endif %}
+</div></section>
+<section aria-labelledby="price-title" class="card-section"><div class="tools"><h2 id="price-title">{{format_label(fmt)}} fantasy value</h2><form class="inline">{{format_select(formats,fmt)}}<button>Apply</button></form></div>
+{% for item in role_prices %}<div class="role-price" data-price-role="{{item.role or ''}}">
+{% if role_prices|length > 1 %}<h3>{{item.role|title}}</h3>{% endif %}
+{% if item.price %}<dl class="active-price">
+{% for key,label in [('value','Dynasty value'),('prospect_rank','Fantasy prospect rank'),('dynasty_rank','Overall dynasty rank')] %}<div><dt>{{label}}</dt><dd{% if key=='value' %} data-active-value{% endif %}>{{price_cell(item.price,key)}}</dd></div>{% endfor %}
+<div><dt>Why this price</dt><dd>{% if item.carried and item.source.startswith('Fantasy pricing rank') %}<a href="{{url_for('scout_release.methodology')}}#fantasy-pricing-rank">{{item.source}}</a>{% else %}{{item.source}}{% endif %}</dd></div></dl>
+{% if item.carried %}<p class="freeze-note">It stays at its {{trend.public_start_date|scout_history_date}} value until he gets a VC Scout grade {% if role_prices|length > 1 %}as a {{item.role}}{% else %}for this role{% endif %}.</p>{% endif %}
+{% if item.points %}{% include "scout_value_history.html" %}{% endif %}
+{% else %}<p>No price listed in {{format_label(fmt)}}.</p>{% endif %}</div>{% endfor %}</section>
+{% if row.forecast_source or row.draft_picks or row.games_since_draft %}<section class="card-section"><h2>Grading record</h2>
+{% if row.forecast_source=='clean' %}
+<p>Recent seasons count most. Every stint from Single‑A up counts, including MLB time before he is established, adjusted for league and level.</p><p>Also weighed: his age for each level, and his draft pick, draft age and school type.</p>
+<h3>Record counted</h3><ul class="stints">{% for stint in counted_lines %}<li>{{stint}}</li>{% endfor %}</ul>
+{% endif %}
+{% if row.draft_picks %}<p><b>Draft record</b> · {{draft_record}}</p>{% endif %}{% if details.signing_bonus is defined %}<p><b>{{details.bonus_year}} signing bonus</b> · ${{"{:,}".format(details.signing_bonus)}}</p>{% endif %}{% if draft_progress %}<p>{{draft_progress}}</p>{% endif %}
+{% if row.forecast_source!='clean' and other_lines %}<h3>Recorded playing time</h3><ul class="stints">{% for stint in other_lines %}<li>{{stint}}</li>{% endfor %}</ul>{% endif %}
+</section>{% endif %}
+{% if availability %}<section class="card-section availability"><h2>Availability</h2><p class="eyebrow">{% if availability[-1].startswith('Reinstated ') %}Injury record · through{% else %}{{row.injury_status|capitalize}} · Record through{% endif %} {{board.availability_as_of}}</p>{% for line in availability %}<p>{{line}}</p>{% endfor %}<p>Injury status is shown for information. It does not change the VC Scout grade.</p></section>{% endif %}
+{% if trend and trend.public_start_date %}<section class="card-section" aria-labelledby="history-title" data-history-start="{{trend.public_start_date}}"><h2 id="history-title">VC Scout rank history</h2>
+{% set observations = trend.observations|default([],true) %}
+{% set ranked_dates = observations|rejectattr('rank','none')|list %}
+{% if not ranked_dates %}<p>No VC Scout rank recorded since launch.</p>
+{% elif observations|length == 1 %}{% set item = observations[0] %}<p data-history-observation="{{item.date}}" data-history-rank="{{item.rank}}"><time datetime="{{item.date}}">{{item.date|scout_history_date}}</time> · <strong>{{item.rank|rank_label}}</strong></p>
+{% else %}
+{% if ranked_dates|length > 1 and trend.segments %}<svg class="rank-history" viewBox="-4 -3 {{trend.view_w + 8}} {{trend.view_h + 6}}" role="img" aria-label="VC Scout ranks recorded since launch">
+{% for path in trend.segments %}<polyline points="{{path.points}}" stroke="currentColor" fill="none"/><circle cx="{{path.dot_x}}" cy="{{path.dot_y}}" r="2" fill="currentColor"/>{% endfor %}
+</svg>{% endif %}
+<details open><summary>Dated ranks</summary><ul>{% for item in observations %}<li data-history-observation="{{item.date}}" data-history-rank="{{item.rank if item.rank is not none else ''}}"><time datetime="{{item.date}}">{{item.date|scout_history_date}}</time> · {{item.rank|rank_label if item.rank is not none else 'Unranked'}}</li>{% endfor %}</ul></details>
+{% endif %}</section>{% endif %}
+{% endblock %}

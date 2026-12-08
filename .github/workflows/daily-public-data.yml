@@ -225,6 +225,22 @@ jobs:
       - name: Validate public artifacts
         run: python scripts/run_daily_public_build.py --only validate
 
+      # Both filesets are committed together; a failed clean validation leaves the live
+      # legacy and clean downloads at their last successful date.
+      - name: Validate and stage the active Scout release
+        run: |
+          selector=$(python -c 'import json; print(json.load(open("config/scout_release.json"))["active"])')
+          case "$selector" in
+            legacy) ;;
+            clean)
+              python scripts/build_scout_release.py --previous data/scout_release --output "$RUNNER_TEMP/checked-scout-release"
+              cp "$RUNNER_TEMP/checked-scout-release/"*.json data/scout_release/
+              python scripts/check_scout_release.py
+              git add --update -- data/scout_release/
+              ;;
+            *) echo "Unknown Scout selector"; exit 1 ;;
+          esac
+
       - name: Commit and publish refreshed data
         run: |
           git config user.name "github-actions[bot]"

@@ -29,6 +29,27 @@ def _daily(values, start_day=1, month=6):
                  for day, v in enumerate(values, start=start_day))
 
 
+def test_price_momentum_compares_only_uninterrupted_dollar_values():
+    from web.value_spark import price_histories
+
+    def edition(day, method, side, value):
+        return (f"2026-12-{day:02d}", method, side, [{
+            "id": "prospect", "player_type": "prospect", "prices": {"5x5": {side: {"value": value}}},
+        }])
+
+    # Each 1-point difference is small enough to pass the old step-size guard.
+    editions = [edition(1, None, "current", 13), edition(2, "clean", "repriced", 14),
+                edition(3, "clean", "repriced", 15), edition(4, None, "current", 14)]
+    def term(count):
+        history = price_histories(editions[:count])["prospect", "5x5"]
+        return buy_score.build_board([_row(value_history=history)])[0]["terms"]["momentum"]
+
+    assert term(2) == buy_score.NEUTRAL_MOMENTUM
+    assert term(3) == buy_score.momentum_score([("2026-12-02", 14), ("2026-12-03", 15)])
+    assert term(3) > buy_score.NEUTRAL_MOMENTUM
+    assert term(4) == buy_score.NEUTRAL_MOMENTUM
+
+
 class TestCleanTail(unittest.TestCase):
     def test_clean_series_kept_whole(self):
         hist = _daily([50.0, 50.4, 50.9, 51.2, 51.0])

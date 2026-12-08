@@ -496,22 +496,39 @@
             {% if row.bucket_calibration_context.get('reason') %}<p class="sample-context-note">{{ row.bucket_calibration_context.get('reason') }}</p>{% endif %}
         </div>
         {% endif %}
-        {% if vc_rank_trend is defined and vc_rank_trend and vc_rank_trend.points %}
+        {% if vc_rank_trend is defined and vc_rank_trend and vc_rank_trend.segments %}
         <div class="detail-section vc-rank-trend-card">
             <div class="prospect-profile-top">
                 <div>
                     <span class="profile-card-kicker">VC Scout rank</span>
                     <h4>VC Scout rank trend</h4>
-                    <p class="profile-note">VC Scout rank over time &middot; ranks are relative (survive score re-baselines) &middot; display context</p>
+                    <p class="profile-note">Recorded positions in the top 500.{% if vc_rank_trend.includes_legacy %} Earlier snapshots did not record a scouting method.{% endif %}</p>
                 </div>
             </div>
             <svg class="vc-rank-trend-spark" viewBox="0 0 {{ vc_rank_trend.view_w }} {{ vc_rank_trend.view_h }}"
                  preserveAspectRatio="none" role="img"
-                 aria-label="VC Scout rank trend: best #{{ vc_rank_trend.best_rank }} on {{ editorial_date(vc_rank_trend.best_date) }}, now #{{ vc_rank_trend.latest_rank }}">
-                <polyline class="vc-rank-trend-line" points="{{ vc_rank_trend.points }}" fill="none" vector-effect="non-scaling-stroke" />
-                <circle class="vc-rank-trend-dot" cx="{{ vc_rank_trend.dot_x }}" cy="{{ vc_rank_trend.dot_y }}" r="3" />
+                 aria-label="{{ vc_rank_trend.aria_label }}">
+                {% for change in vc_rank_trend.breaks %}
+                <line class="vc-rank-trend-break" x1="{{ change.x }}" x2="{{ change.x }}" y1="0" y2="{{ vc_rank_trend.view_h }}" vector-effect="non-scaling-stroke" />
+                {% endfor %}
+                {% for segment in vc_rank_trend.segments %}
+                <polyline class="vc-rank-trend-line" points="{{ segment.points }}" fill="none" vector-effect="non-scaling-stroke" />
+                <circle class="vc-rank-trend-dot" cx="{{ segment.dot_x }}" cy="{{ segment.dot_y }}" r="2" />
+                {% endfor %}
             </svg>
             <p class="vc-rank-trend-caption">{{ vc_rank_trend.caption }}</p>
+            {% if vc_rank_trend.breaks %}
+            <ul class="vc-rank-trend-legend" aria-label="Scouting method changes">
+                {% for change in vc_rank_trend.breaks %}<li>{{ change.label or (change.date ~ ' · ' ~ change.description) }}</li>{% endfor %}
+            </ul>
+            {% endif %}
+            <details>
+                <summary>Recorded ranks by date</summary>
+                <table><thead><tr><th scope="col">Date</th><th scope="col">VC Scout rank</th></tr></thead>
+                    <tbody>{% for observation in vc_rank_trend.observations|reverse %}
+                    <tr><td>{{ observation.date }}</td><td>#{{ observation.rank }}</td></tr>{% endfor %}</tbody>
+                </table>
+            </details>
         </div>
         {% endif %}
 

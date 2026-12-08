@@ -204,6 +204,7 @@ class BoardTimeMachineStore:
             "date": payload.get("date") or date,
             "generated_at": payload.get("generated_at"),
             "rank_version": payload.get("rank_version"),
+            "rank_label": "Archived fantasy pricing rank",
             "quality": _comparability(date),
             "rows": rows,
             "total_rows": len(board),

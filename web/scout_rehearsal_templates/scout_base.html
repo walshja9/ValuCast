@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}VC Scout{% endblock %} · ValuCast</title>
+<link rel="stylesheet" href="{{ url_for('scout_release.static', filename='scout.css') }}">
+</head>
+<body><a class="skip" href="#main">Skip to content</a>
+<header class="mast"><div class="wrap mast-inner"><a class="brand" href="{{ url_for('scout_release.scout_list',format=fmt) }}">ValuCast</a>
+<nav aria-label="Site"><a {% if request.endpoint in ('scout_release.scout_list','scout_release.card') %}aria-current="page"{% endif %} href="{{ url_for('scout_release.scout_list', format=fmt) }}">VC Scout</a>
+<a {% if request.endpoint=='scout_release.dynasty' %}aria-current="page"{% endif %} href="{{ url_for('scout_release.dynasty',format=fmt) }}">Dynasty prices</a>
+<a {% if request.endpoint=='scout_release.methodology' %}aria-current="page"{% endif %} href="{{ url_for('scout_release.methodology',format=fmt) }}">Methodology</a></nav></div></header>
+<main id="main" class="wrap">{% if snapshot_stale %}{% include "partials/_stale_notice.html" %}{% endif %}{% block content %}{% endblock %}</main>
+<footer class="wrap">ValuCast · Through the 2026 season</footer>
+</body></html>
