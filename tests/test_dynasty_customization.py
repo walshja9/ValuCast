@@ -96,6 +96,13 @@ class TestDynastyDollars(unittest.TestCase):
         self.assertEqual(dollars["p301"], 0.0)
         self.assertAlmostEqual(sum(dollars.values()), 6000.0, delta=15.0)
 
+    def test_roster_capped_at_budget_funds_every_slot(self):
+        settings = parse_league_settings({"teams": "4", "budget": "100", "roster": "101"})
+        rows = [_row(i, 100 - i / 10) for i in range(1, 402)]
+        dollars = _compute_dynasty_dollars(rows, settings)
+        self.assertEqual({dollars[row.id] for row in rows[:400]}, {1.0})
+        self.assertEqual(dollars["p401"], 0.0)
+
     def test_below_cutoff_is_zero(self):
         s = LeagueSettings(teams=2, budget=100, roster=3, pslots=0)
         dollars = _compute_dynasty_dollars(self.rows, s)
@@ -880,6 +887,13 @@ class TestLeagueImportRoute(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn(b'name="teams" value="30" min="4" max="30"', response.data)
 
+    def test_prospect_slots_have_no_upper_limit(self):
+        with patch("app.import_league", return_value=({"pslots": 30}, "Imported.")):
+            response = self.client.get("/league-import?teams=15")
+        self.assertIn(b'name="pslots" value="30" min="0" step="1"', response.data)
+        page = self.client.get("/?mode=dd_dynasty&teams=15&pslots=30").data
+        self.assertIn(b'name="pslots" type="number" value="30" min="0" step="1" required', page)
+
     def test_import_failure_keeps_knobs_and_notices(self):
         from web.league_import import ImportError_
         with patch("app.import_league", side_effect=ImportError_("This league is private — enter settings manually.")):
@@ -905,11 +919,21 @@ class TestLeagueImportRoute(unittest.TestCase):
         self.assertIn("/?teams=12&mode=dd_dynasty", r.headers["Location"])
 
     def test_imported_values_are_clamped(self):
-        with patch("app.import_league", return_value=({"teams": 99, "roster": 200}, "Imported.")):
-            r = self.client.get("/league-import?league_url=https://www.fantrax.com/fantasy/league/abc/home")
+        with patch("app.import_league", return_value=({"teams": 99, "roster": 300}, "Imported.")):
+            r = self.client.get("/league-import?budget=260")
         body = r.data.decode("utf-8")
         self.assertIn('name="teams" value="30"', body)   # clamped to max
-        self.assertIn('name="roster" value="50"', body)  # clamped to max
+        self.assertIn('name="roster" value="260"', body)
+
+    def test_imported_budget_applies_to_entered_roster(self):
+        with patch("app.import_league", return_value=({"budget": 260}, "Imported.")):
+            response = self.client.get("/league-import?budget=200&roster=240")
+        self.assertIn(b'name="roster" value="240" min="10" max="1000"', response.data)
+
+    def test_roster_input_allows_budget_and_roster_to_rise_together(self):
+        page = self.client.get("/?mode=dd_dynasty&budget=200&roster=48").data
+        self.assertIn(b'name="roster" value="48" min="10" max="1000"', page)
+        self.assertIn(b'name="roster" type="number" value="48" min="10" max="1000"', page)
 
     def test_rankings_oob_panel_does_not_wipe_notice_slot(self):
         # The board-refresh response must not contain an OOB swap for the

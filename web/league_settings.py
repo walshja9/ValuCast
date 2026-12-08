@@ -14,13 +14,14 @@ DEFAULT_ROSTER = 26
 DEFAULT_PSLOTS = 5
 DEFAULT_HIT_SLOTS = 14
 DEFAULT_PIT_SLOTS = 9
+MAX_AUCTION_BUDGET = 1000
 
 # (min, max) clamps per spec.
 _BOUNDS = {
     "teams": (4, 30),
-    "budget": (100, 1000),
-    "roster": (10, 50),
-    "pslots": (0, 20),
+    "budget": (100, MAX_AUCTION_BUDGET),
+    "roster": (10, MAX_AUCTION_BUDGET),
+    "pslots": (0, None),  # no max: prospect slots only place the board divider
 }
 
 # Keep these separate: _BOUNDS also drives dynasty URLs and form controls.
@@ -79,15 +80,17 @@ def _clamp_int(raw, field: str, default: int) -> int:
     except (TypeError, ValueError):
         return default
     lo, hi = _BOUNDS[field] if field in _BOUNDS else _REDRAFT_BOUNDS[field]
-    return max(lo, min(hi, value))
+    return max(lo, value if hi is None else min(hi, value))
 
 
 def parse_league_settings(args) -> LeagueSettings:
     """Parse request args into LeagueSettings. Garbage -> defaults, extremes -> clamped."""
+    budget = _clamp_int(args.get("budget"), "budget", DEFAULT_BUDGET)
+    roster = _clamp_int(args.get("roster"), "roster", DEFAULT_ROSTER)
     return LeagueSettings(
         teams=_clamp_int(args.get("teams"), "teams", DEFAULT_TEAMS),
-        budget=_clamp_int(args.get("budget"), "budget", DEFAULT_BUDGET),
-        roster=_clamp_int(args.get("roster"), "roster", DEFAULT_ROSTER),
+        budget=budget,
+        roster=min(roster, budget),  # Reserve at least $1 per roster spot.
         pslots=_clamp_int(args.get("pslots"), "pslots", DEFAULT_PSLOTS),
     )
 

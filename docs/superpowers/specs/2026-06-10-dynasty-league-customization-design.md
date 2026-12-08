@@ -36,8 +36,8 @@ No new architecture, fully stateless server.
 |---|---|---|
 | `teams` | 4–30 | 12 |
 | `budget` | $100–$1000 | $200 |
-| `roster` | 10–50 | 26 |
-| `pslots` | 0–20 | 5 |
+| `roster` | 10 up to the team's auction budget ($1 per spot) | 26 |
+| `pslots` | 0 or more | 5 |
 
 All params clamped server-side; invalid values fall back to defaults.
 

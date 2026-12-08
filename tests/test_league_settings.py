@@ -27,12 +27,21 @@ class TestParseLeagueSettings(unittest.TestCase):
         self.assertEqual(s.teams, 30)    # max 30
         self.assertEqual(s.budget, 100)  # min 100
         self.assertEqual(s.roster, 10)   # min 10
-        self.assertEqual(s.pslots, 20)   # max 20
+        self.assertEqual(s.pslots, 999)  # no max
+        self.assertEqual(parse_league_settings(FakeArgs(pslots="-3")).pslots, 0)  # min 0
 
     def test_team_bounds(self):
         for raw, expected in (("30", 30), ("31", 30), ("3", 4)):
             with self.subTest(teams=raw):
                 self.assertEqual(parse_league_settings(FakeArgs(teams=raw)).teams, expected)
+
+    def test_roster_limit_uses_normalized_team_budget(self):
+        for budget, roster, expected in (
+            ("100", "60", 60), ("260", "260", 260), ("260", "261", 260),
+            ("20", "140", 100), ("2000", "1500", 1000), ("bad", "240", 200),
+        ):
+            with self.subTest(budget=budget, roster=roster):
+                self.assertEqual(parse_league_settings({"budget": budget, "roster": roster}).roster, expected)
 
     def test_garbage_falls_back_to_defaults(self):
         s = parse_league_settings(FakeArgs(teams="abc", budget="", roster="12.5x", pslots=None))
