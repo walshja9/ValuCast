@@ -43,13 +43,14 @@ def test_all_prospects_are_accessible_in_web_board_and_limit_survives_htmx():
     assert {prospects[row_id].mlbam_id for row_id in rendered} == expected
     assert 'limit=all' in full.headers['HX-Replace-Url']
 
-    for row in prospects.values():
-        if row.context.get('stale_scout_sample_season'):
-            result = client.get('/rankings', headers={'HX-Request': 'true'}, query_string={
-                'mode': 'prospects', 'rank_by': 'fantasy', 'search': row.name,
-            })
-            assert result.status_code == 200
-            assert f'data-compare-id="{row.id}"' in result.get_data(as_text=True), row.name
+    withheld = {r.mlbam_id: r.name for r in prospects.values() if r.context.get('stale_scout_sample_season')}
+    for mlbam_id, name in withheld.items():
+        result = client.get('/rankings', headers={'HX-Request': 'true'}, query_string={
+            'mode': 'prospects', 'rank_by': 'fantasy', 'search': name,
+        })
+        assert result.status_code == 200
+        matches = re.findall(r'data-compare-id="([^"]+)"', result.get_data(as_text=True))
+        assert mlbam_id in {prospects[row_id].mlbam_id for row_id in matches}, name
 
 
 def test_old_snapshot_shows_date_and_age_instead_of_today_claim():
