@@ -5,7 +5,6 @@
 from __future__ import annotations
 
 import argparse
-from datetime import date
 import hashlib
 import json
 from pathlib import Path
@@ -16,7 +15,7 @@ from tempfile import TemporaryDirectory
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from mlb.value_table import PRESETS, VALUE_TABLE_PATH, cached_value_table
-from prospects.scout_history import clean_history_inputs
+from prospects.scout_history import clean_history_inputs, edition_history_day
 from prospects.scout_release_prices import add_ranks, build_prices
 from scripts.build_prospect_rank_history import build_history
 from scripts.scout_release_native import native_candidate, publication_checks
@@ -202,13 +201,10 @@ def stage(
     ):
         raise ValueError(f"Legacy publication checks have not passed: {problems[:4]}")
     day = legacy["generated_at"][:10]
-    if date.fromisoformat(launch_date) > date.fromisoformat(day) or (
-        not previous and launch_date != day
-    ):
-        raise ValueError("The first clean snapshot must be dated the day it launches")
+    history_day = edition_history_day(launch_date, day, opening=previous is None)
     previous_prices, previous_ranks, prior_players, previous_manifest = {}, {}, {}, {}
     if not previous:
-        previous_prices = opening_mlb_history(legacy["players"], day)
+        previous_prices = opening_mlb_history(legacy["players"], history_day)
     if previous:
         previous_manifest = json.loads((previous / "manifest.json").read_bytes())
         if (
@@ -306,11 +302,11 @@ def stage(
         shutil.copyfile(details_path, staged / "card-details.json")
         write_json(
             staged / "price-history.json",
-            price_history(rows.values(), day, previous_prices),
+            price_history(rows.values(), history_day, previous_prices),
         )
         write_json(
             staged / "rank-history.json",
-            rank_history(board, roles, previous_ranks, day, tmp),
+            rank_history(board, roles, previous_ranks, history_day, tmp),
         )
         if comparison_output:
             write_json(tmp / "comparison.json", prices)

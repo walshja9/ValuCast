@@ -25,3 +25,11 @@ def test_activation_refuses_an_unverified_or_stale_release(tmp_path):
         selected_manifest(control, tmp_path, legacy_hash="ef" * 32)
     with pytest.raises(ValueError, match="file"):
         selected_manifest(control, tmp_path, legacy_hash="ab" * 32)
+    manifest["release_date"] = "2026-12-07"
+    (tmp_path / "manifest.json").write_text(json.dumps(manifest))
+    with pytest.raises(ValueError, match="file"):
+        selected_manifest(control, tmp_path, legacy_hash="ab" * 32)
+    manifest["release_date"] = "2026-12-06"
+    (tmp_path / "manifest.json").write_text(json.dumps(manifest))
+    with pytest.raises(ValueError, match="snapshot"):
+        selected_manifest(control, tmp_path, legacy_hash="ab" * 32)

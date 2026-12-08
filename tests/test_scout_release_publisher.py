@@ -5,6 +5,20 @@ import pytest
 from scripts import build_scout_release as release
 
 
+def test_before_refresh_opening_and_same_day_refresh_share_one_history_day():
+    launch = "2027-01-01"
+    assert release.edition_history_day(launch, "2026-12-31", opening=True) == launch
+    assert release.edition_history_day(launch, launch, opening=True) == launch
+    assert release.edition_history_day(launch, launch, opening=False) == launch
+    assert release.edition_history_day(launch, "2027-01-02", opening=False) == "2027-01-02"
+    for stale in ("2026-12-30", "2026-11-01"):
+        for opening in (True, False):
+            with pytest.raises(ValueError, match="snapshot"):
+                release.edition_history_day(launch, stale, opening=opening)
+    with pytest.raises(ValueError, match="snapshot"):
+        release.edition_history_day(launch, "2027-01-02", opening=True)
+
+
 def example_rows():
     def role(identity, player_type, amount):
         return {

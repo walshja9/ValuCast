@@ -10,6 +10,16 @@ from datetime import date
 CLEAN_METHOD = "clean_2026_season_end"
 
 
+def edition_history_day(launch_day: str, snapshot_day: str, *, opening: bool) -> str:
+    """Date public observations on launch or the later refresh that supplied them."""
+    launch = date.fromisoformat(launch_day)
+    snapshot = date.fromisoformat(snapshot_day)
+    lag = (launch - snapshot).days
+    if lag > 1 or (opening and lag < 0):
+        raise ValueError("Scout launch requires its current or previous day's snapshot")
+    return max(launch, snapshot).isoformat()
+
+
 def valid_archive_date(value) -> bool:
     try:
         return isinstance(value, str) and date.fromisoformat(value).isoformat() == value

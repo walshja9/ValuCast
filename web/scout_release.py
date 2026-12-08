@@ -1,11 +1,11 @@
 """Select the reviewed Scout edition at application startup."""
 import hashlib
 import json
-from datetime import date
 from pathlib import Path
 
 from flask import current_app, make_response, request, url_for
 
+from prospects.scout_history import edition_history_day
 from web.private_scout_store import load_pair
 from web.rank_history_store import RankHistoryStore
 from web.scout_rehearsal_views import blueprint, scout_history_date
@@ -37,8 +37,7 @@ def selected_manifest(selector, directory, *, legacy_path=None, legacy_hash=None
     manifest = json.loads((directory / "manifest.json").read_bytes())
     if manifest["legacy_sha256"] != (legacy_hash or sha256(legacy_path)):
         raise ValueError("Scout release used a different legacy snapshot")
-    if date.fromisoformat(manifest["launch_date"]) > date.fromisoformat(manifest["release_date"]):
-        raise ValueError("Scout release predates its launch")
+    edition_history_day(manifest["launch_date"], manifest["release_date"], opening=False)
     hashes = manifest["files"]
     if set(hashes) != FILES:
         raise ValueError("Incomplete Scout release files")
