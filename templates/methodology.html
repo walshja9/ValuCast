@@ -71,14 +71,17 @@
             {% if scout_pricing_date %}
             <dd>{{ rank_defs.vc_scout }} The Prospects board opens in VC Scout rank order. Each grade is the average
             of his chances of reaching the majors, having a full-time season and having an impact season
-            within six MLB seasons. The rank orders the grades from highest to lowest.
-            “Graded on” lists the stints counted. In his draft year, a first-round or prospect promotion incentive
-            pick is graded on his draft pick, age and school type.</dd>
+            within the next six calendar seasons ({{ scout_forecast_window|join('–') }} on the current cards).
+            The rank orders the grades from highest to lowest. “Graded on” shows which records counted.
+            A first-round pick, including a Prospect Promotion Incentive pick, is graded on draft pick, age
+            and school type in his draft year, even if he has already played at Single-A or above.</dd>
             <dt id="draft-estimate">Drafted, not yet graded</dt>
-            <dd>A signed pick who has yet to play at Single-A or above or receive a draft-year grade. Signed first-round
-            and prospect promotion incentive picks can receive a grade before their first Single-A game in their draft
-            year. Other signed picks stay unranked until they reach Single-A. After the draft year, the listing
-            continues while the player is younger than 26 on July 1.</dd>
+            <dd>A signed pick who has yet to reach Single-A and has no draft-year grade. During their draft year,
+            signed first-round picks (including Prospect Promotion Incentive picks) with a known age and school type
+            can receive a grade before reaching Single-A. Their pro stats first count toward a grade the following
+            season if they qualify.
+            Other signed picks stay unranked until they reach Single-A. After the draft year, the listing continues
+            while the player is younger than 26 on July 1.</dd>
             <dt id="fantasy-pricing-rank">Fantasy pricing rank</dt>
             <dd>The rank a carried price comes from, on our previous prospect list. His fantasy prospect rank can
             differ, because it places him among all prospects at today's prices.</dd>
@@ -243,16 +246,32 @@
         counts as 3 milestones, a full-time season without impact counts as 2, reaching only the first milestone counts
         as 1, and falling short of it counts as 0. Zero includes players who never make MLB and those who play there but
         never reach 300 plate appearances as a hitter or 50 innings as a pitcher in any one of the six seasons.</p>
-        <p><strong>Example.</strong> If the four chances are exactly 46%, 37%, 10% and 7%, the expected count is
+        <p><strong>Example.</strong> If the four chances are exactly 46%, 37%, 10% and 7%, his expected number of milestones is
         (0.46 × 3) + (0.37 × 2) + (0.10 × 1) + (0.07 × 0) = 2.22 milestones.
-        2.22 out of 3 gives a grade of 74/100. We use the unrounded chances before rounding the percentages shown on the card.</p>
-        <p><strong>Statistically, he profiles like.</strong> A Scout card can name three past prospects whose stat line in one season was
-        closest to his: same role, same level and within a year of his age. For a player already in the majors, Triple-A and
-        major-league seasons both count as his level. His side uses his most recent season with at least 150 plate
-        appearances or batters faced at Single-A or above. The comparisons come from the 2012-2019 seasons and are rebuilt
+        2.22 out of 3 gives a grade of 74/100, the same as averaging the three milestone chances. The grade uses the
+        unrounded chances. The card shows whole percentages that add up to 100. Calculating from those rounded
+        percentages can give a slightly different grade.</p>
+        <p><strong>Why these numbers.</strong> The milestone cutoffs, the 10% impact margin, the six-season
+        window and the equal weight on the three milestones are plain definitions we chose, not numbers fitted
+        to the data, and we wrote them down before this model was tested. Reaching the majors is 300 plate
+        appearances or 50 innings in a season: a real MLB job rather than a short call-up, about half a full
+        year for a hitter or a solid season of bullpen work. A full-time season is 450 plate appearances or
+        120 innings: an everyday player's or rotation starter's year, even after several weeks lost to injury
+        or rest. An impact season is a full-time season at least 10% better than the MLB average of that same
+        season, so it adjusts for high-scoring and low-scoring years; a fixed line such as an .800 OPS would
+        not.</p>
+        <p>Six seasons ({{ scout_forecast_window|join('–') }} on the current cards) leaves room for a slow developer: a 19-year-old in Single-A
+        who becomes an everyday player at 24 still counts, where a four-season window would miss that season.
+        The cost is that fewer past classes have a finished window.</p>
+        <p><strong>Statistically, he profiles like.</strong> A Scout card can name up to three past prospects whose stat line in one season was
+        closest to his: same role (hitter or pitcher), same main level (where he played most that season) and within
+        a year of his age. If his main level is the majors, Triple-A and major-league seasons both count.
+        His side uses his most recent season with at least 150 plate appearances or batters faced at Single-A or above.
+        The comparisons come from the 2012–2019 seasons and are rebuilt
         once per grading season, not nightly. Next to each name is that player's best MLB season in the six seasons after
-        the one compared, using the same four outcomes and thresholds as the card; for the shortened 2020 season the workload
-        thresholds are scaled to its 60 games. That is what happened to him, not a forecast for this prospect, and the
+        the one compared, using the same four outcomes and thresholds as the card; for the shortened 60-game 2020 season
+        the plate-appearance and innings cutoffs are scaled down in proportion. That is what happened to that player,
+        not a forecast for this prospect, and the
         comparisons play no part in the grade or the four percentages. A card with no qualifying season, or no close match,
         shows no names.</p>
         <p><strong>What it counts.</strong> Every stint from Single-A up over the last three seasons, including MLB time before
@@ -261,15 +280,25 @@
         Recent seasons count most. Age for level, draft pick, draft age and school type are also weighed.</p>
         <p><strong>What it leaves out.</strong> Outside rankings, scouting grades, market prices and injury discounts.
         Injury status shows on the card as dated information only.</p>
-        <p><strong>How it was checked.</strong> The method was set in writing before testing. It was fitted only on
-        seasons whose outcomes were already known at each date and scored on 2012–2019 prospects against a forecast
-        from draft pick, age and school type alone. It beat that forecast for hitters and pitchers. A separate
-        check on 2022 pitchers, held back from the main test, also passed.</p>
+        <p><strong>How it was checked.</strong> The method was set in writing before testing. It was fitted only
+        on seasons whose outcomes were already known at each date and scored on 2012–2019 prospects against a
+        forecast from draft pick, age and school type alone. The main test followed players through 2025. The
+        2019 class was the newest with a finished six-season window. There was no minor-league season in 2020,
+        and the six seasons after 2021 were not over when the test was run in December 2026. The model beat the
+        draft-only forecast for hitters and pitchers. A separate check on 2022 pitchers, held back from the main
+        test and judged on the four seasons played since (2023–2026), also passed. One rule came after the main
+        test: in their draft year, first-round picks are graded from draft pick, age and school type. A separate
+        test on 2012–2019 first-round picks who were in the model’s class found that forecast more accurate than
+        the model in their draft year. Extending it to signed picks who have not yet played at Single-A, and to
+        Prospect Promotion Incentive picks, is our judgment, not a tested result.</p>
         <p>Among prospects our model could grade, we compared it with FanGraphs' 2013–2020 preseason prospect lists. When the two disagreed about which of two hitters, or two pitchers, would produce more 5×5 value over the next six seasons, our model picked the better one about as often as FanGraphs did.</p>
-        <p><strong>Who is ranked.</strong> Players younger than 26 on July 1 with a stint from Single-A through Triple-A
-        this season. In their draft year, signed first-round and prospect promotion incentive picks can also receive a
-        grade from pick, age and school type before reaching Single-A. Other signed picks who have yet to reach Single-A
-        are listed without a rank. Prospects who missed the season are also listed without a rank, with any dated roster
+        <p><strong>Who is ranked.</strong> The model grades prospects younger than 26 on July 1 who have a stint
+        from Single-A through Triple-A in their primary role this season and have yet to become established in MLB.
+        A qualifying first-round pick, including a Prospect Promotion Incentive pick, gets his draft-year grade from
+        his draft pick, age and school type even after he reaches Single-A. During that draft year, a signed
+        first-rounder who has yet to reach Single-A also receives that grade if his age and school type are known.
+        Other signed picks who have yet
+        to reach Single-A are listed without a rank. Prospects who missed the season are also listed without a rank, with any dated roster
         move on their card.</p>
         <details>
             <summary>Category Fit</summary>
@@ -320,11 +349,20 @@
             Starters and relievers are compared separately. A mixed historical season or
             unclear current role is excluded. The measured distance describes statistical similarity.
             ValuCast does not convert that distance into a match percentage.</p>
+            {% if scout_pricing_date %}
+            <p><strong>Survivorship bias.</strong> Every share-card match already earned a qualifying MLB season.
+            A prospect who never got that opportunity cannot appear in these comparisons, so those counts cannot tell
+            you his odds of reaching MLB. The VC Scout card's “Statistically, he profiles like” list is separate:
+            it uses different outcomes and cutoffs and does include players who never stuck. The share-card comparisons
+            omit defense and speed, require a high-confidence translation with enough playing time, and carry no weight
+            in the player's VC Scout grade or rank.</p>
+            {% else %}
             <p><strong>Survivorship bias.</strong> Every match already earned a qualifying MLB
             season. A prospect who never got that opportunity cannot appear in the comparison,
             so those counts cannot tell you his odds of reaching MLB. The comparisons omit defense
             and speed, require a high-confidence translation with enough playing time, and carry
             no weight in the player's score.</p>
+            {% endif %}
         </details>
     </section>
 
@@ -584,10 +622,15 @@
         <details>
         <summary>Dated changes to the current boards and player cards</summary>
         <ul>
+            {% if scout_pricing_date %}
+            <li><strong>{{ scout_pricing_date }} &mdash; VC Scout grade and rank.</strong> Prospect cards show a
+            VC Scout grade and four outcome percentages when a forecast is available, and up to three historical
+            comparisons when there is a match. The Prospects board opens in VC Scout rank order.</li>
+            {% endif %}
             {% for change in methodology_changelog if change.title.rstrip('.') not in ('Ahead-of-the-Curve scorecard v2', 'Methodology honesty polish') %}
             <li><strong>{{ editorial_date(change.date) }} &mdash; {{ change.title }}.</strong> {{ change.detail }}</li>
             {% else %}
-            <li>No board or card changes are listed.</li>
+            {% if not scout_pricing_date %}<li>No board or card changes are listed.</li>{% endif %}
             {% endfor %}
         </ul>
         </details>

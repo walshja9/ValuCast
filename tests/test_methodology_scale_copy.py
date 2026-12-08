@@ -11,7 +11,7 @@ from mlb.value_table import cached_value_table, score
 TEMPLATES = Path(__file__).resolve().parents[1] / "templates"
 
 
-def render_article(target=2027, published=2026, scout_pricing_date=None):
+def render_article(target=2027, published=2026, scout_pricing_date=None, scout_forecast_window=(2027, 2032)):
     # Render just the article, without opening any board, market data or outcome files.
     env = Environment(loader=ChoiceLoader([
         DictLoader({"base.html": "{% block content %}{% endblock %}"}),
@@ -19,6 +19,7 @@ def render_article(target=2027, published=2026, scout_pricing_date=None):
     ]))
     return env.get_template("methodology.html").render(
         preseason=True, hp_paused=target != published, target_season=target, scout_pricing_date=scout_pricing_date,
+        scout_forecast_window=scout_forecast_window,
         hp_season_context={"target_season": target, "in_house_season": published},
         worked={"ex": [(3, 90), (4, 100), (5, 110)], "weights": [3, 2, 1]},
         methodology_changelog=[
@@ -46,6 +47,15 @@ def test_public_scout_methodology_uses_its_recorded_launch_date_and_keeps_the_fu
     assert "prospect share cards" in shape_disclosure.summary.get_text(strip=True)
     assert shape_disclosure.find_parent(id="prospect-rank") is None
     assert "The share card also shows separate matches" in shape_disclosure.get_text(" ", strip=True)
+    bias = shape_disclosure.find("strong", string="Survivorship bias.").find_parent("p")
+    assert " ".join(bias.stripped_strings).split() == (
+        "Survivorship bias. Every share-card match already earned a qualifying MLB season. "
+        "A prospect who never got that opportunity cannot appear in these comparisons, so those counts cannot tell "
+        "you his odds of reaching MLB. The VC Scout card's “Statistically, he profiles like” list is separate: "
+        "it uses different outcomes and cutoffs and does include players who never stuck. The share-card comparisons "
+        "omit defense and speed, require a high-confidence translation with enough playing time, and carry no weight "
+        "in the player's VC Scout grade or rank."
+    ).split()
     exact = "Among prospects our model could grade, we compared it with FanGraphs' 2013–2020 preseason prospect lists. When the two disagreed about which of two hitters, or two pitchers, would produce more 5×5 value over the next six seasons, our model picked the better one about as often as FanGraphs did."
     assert clean.get_text(" ", strip=True).count(exact) == 1
     forecast = " ".join(clean.select_one("#prospect-rank").stripped_strings)
@@ -76,24 +86,59 @@ def test_grade_uses_all_four_outcomes_and_the_unrounded_chances(page):
         "as a hitter or 50 innings as a pitcher in any one of the six seasons."
     ) in paragraphs[1]
     assert "exactly 46%, 37%, 10% and 7%" in paragraphs[2]
+    assert "his expected number of milestones is" in paragraphs[2]
     assert "(0.46 × 3) + (0.37 × 2) + (0.10 × 1) + (0.07 × 0) = 2.22 milestones" in paragraphs[2]
-    assert "2.22 out of 3 gives a grade of 74/100." in paragraphs[2]
-    assert "unrounded chances before rounding the percentages shown on the card" in paragraphs[2]
+    assert (
+        "2.22 out of 3 gives a grade of 74/100, the same as averaging the three milestone chances. "
+        "The grade uses the unrounded chances. The card shows whole percentages that add up to 100. "
+        "Calculating from those rounded percentages can give a slightly different grade."
+    ) in paragraphs[2]
     assert "74/100" not in page
+    assert paragraphs[3] == (
+        "Why these numbers. The milestone cutoffs, the 10% impact margin, the six-season window and the "
+        "equal weight on the three milestones are plain definitions we chose, not numbers fitted to the data, "
+        "and we wrote them down before this model was tested. Reaching the majors is 300 plate appearances "
+        "or 50 innings in a season: a real MLB job rather than a short call-up, about half a full year for "
+        "a hitter or a solid season of bullpen work. A full-time season is 450 plate appearances or 120 "
+        "innings: an everyday player's or rotation starter's year, even after several weeks lost to injury "
+        "or rest. An impact season is a full-time season at least 10% better than the MLB average of that "
+        "same season, so it adjusts for high-scoring and low-scoring years; a fixed line such as an .800 "
+        "OPS would not."
+    )
+    assert paragraphs[4] == (
+        "Six seasons (2027–2032 on the current cards) leaves room for a slow developer: a 19-year-old in "
+        "Single-A who becomes an everyday player at 24 still counts, where a four-season window would miss "
+        "that season. The cost is that fewer past classes have a finished window."
+    )
+    assert (
+        "How it was checked. The method was set in writing before testing. It was fitted only on seasons "
+        "whose outcomes were already known at each date and scored on 2012–2019 prospects against a forecast "
+        "from draft pick, age and school type alone. The main test followed players through 2025. The 2019 "
+        "class was the newest with a finished six-season window. There was no minor-league season in 2020, "
+        "and the six seasons after 2021 were not over when the test was run in December 2026. The model beat "
+        "the draft-only forecast for hitters and pitchers. A separate check on 2022 pitchers, held back from "
+        "the main test and judged on the four seasons played since (2023–2026), also passed. One rule came "
+        "after the main test: in their draft year, first-round picks are graded from draft pick, age and "
+        "school type. A separate test on 2012–2019 first-round picks who were in the model’s class found "
+        "that forecast more accurate than the model in their draft year. Extending it to signed picks who "
+        "have not yet played at Single-A, and to Prospect Promotion Incentive picks, is our judgment, not a "
+        "tested result."
+    ) in paragraphs
 
 
 def test_scout_comparisons_explain_the_season_pool_and_outcomes_only_when_served(page):
     from bs4 import BeautifulSoup
     clean = BeautifulSoup(render_article(scout_pricing_date="December 9, 2026"), "html.parser")
     expected = (
-        "Statistically, he profiles like. A Scout card can name three past prospects whose stat line in one season was "
-        "closest to his: same role, same level and within a year of his age. For a player already in the majors, "
-        "Triple-A and major-league seasons both count as his level. His side uses his most recent season with at "
-        "least 150 plate appearances or batters faced at Single-A or above. The comparisons come from the 2012-2019 "
+        "Statistically, he profiles like. A Scout card can name up to three past prospects whose stat line in one season was "
+        "closest to his: same role (hitter or pitcher), same main level (where he played most that season) and within "
+        "a year of his age. If his main level is the majors, Triple-A and major-league seasons both count. "
+        "His side uses his most recent season with at least 150 plate appearances or batters faced at Single-A or above. "
+        "The comparisons come from the 2012–2019 "
         "seasons and are rebuilt once per grading season, not nightly. Next to each name is that player's best MLB "
         "season in the six seasons after the one compared, using the same four outcomes and thresholds as the card; "
-        "for the shortened 2020 season the workload thresholds are scaled to its 60 games. That is what happened to "
-        "him, not a forecast for this prospect, and the comparisons play no part in the grade or the four percentages. "
+        "for the shortened 60-game 2020 season the plate-appearance and innings cutoffs are scaled down in proportion. "
+        "That is what happened to that player, not a forecast for this prospect, and the comparisons play no part in the grade or the four percentages. "
         "A card with no qualifying season, or no close match, shows no names."
     )
     paragraphs = [" ".join(p.get_text(" ", strip=True).split()) for p in clean.select("#prospect-rank p")]
@@ -156,3 +201,32 @@ def test_discipline_rates_name_their_denominators(page):
 def test_changelog_shows_current_board_changes_without_retired_features(page):
     assert "Visible change." in page
     assert "Retired feature." not in page
+
+
+def test_forecast_years_use_the_board_and_changelog_uses_the_actual_launch_date(page):
+    from bs4 import BeautifulSoup
+    clean = BeautifulSoup(render_article(scout_pricing_date="January 5, 2027", scout_forecast_window=(2028, 2033)), "html.parser")
+    definition = " ".join(clean.select_one("#valucast-rank + dd").get_text(" ", strip=True).split())
+    assert "within the next six calendar seasons (2028–2033 on the current cards)" in definition
+    assert "Six seasons (2028–2033 on the current cards)" in clean.select_one("#prospect-rank").get_text(" ", strip=True)
+    log = clean.select("#methodology-changelog li")
+    assert " ".join(log[0].get_text(" ", strip=True).split()) == (
+        "January 5, 2027 — VC Scout grade and rank. Prospect cards show a VC Scout grade and four outcome "
+        "percentages when a forecast is available, and up to three historical comparisons when there is a match. "
+        "The Prospects board opens in VC Scout rank order."
+    )
+    assert "Prospect board ranked by dynasty value" in log[1].get_text()
+    assert "VC Scout grade and rank." not in page
+
+
+def test_draft_year_grading_does_not_end_with_a_single_a_appearance():
+    from bs4 import BeautifulSoup
+    clean = BeautifulSoup(render_article(scout_pricing_date="December 9, 2026"), "html.parser")
+    def words(selector):
+        return " ".join(clean.select_one(selector).get_text(" ", strip=True).split())
+    assert "even if he has already played at Single-A or above" in words("#valucast-rank + dd")
+    assert "During their draft year, signed first-round picks (including Prospect Promotion Incentive picks) with a known age and school type can receive a grade before reaching Single-A." in words("#draft-estimate + dd")
+    assert "Their pro stats first count toward a grade the following season if they qualify." in words("#draft-estimate + dd")
+    ranked = next(" ".join(p.get_text(" ", strip=True).split()) for p in clean.select("#prospect-rank p") if "Who is ranked." in p.get_text())
+    assert "A qualifying first-round pick, including a Prospect Promotion Incentive pick, gets his draft-year grade from his draft pick, age and school type even after he reaches Single-A." in ranked
+    assert "During that draft year, a signed first-rounder who has yet to reach Single-A also receives that grade if his age and school type are known." in ranked

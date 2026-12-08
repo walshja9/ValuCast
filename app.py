@@ -5757,6 +5757,7 @@ def methodology():
     except (OSError, ValueError):
         forward_gate = None
     glossary_registry = _load_artifact(GLOSSARY_PATH) or {}
+    scout_edition = app.extensions.get("public_scout")
     hp, pp = MarcelParams(), PitcherMarcelParams()
 
     # Worked example computed from the REAL params (drift-proof): an age-29 hitter
@@ -5779,6 +5780,7 @@ def methodology():
     return render_template(
         "methodology.html", methodology_page=True, scorecard=scorecard,
         scout_pricing_date=app.config.get("SCOUT_PRICING_DATE"),
+        scout_forecast_window=scout_edition.board["forecast_window"] if scout_edition is not None else None,
         sensitivity=sensitivity, forward_gate=forward_gate,
         methodology_changelog=glossary_registry.get("changelog") or [],
         hit_weights=",".join(str(w) for w in hp.season_weights),

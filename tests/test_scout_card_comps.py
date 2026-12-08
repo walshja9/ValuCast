@@ -22,7 +22,7 @@ def target(matches, *, role="hitter", season=2025):
             "comps": matches}
 
 
-BOARD = {"grading_season": 2026, "players": [{"mlbam_id": 11}, {"mlbam_id": 12}]}
+BOARD = {"grading_season": 2026, "forecast_window": [2027, 2032], "players": [{"mlbam_id": 11}, {"mlbam_id": 12}]}
 
 
 def write_asset(tmp_path, monkeypatch, mutate=lambda payload: None):
@@ -91,21 +91,26 @@ def test_wrong_edition_or_invalid_profile_refused(tmp_path, monkeypatch, mutate)
 @pytest.mark.parametrize("profile,expected", [
     (target([person(n) for n in range(1, 6)]), "Past player 3"),
     (target([person(1)], role="pitcher"), "Past player 1"),
-    (target([], season=None), "Not enough pro playing time yet to compare."),
-    (target([]), "No historical match for this profile."),
+    (target([], season=None), "Not enough playing time yet to compare. A comparison needs a season of 150 plate appearances or batters faced at Single-A or above."),
+    (target([]), "No close historical match for this profile."),
 ])
 def test_card_comp_rows_and_empty_states(profile, expected):
     app = create_app(SimpleNamespace())
     with app.test_request_context():
-        html = render_template("scout_comps.html", comps=profile, board=BOARD)
+        html = render_template("scout_comps.html", comps=profile, board=BOARD, row={"grade": 50})
     section = BeautifulSoup(html, "html.parser").select_one("section")
-    text = section.get_text(" ", strip=True)
+    text = " ".join(section.get_text(" ", strip=True).split())
     assert expected in text and "%" not in text
     assert len(section.select("li")) == min(3, len(profile["comps"]))
     assert ("2025" in text) == bool(profile["target_season"])
     assert "Past player 4" not in text
     if profile["comps"]:
-        assert "Past prospects whose stat line, at a similar age (within a year) and the same level, was closest to his. Each label is that player's best MLB season in the six years after the season shown: history, not this prospect's forecast." in text
+        assert (
+            "Past prospects in the same role (hitter or pitcher), at a similar age (within a year) "
+            "and the same main level (where he played most that season), whose stat line was closest to his. "
+            "Each label is that player's best MLB season in the six seasons after the season shown, scored with "
+            "the four outcomes above. It is history, not this prospect's forecast, and plays no part in his grade."
+        ) in text
         for outcome in section.select(".comp-outcome"):
             assert outcome.select_one('[aria-hidden="true"]').get_text(strip=True) == "→"
             assert outcome.select_one(".sr-only").get_text(strip=True) == "became"
@@ -120,7 +125,16 @@ def test_prior_comp_season_spells_out_its_level(level, phrase):
     app = create_app(SimpleNamespace())
     with app.test_request_context():
         html = render_template("scout_comps.html", comps=profile, board=BOARD)
-    assert BeautifulSoup(html, "html.parser").select_one(".comp-target").text == f"Based on his 2025 season {phrase}."
+    section = BeautifulSoup(html, "html.parser").select_one("#scout-comps")
+    assert section.select_one(".comp-target").text == f"Based on his 2025 season {phrase}."
+    text = " ".join(section.get_text(" ", strip=True).split())
+    assert ("main level was Triple-A or MLB" in text) == (level == "MLB")
+    if level == "MLB":
+        assert (
+            "His main level (where he played most that season) was MLB. These are past prospects in the same "
+            "role (hitter or pitcher), at a similar age (within a year), whose main level was Triple-A or MLB "
+            "and whose stat line was closest to his."
+        ) in text
 
 
 def test_registered_native_card_uses_verified_local_comps_for_ranked_and_unranked(tmp_path, monkeypatch):
@@ -156,6 +170,14 @@ def test_registered_native_card_uses_verified_local_comps_for_ranked_and_unranke
     section = BeautifulSoup(response.data, "html.parser").select_one("#scout-comps")
     assert section["data-target-season"] == "2025"
     assert [el.text for el in section.select(".comp-name")] == ["Past player 1", "Past player 2", "Past player 3"]
-    assert "Not enough pro playing time yet to compare." in app.test_client().get("/scout/players/12").text
+    assert (
+        "Each label is that player's best MLB season in the six seasons after the season shown, scored with "
+        "the same four Scout outcomes. It is history and plays no part in Scout grading."
+    ) in " ".join(section.get_text(" ", strip=True).split())
+    draft = BeautifulSoup(app.test_client().get("/scout/players/12").data, "html.parser")
+    assert draft.select_one(".comp-empty").text == (
+        "No playing-record comparison is made for a draft-pick grade. A comparison needs a season of "
+        "150 plate appearances or batters faced at Single-A or above."
+    )
     with pytest.raises(FileNotFoundError):
         scout_release.register(Flask(__name__), manifest, release_dir)

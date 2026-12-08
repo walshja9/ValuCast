@@ -16,11 +16,26 @@
         </li>
       {% endfor %}
     </ol>
-    <p class="fine">Past prospects whose stat line, at a similar age (within a year) and the same level, was closest to his. Each label is that player's best MLB season in the six years after the season shown: history, not this prospect's forecast.</p>
+    <p class="fine">
+      {% if comps.target_level == 'MLB' %}
+        His main level (where he played most that season) was MLB. These are past prospects in the same
+        role (hitter or pitcher), at a similar age (within a year), whose main level was Triple-A or MLB
+        and whose stat line was closest to his.
+      {% else %}
+        Past prospects in the same role (hitter or pitcher), at a similar age (within a year) and the
+        same main level (where he played most that season), whose stat line was closest to his.
+      {% endif %}
+      Each label is that player's best MLB season in the six seasons after the season shown, scored with
+      {% if row is defined and row.grade is not none %}
+        the four outcomes above. It is history, not this prospect's forecast, and plays no part in his grade.
+      {% else %}
+        the same four Scout outcomes. It is history and plays no part in Scout grading.
+      {% endif %}
+    </p>
   {% elif comps.status == "no_match" %}
-    <p class="comp-empty">No historical match for this profile.</p>
+    <p class="comp-empty">No close historical match for this profile.</p>
   {% else %}
-    <p class="comp-empty">Not enough pro playing time yet to compare.</p>
+    <p class="comp-empty">{% if row is defined and row.forecast_source == 'pick, age and school type' %}No playing-record comparison is made for a draft-pick grade.{% else %}Not enough playing time yet to compare.{% endif %} A comparison needs a season of 150 plate appearances or batters faced at Single-A or above.</p>
   {% endif %}
 </section>
 {% endif %}
