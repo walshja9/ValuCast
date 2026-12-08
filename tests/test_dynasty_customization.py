@@ -590,6 +590,7 @@ class TestProspectExportParity(unittest.TestCase):
             for i, name in enumerate(("Alpha", "Beta", "Gamma"), 1)
         ]
         patches = {
+            "SCOUT_MANIFEST": None,  # This fixture supplies legacy snapshot rows and tests the legacy CSV contract.
             "dd_store": _PresetValueStore(rows),
             "_DYNASTY_METADATA_CACHE": {},
             "_UNIVERSAL_PROSPECT_AVAILABLE": True,
