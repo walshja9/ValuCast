@@ -14,7 +14,7 @@
         <div class="league-knobs">
             {% for key, label in [('teams', 'Teams'), ('budget', 'Budget ($)'), ('roster', 'Roster slots'), ('pslots', 'Prospect slots')] %}
             <label class="knob"><span>{{ label }}</span>
-                <input name="{{ key }}" type="number" value="{{ league_settings[key] }}" min="{{ league_bounds[key][0] }}" max="{{ league_bounds[key][1] }}" step="1" required>
+                <input name="{{ key }}" type="number" value="{{ league_settings[key] }}" min="{{ league_bounds[key][0] }}"{% if league_bounds[key][1] is not none %} max="{{ league_bounds[key][1] }}"{% endif %} step="1" required>
             </label>
             {% endfor %}
         </div>

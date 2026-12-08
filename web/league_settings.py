@@ -20,7 +20,7 @@ _BOUNDS = {
     "teams": (4, 30),
     "budget": (100, 1000),
     "roster": (10, 50),
-    "pslots": (0, 20),
+    "pslots": (0, None),  # no max: prospect slots only place the board divider
 }
 
 # Keep these separate: _BOUNDS also drives dynasty URLs and form controls.
@@ -79,7 +79,7 @@ def _clamp_int(raw, field: str, default: int) -> int:
     except (TypeError, ValueError):
         return default
     lo, hi = _BOUNDS[field] if field in _BOUNDS else _REDRAFT_BOUNDS[field]
-    return max(lo, min(hi, value))
+    return max(lo, value if hi is None else min(hi, value))
 
 
 def parse_league_settings(args) -> LeagueSettings:

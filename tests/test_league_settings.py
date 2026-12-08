@@ -27,7 +27,8 @@ class TestParseLeagueSettings(unittest.TestCase):
         self.assertEqual(s.teams, 30)    # max 30
         self.assertEqual(s.budget, 100)  # min 100
         self.assertEqual(s.roster, 10)   # min 10
-        self.assertEqual(s.pslots, 20)   # max 20
+        self.assertEqual(s.pslots, 999)  # no max
+        self.assertEqual(parse_league_settings(FakeArgs(pslots="-3")).pslots, 0)  # min 0
 
     def test_team_bounds(self):
         for raw, expected in (("30", 30), ("31", 30), ("3", 4)):

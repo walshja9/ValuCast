@@ -880,6 +880,13 @@ class TestLeagueImportRoute(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn(b'name="teams" value="30" min="4" max="30"', response.data)
 
+    def test_prospect_slots_have_no_upper_limit(self):
+        with patch("app.import_league", return_value=({"pslots": 30}, "Imported.")):
+            response = self.client.get("/league-import?teams=15")
+        self.assertIn(b'name="pslots" value="30" min="0" step="1"', response.data)
+        page = self.client.get("/?mode=dd_dynasty&teams=15&pslots=30").data
+        self.assertIn(b'name="pslots" type="number" value="30" min="0" step="1" required', page)
+
     def test_import_failure_keeps_knobs_and_notices(self):
         from web.league_import import ImportError_
         with patch("app.import_league", side_effect=ImportError_("This league is private — enter settings manually.")):
