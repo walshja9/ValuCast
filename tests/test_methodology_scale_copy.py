@@ -54,14 +54,32 @@ def test_public_scout_methodology_uses_its_recorded_launch_date_and_keeps_the_fu
     assert grade_paragraph.endswith(
         "Starting and relief innings both count toward the workload thresholds. "
         'The innings bars are set by starters, so a pitcher who becomes a closer or setup man usually tops out at '
-        '"Reaches the majors" here, however good he is. '
-        "Each of those three chances is the sum of its row and the rows above it."
+        '"Reaches the majors" here, however good he is.'
     )
     assert not re.search(r"\bstar\b", clean.get_text(" ", strip=True), re.I)
     assert "prespecified tolerance" not in clean.get_text()
     assert "switch-day" not in clean.get_text() and "draft-estimate" in page
     assert "first 75 picks" not in clean.select_one("#draft-estimate + dd").get_text().lower()
     assert "fantasy-pricing-rank" not in page and exact not in page
+
+
+def test_grade_uses_all_four_outcomes_and_the_unrounded_chances(page):
+    from bs4 import BeautifulSoup
+    clean = BeautifulSoup(render_article(scout_pricing_date="December 9, 2026"), "html.parser")
+    paragraphs = [" ".join(p.get_text(" ", strip=True).split()) for p in clean.select("#prospect-rank > p")]
+    assert (
+        "From top to bottom, an impact season counts as 3 milestones, a full-time season without impact counts as 2, "
+        "reaching only the first milestone counts as 1, and falling short of it counts as 0."
+    ) in paragraphs[1]
+    assert (
+        "Zero includes players who never make MLB and those who play there but never reach 300 plate appearances "
+        "as a hitter or 50 innings as a pitcher in any one of the six seasons."
+    ) in paragraphs[1]
+    assert "exactly 46%, 37%, 10% and 7%" in paragraphs[2]
+    assert "(0.46 × 3) + (0.37 × 2) + (0.10 × 1) + (0.07 × 0) = 2.22 milestones" in paragraphs[2]
+    assert "2.22 out of 3 gives a grade of 74/100." in paragraphs[2]
+    assert "unrounded chances before rounding the percentages shown on the card" in paragraphs[2]
+    assert "74/100" not in page
 
 
 def test_scout_comparisons_explain_the_season_pool_and_outcomes_only_when_served(page):

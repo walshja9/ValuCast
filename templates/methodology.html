@@ -233,13 +233,19 @@
     <section id="prospect-rank">
         <h2>How VC Scout grades prospects</h2>
         {% if scout_pricing_date %}
-        <p>The VC Scout grade, out of 100, averages a prospect's chances of three MLB outcomes within six seasons:
+        <p>The VC Scout grade, out of 100, averages a prospect's chances of three MLB milestones within six seasons:
         reaching the majors (a season of 300 plate appearances or 50 innings), a full-time season (450 plate appearances,
         or 120 innings for a pitcher), and an impact season (that workload with an OPS at least 10% above the MLB average
-        that season, or an ERA at least 10% below it). Cards show the same chances as four outcomes that add up to 100%:
-        his best season in those six years. Starting and relief innings both count toward the workload thresholds.
+        that season, or an ERA at least 10% below it). Starting and relief innings both count toward the workload thresholds.
         The innings bars are set by starters, so a pitcher who becomes a closer or setup man usually tops out at
-        "Reaches the majors" here, however good he is. Each of those three chances is the sum of its row and the rows above it.</p>
+        "Reaches the majors" here, however good he is.</p>
+        <p>The card breaks those chances into four outcomes that add up to 100%. From top to bottom, an impact season
+        counts as 3 milestones, a full-time season without impact counts as 2, reaching only the first milestone counts
+        as 1, and falling short of it counts as 0. Zero includes players who never make MLB and those who play there but
+        never reach 300 plate appearances as a hitter or 50 innings as a pitcher in any one of the six seasons.</p>
+        <p><strong>Example.</strong> If the four chances are exactly 46%, 37%, 10% and 7%, the expected count is
+        (0.46 × 3) + (0.37 × 2) + (0.10 × 1) + (0.07 × 0) = 2.22 milestones.
+        2.22 out of 3 gives a grade of 74/100. We use the unrounded chances before rounding the percentages shown on the card.</p>
         <p><strong>Statistically, he profiles like.</strong> A Scout card can name three past prospects whose stat line in one season was
         closest to his: same role, same level and within a year of his age. For a player already in the majors, Triple-A and
         major-league seasons both count as his level. His side uses his most recent season with at least 150 plate
