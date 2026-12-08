@@ -5684,13 +5684,8 @@ def league_import():
     url = (request.args.get("league_url") or "").strip()
     try:
         partial, notice = import_league(url)
-        merged = {
-            "teams": partial.get("teams", current.teams),
-            "budget": partial.get("budget", current.budget),
-            "roster": partial.get("roster", current.roster),
-            "pslots": partial.get("pslots", current.pslots),
-        }
-        settings = parse_league_settings(merged)  # clamp imported values too
+        # An imported budget can make the roster submitted with the form affordable.
+        settings = parse_league_settings({**request.args.to_dict(), **partial})
         refresh = True
     except ImportError_ as exc:
         settings, notice, refresh = current, str(exc), False
@@ -7789,6 +7784,8 @@ def _trade_league_context(args, trade_rows):
             ("preset", preset or ""),
             ("window", window),
         ]
+        if args.get("budget") is not None:
+            params.append(("budget", str(settings.budget)))
     context = {
         "enabled": enabled,
         "teams": settings.teams,

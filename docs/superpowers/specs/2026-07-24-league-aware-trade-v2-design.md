@@ -48,8 +48,8 @@ Add a compact manual setup form to `/trade` with these query parameters:
 |---|---|---|
 | `league` | `1` enables V2 | absent |
 | `teams` | integer, clamped to 4–30 | 12 |
-| `roster` | integer, clamped to 10–50 | 26 |
-| `pslots` | integer, clamped to 0–20 | 5 |
+| `roster` | integer, 10 up to the team's auction budget ($1 per spot) | 26 |
+| `pslots` | integer, 0 or more | 5 |
 | `preset` | existing `DYNASTY_VALUE_PRESETS` key or blank | blank |
 | `window` | `balanced`, `contend`, or `rebuild` | `balanced` |
 

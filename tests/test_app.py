@@ -2717,6 +2717,16 @@ class TestTradeAnalyzer(unittest.TestCase):
         self.assertEqual(balanced["get_pieces"], changed["get_pieces"])
         self.assertEqual(balanced["verdict"], changed["verdict"])
 
+    def test_trade_query_preserves_budget_for_deep_rosters(self):
+        with patch.object(app_module.dd_store, "get_all", return_value=[]):
+            page = app_module._build_trade_page_context(
+                {"league": "1", "budget": "260", "roster": "240"}
+            )
+            params = page["trade_query_params"]
+            self.assertEqual(params.get("budget"), "260")
+            reopened = app_module._build_trade_page_context(params)
+            self.assertEqual(reopened["league_context"]["roster"], 240)
+
     def test_trade_invalid_league_settings_fail_closed(self):
         from werkzeug.datastructures import MultiDict
         from app import _build_trade_page_context, dd_store
@@ -2735,7 +2745,7 @@ class TestTradeAnalyzer(unittest.TestCase):
         league = ctx["league_context"]
 
         self.assertEqual(league["teams"], 12)
-        self.assertEqual(league["roster"], 50)
+        self.assertEqual(league["roster"], 200)
         self.assertEqual(league["pslots"], 0)
         self.assertIsNone(league["preset"])
         self.assertFalse(league["preset_applied"])
