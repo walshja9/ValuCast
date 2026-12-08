@@ -19,43 +19,27 @@
       "kind": "current_board_shape",
       "message": "Current Board Shape has not passed.",
       "required": "pass"
-    },
-    {
-      "current": 6,
-      "kind": "forward_history",
-      "message": "Fewer than seven rank archive comparisons are available.",
-      "required": 7
     }
   ],
   "forward_archive_progress": {
-    "buy_comparison_count": 6,
+    "buy_comparison_count": 7,
     "current_supported_grade": null,
     "minimum_buy_comparisons": 7,
     "minimum_rank_comparisons": 7,
     "minimum_span_days": 14,
     "missing": [
       {
-        "current": 6,
-        "metric": "rank_comparison_count",
-        "required": 7
-      },
-      {
-        "current": 6,
-        "metric": "buy_comparison_count",
-        "required": 7
-      },
-      {
-        "current": 6,
+        "current": 7,
         "metric": "observation_span_days",
         "required": 14
       }
     ],
     "next_target_grade": "A-",
-    "observation_span_days": 6,
-    "rank_comparison_count": 6,
-    "remaining_buy_comparisons": 1,
-    "remaining_rank_comparisons": 1,
-    "remaining_span_days": 8,
+    "observation_span_days": 7,
+    "rank_comparison_count": 7,
+    "remaining_buy_comparisons": 0,
+    "remaining_rank_comparisons": 0,
+    "remaining_span_days": 7,
     "status": "collecting"
   },
   "forward_archive_thresholds": {
@@ -70,17 +54,17 @@
         "minimum_span_days": 30,
         "missing": [
           {
-            "current": 6,
+            "current": 7,
             "metric": "rank_comparison_count",
             "required": 14
           },
           {
-            "current": 6,
+            "current": 7,
             "metric": "buy_comparison_count",
             "required": 14
           },
           {
-            "current": 6,
+            "current": 7,
             "metric": "observation_span_days",
             "required": 30
           }
@@ -94,17 +78,17 @@
         "minimum_span_days": 60,
         "missing": [
           {
-            "current": 6,
+            "current": 7,
             "metric": "rank_comparison_count",
             "required": 30
           },
           {
-            "current": 6,
+            "current": 7,
             "metric": "buy_comparison_count",
             "required": 30
           },
           {
-            "current": 6,
+            "current": 7,
             "metric": "observation_span_days",
             "required": 60
           }
@@ -118,17 +102,7 @@
         "minimum_span_days": 14,
         "missing": [
           {
-            "current": 6,
-            "metric": "rank_comparison_count",
-            "required": 7
-          },
-          {
-            "current": 6,
-            "metric": "buy_comparison_count",
-            "required": 7
-          },
-          {
-            "current": 6,
+            "current": 7,
             "metric": "observation_span_days",
             "required": 14
           }
@@ -535,7 +509,7 @@
       "score": 1.84
     }
   ],
-  "generated_at": "2026-12-07T00:00:00+00:00",
+  "generated_at": "2026-12-08T00:00:00+00:00",
   "latest_buy_largest_movers": [
     {
       "availability_status": "missing",
@@ -1764,7 +1738,7 @@
   "status": "watchlist_active",
   "summary": {
     "blocking_finding_count": 0,
-    "evidence_gate_count": 4,
+    "evidence_gate_count": 3,
     "front_office_risk_count": 25,
     "latest_buy_retention_rate": 1.0,
     "latest_rank_bucket_count": 21,

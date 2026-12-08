@@ -251,10 +251,10 @@
     "forward_observation": {
       "is_realized_outcome_accuracy_evidence": false,
       "metrics": {
-        "buy_comparison_count": 6,
+        "buy_comparison_count": 7,
         "latest_rank_bucket_count": 21,
-        "observation_span_days": 6,
-        "rank_comparison_count": 6
+        "observation_span_days": 7,
+        "rank_comparison_count": 7
       },
       "recommendations": [
         "No bucket-level forward movement requires a scoring change yet; keep collecting archives."
@@ -279,7 +279,7 @@
     },
     "ordinal_bridge_walk_forward": {
       "board_gate": {
-        "activated_at": "2026-12-07T11:40:45.693285+00:00",
+        "activated_at": "2026-12-08T06:03:25.771661+00:00",
         "baseline": "historical_neighbors_25",
         "baseline_score": 0.140745,
         "cv_method": "walk_forward",
@@ -293,7 +293,7 @@
       },
       "candidate_count": 3201,
       "impact_board_gate": {
-        "activated_at": "2026-12-07T11:40:45.693285+00:00",
+        "activated_at": "2026-12-08T06:03:25.771661+00:00",
         "baseline": "historical_neighbors_25",
         "baseline_score": 0.130787,
         "cv_method": "walk_forward",
@@ -322,17 +322,17 @@
         "minimum_span_days": 30,
         "missing": [
           {
-            "current": 6,
+            "current": 7,
             "metric": "rank_comparison_count",
             "required": 14
           },
           {
-            "current": 6,
+            "current": 7,
             "metric": "buy_comparison_count",
             "required": 14
           },
           {
-            "current": 6,
+            "current": 7,
             "metric": "observation_span_days",
             "required": 30
           }
@@ -346,17 +346,17 @@
         "minimum_span_days": 60,
         "missing": [
           {
-            "current": 6,
+            "current": 7,
             "metric": "rank_comparison_count",
             "required": 30
           },
           {
-            "current": 6,
+            "current": 7,
             "metric": "buy_comparison_count",
             "required": 30
           },
           {
-            "current": 6,
+            "current": 7,
             "metric": "observation_span_days",
             "required": 60
           }
@@ -370,17 +370,7 @@
         "minimum_span_days": 14,
         "missing": [
           {
-            "current": 6,
-            "metric": "rank_comparison_count",
-            "required": 7
-          },
-          {
-            "current": 6,
-            "metric": "buy_comparison_count",
-            "required": 7
-          },
-          {
-            "current": 6,
+            "current": 7,
             "metric": "observation_span_days",
             "required": 14
           }
@@ -395,12 +385,12 @@
     "target_grade": "A-",
     "uncapped_score": 87
   },
-  "generated_at": "2026-12-07T00:00:00+00:00",
+  "generated_at": "2026-12-08T00:00:00+00:00",
   "generated_dates": {
-    "cross_role_shadow": "2026-12-07",
-    "dynasty_backtest": "2026-12-07",
-    "forward_validation": "2026-12-07",
-    "model_v07": "2026-12-07",
+    "cross_role_shadow": "2026-12-08",
+    "dynasty_backtest": "2026-12-08",
+    "forward_validation": "2026-12-08",
+    "model_v07": "2026-12-08",
     "prospect_model": null
   },
   "report_name": "ValuCast Prospect Outcome Evidence",

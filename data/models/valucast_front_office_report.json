@@ -3,7 +3,7 @@
   "failure_watchlist": {
     "blocking_finding_count": 0,
     "blocking_findings": [],
-    "evidence_gate_count": 4,
+    "evidence_gate_count": 3,
     "evidence_gates": [
       {
         "current": 0.015,
@@ -22,43 +22,27 @@
         "kind": "current_board_shape",
         "message": "Current Board Shape has not passed.",
         "required": "pass"
-      },
-      {
-        "current": 6,
-        "kind": "forward_history",
-        "message": "Fewer than seven rank archive comparisons are available.",
-        "required": 7
       }
     ],
     "forward_archive_progress": {
-      "buy_comparison_count": 6,
+      "buy_comparison_count": 7,
       "current_supported_grade": null,
       "minimum_buy_comparisons": 7,
       "minimum_rank_comparisons": 7,
       "minimum_span_days": 14,
       "missing": [
         {
-          "current": 6,
-          "metric": "rank_comparison_count",
-          "required": 7
-        },
-        {
-          "current": 6,
-          "metric": "buy_comparison_count",
-          "required": 7
-        },
-        {
-          "current": 6,
+          "current": 7,
           "metric": "observation_span_days",
           "required": 14
         }
       ],
       "next_target_grade": "A-",
-      "observation_span_days": 6,
-      "rank_comparison_count": 6,
-      "remaining_buy_comparisons": 1,
-      "remaining_rank_comparisons": 1,
-      "remaining_span_days": 8,
+      "observation_span_days": 7,
+      "rank_comparison_count": 7,
+      "remaining_buy_comparisons": 0,
+      "remaining_rank_comparisons": 0,
+      "remaining_span_days": 7,
       "status": "collecting"
     },
     "front_office_risk_count": 25,
@@ -67,9 +51,9 @@
     "status": "watchlist_active",
     "v0_7_disagreement_count": 25
   },
-  "generated_at": "2026-12-07T12:13:15.386638+00:00",
+  "generated_at": "2026-12-08T06:38:01.092928+00:00",
   "next_build_order": [
-    "Keep logging forward archives: ~8 more observation day(s) needed to reach A- forward support.",
+    "Keep logging forward archives: ~7 more observation day(s) needed to reach A- forward support.",
     "Run the Prospect Model v0.7-vs-v0.6 bucket comparison and publish the by-bucket verdict.",
     "Promote the ordinal bridge only after it beats the historical-neighbor baseline out of sample.",
     "Keep uncertainty-band explanations visible on every prospect detail surface.",
@@ -86,7 +70,7 @@
     },
     "pipeline_observability": {
       "date_mismatch_count": 0,
-      "expected_date": "2026-12-07",
+      "expected_date": "2026-12-08",
       "missing_or_unreadable_count": 0,
       "ready_for_daily_publication": true,
       "status": "candidate_ready",
@@ -177,8 +161,8 @@
     },
     {
       "evidence": {
-        "buy_comparison_count": 6,
-        "buy_comparisons_needed": 1,
+        "buy_comparison_count": 7,
+        "buy_comparisons_needed": 0,
         "buys_monitor_status": "collecting",
         "cap_reasons": [
           "Forward observations are not review-ready yet."
@@ -202,12 +186,6 @@
             "kind": "current_board_shape",
             "message": "Current Board Shape has not passed.",
             "required": "pass"
-          },
-          {
-            "current": 6,
-            "kind": "forward_history",
-            "message": "Fewer than seven rank archive comparisons are available.",
-            "required": 7
           }
         ],
         "forward_next_target_grade": "A-",
@@ -220,17 +198,17 @@
             "minimum_span_days": 30,
             "missing": [
               {
-                "current": 6,
+                "current": 7,
                 "metric": "rank_comparison_count",
                 "required": 14
               },
               {
-                "current": 6,
+                "current": 7,
                 "metric": "buy_comparison_count",
                 "required": 14
               },
               {
-                "current": 6,
+                "current": 7,
                 "metric": "observation_span_days",
                 "required": 30
               }
@@ -244,17 +222,17 @@
             "minimum_span_days": 60,
             "missing": [
               {
-                "current": 6,
+                "current": 7,
                 "metric": "rank_comparison_count",
                 "required": 30
               },
               {
-                "current": 6,
+                "current": 7,
                 "metric": "buy_comparison_count",
                 "required": 30
               },
               {
-                "current": 6,
+                "current": 7,
                 "metric": "observation_span_days",
                 "required": 60
               }
@@ -268,17 +246,7 @@
             "minimum_span_days": 14,
             "missing": [
               {
-                "current": 6,
-                "metric": "rank_comparison_count",
-                "required": 7
-              },
-              {
-                "current": 6,
-                "metric": "buy_comparison_count",
-                "required": 7
-              },
-              {
-                "current": 6,
+                "current": 7,
                 "metric": "observation_span_days",
                 "required": 14
               }
@@ -287,9 +255,9 @@
           }
         },
         "limitations": "Strong public-model evidence with real historical outcome support; not a club-grade system because proprietary scouting, medical, player-development, and tracking data are not present.",
-        "observation_days_needed": 8,
-        "observation_span_days": 6,
-        "rank_comparisons_needed": 1,
+        "observation_days_needed": 7,
+        "observation_span_days": 7,
+        "rank_comparisons_needed": 0,
         "score_cap": 87,
         "target_grade": "A-",
         "uncapped_score": 87
