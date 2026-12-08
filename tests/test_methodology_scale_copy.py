@@ -45,11 +45,18 @@ def test_public_scout_methodology_uses_its_recorded_launch_date_and_keeps_the_fu
     shape_disclosure = clean.find("strong", string="Survivorship bias.").find_parent("details")
     assert "prospect share cards" in shape_disclosure.summary.get_text(strip=True)
     assert shape_disclosure.find_parent(id="prospect-rank") is None
+    assert "The share card also shows separate matches" in shape_disclosure.get_text(" ", strip=True)
     exact = "Among prospects our model could grade, we compared it with FanGraphs' 2013–2020 preseason prospect lists. When the two disagreed about which of two hitters, or two pitchers, would produce more 5×5 value over the next six seasons, our model picked the better one about as often as FanGraphs did."
     assert clean.get_text(" ", strip=True).count(exact) == 1
     forecast = " ".join(clean.select_one("#prospect-rank").stripped_strings)
     assert "an impact season" in forecast and "four outcomes that add up to 100%" in forecast
-    assert "Starting and relief innings both count" in forecast
+    grade_paragraph = " ".join(clean.select_one("#prospect-rank p").get_text(" ", strip=True).split())
+    assert grade_paragraph.endswith(
+        "Starting and relief innings both count toward the workload thresholds. "
+        'The innings bars are set by starters, so a pitcher who becomes a closer or setup man usually tops out at '
+        '"Reaches the majors" here, however good he is. '
+        "Each of those three chances is the sum of its row and the rows above it."
+    )
     assert not re.search(r"\bstar\b", clean.get_text(" ", strip=True), re.I)
     assert "prespecified tolerance" not in clean.get_text()
     assert "switch-day" not in clean.get_text() and "draft-estimate" in page
@@ -62,13 +69,14 @@ def test_scout_comparisons_explain_the_season_pool_and_outcomes_only_when_served
     clean = BeautifulSoup(render_article(scout_pricing_date="December 9, 2026"), "html.parser")
     expected = (
         "Statistically, he profiles like. A Scout card can name three past prospects whose stat line in one season was "
-        "closest to his: same role, same level (Triple-A or the majors for a player already in the majors), within a year "
-        "of his age. His side uses his most recent season with at least 150 plate appearances or batters faced at Single-A "
-        "or above. The comparisons come from the 2012-2019 classes and are rebuilt once per grading season, not nightly. "
-        "Next to each name is that player's best MLB season in the six seasons after the one compared, using the same four "
-        "outcomes and thresholds as the card. That is what happened to him, not a forecast for this prospect, and the "
-        "comparisons play no part in the grade or the four percentages. A card with no qualifying season, or no close "
-        "match, shows no names. For the shortened 2020 season the workload thresholds are scaled to its 60 games."
+        "closest to his: same role, same level and within a year of his age. For a player already in the majors, "
+        "Triple-A and major-league seasons both count as his level. His side uses his most recent season with at "
+        "least 150 plate appearances or batters faced at Single-A or above. The comparisons come from the 2012-2019 "
+        "seasons and are rebuilt once per grading season, not nightly. Next to each name is that player's best MLB "
+        "season in the six seasons after the one compared, using the same four outcomes and thresholds as the card; "
+        "for the shortened 2020 season the workload thresholds are scaled to its 60 games. That is what happened to "
+        "him, not a forecast for this prospect, and the comparisons play no part in the grade or the four percentages. "
+        "A card with no qualifying season, or no close match, shows no names."
     )
     paragraphs = [" ".join(p.get_text(" ", strip=True).split()) for p in clean.select("#prospect-rank p")]
     assert paragraphs.count(expected) == 1

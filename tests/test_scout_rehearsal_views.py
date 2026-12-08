@@ -78,7 +78,8 @@ def test_card_shows_one_active_price_per_role_and_unpriced_stays_blank():
     assert page.select(".odds li span")[0].text == "Impact season (450 or more PA with an OPS at least 10% above the MLB average)"
     assert "Best MLB season within six years" in page.get_text() and "31.00/100" in page.get_text()
     assert page.select_one(".odds + p").text == (
-        "The grade averages his chances of reaching the majors, a full-time season and an impact season."
+        "The grade averages three chances: at least reaching the majors (top three rows), "
+        "at least an everyday player (top two rows) and an impact season (top row)."
     )
     assert [p.text.strip() for p in page.select('[data-active-value]')] == ["222.22", "5.56"]
     assert "111.11" not in page.get_text() and "Repriced" not in page.get_text()
@@ -97,11 +98,22 @@ def test_card_shows_one_active_price_per_role_and_unpriced_stays_blank():
     assert [m["value"] for m in draft_card.select(".odds meter")] == ["13", "17", "20", "50"]
     assert not re.search(r"\bstar\b", draft_card.get_text(" ", strip=True), re.IGNORECASE)
     assert draft_card.select(".odds li span")[1].text == "Rotation starter (120 or more innings in a season), but no impact season"
+    assert draft_card.select_one(".odds + p").text == (
+        "The grade averages three chances: at least reaching the majors (top three rows), "
+        "at least a rotation starter (top two rows) and an impact season (top row)."
+    )
     assert "120 or more innings" in draft_card.select_one(".odds").get_text()
     assert "ERA at least 10% below" in draft_card.select_one(".odds").get_text()
     assert "Starting and relief innings both count" in draft_card.get_text()
     assert "pick, age and school type" in draft_card.get_text()
-    row.update(forecast_source="clean", forecast_role="hitter", counted_stints="2026 AA TEX 200 PA")
+    row.update(forecast_role=None, listed_role=None)
+    edition.prices["players"].clear()
+    assert doc().select_one(".odds + p").text == (
+        "The grade averages three chances: at least reaching the majors (top three rows), "
+        "at least a full-time season (top two rows) and an impact season (top row)."
+    )
+    edition.prices["players"]["101"] = "a"
+    row.update(forecast_source="clean", forecast_role="hitter", listed_role="hitter", counted_stints="2026 AA TEX 200 PA")
     history["observations"] += [dict(date="2027-01-06", rank=None), dict(date="2027-01-07", rank=43)]
     history["segments"] = [dict(points="0,30",dot_x=0,dot_y=30), dict(points="240,10",dot_x=240,dot_y=10)]
     panel = doc().select_one('section[aria-labelledby="history-title"]')
@@ -115,6 +127,7 @@ def test_card_shows_one_active_price_per_role_and_unpriced_stays_blank():
     page = doc()
     assert page.select_one("[data-scout-rank]")["data-scout-rank"] == ""
     assert not page.select(".odds")
+    assert "The grade averages" not in page.get_text()
     assert "once he plays at Single‑A or above again" in page.get_text()
     assert not page.select("[data-active-value]")
     assert "No price listed" in page.get_text()

@@ -11,12 +11,15 @@
 {% if role == 'hitter' %}
     {% set impact = 'Impact season (450 or more PA with an OPS at least 10% above the MLB average)' %}
     {% set regular = 'Everyday player (450 PA in a season), but no impact season' %}
+    {% set full_time = 'an everyday player' %}
 {% elif role == 'pitcher' %}
     {% set impact = 'Impact season (120 or more innings with an ERA at least 10% below the MLB average)' %}
     {% set regular = 'Rotation starter (120 or more innings in a season), but no impact season' %}
+    {% set full_time = 'a rotation starter' %}
 {% else %}
     {% set impact = 'Impact season (450 PA with an OPS at least 10% above the MLB average, or 120 innings with an ERA at least 10% below it)' %}
     {% set regular = 'Full-time season (450 PA or 120 innings in a season), but no impact season' %}
+    {% set full_time = 'a full-time season' %}
 {% endif %}
 <ul class="odds">
 {% for title in [impact, regular, 'Reaches the majors (300 PA or 50 innings in a season), never full-time', "Doesn't stick (never 300 PA or 50 innings in a season)"] %}
@@ -25,7 +28,7 @@
     <meter min="0" max="100" value="{{percent}}" aria-label="{{title}}" aria-valuetext="{{percent}}%">{{percent}}%</meter></li>
 {% endfor %}
 </ul>
-<p>The grade averages his chances of reaching the majors, a full-time season and an impact season.</p>
+<p>The grade averages three chances: at least reaching the majors (top three rows), at least {{full_time}} (top two rows) and an impact season (top row).</p>
 {% if role=='pitcher' or not role %}<p class="fine">Starting and relief innings both count toward the workload thresholds.</p>{% endif %}
 {% else %}<h2>{{states[row.listing_state]}}</h2><p>{% if row.listing_state=='signed_unranked' %}He gets a VC Scout grade once he plays at Single‑A or above.{% elif row.listing_state=='missed_season' %}He gets a new grade once he plays at Single‑A or above again.{% elif details.age_reason=='disputed' %}Not graded while his listed age is in dispute.{% elif details.age_reason=='age' %}Not graded. VC Scout grades players younger than 26 on July 1.{% else %}VC Scout grades players younger than 26 on July 1. The saved eligibility reason is age 26 or older, or a disputed age.{% endif %}</p>{% endif %}
 </div></section>
