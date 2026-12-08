@@ -125,9 +125,12 @@ def test_prospect_player_detail_surfaces_scouting_and_role_context(monkeypatch):
         card = BeautifulSoup(html, "html.parser")
         assert card.h1.get_text(strip=True) == row["name"]
         assert card.select_one("[data-scout-rank]")["data-scout-rank"] == str(row["clean_rank"])
-        assert [float(meter["value"]) for meter in card.select(".odds meter")] == [
-            row[field] for field in ("p_established", "p_regular", "p_star")]
-        assert 'A regular (450 PA in a season)' in html
+        percentages = [int(meter["value"]) for meter in card.select(".odds meter")]
+        established, regular, impact = (row[key] for key in ("p_established", "p_regular", "p_star"))
+        bands = [impact, regular - impact, established - regular, 1 - established]
+        assert len(percentages) == 4 and sum(percentages) == 100
+        assert all(abs(percent - 100 * band) < 1 for percent, band in zip(percentages, bands))
+        assert 'Everyday player (450 PA in a season)' in html
         assert 'Graded on:' in html
         assert 'Through the 2026 season' in html
         return

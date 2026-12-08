@@ -70,7 +70,8 @@
             <dt id="valucast-rank"><span id="vc-scout-rank">VC Scout rank</span></dt>
             {% if scout_pricing_date %}
             <dd>{{ rank_defs.vc_scout }} The Prospects board opens in VC Scout rank order. Each grade is the average
-            of three overlapping chances over six MLB seasons. The rank orders the grades from highest to lowest.
+            of his chances of reaching the majors, having a full-time season and having an impact season
+            within six MLB seasons. The rank orders the grades from highest to lowest.
             “Graded on” lists the stints counted. In his draft year, a first-round or prospect promotion incentive
             pick is graded on his draft pick, age and school type.</dd>
             <dt id="draft-estimate">Drafted, not yet graded</dt>
@@ -232,13 +233,11 @@
     <section id="prospect-rank">
         <h2>How VC Scout grades prospects</h2>
         {% if scout_pricing_date %}
-        <p>The VC Scout grade, out of 100, is the average of a prospect’s chances of reaching three MLB milestones
-        within six seasons. The chances overlap because a star season meets all three milestones.</p>
-        <ul>
-            <li><strong>Established.</strong> At least one MLB season with 300 plate appearances or 50 innings.</li>
-            <li><strong>Regular or rotation starter.</strong> At least one MLB season with 450 plate appearances for a hitter or 120 innings for a pitcher. Starting and relief innings both count.</li>
-            <li><strong>Star.</strong> That workload with an OPS at least 10% above the MLB average that season, or an ERA at least 10% below it.</li>
-        </ul>
+        <p>The VC Scout grade, out of 100, averages a prospect's chances of three MLB outcomes within six seasons:
+        reaching the majors (a season of 300 plate appearances or 50 innings), a full-time season (450 plate appearances,
+        or 120 innings for a pitcher), and an impact season (that workload with an OPS at least 10% above the MLB average
+        that season, or an ERA at least 10% below it). Cards show the same chances as four outcomes that add up to 100%:
+        his best season in those six years. Starting and relief innings both count toward the workload thresholds.</p>
         <p><strong>What it counts.</strong> Every stint from Single-A up over the last three seasons, including MLB time before
         he is established. Each line is adjusted for its league and level. A short stint is pulled toward what we would
         expect from his age, level and draft profile until it carries enough playing time to stand on its own.

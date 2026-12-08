@@ -5,6 +5,7 @@ import math
 import re
 import unicodedata
 from datetime import date
+from decimal import Decimal
 
 from flask import Blueprint, Flask, Response, abort, current_app, redirect, render_template, request, url_for
 from web.private_scout_store import PreviewUnavailable
@@ -80,12 +81,19 @@ def display_role(data, row):
     return priced["role"] if priced else None
 
 
-def regular_milestone(role):
-    if role == "hitter":
-        return "A regular (450 PA in a season)"
-    if role == "pitcher":
-        return "A rotation starter (120 or more innings in at least one MLB season)"
-    return "A regular (450 PA) or rotation starter (120 innings) in at least one MLB season"
+def outcome_percentages(established, regular, impact):
+    """Apportion whole percentages across the four exclusive best-season outcomes."""
+    established, regular, impact = (Decimal(str(p)) for p in (established, regular, impact))
+    if not 0 <= impact <= regular <= established <= 1:
+        raise ValueError("Scout milestone probabilities must be nested and between zero and one")
+    bands = (impact, regular - impact, established - regular, 1 - established)
+    exact = [100 * band for band in bands]
+    whole = [int(percent) for percent in exact]
+    # A tie in the fractional remainder goes to the earlier outcome in display order.
+    priority = sorted(range(len(whole)), key=lambda i: exact[i] - whole[i], reverse=True)
+    for index in priority[:100 - sum(whole)]:
+        whole[index] += 1
+    return whole
 
 
 def price_pair(data, row, fmt):
@@ -298,6 +306,7 @@ def card(pid):
     row = find_player(data, pid)
     fmt = selected_format(data)
     details = data.details.get(pid, {})
+    comps = current_app.config.get("SCOUT_COMPS", {}).get(pid)
     counted = stint_records(row["counted_stints"])
     role = display_role(data, row)
     role_prices = prices_for_card(data, row, role, fmt)
@@ -308,11 +317,13 @@ def card(pid):
                    else f"Two-way player. VC Scout lists him as an unranked {role}.")
     return render_template("scout_card.html", board=data.board, row=row, role_prices=role_prices,
                            two_way=two_way, trend=history(pid) if history else None,
-                           role=role, regular=regular_milestone(role), summary=record_summary(counted),
+                           role=role, summary=record_summary(counted),
+                           percentages=(outcome_percentages(row["p_established"], row["p_regular"], row["p_star"])
+                                        if row["grade"] is not None else None),
                            counted_lines=stint_lines(counted),
                            other_lines=stint_lines(stint_records(row["other_stints_2024_2026"])),
                            draft_progress=draft_progress(row["games_since_draft"]),
-                           details=details, draft_record=draft_record(row["draft_picks"]), price_date=price_date(data),
+                           details=details, comps=comps, draft_record=draft_record(row["draft_picks"]), price_date=price_date(data),
                            availability=availability_lines(row), formats=data.prices["formats"], fmt=fmt)
 
 

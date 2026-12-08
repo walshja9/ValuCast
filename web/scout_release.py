@@ -6,6 +6,7 @@ from pathlib import Path
 from flask import current_app, make_response, request, url_for
 
 from prospects.scout_history import edition_history_day
+from web import scout_comps
 from web.private_scout_store import load_pair
 from web.rank_history_store import RankHistoryStore
 from web.scout_rehearsal_views import blueprint, public_query_args, scout_history_date
@@ -46,6 +47,8 @@ def selected_manifest(selector, directory, *, legacy_path=None, legacy_hash=None
     for name in FILES:
         if sha256(directory / name) != hashes[name]:
             raise ValueError(f"Scout release fingerprint mismatch for {name}")
+    if manifest.get("comps_sha256") != scout_comps.APPROVED_SHA256:
+        raise ValueError("Scout comparisons fingerprint missing or different from the reviewed edition")
     return manifest
 
 
@@ -54,6 +57,7 @@ def register(app, manifest, directory):
     edition, _ = load_pair(paths, [manifest["files"][name] for name in SCOUT_FILES])
     if edition.prices["snapshot_sha256"] != manifest["legacy_sha256"]:
         raise ValueError("Scout prices belong to another snapshot")
+    app.config["SCOUT_COMPS"] = scout_comps.load(directory.parent, edition.board, APPROVED_BOARD, manifest["comps_sha256"])
     app.register_blueprint(blueprint, url_prefix="/scout")
     app.extensions["public_scout"] = edition
     launch = manifest["launch_date"]

@@ -10,6 +10,18 @@ from web.scout_rehearsal_views import create_app, filtered, selected_format
 from web.scout_release import scout_page
 
 
+@pytest.mark.parametrize(("chances", "expected"), [
+    ((.81, .52, .30), [30, 22, 29, 19]),
+    ((.9945, .9368, .6789), [68, 26, 6, 0]),
+    ((.75, .50, .125), [13, 37, 25, 25]),  # Equal remainders go to the higher displayed outcome.
+    ((1, 1, 1), [100, 0, 0, 0]),
+    ((0, 0, 0), [0, 0, 0, 100]),
+])
+def test_best_season_outcomes_round_to_one_hundred(chances, expected):
+    from web.scout_rehearsal_views import outcome_percentages
+    assert outcome_percentages(*chances) == expected
+
+
 @pytest.mark.parametrize("preset", ["dd_7x7", "ops_7x7"])
 def test_old_league_fit_presets_have_no_published_price(preset):
     data = SimpleNamespace(prices={"formats":["5x5","7x7","7x7_ops"]})
@@ -57,6 +69,10 @@ def test_card_shows_one_active_price_per_role_and_unpriced_stays_blank():
         assert response.status_code == 200
         return BeautifulSoup(response.data, "html.parser")
     page = doc()
+    assert [b.text for b in page.select(".odds li b")] == ["13%", "17%", "20%", "50%"]
+    assert "450 PA" in page.select_one(".odds").get_text() and "OPS" in page.select_one(".odds").get_text()
+    assert "Best MLB season within six years" in page.get_text() and "31.00/100" in page.get_text()
+    assert "The grade averages his chances of reaching each" in page.get_text()
     assert [p.text.strip() for p in page.select('[data-active-value]')] == ["222.22", "5.56"]
     assert "111.11" not in page.get_text() and "Repriced" not in page.get_text()
     assert "Private preview" not in page.get_text() and "Current prices" not in page.get_text()
@@ -69,6 +85,14 @@ def test_card_shows_one_active_price_per_role_and_unpriced_stays_blank():
     assert [(p["data-history-observation"], p["data-history-rank"]) for p in panel.select("[data-history-observation]")] == [("2027-01-05","44")]
     assert "January 5, 2027" in panel.get_text() and "#44" in panel.get_text()
     assert not panel.select("svg, details")
+    row.update(forecast_source="pick, age and school type", forecast_role="pitcher", counted_stints="")
+    draft_card = doc()
+    assert [m["value"] for m in draft_card.select(".odds meter")] == ["13", "17", "20", "50"]
+    assert "120 or more innings" in draft_card.select_one(".odds").get_text()
+    assert "ERA at least 10% below" in draft_card.select_one(".odds").get_text()
+    assert "Starting and relief innings both count" in draft_card.get_text()
+    assert "pick, age and school type" in draft_card.get_text()
+    row.update(forecast_source="clean", forecast_role="hitter", counted_stints="2026 AA TEX 200 PA")
     history["observations"] += [dict(date="2027-01-06", rank=None), dict(date="2027-01-07", rank=43)]
     history["segments"] = [dict(points="0,30",dot_x=0,dot_y=30), dict(points="240,10",dot_x=240,dot_y=10)]
     panel = doc().select_one('section[aria-labelledby="history-title"]')
@@ -81,6 +105,8 @@ def test_card_shows_one_active_price_per_role_and_unpriced_stays_blank():
     history.update(segments=[], observations=[dict(date="2027-01-05",rank=None)])
     page = doc()
     assert page.select_one("[data-scout-rank]")["data-scout-rank"] == ""
+    assert not page.select(".odds")
+    assert "once he plays at Single‑A or above again" in page.get_text()
     assert not page.select("[data-active-value]")
     assert "No price listed" in page.get_text()
     panel = page.select_one('section[aria-labelledby="history-title"]')

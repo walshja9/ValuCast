@@ -25,6 +25,7 @@ from scripts.validate_public_dynasty_snapshot import (
 )
 from web.public_snapshot_models import PublicSnapshotRow
 from web.public_snapshot_store import _signed_pick_evidence
+from web import scout_comps
 
 BOARD_SHA = "5c52fab689a053fefb5ef24240c00e478da86fac994d5f85245fa061347c00b6"
 DETAILS_SHA = "ec1f3c59fae1c7f4b618feed106b6868c550a6509d69ca36ed6894dc4651d333"
@@ -181,6 +182,7 @@ def stage(
     ):
         raise ValueError("Private comparison must stay outside the release directory")
     board, details = checked(board_path, BOARD_SHA), checked(details_path, DETAILS_SHA)
+    scout_comps.load(data_root, board, BOARD_SHA, scout_comps.APPROVED_SHA256)
     if details["board_sha256"] != BOARD_SHA or board["counts"]["ranked"] != 3194:
         raise ValueError("Approved Scout inputs disagree")
     legacy_path = data_root / "public/public_dynasty_snapshot.json"
@@ -216,6 +218,8 @@ def stage(
             raise ValueError(
                 "Changing the priced-pitcher policy requires a separate release"
             )
+        if previous_manifest.get("comps_sha256") != scout_comps.APPROVED_SHA256:
+            raise ValueError("Earlier release used different seasonal Scout comparisons")
         if set(previous_manifest["files"]) != set(FILES) or any(
             digest(previous / key) != previous_manifest["files"][key] for key in FILES
         ):
@@ -326,6 +330,7 @@ def stage(
         )
         manifest = {
             "launch_date": launch_date,
+            "comps_sha256": scout_comps.APPROVED_SHA256,
             "release_date": day,
             "legacy_sha256": legacy_sha,
             "pitcher_policy": policy,

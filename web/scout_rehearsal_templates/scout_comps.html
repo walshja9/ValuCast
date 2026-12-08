@@ -1,0 +1,26 @@
+{% if comps %}
+<section class="card-section" id="scout-comps" aria-labelledby="comp-heading"
+         data-status="{{ comps.status }}" data-target-season="{{ comps.target_season or '' }}"
+         data-target-level="{{ comps.target_level or '' }}" data-role="{{ comps.role or '' }}">
+  <h2 id="comp-heading">Statistically, he profiles like</h2>
+  {% if comps.target_season and comps.target_season < board.grading_season %}
+    <p class="fine comp-target">Based on his {{ comps.target_season }} season at {{ comps.target_level }}.</p>
+  {% endif %}
+  {% if comps.comps %}
+    <ol class="comp-list">
+      {% for comp in comps.comps[:3] %}
+        <li data-comp-id="{{ comp.id }}">
+          <span class="comp-name">{{ comp.name }}</span>
+          <span class="comp-record"><span class="comp-season">{{ comp.season }}</span> · <span class="comp-level">{{ comp.level }}</span></span>
+          <span class="comp-outcome">{{ comp.outcome }}</span>
+        </li>
+      {% endfor %}
+    </ol>
+    <p class="fine">Past prospects whose stat line at the same age and level was closest to his. What they became is history, not his forecast.</p>
+  {% elif comps.status == "no_match" %}
+    <p class="comp-empty">No historical match for this profile.</p>
+  {% else %}
+    <p class="comp-empty">Not enough pro playing time yet to compare.</p>
+  {% endif %}
+</section>
+{% endif %}

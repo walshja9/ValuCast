@@ -7,12 +7,29 @@
 <p class="grade-source"><b>Graded on:</b> {{summary if row.forecast_source=='clean' else 'draft pick, age and school type'}}</p>
 {% else %}<strong aria-label="Unranked">—</strong><span>Unranked</span>{% endif %}</div><div class="forecast">
 {% if row.grade is not none %}<p class="eyebrow">2027–2032 forecast</p><h2>VC Scout grade {{'%.2f'|format(row.grade)}}/100</h2>
-<p>The grade is the average of the three chances below. They overlap because a star season meets all three milestones, so the percentages can add up to more than 100%.</p>
-{% set star = 'A star (that workload with an OPS at least 10% above the MLB average)' if role=='hitter' else 'A star (that workload with an ERA at least 10% below the MLB average)' if role=='pitcher' else 'A star (that workload with an OPS at least 10% above or ERA at least 10% below the MLB average)' %}
-<ul class="odds">{% for title,prob in [('Established (a season of 300 PA or 50 innings)',row.p_established),(regular,row.p_regular),(star,row.p_star)] %}<li><div><span>{{title}}</span><b>{{'{:.1%}'.format(prob)}}</b></div><meter min="0" max="1" value="{{prob}}" aria-label="{{title}}">{{'{:.1%}'.format(prob)}}</meter></li>{% endfor %}</ul>
+<h3>Best MLB season within six years</h3>
+{% if role == 'hitter' %}
+    {% set impact = 'Impact season (450 or more PA with an OPS at least 10% above the MLB average)' %}
+    {% set regular = 'Everyday player (450 PA in a season), never above that line' %}
+{% elif role == 'pitcher' %}
+    {% set impact = 'Impact season (120 or more innings with an ERA at least 10% below the MLB average)' %}
+    {% set regular = 'Rotation starter (120 or more innings in a season), never above that line' %}
+{% else %}
+    {% set impact = 'Impact season (450 PA with an OPS at least 10% above the MLB average, or 120 innings with an ERA at least 10% below it)' %}
+    {% set regular = 'Full-time season (450 PA or 120 innings in a season), never above that line' %}
+{% endif %}
+<ul class="odds">
+{% for title in [impact, regular, 'Reaches the majors (300 PA or 50 innings in a season), never full-time', "Doesn't stick (never 300 PA or 50 innings in a season)"] %}
+    {% set percent = percentages[loop.index0] %}
+    <li><div><span>{{title}}</span><b>{{percent}}%</b></div>
+    <meter min="0" max="100" value="{{percent}}" aria-label="{{title}}" aria-valuetext="{{percent}}%">{{percent}}%</meter></li>
+{% endfor %}
+</ul>
+<p>The grade averages his chances of reaching each of the three milestones. An impact season counts toward all three.</p>
 {% if role=='pitcher' or not role %}<p class="fine">Starting and relief innings both count toward the workload thresholds.</p>{% endif %}
 {% else %}<h2>{{states[row.listing_state]}}</h2><p>{% if row.listing_state=='signed_unranked' %}He gets a VC Scout grade once he plays at Single‑A or above.{% elif row.listing_state=='missed_season' %}He gets a new grade once he plays at Single‑A or above again.{% elif details.age_reason=='disputed' %}Not graded while his listed age is in dispute.{% elif details.age_reason=='age' %}Not graded. VC Scout grades players younger than 26 on July 1.{% else %}VC Scout grades players younger than 26 on July 1. The saved eligibility reason is age 26 or older, or a disputed age.{% endif %}</p>{% endif %}
 </div></section>
+{% include "scout_comps.html" %}
 <section aria-labelledby="price-title" class="card-section"><div class="tools"><h2 id="price-title">{{format_label(fmt)}} fantasy value</h2><form class="inline">{{format_select(formats,fmt)}}<button>Apply</button></form></div>
 {% for item in role_prices %}<div class="role-price" data-price-role="{{item.role or ''}}">
 {% if role_prices|length > 1 %}<h3>{{item.role|title}}</h3>{% endif %}

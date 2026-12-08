@@ -46,6 +46,10 @@ def test_public_scout_methodology_uses_its_recorded_launch_date_and_keeps_the_fu
     assert "chance he never reaches MLB" in survivorship
     exact = "Among prospects our model could grade, we compared it with FanGraphs' 2013–2020 preseason prospect lists. When the two disagreed about which of two hitters, or two pitchers, would produce more 5×5 value over the next six seasons, our model picked the better one about as often as FanGraphs did."
     assert clean.get_text(" ", strip=True).count(exact) == 1
+    forecast = " ".join(clean.select_one("#prospect-rank").stripped_strings)
+    assert "an impact season" in forecast and "four outcomes that add up to 100%" in forecast
+    assert "Starting and relief innings both count" in forecast
+    assert not re.search(r"\bstar\b", clean.get_text(" ", strip=True), re.I)
     assert "prespecified tolerance" not in clean.get_text()
     assert "switch-day" not in clean.get_text() and "draft-estimate" in page
     assert "first 75 picks" not in clean.select_one("#draft-estimate + dd").get_text().lower()
