@@ -222,9 +222,6 @@ jobs:
       - name: Build prospect rank-history artifact
         run: python scripts/build_prospect_rank_history.py
 
-      - name: Validate public artifacts
-        run: python scripts/run_daily_public_build.py --only validate
-
       # Both filesets are committed together; a failed clean validation leaves the live
       # legacy and clean downloads at their last successful date.
       - name: Validate and stage the active Scout release
@@ -240,6 +237,10 @@ jobs:
               ;;
             *) echo "Unknown Scout selector"; exit 1 ;;
           esac
+
+      # The smoke tests import the public app, which verifies both snapshot fingerprints.
+      - name: Validate public artifacts
+        run: python scripts/run_daily_public_build.py --only validate
 
       - name: Commit and publish refreshed data
         run: |
@@ -404,17 +405,16 @@ jobs:
         run: python scripts/build_post_drafts.py
 
   alert-on-missed-day:
-    # Hourly retries mean one failure isn't an outage, so only the day's last
-    # slot alerts. The refresh was down for two weeks in Oct-Nov 2026 with no
-    # signal. Cancelled counts because a job timeout reports as cancelled. An
-    # open issue gets a comment instead of a duplicate.
-    needs: refresh
+    # Under clean Scout a failed stage blocks MLB and Redraft as well. Alert on
+    # the first failed master run. Legacy keeps its last scheduled slot policy.
+    needs: [preflight, refresh]
     if: >-
-      always() && github.event_name == 'schedule' &&
-      (needs.refresh.result == 'failure' || needs.refresh.result == 'cancelled')
+      always() && github.ref == 'refs/heads/master' &&
+      (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
     runs-on: ubuntu-latest
     permissions:
       actions: read
+      contents: read
       issues: write
     steps:
       - name: Open or update the missed-refresh issue
@@ -423,15 +423,18 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          hour=$(gh run view "$GITHUB_RUN_ID" --json createdAt --jq '.createdAt[11:13]')
-          if [ "$hour" -lt 19 ]; then
-            echo "Run created at ${hour}:xx UTC; later slots can still publish."
-            exit 0
+          # If the selector itself is unreadable, surface the failed run too.
+          mode=$(gh api "repos/$GH_REPO/contents/config/scout_release.json?ref=master" \
+            --jq '.content | @base64d | fromjson | .active' || echo unknown)
+          if [ "$mode" = legacy ]; then
+            [ "$GITHUB_EVENT_NAME" = schedule ] || exit 0
+            hour=$(gh run view "$GITHUB_RUN_ID" --json createdAt --jq '.createdAt[11:13]')
+            [ "$hour" -ge 19 ] || exit 0
           fi
           title="Daily public data refresh missed"
           issue=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
           if [ -n "$issue" ]; then
             gh issue comment "$issue" --body "Failed again: $RUN_URL"
           else
-            gh issue create --title "$title" --body "Today's last scheduled refresh failed: $RUN_URL" --assignee "$GITHUB_REPOSITORY_OWNER"
+            gh issue create --title "$title" --body "Public refresh failed ($mode Scout): $RUN_URL" --assignee "$GITHUB_REPOSITORY_OWNER"
           fi

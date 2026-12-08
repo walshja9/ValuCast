@@ -10,6 +10,37 @@ Treat the model and pipeline as shipped unless a validator, freshness gate, prod
 
 ## Active Watch Items
 
+### Scout switch operator checks
+
+Before activation, record the **currently serving legacy commit and successful Render deploy ID** as a pair. In the ValuCast service's Deploys page confirm Alex can select Rollback for that exact deploy and note the current Auto-Deploy setting. Save its Scout download, all seven dynasty downloads and the Redraft reference. A previous recording can go stale after another deploy. Check the required Ubuntu `pytest` job on the exact release PR head.
+
+**Emergency return to the pre-switch build.** Use the following on Alex's rollback instruction if a failed required check or a busy publisher blocks `python scripts/rollback_scout.py`.
+
+1. In Render's **valucast** service, set Auto-Deploy to Off. Under **Settings → Deploy Hook**, use **Regenerate hook**. Keep the replacement secret private. The daily refresh, roster pulse and manual deploy workflow explicitly call that hook even when automatic deployment is off. Rotation invalidates the URL already held by queued or running jobs. Check Render's Deploys page and cancel any competing deploys already accepted by Render, including queued ones. The next data refresh can still build and push to GitHub.
+2. On **Deploys**, select the recorded successful legacy deploy, click **Rollback**, then **Rollback to this deploy**. This reuses the retained build independently of GitHub CI or the GitHub publisher queue. It restores that deploy's code, bundled legacy prices, Scout ranks, history and Redraft data as of that snapshot. Master, private archives and persistent disk data keep their current state. A service restart can briefly interrupt traffic. [Render rollback behavior](https://render.com/docs/rollbacks) · [Deploy hook rotation](https://render.com/docs/deploy-hooks).
+3. Verify `/health/ready` reports ready and the recorded commit. Compare the Scout and seven dynasty downloads and Redraft responses against the same deploy's references. A pre-release health response may omit `scout_active`. Check Render's Deploys page again for a competing deploy. If the old artifact has expired, a rebuild of a specific old commit is a different recovery with a new build and new verification; escalate to Alex.
+4. On **any switch no-go**, immediately enable the held daily workflow and dispatch it once on master using the morning runbook, even during incident recovery. If already merged, contain deployment hooks as above in parallel. Record the run URL and review the job's commit and hook steps separately. A call to the retired hook can fail after the data commit while the verified legacy build continues serving.
+5. Correct the cause of the failed refresh or CI. When publishers have finished, run `python scripts/rollback_scout.py` to merge the legacy selector through the normal protected PR. As soon as GitHub master contains the verified legacy selection, update the repository Actions secret `RENDER_DEPLOY_HOOK_URL` from the new Render hook using the credential UI. If the script already attempted a deploy with the retired hook, retry the command after the attempted job ends. Confirm healthy latest-master legacy serving, then restore the recorded Auto-Deploy setting and check the next refresh and deploy. Keep the emergency build pinned until master is safe to deploy.
+
+**If master moves before the release merge**, stop and record the current PR head and reviewed master SHA. From the clean release branch, fetch and rebase onto the new master:
+
+```sh
+git fetch origin master
+git rebase origin/master
+```
+
+The history file is generated from the **complete committed dated archive**. In a sparse checkout first materialize `data/prediction_archive/valucast_prospect_peak_projection_v1` with `git sparse-checkout add data/prediction_archive/valucast_prospect_peak_projection_v1`. When that generated JSON conflicts, use the already rebased release history builder on the new base. Do not take either JSON side or edit ranks by hand. If the rebase was conflict-free, regenerate it after rebase anyway.
+
+```sh
+python scripts/build_prospect_rank_history.py
+python -c "import json,pathlib; p=json.loads(pathlib.Path('data/models/valucast_prospect_rank_history.json').read_text(encoding='utf-8')); dates=sorted(f.stem for f in pathlib.Path('data/prediction_archive/valucast_prospect_peak_projection_v1').glob('*.json')); assert dates and p['archive_dates']==dates and p['validation']['ready_for_rank_history']"
+git add -- data/models/valucast_prospect_rank_history.json
+```
+
+Finish the conflict with `git rebase --continue`, or commit the regenerated file after a conflict-free rebase. Resolve other conflicts explicitly with their owners. In a shell, use the captured full prior PR SHA in `git push --force-with-lease=refs/heads/release/scout-20261208:<prior-PR-SHA> origin HEAD:refs/heads/release/scout-20261208`. Compare `git range-diff <old-master>..<prior-PR-SHA> origin/master..HEAD` and `git diff e589a0bc HEAD`. Send Fable the new SHA, base, full delta and the list of upstream changes separately. Explain any new code changes. Repeat hosted CI, Fable review, and any launch checks or archives whose input hashes changed before asking for the merge.
+
+**First clean-mode refresh failure.** The daily workflow assigns the existing missed-refresh issue to the repository owner on the first failed or cancelled master refresh, including a manual run. Open the linked run to locate the first failed step and check whether the commit reached master. For a carried player-role that disappeared from the legacy price source or a governor hold, retain the last healthy public copy, report the exact ID, format or hold reason to Alex, and inspect the source transaction and governor evidence. Use the normal repair and review process before retrying. Never fill a price by hand or skip validation.
+
 ### 1. Watch the next daily pipeline run
 
 Status: active watch

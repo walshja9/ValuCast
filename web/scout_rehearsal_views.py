@@ -172,8 +172,13 @@ def page_of(rows):
     return rows[(page - 1) * PAGE_SIZE:page * PAGE_SIZE], page, last
 
 
+def public_query_args():
+    # Flask interprets these as URL-building controls rather than query parameters.
+    return {k: v for k, v in request.args.items() if k != "endpoint" and not k.startswith("_")}
+
+
 def query_link(endpoint, **overrides):
-    args = request.args.to_dict()
+    args = public_query_args()
     args.update(overrides)
     return url_for(f"scout_release.{endpoint}", **{k: v for k, v in args.items() if v is not None})
 
@@ -204,23 +209,33 @@ def scout_list():
 
 
 def stint_records(text):
-    return [part.split() for part in (text or "").split("; ") if part]
+    return [part.split() for part in (text or "").split(";") if part.strip()]
 
 
 def stint_unit(unit):
     return "batters faced" if unit == "BF" else unit
 
 
+def structured_stint(fields):
+    # League names can contain spaces. Season, level, count and unit are at the edges.
+    return (len(fields) >= 5 and fields[0].isascii() and fields[0].isdecimal() and len(fields[0]) == 4
+            and fields[-2].isascii() and fields[-2].isdecimal() and fields[-1] in {"BF", "PA"})
+
+
 def stint_lines(records):
-    return [f"{season} · {'Rookie ball' if level == 'CPX' else level} · {int(count):,} {stint_unit(unit)}"
-            for season, level, league, count, unit in records]
+    return [f"{s[0]} · {'Rookie ball' if s[1] == 'CPX' else s[1]} · {int(s[-2]):,} {stint_unit(s[-1])}"
+            if structured_stint(s) else " ".join(s) for s in records]
 
 
 def record_summary(records):
     if not records:
         return ""
+    level_order = ("A", "A+", "AA", "AAA", "MLB")
+    if (any(not structured_stint(s) or s[1] not in level_order for s in records)
+            or len({s[-1] for s in records}) != 1):
+        return "See the playing record below."
     seasons = sorted({int(s[0]) for s in records})
-    levels = sorted({s[1] for s in records}, key=("A", "A+", "AA", "AAA", "MLB").index)
+    levels = sorted({s[1] for s in records}, key=level_order.index)
     years = str(seasons[0]) if len(seasons) == 1 else f"{seasons[0]}–{str(seasons[-1])[-2:]}"
     level = levels[0] if len(levels) == 1 else f"{levels[0]} to {levels[-1]}"
     volume = f"{sum(int(s[-2]) for s in records):,} {stint_unit(records[0][-1])}"
@@ -338,7 +353,7 @@ def dynasty_download():
     if request.args.get("mode") != "dd_dynasty":
         abort(404)
     if "public_scout" in current_app.extensions:
-        return redirect(url_for("export_csv", **request.args.to_dict()))
+        return redirect(url_for("export_csv", **public_query_args()))
     data = snapshot()
     fmt = request.args.get("preset", "5x5")
     if fmt not in data.prices["formats"]:
@@ -350,15 +365,17 @@ def dynasty_download():
     writer.writerow(["Overall Dynasty Rank", "Player", "Type", "Dynasty Value", "Prospect Rank", "Board Rank",
                      "MLBAM ID", "Role", "As Of", "ID", "Valuation format"])
     for i, (player, price) in enumerate(rows, 1):
-        name = display_name(player)
-        if name[:1] in ("=", "+", "-", "@", "\t", "\r"):
-            name = "'" + name
-        writer.writerow([price["dynasty_rank"], name, player["player_type"].upper(), price["value"],
+        writer.writerow([price["dynasty_rank"], csv_name(player), player["player_type"].upper(), price["value"],
                          price["prospect_rank"], i, player["mlbam_id"], player["role"],
                          data.prices["snapshot_generated_at"], player["id"], fmt])
     return Response(output.getvalue(), mimetype="text/csv", headers={
         "Content-Disposition": f'attachment; filename="valucast-dynasty-{fmt}.csv"'})
 
+
+
+def csv_name(player):
+    name = display_name(player)
+    return "'" + name if name.startswith(("=", "+", "-", "@", "\t", "\r")) else name
 
 
 @blueprint.get("/export.csv")
@@ -373,10 +390,10 @@ def download():
                      "season_label"])
     for row in filtered(data):
         price = price_pair(data, row, fmt).get("repriced") or {}
-        writer.writerow([data.board["grading_season"], fmt, row["mlbam_id"], display_name(row), display_role(data, row),
-                         row["listed_role"], row["forecast_role"], row["clean_rank"], row["listing_state"], row["grade"],
+        writer.writerow([data.board["grading_season"], fmt, row["mlbam_id"], csv_name(row), display_role(data, row),
+                         row["listed_role"], row["forecast_role"], row["clean_rank"], STATES[row["listing_state"]], row["grade"],
                          row["p_established"], row["p_regular"], row["p_star"], price.get("value"),
-                         price.get("prospect_rank"), price.get("dynasty_rank"), price.get("source"),
+                         price.get("prospect_rank"), price.get("dynasty_rank"), price_source(price, row["clean_rank"] is None),
                          price.get("source_rank"), f"Through the {data.board['grading_season']} season"])
     return Response(output.getvalue(), mimetype="text/csv", headers={
         "Content-Disposition": f'attachment; filename="vc-scout-{data.board["grading_season"]}-{fmt}.csv"'})

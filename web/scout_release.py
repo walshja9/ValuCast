@@ -8,7 +8,7 @@ from flask import current_app, make_response, request, url_for
 from prospects.scout_history import edition_history_day
 from web.private_scout_store import load_pair
 from web.rank_history_store import RankHistoryStore
-from web.scout_rehearsal_views import blueprint, scout_history_date
+from web.scout_rehearsal_views import blueprint, public_query_args, scout_history_date
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -71,7 +71,7 @@ def scout_page(endpoint, **route):
     name = f"scout_release.{endpoint}"
     response = make_response(current_app.view_functions[name](**route))
     if request.headers.get("HX-Request") == "true" and endpoint != "download":
-        args = request.args.to_dict()
+        args = public_query_args()
         args.pop("mode", None)
         args.update(route)
         response.headers["HX-Redirect"] = url_for(name, **args)

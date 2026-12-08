@@ -1,3 +1,5 @@
+import csv
+import io
 from types import SimpleNamespace
 
 from bs4 import BeautifulSoup
@@ -5,6 +7,7 @@ from flask import Flask
 import pytest
 
 from web.scout_rehearsal_views import create_app, filtered, selected_format
+from web.scout_release import scout_page
 
 
 @pytest.mark.parametrize("preset", ["dd_7x7", "ops_7x7"])
@@ -85,3 +88,35 @@ def test_card_shows_one_active_price_per_role_and_unpriced_stays_blank():
     assert not panel.select("svg,[data-history-observation]")
     first["prices"]["5x5"]["repriced"] = carried
     assert "It stays at its January 5, 2027 value until he gets a VC Scout grade for this role." in doc().get_text()
+
+    row["name"] = "=invented"
+    result, = csv.DictReader(io.StringIO(client.get("/export.csv").get_data(as_text=True)))
+    assert result["name"] == "'=invented"
+    assert result["listing_state"] == "No 2026 games recorded"
+    assert result["price_source"] == "Fantasy pricing rank #1,502, from our previous prospect list"
+
+
+def test_reserved_query_keys_cannot_override_scout_links():
+    from web.scout_rehearsal_views import query_link
+    app = create_app(None)
+    @app.route("/prospects")
+    def prospects():
+        return scout_page("scout_list")
+    app.view_functions["scout_release.scout_list"] = lambda: query_link("download", page=None)
+    params = {"q": "Player", "page": 1, "mode": "prospects", "endpoint": "missing",
+              "_scheme": "https", "_external": "1", "_anchor": "poison", "_method": "POST"}
+    response = app.test_client().get("/prospects", query_string=params, headers={"HX-Request": "true"})
+    assert response.status_code == 200
+    assert response.headers["HX-Redirect"] == "/?q=Player&page=1"
+    assert "q=Player" in response.text and "missing" not in response.text and "poison" not in response.text
+
+
+def test_unusual_stints_keep_record_visible_without_fabricating_totals():
+    from web.scout_rehearsal_views import stint_records, stint_lines, record_summary
+    normal = stint_records("2026 AA TEX 400 PA; 2026 AAA Pacific Coast 20 PA")
+    assert stint_lines(normal) == ["2026 · AA · 400 PA", "2026 · AAA · 20 PA"]
+    assert record_summary(normal) == "2026 · AA to AAA · 420 PA"
+    for extra in ["unexpected stint", "2026 XYZ LEAGUE 10 PA", "2026 AAA PCL n/a PA"]:
+        records = normal + stint_records(extra)
+        assert len(stint_lines(records)) == 3
+        assert record_summary(records) == "See the playing record below."

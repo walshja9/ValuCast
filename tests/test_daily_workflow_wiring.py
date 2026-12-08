@@ -11,7 +11,11 @@ Two concerns:
 from __future__ import annotations
 
 import json
+import os
 import re
+import shutil
+import subprocess
+import textwrap
 from pathlib import Path
 
 from scripts import archive_aaa_statcast_features as arch
@@ -21,8 +25,51 @@ from scripts import run_daily_public_build
 WORKFLOW_PATH = Path(".github/workflows/daily-public-data.yml")
 
 
+def test_refresh_stages_clean_scout_before_public_app_validation_and_commit():
+    workflow = WORKFLOW_PATH.read_text(encoding="utf-8")
+    steps = re.findall(r"^      - name: (.+)$", workflow, flags=re.MULTILINE)
+    expected = [
+        "Build ValuCast public snapshot gate",
+        "Build prospect rank-history artifact",
+        "Validate and stage the active Scout release",
+        "Validate public artifacts",
+        "Commit and publish refreshed data",
+    ]
+    assert [step for step in steps if step in expected] == expected
+
+
 def _build_commands() -> list[str]:
     return [" ".join(step) for step in run_daily_public_build.BUILD_STEPS]
+
+
+def test_first_clean_refresh_alert_keeps_legacy_last_slot_policy():
+    workflow = WORKFLOW_PATH.read_text(encoding="utf-8")
+    alert = workflow.split("  alert-on-missed-day:\n", 1)[1]
+    assert "github.ref == 'refs/heads/master'" in alert
+    assert "needs: [preflight, refresh]" in alert
+    script = textwrap.dedent(re.search(r"        run: \|\n((?:          .*\n?)+)", alert)[1])
+    # Exercise the actual issue step without giving it a live gh executable.
+    fake_gh = """
+    gh() {
+        case "$1 $2" in
+            api*) [ "$TEST_MODE" != unknown ] && echo "$TEST_MODE" ;;
+            'run view') echo "$TEST_HOUR" ;;
+            'issue list') return 0 ;;
+            'issue create') echo ISSUE ;;
+            *) return 2 ;;
+        esac
+    }
+    """
+    bash = Path(shutil.which("git")).resolve().parents[1] / "bin/bash.exe" if os.name == "nt" else "bash"
+    for mode, event, hour, expected_issue in (
+        ("clean", "workflow_dispatch", "11", True), ("clean", "schedule", "11", True),
+        ("unknown", "schedule", "11", True), ("legacy", "workflow_dispatch", "19", False),
+        ("legacy", "schedule", "11", False), ("legacy", "schedule", "19", True),
+    ):
+        env = dict(os.environ, TEST_MODE=mode, GITHUB_EVENT_NAME=event, TEST_HOUR=hour)
+        result = subprocess.run([bash, "-e", "-c", fake_gh + script], env=env,
+                                check=True, capture_output=True, text=True)
+        assert ("ISSUE" in result.stdout) == expected_issue, (mode, event, hour, result.stdout)
 
 
 def _validate_commands() -> list[str]:
