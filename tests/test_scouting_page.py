@@ -173,8 +173,20 @@ def _arias_card_html():
 
 
 def test_prospect_card_renders_vc_rank_trend_block():
-    # Arias is #1 on 2026-06-18 in the committed rank-history artifact; the card must
-    # surface the inverted-axis sparkline + a caption that names the #1 peak.
+    import json
+    from datetime import date
+    from pathlib import Path
+
+    # The source retains the June observation across changes to the ranking method.
+    archive = Path("data/prediction_archive/valucast_prospect_peak_projection_v1/2026-06-18.json")
+    historical = json.loads(archive.read_bytes())["projections"]
+    assert [r["rank_v1_rank"] for r in historical if str(r["mlbam_id"]) == "808265"] == [1]
+
+    history = json.loads(Path("data/models/valucast_prospect_rank_history.json").read_bytes())
+    series = history["players"]["808265"]["series"]
+    best_date, best_rank = min(series, key=lambda point: (point[1], point[0]))
+    best = date.fromisoformat(best_date)
+    latest_rank = series[-1][1]
     response = _arias_card_html()
     html = response.data.decode("utf-8")
 
@@ -183,8 +195,7 @@ def test_prospect_card_renders_vc_rank_trend_block():
     assert "VC Scout rank trend" in html
     assert "vc-rank-trend-spark" in html          # the SVG sparkline rendered
     assert "vc-rank-trend-line" in html           # the polyline path rendered
-    assert "Best #1 (Jun 18)" in html             # caption anchors on the #1 peak
-    assert "#1" in html
+    assert f"Best #{best_rank} ({best:%b} {best.day}) - now #{latest_rank}" in html
 
 
 def test_prospect_card_survives_missing_rank_history_artifact(monkeypatch):

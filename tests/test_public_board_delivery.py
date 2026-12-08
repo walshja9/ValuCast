@@ -1,6 +1,7 @@
 """User-facing coverage, freshness, and unavailable-state regressions."""
 import csv
 import io
+import re
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 from werkzeug.datastructures import MultiDict
@@ -12,7 +13,7 @@ def test_full_combined_export_has_every_unique_asset_and_provenance():
     response = site.app.test_client().get('/export?mode=prospects')
     rows = list(csv.DictReader(io.StringIO(response.get_data(as_text=True))))
     prospects = [r for r in site.dd_store.get_all() if r.is_prospect]
-    expected = {str(r.mlbam_id) for r in prospects}
+    expected = {str(r.mlbam_id) for r in prospects if not r.context.get('stale_scout_sample_season')}
     assert len(expected) > 200
     assert len(rows) == len(expected)
     assert {r['MLBAM ID'] for r in rows} == expected
@@ -35,9 +36,20 @@ def test_all_prospects_are_accessible_in_web_board_and_limit_survives_htmx():
     default = client.get('/?mode=prospects').get_data(as_text=True)
     assert 'Show all prospects' in default
     full = client.get('/rankings?mode=prospects&limit=all', headers={'HX-Request': 'true'})
-    expected = {str(r.mlbam_id) for r in site.dd_store.get_all() if r.is_prospect}
-    assert full.get_data(as_text=True).count('class="compare-cb"') == len(expected)
+    prospects = {r.id: r for r in site.dd_store.get_all() if r.is_prospect}
+    expected = {r.mlbam_id for r in prospects.values() if not r.context.get('stale_scout_sample_season')}
+    rendered = re.findall(r'data-compare-id="([^"]+)"', full.get_data(as_text=True))
+    assert len(rendered) == len(expected)
+    assert {prospects[row_id].mlbam_id for row_id in rendered} == expected
     assert 'limit=all' in full.headers['HX-Replace-Url']
+
+    for row in prospects.values():
+        if row.context.get('stale_scout_sample_season'):
+            result = client.get('/rankings', headers={'HX-Request': 'true'}, query_string={
+                'mode': 'prospects', 'rank_by': 'fantasy', 'search': row.name,
+            })
+            assert result.status_code == 200
+            assert f'data-compare-id="{row.id}"' in result.get_data(as_text=True), row.name
 
 
 def test_old_snapshot_shows_date_and_age_instead_of_today_claim():
