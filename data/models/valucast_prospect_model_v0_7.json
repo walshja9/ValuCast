@@ -1,6 +1,6 @@
 {
   "artifact": "valucast_prospect_model_v0_7_preview",
-  "as_of": "2026-12-08",
+  "as_of": "2026-12-09",
   "bucket_comparison": {
     "bucket_count": 8,
     "bucket_definition": "role|level_band|score_source|availability_status",
@@ -124223,7 +124223,7 @@
       "bucket_calibration"
     ]
   },
-  "generated_at": "2026-12-08T00:00:00+00:00",
+  "generated_at": "2026-12-09T00:00:00+00:00",
   "input_artifacts": {
     "outcome_backtest_grade": "B+",
     "outcome_backtest_version": "0.2.0",
@@ -124257,17 +124257,17 @@
           "minimum_span_days": 30,
           "missing": [
             {
-              "current": 6,
+              "current": 7,
               "metric": "rank_comparison_count",
               "required": 14
             },
             {
-              "current": 6,
+              "current": 7,
               "metric": "buy_comparison_count",
               "required": 14
             },
             {
-              "current": 6,
+              "current": 7,
               "metric": "observation_span_days",
               "required": 30
             }
@@ -124281,17 +124281,17 @@
           "minimum_span_days": 60,
           "missing": [
             {
-              "current": 6,
+              "current": 7,
               "metric": "rank_comparison_count",
               "required": 30
             },
             {
-              "current": 6,
+              "current": 7,
               "metric": "buy_comparison_count",
               "required": 30
             },
             {
-              "current": 6,
+              "current": 7,
               "metric": "observation_span_days",
               "required": 60
             }
@@ -124305,17 +124305,7 @@
           "minimum_span_days": 14,
           "missing": [
             {
-              "current": 6,
-              "metric": "rank_comparison_count",
-              "required": 7
-            },
-            {
-              "current": 6,
-              "metric": "buy_comparison_count",
-              "required": 7
-            },
-            {
-              "current": 6,
+              "current": 7,
               "metric": "observation_span_days",
               "required": 14
             }

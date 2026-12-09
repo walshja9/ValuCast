@@ -25,35 +25,35 @@
       }
     ],
     "forward_archive_progress": {
-      "buy_comparison_count": 7,
+      "buy_comparison_count": 8,
       "current_supported_grade": null,
       "minimum_buy_comparisons": 7,
       "minimum_rank_comparisons": 7,
       "minimum_span_days": 14,
       "missing": [
         {
-          "current": 7,
+          "current": 8,
           "metric": "observation_span_days",
           "required": 14
         }
       ],
       "next_target_grade": "A-",
-      "observation_span_days": 7,
-      "rank_comparison_count": 7,
+      "observation_span_days": 8,
+      "rank_comparison_count": 8,
       "remaining_buy_comparisons": 0,
       "remaining_rank_comparisons": 0,
-      "remaining_span_days": 7,
+      "remaining_span_days": 6,
       "status": "collecting"
     },
     "front_office_risk_count": 25,
-    "latest_buy_retention_rate": 1.0,
+    "latest_buy_retention_rate": 0.975,
     "latest_rank_bucket_count": 21,
     "status": "watchlist_active",
     "v0_7_disagreement_count": 25
   },
-  "generated_at": "2026-12-08T06:38:01.092928+00:00",
+  "generated_at": "2026-12-09T12:20:19.436294+00:00",
   "next_build_order": [
-    "Keep logging forward archives: ~7 more observation day(s) needed to reach A- forward support.",
+    "Keep logging forward archives: ~6 more observation day(s) needed to reach A- forward support.",
     "Run the Prospect Model v0.7-vs-v0.6 bucket comparison and publish the by-bucket verdict.",
     "Promote the ordinal bridge only after it beats the historical-neighbor baseline out of sample.",
     "Keep uncertainty-band explanations visible on every prospect detail surface.",
@@ -70,7 +70,7 @@
     },
     "pipeline_observability": {
       "date_mismatch_count": 0,
-      "expected_date": "2026-12-08",
+      "expected_date": "2026-12-09",
       "missing_or_unreadable_count": 0,
       "ready_for_daily_publication": true,
       "status": "candidate_ready",
@@ -161,7 +161,7 @@
     },
     {
       "evidence": {
-        "buy_comparison_count": 7,
+        "buy_comparison_count": 8,
         "buy_comparisons_needed": 0,
         "buys_monitor_status": "collecting",
         "cap_reasons": [
@@ -198,17 +198,17 @@
             "minimum_span_days": 30,
             "missing": [
               {
-                "current": 7,
+                "current": 8,
                 "metric": "rank_comparison_count",
                 "required": 14
               },
               {
-                "current": 7,
+                "current": 8,
                 "metric": "buy_comparison_count",
                 "required": 14
               },
               {
-                "current": 7,
+                "current": 8,
                 "metric": "observation_span_days",
                 "required": 30
               }
@@ -222,17 +222,17 @@
             "minimum_span_days": 60,
             "missing": [
               {
-                "current": 7,
+                "current": 8,
                 "metric": "rank_comparison_count",
                 "required": 30
               },
               {
-                "current": 7,
+                "current": 8,
                 "metric": "buy_comparison_count",
                 "required": 30
               },
               {
-                "current": 7,
+                "current": 8,
                 "metric": "observation_span_days",
                 "required": 60
               }
@@ -246,7 +246,7 @@
             "minimum_span_days": 14,
             "missing": [
               {
-                "current": 7,
+                "current": 8,
                 "metric": "observation_span_days",
                 "required": 14
               }
@@ -255,8 +255,8 @@
           }
         },
         "limitations": "Strong public-model evidence with real historical outcome support; not a club-grade system because proprietary scouting, medical, player-development, and tracking data are not present.",
-        "observation_days_needed": 7,
-        "observation_span_days": 7,
+        "observation_days_needed": 6,
+        "observation_span_days": 8,
         "rank_comparisons_needed": 0,
         "score_cap": 87,
         "target_grade": "A-",

@@ -3677,10 +3677,12 @@
       "claim_date": "2026-12-05",
       "claim_divergence": 137,
       "claim_valucast_rank": 156,
+      "consensus_move_spots": -93,
       "identity_key": "800624_pitcher",
       "mlbam_id": "800624",
       "name": "Ben Jacobs",
-      "outcome": "open",
+      "outcome": "resolved_by_consensus_move",
+      "resolved_date": "2026-12-09",
       "role": "pitcher",
       "side": "higher",
       "team": "DET"
@@ -7946,7 +7948,7 @@
     "launch_date": "2026-06-16",
     "model_move_floor_spots": 10
   },
-  "generated_at": "2026-12-08T06:48:40.807233+00:00",
+  "generated_at": "2026-12-09T12:32:47.336118+00:00",
   "generated_by": "valucast",
   "signal_name": "ValuCast Gaps Claim Ledger",
   "signal_version": "0.1.0",
@@ -7967,9 +7969,9 @@
     "expiry_days": 60,
     "higher": {
       "expired_unresolved": 50,
-      "open": 4,
+      "open": 3,
       "resolved_by_callup": 10,
-      "resolved_by_consensus_move": 49,
+      "resolved_by_consensus_move": 50,
       "retracted_by_model_move": 134,
       "total": 247
     },
