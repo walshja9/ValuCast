@@ -53,7 +53,7 @@ class TestToolbar(unittest.TestCase):
             self.assertIsNotNone(page.select_one("select[name=callups]"))
             self.assertIsNone(page.select_one("[name=source]"))
             links = [a["href"].split("?", 1)[-1].split("&")[0]
-                     for a in page.select('.graphic-menu a[href^="/prospects/share-card"]')]
+                     for a in page.select('.rank-tools a[href^="/prospects/share-card"]')]
             self.assertCountEqual(links, ["limit=10", "limit=20", "limit=50", "limit=100"])
             return
         self.assertIn('aria-label="Player pool"', html)
@@ -90,7 +90,7 @@ class TestToolbar(unittest.TestCase):
                 ):
                     with self.subTest(view=view):
                         page = BeautifulSoup(self._prospect_board(view), "html.parser")
-                        ids = [r["data-mlbam-id"] for r in page.select("tr[data-mlbam-id]")]
+                        ids = [r["data-mlbam-id"] for r in page.select(".rank-directory [data-mlbam-id]")]
                         self.assertEqual(len(ids), count)
                         self.assertEqual(tuple(pid in ids for pid in (inside, refill, outside)), expected)
             return

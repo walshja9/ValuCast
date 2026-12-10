@@ -1,4 +1,5 @@
 from types import SimpleNamespace
+from urllib.parse import urlsplit
 
 from bs4 import BeautifulSoup
 import pytest
@@ -42,6 +43,7 @@ def test_snapshot_facts_match_the_role_and_each_source_is_read_once(private_site
     from web.scout_facts import player_facts
 
     app, edition, native, calls = private_site
+    app.config["SCOUT_CURRENT_ORGS"] = {"101": "CHW"}
     row = edition.by_id[101]
     with app.test_request_context("/"):
         facts = player_facts(edition, row)
@@ -51,9 +53,11 @@ def test_snapshot_facts_match_the_role_and_each_source_is_read_once(private_site
         assert (facts["age"], facts["level"], facts["team"], facts["eta"]) == (18, "AA", "ATH", None)
         other = player_facts(edition, row, "hitter")
         assert other["player_id"] is None and other["positions"] == ()
+        assert other["team"] == "CHW" and other["call_up_label"] == "MLB debut recorded"
         assert len(calls) == 1
     app.config["SCOUT_FACT_SOURCES"] = lambda: ({("101", "pitcher"): native}, {})
     with app.test_request_context("/"):
+        assert player_facts(edition, row)["team"] == "ATH"
         assert player_facts(edition, row)["call_up_label"] == "In MLB · rookie-eligible"
     native.active_mlb_callup = False
     with app.test_request_context("/"):
@@ -70,7 +74,7 @@ def test_dynasty_opens_same_scout_card_inline_with_observed_stats(private_site):
     assert inline.select_one("[data-scout-rank]")["data-scout-rank"] == "17"
     for label in ("Young for AA", "Called up · ATH", "MLB Stats", "MiLB Stats", "MLB-Equivalent Rates", "8.9%"):
         assert label in inline.get_text(" ", strip=True)
-    assert {link["href"].split("/")[-1] for link in inline.select('link[rel="stylesheet"]')} == {"scout.css", "scout-card.css"}
+    assert {link["href"].split("/")[-1] for link in inline.select('link[rel="stylesheet"]')} == {"scout.css", "player-card.css", "scout-card.css"}
     assert "1.58" in inline.select_one(".milb-stats").stripped_strings
     full = BeautifulSoup(client.get("/players/101").data, "html.parser")
     assert full.html and full.find("article").select_one("form select[name=format]")
@@ -80,7 +84,211 @@ def test_dynasty_opens_same_scout_card_inline_with_observed_stats(private_site):
         assert inline.select_one(selector).get_text(strip=True) == full.select_one(selector).get_text(strip=True)
 
 
-def test_two_way_card_can_show_other_roles_evidence_without_changing_the_scout_grade(private_site):
+@pytest.mark.parametrize("inline", [False, True])
+def test_why_this_price_explains_the_selected_format_and_winning_source(private_site, inline):
+    app, edition, _, _ = private_site
+    price = dict(source="Clean Scout rank", source_rank=17, value=29.85, prospect_rank=13, dynasty_rank=105)
+    record = dict(id="pitcher-id", role="pitcher", mlbam_id=101, prices={
+        "5x5": {"repriced": price}, "obp": {"repriced": {**price, "value": 30.41}},
+        "points": {"repriced": {**price, "source": "MLB projection floor", "value": 34.50}},
+    })
+    edition.prices.update(players={"101": record["id"]}, dynasty=[record], formats=list(record["prices"]))
+    edition.dynasty_by_id[record["id"]] = record
+    client = app.test_client()
+    for fmt, expected in (("5x5", "29.85/100 in 5×5"), ("obp", "30.41/100 in OBP"),
+                          ("points", "MLB projection, worth more than his prospect-rank price")):
+        url = "/player/101" if inline else "/players/101"
+        response = client.get(url, query_string={"format": fmt}, headers={"HX-Request": "true"} if inline else {})
+        assert response.status_code == 200
+        doc = BeautifulSoup(response.data, "html.parser")
+        why = doc.find("dt", string="Why this price").find_next_sibling("dd").get_text(" ", strip=True)
+        if fmt == "points":
+            assert why == expected
+        else:
+            assert f"VC Scout rank #17 translates to {expected}" in why
+            assert "earned in fantasy" in why
+
+
+@pytest.mark.parametrize("inline", [False, True])
+def test_scout_grade_and_outcomes_have_distinct_scales(private_site, inline):
+    app, edition, _, _ = private_site
+    row = edition.by_id[101]
+    row.update(grade=87.01, p_established=.9945, p_regular=.9368, p_star=.6789)
+    client = app.test_client()
+
+    def card():
+        response = (client.get("/player/101?mode=dd_dynasty", headers={"HX-Request": "true"})
+                    if inline else client.get("/players/101"))
+        assert response.status_code == 200
+        return BeautifulSoup(response.data, "html.parser").select_one("article.scout-detail")
+
+    ranked = card()
+    grade = ranked.select_one('[role="meter"][aria-label="VC Scout grade"]')
+    assert grade is not None
+    assert [grade[attr] for attr in ("aria-valuemin", "aria-valuemax", "aria-valuenow")] == ["0", "100", "87.01"]
+    assert ranked.select_one(".rank-tile h2 + strong").get_text(strip=True) == "#17"
+    assert ranked.select_one(".forecast h2 .scout-grade-number").get_text(strip=True) == "87.01/100"
+    assert len(ranked.select(".scout-grade-ball")) == 1
+    ball = grade.select_one('.scout-grade-ball[data-brand-mark][aria-hidden="true"][focusable="false"]')
+    assert ball and ball.get("viewbox") == "0 0 22 22"
+    disc = ball.circle
+    assert [disc[k] for k in ("cx", "cy", "r", "stroke-width", "fill", "stroke")] == [
+        "11", "11", "10.25", "1.5", "#FFFFFF", "#1E6B4A",
+    ]
+    seam = ball.g
+    assert [seam[k] for k in ("fill", "stroke", "stroke-width", "stroke-linecap")] == [
+        "none", "#C8323A", "1.6", "round",
+    ]
+    assert [path["d"] for path in seam.find_all("path")] == [
+        "M7.3 4.9Q10.3 11 7.3 17.1", "M14.7 4.9Q11.7 11 14.7 17.1",
+    ]
+    assert ranked.select_one("header .report-headlines .rank-tile")
+    assert ranked.select_one(".report-columns > .report-scouting .report-forecast .odds")
+    assert ranked.select_one(".report-columns > .report-fantasy .role-price")
+    for outcome in ranked.select(".odds li"):
+        marker = outcome.select_one(".outcome-line svg.outcome-ball")
+        assert marker and marker.get("aria-hidden") == "true" and marker.get("focusable") == "false"
+        assert marker.path["d"] == "M7.3 4.9Q10.3 11 7.3 17.1 M14.7 4.9Q11.7 11 14.7 17.1"
+        meter = outcome.meter
+        assert [meter["min"], meter["max"], meter["aria-label"]] == ["0", "100", outcome.span.text]
+        assert meter["aria-valuetext"] == outcome.b.text
+    assert [m["value"] for m in ranked.select(".odds meter")] == ["68", "26", "6", "0"]
+    assert ranked.select_one(".odds li:last-child b").text == "0%"
+    row.update(grade=None, clean_rank=None, p_established=None, p_regular=None, p_star=None,
+               listing_state="missed_season")
+    blank = card()
+    assert blank.select_one('[data-scout-rank=""] [aria-label="Unranked"]')
+    assert not blank.select('[role="meter"], .scout-grade-ball, .odds')
+
+
+def test_scout_grade_ball_uses_the_full_scale_and_respects_motion(private_site):
+    import sys
+
+    api = pytest.importorskip("playwright.sync_api")
+    site, edition, _, _ = private_site
+    client = site.test_client()
+    full = BeautifulSoup(client.get("/players/101").data, "html.parser")
+    styles = [client.get(link["href"]).get_data(as_text=True) for link in full.select('link[rel="stylesheet"]')]
+
+    with api.sync_playwright() as pw:
+        try:
+            browser = pw.chromium.launch(channel="msedge" if sys.platform == "win32" else None)
+        except api.Error as exc:
+            pytest.skip(f"Chromium unavailable: {exc}")
+        edition.by_id[101].update(p_established=1, p_regular=1, p_star=1)
+        for inline, grade in ((False, 0), (True, 87.01), (False, 100)):
+            edition.by_id[101]["grade"] = grade
+            if inline:
+                response = client.get("/player/101?mode=dd_dynasty", headers={"HX-Request": "true"})
+                body = f'<!doctype html><html>{full.head}<body><table class="rankings-table"><tr class="detail-row"><td>{response.text}</td></tr></table></body></html>'
+            else:
+                body = client.get("/players/101").text
+            page = browser.new_page(viewport={"width": 320, "height": 740}, reduced_motion="reduce")
+            page.set_content(body)
+            for css in styles:
+                page.add_style_tag(content=css)
+            track = page.locator(".scout-grade-track").bounding_box()
+            ball = page.locator(".scout-grade-ball").bounding_box()
+            assert track["height"] == 10 and ball["width"] == ball["height"] == 22
+            assert ball["x"] + 11 == pytest.approx(track["x"] + track["width"] * grade / 100, abs=.1)
+            assert 0 <= ball["x"] and ball["x"] + 22 <= 320
+            outcomes = page.locator(".odds .outcome-line").all()
+            assert [o.locator("meter").get_attribute("value") for o in outcomes] == ["100", "0", "0", "0"]
+            for outcome in outcomes:
+                rail = outcome.locator("meter").bounding_box()
+                marker = outcome.locator(".outcome-ball").bounding_box()
+                value = int(outcome.locator("meter").get_attribute("value"))
+                assert marker["width"] == marker["height"] == 22
+                assert marker["x"] + 11 == pytest.approx(rail["x"] + rail["width"] * value / 100, abs=.1)
+                assert 0 <= marker["x"] and marker["x"] + 22 <= 320
+            for device, chosen in (("light", None), ("dark", None), ("light", "night"), ("dark", "day")):
+                page.emulate_media(color_scheme=device)
+                page.evaluate("""theme => window.dispatchEvent(new StorageEvent('storage',
+                              {key: 'vc-dynasty-theme', newValue: theme}))""", chosen)
+                night = chosen == "night" or (chosen is None and device == "dark")
+                colors = page.locator(".scout-grade-ball circle").evaluate(
+                    "el => [getComputedStyle(el).fill, getComputedStyle(el).stroke]"
+                )
+                assert colors == ["rgb(255, 255, 255)", "rgb(15, 31, 24)" if night else "rgb(30, 107, 74)"], (
+                    inline, device, chosen, page.evaluate("getComputedStyle(document.documentElement).colorScheme")
+                )
+            rank_label = page.locator(".rank-tile h2").bounding_box()
+            assert rank_label["y"] + rank_label["height"] <= page.locator(".rank-tile strong").bounding_box()["y"]
+            assert page.locator(".forecast h2").bounding_box()["y"] < page.locator(".scout-grade-number").bounding_box()["y"]
+            animated = page.locator(".scout-detail, .scout-grade-fill, .scout-grade-ball, .odds meter")
+            assert animated.evaluate_all("es => es.every(e => getComputedStyle(e).animationName === 'none')")
+            if inline:
+                page.emulate_media(reduced_motion="no-preference")
+                timings = animated.evaluate_all("""es => es.map(e => {
+                    const s = getComputedStyle(e);
+                    return [s.animationDuration, s.animationDelay, s.animationIterationCount];
+                })""")
+                assert timings[:3] == [["0.2s", "0s", "1"], ["0.3s", "0s", "1"], ["0.3s", "0s", "1"]]
+                assert timings[3:] == [["0.25s", delay, "1"] for delay in ("0.1s", "0.15s", "0.2s", "0.25s")]
+                page.wait_for_function("!document.querySelector('.scout-detail').getAnimations({subtree:true}).length")
+            page.close()
+        browser.close()
+
+
+def test_scout_board_expands_the_same_responsive_report_as_the_player_link(private_site):
+    import sys
+
+    api = pytest.importorskip("playwright.sync_api")
+    app, _, _, _ = private_site
+    client = app.test_client()
+    with api.sync_playwright() as pw:
+        try:
+            browser = pw.chromium.launch(channel="msedge" if sys.platform == "win32" else None)
+        except api.Error as exc:
+            pytest.skip(f"Chromium unavailable: {exc}")
+        page = browser.new_page(reduced_motion="reduce")
+
+        def serve(route):
+            url = urlsplit(route.request.url)
+            if url.hostname != "localhost":
+                return route.abort()
+            headers = {k: v for k, v in route.request.headers.items() if k.startswith("hx-")}
+            response = client.get(url.path + ("?" + url.query if url.query else ""), headers=headers)
+            route.fulfill(status=response.status_code, content_type=response.content_type, body=response.data)
+
+        page.route("**/*", serve)
+        for width in (390, 1280):
+            page.set_viewport_size({"width": width, "height": 850})
+            page.goto("http://localhost/?q=Invented&format=5x5")
+            row = page.locator('[data-mlbam-id="101"]')
+            toggle = row.locator(".rank-detail-toggle")
+            for inline in (True, False):
+                if inline:
+                    toggle.click()
+                    card = page.locator(".rank-inline-card article.scout-report")
+                else:
+                    row.locator(".player-text").click()
+                    card = page.locator("#scout-main > article.scout-report")
+                card.locator(".report-columns").wait_for()
+                forecast = card.locator(".report-forecast").bounding_box()
+                price = card.locator(".report-fantasy section").first.bounding_box()
+                evidence = card.locator(".scout-evidence").bounding_box()
+                if width == 390:
+                    assert forecast["y"] + forecast["height"] <= price["y"] + 1
+                    assert price["y"] + price["height"] <= evidence["y"] + 1
+                else:
+                    assert forecast["x"] + forecast["width"] <= price["x"] + 1
+                    assert forecast["y"] == pytest.approx(price["y"], abs=1)
+                assert card.bounding_box()["x"] >= -1
+                assert card.bounding_box()["x"] + card.bounding_box()["width"] <= width + 1
+                assert card.locator(".odds .outcome-ball").count() == 4
+                if inline:
+                    assert "?q=Invented&format=5x5" in page.url
+                    assert card.get_by_text("Open full card").get_attribute("href").endswith("format=5x5")
+                    toggle.click()
+                    assert not card.count()
+                else:
+                    assert "/players/101?format=5x5" in page.url
+        browser.close()
+
+
+@pytest.mark.parametrize("inline", [False, True])
+def test_two_way_card_can_show_other_roles_evidence_without_changing_the_scout_grade(private_site, inline):
     app, edition, native, _ = private_site
     app.add_url_rule("/share/<player_id>", endpoint="prospect_player_card_preview", view_func=lambda player_id: "")
 
@@ -91,10 +299,13 @@ def test_two_way_card_can_show_other_roles_evidence_without_changing_the_scout_g
     hitter = SimpleNamespace(**{**vars(native), "id": "hitter-id", "role": "hitter", "stat_line": {"pa": 31, "ops": .941}})
     app.config["SCOUT_FACT_SOURCES"] = lambda: ({("101", "pitcher"): native, ("101", "hitter"): hitter}, {})
     client = app.test_client()
-    page = BeautifulSoup(client.get("/players/101").data, "html.parser")
+    headers = {"HX-Request": "true"} if inline else {}
+    page = BeautifulSoup(client.get("/players/101", headers=headers).data, "html.parser")
     link = page.select_one("[data-price-role=hitter] a[href*='view_role=hitter']")
     assert link
-    other = BeautifulSoup(client.get(link["href"]).data, "html.parser")
+    other = BeautifulSoup(client.get(link["href"], headers=headers).data, "html.parser")
+    if inline:
+        assert other.select_one(".report-fantasy a[href*=view_role]") and other.html is None
     assert page.select_one(".card-watch")["data-watch-person-key"] == "101_scout"
     assert other.select_one(".card-watch")["data-watch-key"] == "101_hitter"
     assert "data-watch-person-key" not in other.select_one(".card-watch").attrs
@@ -146,7 +357,7 @@ def test_share_uses_scout_edition_even_when_a_native_row_exists(private_site, mo
         response = client.get(url + ".png")
         assert response.status_code == 200 and Image.open(io.BytesIO(response.data)).format == "PNG"
         words = " ".join(drawn)
-        for required in ("#17", "40.00/100", "draft pick, age and school type", expected_price, "Preliminary"):
+        for required in ("#17", "VC SCOUT GRADE / 100", "40.00", "draft pick, age and school type", expected_price, "Preliminary"):
             assert required in words
         assert "VC Scout grade range" not in words and "Current skills and MiLB production" not in words
         if role == "pitcher":
@@ -248,38 +459,59 @@ def test_scout_action_sizes_and_young_badge_on_phone(private_site):
     site, _, _, _ = private_site
     site.add_url_rule("/share/<player_id>", endpoint="prospect_player_card_preview", view_func=lambda player_id: "")
     client = site.test_client()
-    listing = BeautifulSoup(client.get("/").data, "html.parser").select_one(".scout-list-table")
-    full = BeautifulSoup(client.get("/players/101").data, "html.parser")
-    card = full.select_one("article.scout-detail")
     with api.sync_playwright() as pw:
         try:
             browser = pw.chromium.launch(channel="msedge" if sys.platform == "win32" else None)
         except api.Error as exc:
             pytest.skip(f"Chromium unavailable: {exc}")
-        page = browser.new_page(viewport={"width": 360, "height": 800})
-        page.set_content(f'<main class="scout-surface">{listing}{card}</main>'
-                         f'<table class="rankings-table"><tr class="detail-row"><td>{card}</td></tr></table>')
-        for link in full.select('link[rel="stylesheet"]'):
-            page.add_style_tag(content=client.get(link["href"]).get_data(as_text=True))
-        # Watchlist JS reveals list stars and expands a watched card's button label.
-        page.locator(".scout-player-actions .watch-toggle").evaluate("el => el.hidden = false")
-        page.locator(".scout-actions .watch-toggle").evaluate_all(
-            "buttons => buttons.forEach(b => { b.textContent = '★ Watching'; b.setAttribute('aria-pressed', 'true') })")
-        buttons = page.locator(".scout-player-actions button, .scout-actions .watch-toggle")
-        assert buttons.count() == 4
-        for button in buttons.all():
-            assert button.evaluate("""b => {
-                const box = b.getBoundingClientRect();
-                return box.height >= 44 && box.width >= 44 && getComputedStyle(b).borderTopStyle === 'solid'
-                    && b.scrollWidth <= b.clientWidth;
-            }"""), button.get_attribute("class")
-        assert page.locator(".scout-list-table .sample-risk-badge").evaluate("""chip => {
-            const range = document.createRange(); range.selectNodeContents(chip);
-            const style = getComputedStyle(chip);
-            const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
-            return Math.abs(chip.clientWidth - padding - range.getBoundingClientRect().width) <= 1
-                && parseFloat(style.borderRadius) >= chip.offsetHeight / 2;
-        }""")
+        # Measure the final hit area without the card entrance transform.
+        page = browser.new_page(viewport={"width": 360, "height": 800}, reduced_motion="reduce")
+
+        def serve(route):
+            url = urlsplit(route.request.url)
+            if url.hostname != "localhost":
+                return route.abort()
+            response = client.get(url.path + ("?" + url.query if url.query else ""),
+                                  headers={k: v for k, v in route.request.headers.items() if k.startswith("hx-")})
+            route.fulfill(status=response.status_code, content_type=response.content_type, body=response.data)
+
+        page.route("**/*", serve)
+        page.goto("http://localhost/")
+        row = page.locator('[data-mlbam-id="101"]')
+        assert row.locator(".young-for-chip").count() == 0
+        tools = page.locator(".rank-tools")
+        tools.locator(":scope > summary").click()
+        tools.get_by_role("button", name="Compare players").click()
+        for button in (row.locator(".row-watch"), row.locator(".compare-cb")):
+            assert button.is_visible()
+            assert button.evaluate("el => el.offsetWidth >= 44 && el.offsetHeight >= 44")
+
+        card_url = row.locator("a[data-player-card]").get_attribute("href")
+        page.goto("http://localhost" + card_url)
+        for inline in (False, True):
+            if inline:
+                fragment = client.get("/player/101?mode=dd_dynasty", headers={"HX-Request": "true"}).text
+                page.evaluate("""html => {
+                    document.querySelector('main').innerHTML =
+                        '<table class="rankings-table"><tr class="detail-row"><td>' + html + '</td></tr></table>';
+                }""", fragment)
+            card = page.locator("article.scout-detail")
+            watch = card.locator(".scout-actions .watch-toggle")
+            watch.evaluate("b => { b.textContent = '★ Watching'; b.setAttribute('aria-pressed', 'true') }")
+            box = watch.evaluate("""b => {
+                const rect = b.getBoundingClientRect();
+                return [rect.width, rect.height, getComputedStyle(b).borderTopStyle, b.scrollWidth, b.clientWidth];
+            }""")
+            assert box[0] >= 44 and box[1] >= 44 and box[2] == "solid" and box[3] <= box[4], (inline, box)
+            chip = card.locator(".young-for-chip")
+            assert chip.inner_text() == "Young for AA"
+            assert chip.evaluate("""chip => {
+                const range = document.createRange(); range.selectNodeContents(chip);
+                const style = getComputedStyle(chip);
+                const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+                return Math.abs(chip.clientWidth - padding - range.getBoundingClientRect().width) <= 1
+                    && parseFloat(style.borderRadius) >= chip.offsetHeight / 2;
+            }""")
         browser.close()
 
 
@@ -292,11 +524,20 @@ def test_team_note_when_level_is_known_but_team_is_missing(private_site, url):
         native.team = None
         missing = client.get(url, headers=headers)
         assert missing.status_code == 200
-        assert "Team not yet assigned." in missing.get_data(as_text=True)
+        if url == "/":
+            row = BeautifulSoup(missing.data, "html.parser").select_one('[data-mlbam-id="101"]')
+            assert row.select_one(".row-team.is-missing .sr").get_text(strip=True) == "Team"
+            assert "—" in row.select_one(".row-team").stripped_strings
+            missing = client.get(row.select_one("a[data-player-card]")["href"])
+        assert "Current MLB organization unavailable." in missing.get_data(as_text=True)
         native.team = "SEA"
         assigned = client.get(url, headers=headers)
         assert assigned.status_code == 200
-        assert "Team not yet assigned." not in assigned.get_data(as_text=True)
+        if url == "/":
+            row = BeautifulSoup(assigned.data, "html.parser").select_one('[data-mlbam-id="101"]')
+            assert "SEA" in row.select_one(".row-team").stripped_strings
+            assigned = client.get(row.select_one("a[data-player-card]")["href"])
+        assert "Current MLB organization unavailable." not in assigned.get_data(as_text=True)
 
 def test_aaa_metrics_keep_the_value_and_unit_together_on_a_phone(private_site):
     from pathlib import Path

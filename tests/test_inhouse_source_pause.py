@@ -9,7 +9,7 @@ import app as app_module
 from projections.export.valucast_hp_run import in_house_season_context
 
 PAUSED_LINE = (
-    "ValuCast H+P is paused until its 2027 projections are built. Showing the Steamer board."
+    "ValuCast H+P is paused on Redraft for 2027. Showing the Steamer board."
 )
 
 
@@ -139,14 +139,18 @@ def test_paused_old_player_card_link_says_why_the_card_is_gone(client, monkeypat
     card = client.get(f"/redraft/player-card/{in_house_id}?source=valucast")
     assert card.status_code == 404
     assert (
-        "ValuCast H+P is paused until its 2027 projections are built, "
+        "ValuCast H+P is paused on Redraft for 2027, "
         "so this player card is not available right now."
     ) in card.get_data(as_text=True)
     assert client.get(f"/redraft/player-card/{in_house_id}.png?source=valucast").status_code == 404
-    # An id nobody knows keeps the plain empty 404.
+    # A missing card on the default board shows the general 404 and a route home.
     unknown = client.get(f"/redraft/player-card/{in_house_id}")
     assert unknown.status_code == 404
-    assert unknown.get_data(as_text=True) == ""
+    assert b"Foul ball." in unknown.data
+    assert b"Back to the rankings" in unknown.data
+    assert b"so this player card is not available right now" not in unknown.data
+    missing_png = client.get(f"/redraft/player-card/{in_house_id}.png")
+    assert missing_png.status_code == 404 and missing_png.data == b""
 
 
 def test_paused_unknown_source_is_still_refused(client, paused):
@@ -183,16 +187,16 @@ def test_paused_pages_do_not_offer_the_source_choice(client, paused):
     assert PAUSED_LINE not in client.get("/redraft").get_data(as_text=True)
 
 
-def test_paused_methodology_distinguishes_the_private_forecast_from_the_public_source(client, paused):
+def test_methodology_distinguishes_dynasty_forecasts_from_the_redraft_source(client, paused):
     html = " ".join(client.get("/methodology").get_data(as_text=True).split())
     assert (
         "Steamer is the only projection source on the public Redraft board for 2027."
     ) in html
-    assert "The latest published H+P forecast covers 2026." in html
-    assert "ValuCast froze its private 2027 H+P preseason forecast on December 3, 2026." in html
+    assert "The latest H+P run available to the Redraft engine covers 2026." in html
+    assert "ValuCast froze its 2027 H+P preseason forecast on December 3, 2026." in html
     assert "Its accuracy against 2027 results has yet to be evaluated." in html
     assert "available as an opt-in" not in html
-    assert "The default MLB board uses these projections as inputs." in html
+    assert "MLB Dynasty Value uses Steamer projections." in html
     assert "H+P will not become the default without a separate evaluation against Steamer." in html
     # The pause is tied to the missing run, not to the calendar.
     assert "between seasons" not in html
@@ -225,6 +229,6 @@ def test_current_source_is_offered_and_honoured(client, current):
     assert "private 2027 H+P preseason forecast" not in methodology
     assert "Choose it to see how the in-house forecast changes player values." in methodology
     assert "H+P will not become the default without a separate evaluation against Steamer." in methodology
-    assert "The default MLB board uses these projections as inputs." in methodology
+    assert "MLB Dynasty Value uses Steamer projections." in methodology
     for path in ("/intelligence", "/scouting"):
         assert client.get(path, follow_redirects=False).status_code == 404

@@ -1,9 +1,20 @@
 {% from 'partials/_card_section.html' import card_section %}
+{% macro opportunity_workload(profile) %}
+    {% for line in profile.workloads|default([profile]) %}
+        {% if line.projected_role_label %}
+        <div class="stat-item"><span class="stat-label">{{ (line.side|title ~ ' role') if profile.workloads and profile.workloads|length > 1 else 'Projected Role' }}</span><span class="stat-value">{{ line.projected_role_label }}</span></div>
+        {% endif %}
+        {% if line.projected_volume is number %}
+        {% set precision = "%.1f" if profile.workloads and (vc_forecast_season or line.projected_volume_unit == "IP") else "%.0f" %}
+        <div class="stat-item"><span class="stat-label">Volume</span><span class="stat-value">{{ precision | format(line.projected_volume) }} {{ line.projected_volume_unit }}</span></div>
+        {% endif %}
+    {% endfor %}
+{% endmacro %}
 {% from 'partials/_editorial_date.html' import editorial_date %}
-{% from 'partials/_percentile_row.html' import bubble_row %}
+{% from 'partials/_percentile_row.html' import bubble_heading, bubble_row %}
 
 {% from 'partials/_prospect_card_evidence.html' import stat_value, ordinal, season_lines, zone_discipline, mlb_percentiles with context %}
-{% from "partials/_card_numbers.html" import projections, value_breakdown with context %}
+{% from "partials/_card_numbers.html" import projections, dynasty_forecasts, value_breakdown with context %}
 {% from "partials/_card_board_context.html" import actions, tiles, neighbors %}
 {% from "partials/_mlb_images.html" import headshot with context %}
 {% import "partials/_prospect_rank_definitions.html" as rank_defs %}
@@ -89,7 +100,7 @@
         {% if row.valued_age %}<p class="sample-context-note">Valued at age {{ row.valued_age }} (age on June 30, {{ target_season if preseason else served_season }}).</p>{% endif %}
         {% set workload = row.starter_workload %}
         {% if workload %}
-        <p class="sample-context-note"><strong>{{ "%.1f" | format(workload.projected) }} projected innings</strong> used for the season price.</p>
+        <p class="sample-context-note"><strong>{{ "%.1f" | format(workload.projected) }} projected innings</strong> used for the season price{% if vc_forecast_season %} (Steamer){% endif %}.</p>
         {% endif %}
         {% endif %}
         {% if row.is_prospect %}
@@ -120,12 +131,7 @@
             {% if role_profile or (recent_form and recent_form.momentum_label) or call_up %}
             <h4><a href="/methodology#opportunity" aria-label="How ValuCast assesses opportunity">Opportunity</a></h4>
             <div class="stat-grid">
-                {% if role_profile and role_profile.projected_role_label %}
-                <div class="stat-item"><span class="stat-label">Projected Role</span><span class="stat-value">{{ role_profile.projected_role_label }}</span></div>
-                {% endif %}
-                {% if role_profile and role_profile.projected_volume is not none %}
-                <div class="stat-item"><span class="stat-label">Volume</span><span class="stat-value">{{ "%.0f" | format(role_profile.projected_volume) }} {{ role_profile.projected_volume_unit }}</span></div>
-                {% endif %}
+                {{ opportunity_workload(role_profile) if role_profile }}
                 {% if role_profile and role_profile.availability_status_label %}
                 <div class="stat-item"><span class="stat-label">Roster Context</span><span class="stat-value">{{ role_profile.availability_status_label }}</span></div>
                 {% endif %}
@@ -139,7 +145,7 @@
             {% if role_profile and role_profile.role_basis %}
             <p class="sample-context-note">{{ role_profile.role_basis | replace("_", " ") | capitalize }}.</p>
             {% endif %}
-            {% if role_profile %}<p class="sample-context-note">{{ hp_season_context.season_note }}</p>{% endif %}
+            {% if role_profile %}<p class="sample-context-note">{{ role_profile.season_note or hp_season_context.season_note }}</p>{% endif %}
             {% endif %}
         </div>
         {% endif %}
@@ -182,6 +188,7 @@
             {% if slot_start_note %}<p class="identity-line profile-card-identity draft-evidence-note">{{ slot_start_note }}</p>{% endif %}
             {% if has_skill_card %}
             <div class="pct-group">
+                {{ bubble_heading() }}
                 {% for item in profile_bars %}
                 {{ bubble_row(item.label, item.percentile, stat_value(item.value, item.key), ordinal(item.percentile) ~ ' percentile in the ValuCast prospect pool', caption=item.caption) }}
                 {% endfor %}
@@ -193,6 +200,7 @@
                     <span>20-80 scale from stats, not scouting grades</span>
                 </div>
                 <div class="pct-group">
+                    {{ bubble_heading('Skill', 'Grade', 'Basis') }}
                     {% for skill in skill_grades %}
                     {{ bubble_row(skill.label, skill.bar_pct|round|int, skill.metrics, 'current grade ' ~ skill.grade ~ ' on the 20-80 scale', number=skill.grade) }}
                     {% endfor %}
@@ -459,12 +467,16 @@
             <p class="sample-context-note">
                 Source:
                 {{ "guarded LLM read" if scouting_report.display_report_source == "llm" else "deterministic ValuCast read" }}
-                from projection stats{% if scouting_report.statcast_groups %} and MLB Statcast percentiles{% endif %}.
+                from {% if vc_forecast_season %}Steamer {% endif %}projection stats{% if scouting_report.statcast_groups %} and MLB Statcast percentiles{% endif %}.
                 Reads are refreshed on a schedule and can lag the latest stat line.
             </p>
         </div>
         {% endif %}
-        {{ projections(mlb_stats, mlb_stats_actual, mlb_stats_ros, mlb_stats_split, mlb_stats_actual_split, mlb_stats_ros_split, target_season, served_season, row.positions|first in ['SP', 'RP', 'P']) }}
+        {% if vc_forecast_season %}
+            {{ dynasty_forecasts(vc_forecast_season, row.role, vc_forecast_split, mlb_stats_split or {}, mlb_stats_actual_split or {}, served_season) }}
+        {% else %}
+            {{ projections(mlb_stats, mlb_stats_actual, mlb_stats_ros, mlb_stats_split, mlb_stats_actual_split, mlb_stats_ros_split, target_season, served_season, row.positions|first in ['SP', 'RP', 'P']) }}
+        {% endif %}
         {{ value_breakdown(dyn_result, dyn_categories, 'Projected production (Steamer)') }}
         {% call card_section('Scouting report and workload') %}
         {% if workload %}
@@ -488,12 +500,7 @@
         <div class="detail-section scouting-context-card">
             <h4>Opportunity <a href="/methodology#opportunity" aria-label="About opportunity" title="Projected playing time, role, and availability.">(?)</a></h4>
             <div class="stat-grid">
-                {% if role_profile.projected_role_label %}
-                <div class="stat-item"><span class="stat-label">Projected Role</span><span class="stat-value">{{ role_profile.projected_role_label }}</span></div>
-                {% endif %}
-                {% if role_profile.projected_volume is not none %}
-                <div class="stat-item"><span class="stat-label">Volume</span><span class="stat-value">{{ "%.0f" | format(role_profile.projected_volume) }} {{ role_profile.projected_volume_unit }}</span></div>
-                {% endif %}
+                {{ opportunity_workload(role_profile) if role_profile }}
                 {% if role_profile.availability_status_label %}
                 <div class="stat-item"><span class="stat-label">Roster Context</span><span class="stat-value">{{ role_profile.availability_status_label }}</span></div>
                 {% endif %}
@@ -501,7 +508,7 @@
             {% if role_profile.role_basis %}
             <p class="sample-context-note">{{ role_profile.role_basis | replace("_", " ") | capitalize }}.</p>
             {% endif %}
-            <p class="sample-context-note">{{ hp_season_context.season_note }}</p>
+            <p class="sample-context-note">{{ role_profile.season_note or hp_season_context.season_note }}</p>
         </div>
         {% endif %}
         {% endcall %}

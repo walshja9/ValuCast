@@ -1,4 +1,8 @@
+import json
+from pathlib import Path
+
 from bs4 import BeautifulSoup
+import pytest
 
 import app as site
 from app import app
@@ -111,8 +115,10 @@ def test_public_mlb_read_keeps_supported_projection_language():
 def test_prospect_player_detail_surfaces_scouting_and_role_context(monkeypatch):
     import app as app_module
 
+    monkeypatch.setattr(app_module.store, "_target_season", 2026)
+    monkeypatch.setattr(app_module.store, "_projection_phase", "in_season_outlook")
     monkeypatch.setattr(app_module, "_artifact_context_for_row", lambda _: {
-        "role_profile": {"projected_volume": 123, "projected_volume_unit": "PA"},
+        "role_profile": {"in_house_season": 2026, "projected_volume": 123, "projected_volume_unit": "PA"},
         "scouting_report": {"report": "The contact rate improved."},
     })
     response = _arias_card_html()
@@ -144,7 +150,14 @@ def test_prospect_player_detail_surfaces_scouting_and_role_context(monkeypatch):
     assert "Regular+" not in html
 
 
-def test_mlb_player_detail_surfaces_role_tracker_context():
+@pytest.mark.parametrize(("season", "phase"), [
+    (2027, "preseason_full_season"),
+    (2026, "preseason_full_season"),
+    (2026, "in_season_outlook"),
+])
+def test_mlb_player_detail_surfaces_role_tracker_context(monkeypatch, season, phase):
+    monkeypatch.setattr(site.store, "_target_season", season)
+    monkeypatch.setattr(site.store, "_projection_phase", phase)
     client = app.test_client()
 
     response = client.get(
@@ -159,12 +172,24 @@ def test_mlb_player_detail_surfaces_role_tracker_context():
     # with a "Projected Role" stat label (matching the prospect path).
     assert html.count('<h4>Opportunity <a href="/methodology#opportunity"') == 1
     assert "Projected Role" in html
-    # Wiring test: the tracker artifact regenerates daily, so read the expected
-    # role from it instead of pinning a label that drifts with the data.
-    import json
-    from pathlib import Path as _Path
+    page = BeautifulSoup(html, "html.parser")
+    heading = page.select_one("h4 a[href='/methodology#opportunity']")
+    opportunity = heading.find_parent(class_="detail-section").get_text(" ", strip=True)
+    if phase == "preseason_full_season" and season == 2027:
+        frozen = json.loads(site.DYNASTY_VC_PATH.read_bytes())
+        witt, = [row for row in frozen if row["id"] == "mlbam_677951_H"]
+        assert f"{witt['stats']['PA']:.1f} PA" in opportunity
+        assert "2027 VC full-season workload" in opportunity
+        assert "Steamer" not in opportunity
+        return
+    if phase == "preseason_full_season":
+        player = next(p for p in site.store.get_all() if str(p.metadata.get("mlbam_id")) == "677951")
+        assert f"{player.stats['PA']:.0f} PA" in opportunity
+        assert f"{season} Steamer full-season" in opportunity
+        return
+    # In season, use the current year's in-house ROS profile.
     tracker = json.loads(
-        _Path("data/models/valucast_playing_time_role_tracker.json").read_text(encoding="utf-8")
+        Path("data/models/valucast_playing_time_role_tracker.json").read_text(encoding="utf-8")
     )
     profile = next(
         p for p in tracker["profiles"] if str(p.get("mlbam_id")) == "677951"
@@ -175,7 +200,7 @@ def test_mlb_player_detail_surfaces_role_tracker_context():
         "Not rated"
         if profile.get("role_context_status") == "blocked"
         else _format_context_label(profile["projected_role"])
-    ) in html
+    ) in opportunity
 
 
 def _arias_card_html():
@@ -193,9 +218,7 @@ def _arias_card_html():
 
 
 def test_prospect_card_renders_vc_rank_trend_block():
-    import json
     from datetime import date
-    from pathlib import Path
 
     # The source retains the June observation across changes to the ranking method.
     archive = Path("data/prediction_archive/valucast_prospect_peak_projection_v1/2026-06-18.json")

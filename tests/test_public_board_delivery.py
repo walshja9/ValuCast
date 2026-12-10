@@ -63,13 +63,13 @@ def test_all_prospects_are_accessible_in_web_board_and_limit_survives_htmx():
         edition = site.app.extensions["public_scout"].board
         expected = {str(row["mlbam_id"]) for row in edition["players"]}
         assert 'aria-label="Results pages"' in default
-        assert len(BeautifulSoup(default, "html.parser").select("tr[data-mlbam-id]")) == 200
+        assert len(BeautifulSoup(default, "html.parser").select(".rank-directory [data-mlbam-id]")) == 200
         assert full.status_code == 200
         assert "HX-Redirect" not in full.headers
         assert "limit=all" in full.headers["HX-Replace-Url"]
         partial = BeautifulSoup(full.data, "html.parser")
         assert partial.html is None
-        rows = partial.select("tr[data-mlbam-id]")
+        rows = partial.select(".rank-directory [data-mlbam-id]")
         assert len(rows) == len(expected)
         assert {row["data-mlbam-id"] for row in rows} == expected
         return
@@ -170,7 +170,7 @@ def test_activated_scout_and_fantasy_order_match_the_edition_on_the_public_route
     client = site.app.test_client()
     query = {"mode": "prospects", "rank_by": order}
     doc = BeautifulSoup(client.get("/prospects", query_string=query, follow_redirects=True).data, "html.parser")
-    listed = doc.select("tr[data-mlbam-id]")
+    listed = doc.select(".rank-directory [data-mlbam-id]")
     assert [r["data-mlbam-id"] for r in listed] == expected[:200]
     assert [r["data-scout-rank"] for r in listed] == [str(p["clean_rank"] or "") for p in players[:200]]
     download = client.get("/export", query_string=query, follow_redirects=True)

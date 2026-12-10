@@ -1,19 +1,34 @@
-/* Night game. Text and controls share the same ink in both modes. */
+/* Shared palette for every ValuCast page, including Scout and inline cards. */
 :root {
-    color-scheme: dark;
-    --bg: light-dark(#f4f5f8, #0a1220);
-    --surface: light-dark(#ffffff, #101b2e);
-    --raise: light-dark(#e6e9f0, #18263d);
-    --line: light-dark(#d5dae4, #22324c);
-    --line-strong: light-dark(#8f99aa, #42557a);
-    --ink: light-dark(#0e1a30, #eef1f7);
-    --muted: light-dark(#566378, #8c9ab3);
-    --accent: var(--ink);
-    --accent-ink: light-dark(#ffffff, #0a1220);
-    --brand: light-dark(#c0222f, #ff6b6b);
-    --hot: light-dark(#c8323a, #f0565c);
-    --cold: light-dark(#2f6fc0, #5b9cf0);
-    --mid: light-dark(#6d7781, #8b95a3);
+    color-scheme: light dark;
+    --bg: light-dark(#f4f2eb, #1a2426);
+    --surface: light-dark(#fbfaf6, #222f32);
+    --raise: light-dark(#ffffff, #2b3b3f);
+    --line: light-dark(#e2dfd3, #34454a);
+    --line-strong: light-dark(#7f8a86, #7a8b8e);
+    --ink: light-dark(#1a2426, #e8ece6);
+    --muted: light-dark(#546064, #a2b0b0);
+    --accent-green: light-dark(#1e6b4a, #5fbf8f);
+    --accent-green-hover: light-dark(#165538, #7bd0a4);
+    --accent-soft: light-dark(#e0eee5, #21382f);
+    --callup-fill: light-dark(#1f3a64, #d4e3f8);
+    --callup-ink: light-dark(#ffffff, #0e1b30);
+    --young-fg: light-dark(#873482, #e8bbd3);
+    --young-edge: light-dark(#a8559f, #be86a4);
+    --young-soft: light-dark(#f8ebf6, #3a2437);
+    --rank-tile: var(--accent-green);
+    --rank-tile-ink: light-dark(#fbfaf6, #0f1f18);
+    --rank-tile-sub: var(--rank-tile-ink);
+    --bar-track: light-dark(#c2d1c7, #3a4d52);
+    --grade-ball-fill: light-dark(#ffffff, #ffffff);
+    --grade-ball-ring: light-dark(#1e6b4a, #0f1f18);
+    --focus: light-dark(#1a2426, #f2f0e8);
+    --accent: var(--accent-green);
+    --accent-ink: light-dark(#ffffff, #0f1f18);
+    --brand: light-dark(#c8323a, #e94f54);
+    --hot: light-dark(#853800, #f28a4a);
+    --cold: light-dark(#0b5fa5, #79b2e7);
+    --mid: light-dark(#636e72, #a2adb0);
     --pct-ink: light-dark(#ffffff, #0b0f14);
 
     --surface-2: var(--raise);
@@ -21,11 +36,11 @@
     --c-muted: var(--muted);
     --c-border: var(--line);
     /* Interactive outlines need more contrast than the table's dividers. */
-    --c-border-strong: light-dark(#748093, #627397);
+    --c-border-strong: var(--line-strong);
     --c-signal: var(--accent);
     --c-signal-ink: var(--accent-ink);
-    --c-blue: var(--ink);
-    --c-blue-strong: var(--ink);
+    --c-blue: var(--accent-green);
+    --c-blue-strong: var(--accent-green-hover);
     --c-amber: var(--ink);
     --c-clay: var(--ink);
     --c-positive: var(--ink);
@@ -35,20 +50,61 @@
     --c-neg: var(--c-clay);
     --c-slate: var(--c-border-strong);
     --c-positive-muted: var(--c-muted);
-    --bar-rail: var(--surface-2);
+    --club-lift: 13%;
+    --bar-rail: var(--bar-track);
     --hover-fill: color-mix(in srgb, var(--c-signal) 8%, transparent);
     --active-fill: color-mix(in srgb, var(--c-signal) 14%, transparent);
-    --c-focus-ring: color-mix(in srgb, var(--c-blue) 35%, transparent);
+    --c-focus-ring: var(--focus);
     --shadow-ink: color-mix(in srgb, black 25%, transparent);
     --shadow-soft: 0 6px 18px var(--shadow-ink);
 
 }
+:root[data-vc-theme="night"] { color-scheme: dark; }
+.vc-tab-underline { display: none; }
+@media screen and (prefers-reduced-motion: no-preference) {
+    /* A board navigation snapshots only its underline. An explicit theme switch
+       snapshots the page instead, so every painted layer fades together. */
+    @view-transition { navigation: auto; }
+    :root { view-transition-name: none; }
+    :root[data-vc-theme-fade] { view-transition-name: root; }
+    ::view-transition-group(root) { animation-duration: 200ms; }
+    ::view-transition-group(vc-tab) {
+        animation-duration: 220ms;
+        animation-timing-function: cubic-bezier(.2,.8,.2,1);
+    }
+    @supports (anchor-name: --vc-active-tab) {
+        html[data-vc-shell] .site-header .site-nav > a.site-nav-link[aria-current] {
+            anchor-name: --vc-active-tab;
+            border-bottom-color: transparent;
+        }
+        .site-nav:has(> .site-nav-link[aria-current]) > .vc-tab-underline {
+            display: block; position: absolute; position-anchor: --vc-active-tab;
+            left: anchor(left); top: anchor(bottom); width: anchor-size(width);
+            height: 2px; transform: translateY(-100%); pointer-events: none;
+            background: var(--c-signal);
+        }
+        :root:not([data-vc-theme-fade]) .vc-tab-underline { view-transition-name: vc-tab; }
+        @media (max-width: 640px) { .site-nav:has(> .site-nav-link[aria-current]) > .vc-tab-underline { height: 3px; } }
+    }
+}
 :root[data-vc-theme="day"] {
     color-scheme: light;
+    --club-lift: 0%;
     --shadow-ink: color-mix(in srgb, black 12%, transparent);
+}
+@media (prefers-color-scheme: light) {
+    :root:not([data-vc-theme]) { --club-lift: 0%; }
 }
 body { background: var(--bg); color: var(--c-text); }
 body::before { content: none; }
+.tier-badge, .sample-risk-badge.rank-context, button:disabled {
+    border-color: var(--c-border-strong);
+}
+.callup-chip { background: var(--callup-fill); color: var(--callup-ink); }
+.sample-risk-badge.young-for-chip,
+.sample-risk-badge.rank-context.young-for-chip {
+    color: var(--young-fg); background: var(--young-soft); border: 1px solid var(--young-edge);
+}
 .site-nav-research-menu { grid-template-columns: 1fr; }
 .site-nav-research-menu > a, #vc-theme-toggle {
     display: flex; align-items: center; gap: .5rem;
@@ -69,7 +125,7 @@ body::before { content: none; }
 #vc-theme-toggle::after { right: 1.7rem; width: .8rem; height: .8rem; background: var(--c-muted); }
 #vc-theme-toggle[aria-pressed="true"]::before { background: var(--c-signal); border-color: var(--c-signal); }
 #vc-theme-toggle[aria-pressed="true"]::after { right: .9rem; background: var(--c-signal-ink); }
-#vc-theme-toggle:focus-visible { outline: 2px solid var(--c-blue); outline-offset: -2px; }
+#vc-theme-toggle:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 #vc-theme-toggle:hover { background: var(--hover-fill); }
 
 /* Primary board controls share their dimensions and icons across horizons. */
@@ -103,9 +159,9 @@ body::before { content: none; }
     --vc-page-title-size: clamp(2rem, 3.7vw, 3.7rem);
     --vc-page-title-tracking: -.03em;
 }
-.site-brand .brand-word { text-transform: none; color: var(--c-text); }
-.brand-word > span { color: var(--c-signal); }
-.site-header :focus-visible { outline: 2px solid var(--c-blue); outline-offset: 2px; }
+.brand-mark { display: block; flex: none; color: var(--brand); }
+.brand-mark-phone { display: none; }
+.site-header :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .vc-menu-label { display: none; }
 [data-vc-shell] main { max-width: 1510px; padding: 1rem clamp(1rem, 4vw, 4rem) 3rem; }
 .player-page .detail-header h1 {
@@ -171,7 +227,7 @@ tr.detail-row .card-context { grid-row: 1 / 3; align-self: center; }
     transform: rotate(45deg);
 }
 .card-section[open] > summary::after { transform: rotate(225deg); border-color: var(--c-signal); }
-.card-section > summary:focus-visible { outline: 2px solid var(--c-blue); outline-offset: -2px; }
+.card-section > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .card-section > summary:hover, .card-section[open] > summary { color: var(--c-signal); }
 .card-section-content {
     display: grid;
@@ -213,7 +269,9 @@ tr.detail-row .card-context { grid-row: 1 / 3; align-self: center; }
         gap: 0; padding: 0 20px; border: 0;
         background: linear-gradient(to bottom, var(--surface) 61px, var(--c-border) 61px 62px, var(--bg) 62px);
     }
-    [data-vc-shell] .site-brand { grid-area: 1 / 1; justify-self: start; gap: 8px; font: 700 26px/1 var(--font-display); letter-spacing: -.065em; }
+    [data-vc-shell] .site-brand { grid-area: 1 / 1; justify-self: start; }
+    .site-brand svg.brand-mark { display: none; }
+    .site-brand .brand-mark-phone { display: block; }
     [data-vc-shell] .site-header:has(.site-brand) .site-nav {
         grid-row: 2; align-self: stretch; display: flex; justify-content: flex-start; align-items: stretch;
         flex-wrap: nowrap; gap: clamp(14px, 6vw, 27px); border-bottom: 1px solid var(--c-border);
@@ -237,9 +295,6 @@ tr.detail-row .card-context { grid-row: 1 / 3; align-self: center; }
     }
 }
 
-.brand-mark { width: 12px; height: 12px; flex: none; border: 2.5px solid var(--brand); transform: rotate(45deg); }
-.site-brand .brand-word { text-transform: uppercase; font-weight: 900; font-stretch: 70%; letter-spacing: .06em; }
-.site-brand .brand-word > span { color: var(--muted); }
 .site-nav-research-menu .menu-compare {
     display: none; background: transparent; border: 0; color: var(--ink); text-align: left;
     padding: .5rem .7rem; min-height: 44px; cursor: pointer;
@@ -272,7 +327,7 @@ tr.detail-row .card-context { grid-row: 1 / 3; align-self: center; }
 }
 .mlb-headshot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: var(--raise); }
 .mlb-team-mark { width: 20px; height: 20px; }
-.mlb-team-mark::before { content: ""; grid-area: 1 / 1; width: 3px; height: 14px; background: var(--team-color); }
+.mlb-team-mark::before { content: ""; grid-area: 1 / 1; width: 3px; height: 14px; background: color-mix(in srgb, var(--team-color), white var(--club-lift)); }
 .mlb-team-mark:has(img:not([hidden]))::before { visibility: hidden; }
 .mlb-team-mark img { grid-area: 1 / 1; object-fit: contain; }
 .mlb-headshot img[hidden], .mlb-team-mark img[hidden] { display: none; }
@@ -287,7 +342,6 @@ tr.detail-row .card-context { grid-row: 1 / 3; align-self: center; }
         height: auto; grid-template-rows: 48px 44px; padding: 0 14px; gap: 0;
         background: linear-gradient(var(--surface) 47px, var(--line) 47px 48px, var(--bg) 48px);
     }
-    .site-header[data-board-header] .site-brand { font-size: 18px; min-height: 44px; }
     .site-header[data-board-header] .site-nav-research { top: 2px; right: 14px; }
     .site-header[data-board-header] .site-nav-research-menu .menu-compare { display: block; width: 100%; }
     .site-header[data-board-header] .board-action { display: none; }

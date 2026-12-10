@@ -95,6 +95,8 @@ class TestComparisonDialog(unittest.TestCase):
                 self.assertIn('<form method="dialog"', dialog)
                 self.assertIn('aria-label="Close player comparison" autofocus', dialog)
                 self.assertIn('id="compare-content" aria-live="polite"', dialog)
+                self.assertIn('<template id="compare-loading-template">', dialog)
+                self.assertIn('<span>Loading comparison…</span>', dialog)
 
     def test_both_fragment_types_leave_controls_owned_by_the_dialog(self):
         client = app.test_client()

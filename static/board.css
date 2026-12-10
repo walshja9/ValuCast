@@ -9,7 +9,7 @@ html[data-vc-shell] main:has(#league-setup) { padding-block: 0 2rem; }
 .prospect-lists { gap: 4px; }
 .prospect-lists button { padding: 6px 12px; min-height: 36px; background: var(--bg); color: var(--ink); border: 1px solid var(--line-strong); border-radius: 4px; font: 650 13px/1.2 var(--font-body); cursor: pointer; }
 .prospect-lists button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-.prospect-lists button:disabled { color: var(--muted); border-color: var(--line); cursor: default; }
+.prospect-lists button:disabled { color: var(--muted); border-color: var(--c-border-strong); cursor: default; }
 .board-rank-guide { margin: 6px 0 0; font: 500 13px/1.4 var(--font-body); color: var(--muted); }
 .board-rank-guide dt, .board-rank-guide dd { display: inline; margin: 0; }
 .board-rank-guide dt { color: var(--ink); font-weight: 700; margin-right: .45em; }
@@ -19,9 +19,9 @@ html[data-vc-shell] main:has(#league-setup) { padding-block: 0 2rem; }
 .game-toolbar .pool-btn, .board-positions .pool-btn { margin: 0; padding: 0; border: 0; background: none; }
 .game-toolbar .pool-btn span, .board-positions .pool-btn span, .game-toolbar .toolbar-filters-btn {
     display: inline-flex; min-height: 26px; padding: 3px 8px; align-items: center; justify-content: center;
-    font: 600 12px/1 var(--font-body); border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--muted); cursor: pointer;
+    font: 600 12px/1 var(--font-body); border: 1px solid var(--c-border-strong); border-radius: 4px; background: var(--bg); color: var(--muted); cursor: pointer;
 }
-.game-toolbar .pool-btn input:checked + span, .board-positions .pool-btn input:checked + span { background: var(--raise); color: var(--ink); border-color: var(--line-strong); }
+.game-toolbar .pool-btn input:checked + span, .board-positions .pool-btn input:checked + span { background: var(--raise); color: var(--ink); }
 .game-toolbar .board-pools { gap: 0; }
 .game-toolbar .board-pools span { border-radius: 0; }
 .game-toolbar .board-pools label:first-child span { border-radius: 5px 0 0 5px; }
@@ -59,7 +59,7 @@ html[data-vc-shell] main:has(#league-setup) { padding-block: 0 2rem; }
 }
 #rankings-container .game-board > tbody > tr.tier-start > td { border-top: 1px solid var(--line-strong); }
 #rankings-container .game-board > tbody > tr.player-row > td.col-tier {
-    padding: 0; height: auto; background: var(--surface); border-right: 2px solid var(--line-strong); color: var(--muted); text-align: center;
+    padding: 0; height: auto; background: var(--surface); border-right: 2px solid var(--c-border-strong); color: var(--muted); text-align: center;
 }
 .game-board .col-tier span { display: inline-block; writing-mode: vertical-rl; transform: rotate(180deg); font-size: 10px; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; }
 #rankings-container .game-board > thead .col-tier { width: 22px; }
@@ -79,7 +79,8 @@ html[data-vc-shell] main:has(#league-setup) { padding-block: 0 2rem; }
 #rankings-container .game-board > thead .col-team { width: 78px; }
 #rankings-container .game-board > thead .col-age { width: 42px; }
 #rankings-container .game-board > thead .col-value { width: 86px; }
-#league-setup.board-redraft #rankings-container .game-board > thead .col-value { width: 160px; }
+#league-setup.board-redraft #rankings-container .game-board > thead .col-value { width: 112px; }
+.game-board td.col-value .redraft-score-line small { display: none; }
 #rankings-container .game-board > thead :is(.col-dollar,.col-dollars,.col-now-dollar,.col-fit,.col-league-rank) { width: 56px; }
 #rankings-container .game-board > thead .col-compare { width: 38px; }
 #rankings-container .game-board > thead .col-confidence { width: 52px; }
@@ -139,6 +140,7 @@ html[data-vc-shell] main:has(#league-setup) { padding-block: 0 2rem; }
     .prospect-lists button { min-height: 44px; }
     #league-setup #rankings-container .game-board { display: block; min-width: 0; width: 100%; }
     #league-setup #rankings-container .game-board > thead { display: none; }
+    .game-board td.col-value .redraft-score-line small { display: block; }
     #league-setup #rankings-container .game-board > tbody { display: block; width: 100%; }
     #league-setup #rankings-container .game-board > tbody > tr.player-row {
         display: grid; grid-template-columns: 27px minmax(0,1fr) 50px; grid-template-rows: auto auto; align-content: center; align-items: center; gap: 0 5px;
@@ -200,4 +202,4 @@ html[data-vc-shell] main:has(#league-setup) { padding-block: 0 2rem; }
 #league-setup #rankings-container .prospect-board > tbody > tr.player-row > td:is(.col-rank,.col-fantasy-rank) { color: var(--muted); font-weight: 500; }
 #league-setup #rankings-container .prospect-board:has(th.col-rank[aria-sort="ascending"]) > tbody > tr.player-row > td.col-rank,
 #league-setup #rankings-container .prospect-board:has(th.col-fantasy-rank[aria-sort="ascending"]) > tbody > tr.player-row > td.col-fantasy-rank,
-#league-setup #rankings-container .prospect-board:has(th.col-league-rank[aria-sort="ascending"]) > tbody > tr.player-row > td.col-league-rank { color: var(--ink); font-weight: 750; }
+#league-setup #rankings-container .prospect-board:has(th.col-league-rank[aria-sort="ascending"]) > tbody > tr.player-row > td.col-league-rank { color: var(--accent-green); font-weight: 750; }

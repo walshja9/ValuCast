@@ -1,9 +1,19 @@
 {% extends "base.html" %}
-{% block title %}{{ code }} — ValuCast{% endblock %}
+{% set label, headline = {
+    404: ('Page not found', 'Foul ball.'),
+    500: ('Server error', 'Error on the play.'),
+    503: ('Temporarily unavailable', 'Rain delay.')
+}[code] %}
+{% block title %}{{ code }} · {{ label }} — ValuCast{% endblock %}
+{% block page_styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='error.css') }}">
+{% endblock %}
 {% block content %}
-<div class="no-results">
-    <h1>{{ code }}</h1>
+<section class="page-error" aria-labelledby="error-headline">
+    <img src="{{ url_for('static', filename='brand/app-icons/icon-192.png') }}" alt="" width="52" height="52">
+    <p class="error-status">{{ code }} · {{ label }}</p>
+    <h1 id="error-headline">{{ headline }}</h1>
     <p>{{ message }}</p>
-    <p><a href="/">Back to the rankings</a></p>
-</div>
+    <a class="error-home" href="/">Back to the rankings</a>
+</section>
 {% endblock %}

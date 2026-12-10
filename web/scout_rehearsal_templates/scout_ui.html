@@ -4,7 +4,7 @@
 {%- else -%}<span class="empty" aria-label="Unavailable">—</span>{%- endif -%}
 {%- endmacro %}
 {% macro missing_team_note(facts) -%}
-Team not yet assigned.{% if facts.pending_team_level %} Level appears once he plays.{% endif %}
+Current MLB organization unavailable.{% if facts.pending_team_level %} Level appears once he plays.{% endif %}
 {%- endmacro %}
 {% macro daily_move(points) -%}
 {%- if points|length > 1 -%}

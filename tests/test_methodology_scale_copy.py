@@ -19,6 +19,7 @@ def render_article(target=2027, published=2026, scout_pricing_date=None, scout_f
     ]))
     return env.get_template("methodology.html").render(
         preseason=True, hp_paused=target != published, target_season=target, scout_pricing_date=scout_pricing_date,
+        dynasty_vc_season=2027 if target == 2027 else None,
         scout_forecast_window=scout_forecast_window,
         hp_season_context={"target_season": target, "in_house_season": published},
         worked={"ex": [(3, 90), (4, 100), (5, 110)], "weights": [3, 2, 1]},
@@ -88,6 +89,18 @@ def test_public_scout_methodology_uses_its_recorded_launch_date_and_keeps_the_fu
     assert "fantasy-pricing-rank" not in page and exact not in page
 
 
+def test_active_methodology_distinguishes_performance_rates_and_price_units(page):
+    from bs4 import BeautifulSoup
+    clean = BeautifulSoup(render_article(scout_pricing_date="December 9, 2026"), "html.parser")
+    words = " ".join(clean.select_one("#prospect-rank").get_text(" ", strip=True).split())
+    assert "the average for the leagues and levels he played in" in words
+    assert "For a two-way player, the historical test counted the higher milestone reached in either role." in words
+    prices = " ".join(clean.select_one("#dynasty-value-scale").get_text(" ", strip=True).split())
+    assert "players at that rank on published prospect lists" in prices
+    assert "48.5% of the hitter’s dollar estimate before conversion to the 0–100 scale" in prices
+    assert "Fantasy prospect rank" in prices
+
+
 def test_grade_uses_all_four_outcomes_and_the_unrounded_chances(page):
     from bs4 import BeautifulSoup
     clean = BeautifulSoup(render_article(scout_pricing_date="December 9, 2026"), "html.parser")
@@ -127,11 +140,13 @@ def test_grade_uses_all_four_outcomes_and_the_unrounded_chances(page):
     )
     assert (
         "How it was checked. The method was set in writing before testing. It was fitted only on seasons "
-        "whose outcomes were already known at each date and scored on 2012–2019 prospects against a forecast "
-        "from draft pick, age and school type alone. The main test followed players through 2025. The 2019 "
+        "whose outcomes were already known at each date. For the 2012–2019 classes, the comparison forecast "
+        "used age, levels played, playing time and draft history. For pitchers it also used appearances and "
+        "the share of games started. The main test followed players through 2025. The 2019 "
         "class was the newest with a finished six-season window. There was no minor-league season in 2020, "
-        "and the six seasons after 2021 were not over when the test was run in December 2026. The model beat "
-        "the draft-only forecast for hitters and pitchers. A separate check on 2022 pitchers, held back from "
+        "and the six seasons after 2021 were not over when the test was run in December 2026. Adding "
+        "performance rates improved the six-season forecast for reaching the first milestone for both hitters "
+        "and pitchers. A separate check on 2022 pitchers, held back from "
         "the main test and judged on the four seasons played since (2023–2026), also passed. One rule came "
         "after the main test: in their draft year, first-round picks are graded from draft pick, age and "
         "school type. A separate test on 2012–2019 first-round picks who were in the model’s class found "
@@ -186,18 +201,18 @@ def test_card_and_board_help_destinations_resolve_once(page):
 
 
 def test_default_projection_source_and_pause_are_explicit(page):
-    assert "The default MLB board uses these projections as inputs." in page
+    assert "MLB Dynasty Value uses Steamer projections." in page
     assert "Steamer is the only projection source on the public Redraft board for 2027." in page
-    assert "ValuCast froze its private 2027 H+P preseason forecast on December 3, 2026." in page
+    assert "ValuCast froze its 2027 H+P preseason forecast on December 3, 2026." in page
     assert "Its accuracy against 2027 results has yet to be evaluated." in page
     assert "Steamer board</td>" not in page
 
 
 @pytest.mark.parametrize(("target", "published"), [(2028, 2026), (2027, 2027)])
-def test_private_2027_note_does_not_leak_into_other_states(target, published):
+def test_source_descriptions_follow_each_boards_season(target, published):
     page = render_article(target, published)
-    assert "private 2027 H+P preseason forecast" not in page
-    assert f"The latest published H+P forecast covers {published}." in page
+    assert ("Compare with Steamer" in page) == (target == 2027)
+    assert f"The latest H+P run available to the Redraft engine covers {published}." in page
     if target == published:
         assert "ValuCast H+P is available as an opt-in projection source" in page
     else:

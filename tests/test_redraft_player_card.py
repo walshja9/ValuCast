@@ -637,6 +637,7 @@ def test_dynasty_share_paints_eight_bubbles_seven_stats_and_one_sentence(monkeyp
 
     monkeypatch.setattr(ImageDraw.ImageDraw, "text", record)
     png = app_module._player_value_card_png(row, context, "dynasty")
+    assert rendered.count("ValuCast") == 1
     with Image.open(BytesIO(png)) as img:
         assert img.size == (1080, 1350)
         assert img.getpixel((0, 0)) == ImageColor.getrgb(app_module.team_info("BOS")["color"])

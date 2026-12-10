@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
+from bs4 import BeautifulSoup
 from werkzeug.datastructures import MultiDict
 
 import app as app_module
@@ -111,7 +112,7 @@ def test_search_extra_stays_below_floor_for_canonical_consumers(
     assert all(row.player.id != below_floor.id for row in ctx["canonical_results"])
 
 
-def test_filtered_board_and_both_cards_show_the_same_score_and_raw_value(synthetic_board, monkeypatch):
+def test_filtered_board_and_both_cards_keep_raw_value_in_the_card_explanation(synthetic_board, monkeypatch):
     from flask import render_template
 
     target, _, _ = synthetic_board
@@ -126,10 +127,17 @@ def test_filtered_board_and_both_cards_show_the_same_score_and_raw_value(synthet
     for path, headers in [("/redraft", {}), (card, {}), (card, {"HX-Request": "true"})]:
         response = client.get(path, query_string=args, headers=headers)
         assert response.status_code == 200
-        html = response.get_data(as_text=True)
-        assert f"<strong>{expected:.1f}/100</strong>" in html
-        assert f"Raw season value · {result.total_value:.2f}" in html
+        page = BeautifulSoup(response.data, "html.parser")
+        score = f"{expected:.1f}/100"
         if path == "/redraft":
-            assert f'data-sort-value="{result.total_value}"' in html
+            cell = page.select_one("tr.player-row td.col-value")
+            assert cell.strong.get_text(strip=True) == score
+            assert cell["data-sort-value"] == str(result.total_value)
+            assert "raw season value" not in page.get_text(" ", strip=True).lower()
         else:
-            assert "<summary>How we got this</summary>" in html
+            detail = page.select_one(".player-detail")
+            assert detail.select_one(".card-kpis strong").get_text(strip=True) == score
+            explanation = detail.find("summary", string="How we got this").parent.extract()
+            assert "open" not in explanation.attrs
+            assert f"raw season value of {result.total_value:.2f}" in explanation.get_text(" ", strip=True)
+            assert "raw season value" not in detail.get_text(" ", strip=True).lower()

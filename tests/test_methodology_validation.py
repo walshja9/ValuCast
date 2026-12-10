@@ -47,11 +47,12 @@ class TestMethodologyValidation(unittest.TestCase):
         if app_module.SCOUT_MANIFEST is None:
             self.assertIn("The Prospects board opens in <strong>VC Scout rank</strong> order", flat)
             self.assertIn("The VC Scout grade is a 0–100 statistical assessment of MLB potential", flat)
+            self.assertIn("Dynasty Prospect Rank (5×5)", flat)
         else:
             self.assertIn("The Prospects board opens in VC Scout rank order", flat)
             self.assertIn("The rank orders the grades from highest to lowest", flat)
             self.assertIn('id="fantasy-pricing-rank"', flat)
-        self.assertIn("Dynasty Prospect Rank (5×5)", flat)
+            self.assertIn("Fantasy prospect rank (5×5)", flat)
         self.assertIn("His fantasy rank among all players, majors and minors.", flat)
         self.assertIn("steeper slope measured on organization lists from 2010-2017", flat)
         self.assertIn("checked to about rank 900", flat)
@@ -99,7 +100,7 @@ class TestMethodologyValidation(unittest.TestCase):
         for target in (2026, 2027):
             with self.subTest(target=target), patch("scraper.season.TARGET_SEASON", target):
                 html = self.client.get("/methodology").data.decode("utf-8")
-                self.assertIn("The latest published H+P forecast covers 2026.", html)
+                self.assertIn("The latest H+P run available to the Redraft engine covers 2026.", html)
 
     # The changelog says what a reader will notice, without announcing the season.
     def test_changelog_records_age_basis_and_phase_wording(self):
@@ -318,7 +319,7 @@ class TestReframeRipples(unittest.TestCase):
         # The in-house source is paused between seasons; make it current explicitly.
         with patch.object(app_module, "_inhouse_source_current", return_value=True):
             html = self.client.get("/rankings?source=valucast").data.decode("utf-8")
-        self.assertIn("Steamer is the default MLB projection source.", html)
+        self.assertIn("Steamer is the default Redraft projection source.", html)
         self.assertIn("H+P stays opt-in.", html)
         self.assertNotIn("default comparison board", html.lower())
         self.assertNotIn("external benchmark", html.lower())

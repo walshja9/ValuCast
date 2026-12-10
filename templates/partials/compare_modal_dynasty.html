@@ -55,7 +55,7 @@
                         c2.level|replace('_', ' ')|title if c2.level else none,
                         scores=(levels.get(c1.level), levels.get(c2.level))) }}
             {% endif %}
-            {{ projections(category_rows, mode == 'prospects') }}
+            {{ projections(category_rows, mode == 'prospects', board_vc_season ~ ' VC projections (MLB players)' if board_vc_season and not (r1.is_prospect and r2.is_prospect) else none) }}
         </tbody>
     </table>
     {% else %}

@@ -1,4 +1,4 @@
-{% from 'partials/_percentile_row.html' import bubble_row %}
+{% from 'partials/_percentile_row.html' import bubble_heading, bubble_row %}
 {% from 'partials/_editorial_date.html' import editorial_date %}
 
 {% macro stat_value(value, key='', scout=false) -%}
@@ -45,12 +45,14 @@
         {% elif row.stat_line and row.stat_line.get('pa') is not none and row.stat_line.get('pa') < 100 %}<span class="small-sample">small sample - {{ row.stat_line.get('pa') | int }} PA</span>{% endif %}
     </h4>
     {% for heading, keys in [('Rate Stats', ['avg', 'obp', 'slg', 'ops']), ('Plate Discipline', ['k_pct', 'bb_pct', 'iso'])] %}
+    {% set columns = namespace(shown=false) %}
     {% set group_rows %}
         {% for key in keys if row.stat_line.get(key) is not none %}
         {% set label = key|replace('_pct', '%')|upper %}
         {% set pct = stat_percentiles.get(key) if stat_percentiles else none %}
         {% set caption = stat_captions.get(key) if stat_captions else '' %}
         {% if pct is number %}
+            {% if not columns.shown %}{{ bubble_heading() }}{% set columns.shown = true %}{% endif %}
             {{ bubble_row(label, pct, stat_value(row.stat_line[key], key), ordinal(pct) ~ ' percentile in the ValuCast prospect pool', caption=caption) }}
         {% else %}
             <div class="stat-item"><span class="stat-label">{{ label }}</span><span class="stat-value">{{ stat_value(row.stat_line[key], key) }}</span>{% if caption %}<span class="stat-caption">{{ caption }}</span>{% endif %}</div>
@@ -122,6 +124,7 @@
             {% if group.pitches %}<span class="plate-discipline-sample">{{ group.pitches }} pitches</span>{% endif %}
         </div>
         <div class="pct-group">
+            {{ bubble_heading() }}
             {% for metric in group.metrics %}
             {% set description = (ordinal(metric.pct) ~ ' percentile in the ' ~ group.level ~ ' cohort') if metric.pct is number else 'below the cohort sample floor, not ranked' %}
             {{ bubble_row(metric.label, metric.pct, metric.display, description ~ (' by rate, position only' if metric.positional else ''), positional=metric.positional, estimated=metric.estimated, caption=metric.sample) }}

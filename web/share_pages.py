@@ -3,6 +3,12 @@
 from __future__ import annotations
 
 from html import escape
+from pathlib import Path
+
+
+# Keep the builder independent of a Flask request while sharing the site's
+# inline theme initializer, so a saved preference applies on first paint.
+_THEME_HEAD = (Path(__file__).resolve().parents[1] / "templates/partials/_theme_head.html").read_text(encoding="utf-8")
 
 
 def build_share_preview_html(
@@ -41,6 +47,7 @@ def build_share_preview_html(
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  {_THEME_HEAD}
   <title>{safe_title} | ValuCast</title>
   <meta name="description" content="{safe_description}">
   <meta property="og:type" content="website">
@@ -60,10 +67,11 @@ def build_share_preview_html(
     body {{ margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-body); }}
     main {{ min-height: 100vh; display: grid; place-items: center; gap: 16px; padding: 24px; }}
     .meta, .actions, .card-wrap {{ width: min(1080px, 100%); }}
-    h1 {{ margin: 0 0 4px; color: var(--ink); font-size: 22px; font-weight: 600; }}
+    h1 {{ margin: 0 0 4px; color: var(--ink); font: 600 22px/1.2 var(--font-display); }}
     p {{ margin: 0; color: var(--muted); font-weight: 500; }}
-    img {{ width: 100%; height: auto; display: block; border-radius: 16px; box-shadow: 0 24px 80px rgba(0,0,0,.5); }}
-    .actions {{ display: flex; justify-content: flex-end; gap: 12px; align-items: center; }}
+    img {{ width: 100%; height: auto; display: block; border-radius: 16px; box-shadow: var(--shadow-soft); }}
+    .actions {{ display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px; align-items: center; }}
+    .actions a {{ display: inline-flex; align-items: center; min-height: 44px; }}
     .download {{ color: var(--accent-ink); background: var(--accent); border-radius: 8px; padding: 10px 16px; text-decoration: none; font-weight: 700; }}
     .back {{ color: var(--muted); text-decoration: none; font-weight: 600; }}
   </style>

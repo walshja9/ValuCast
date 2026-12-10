@@ -20,9 +20,9 @@
 {% endif %}
 {% endmacro %}
 
-{% macro projections(rows, prospects=false) %}
+{% macro projections(rows, prospects=false, heading=none) %}
 {% if rows %}
-<tr><th scope="colgroup" colspan="3">{{ 'Prospect model projections' if prospects else 'Category projections' }}</th></tr>
+<tr><th scope="colgroup" colspan="3">{{ heading or ('Prospect model projections' if prospects else 'Category projections') }}</th></tr>
 {% for label, left, right, lower in rows %}
 <tr><th scope="row">{{ label }}</th>
     {% for cell, other in ((left, right), (right, left)) %}

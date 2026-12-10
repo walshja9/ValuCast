@@ -1,0 +1,50 @@
+<meta name="theme-color" content="#f4f2eb" data-day="#f4f2eb" data-night="#1a2426">
+<script>
+(() => {
+    const key = 'vc-dynasty-theme';
+    const device = window.matchMedia('(prefers-color-scheme: dark)');
+    const meta = document.querySelector('meta[name="theme-color"]');
+    const root = document.documentElement;
+    const valid = value => value === 'day' || value === 'night';
+    let saved, activeFade;
+    try { saved = localStorage.getItem(key); } catch { /* Device preference still works. */ }
+
+    function sync() {
+        const theme = valid(saved) ? saved : device.matches ? 'night' : 'day';
+        root.dataset.vcTheme = theme;
+        meta.content = meta.dataset[theme];
+        document.getElementById('vc-theme-toggle')?.setAttribute('aria-pressed', String(theme === 'day'));
+    }
+    sync();
+    device.addEventListener('change', sync);
+    window.addEventListener('storage', event => {
+        if (event.key === key || event.key === null) {
+            saved = event.newValue;
+            sync();
+        }
+    });
+    document.addEventListener('DOMContentLoaded', () => {
+        const toggle = document.getElementById('vc-theme-toggle');
+        if (!toggle) return;
+        toggle.addEventListener('click', () => {
+            saved = (valid(saved) ? saved : root.dataset.vcTheme) === 'night' ? 'day' : 'night';
+            try { localStorage.setItem(key, saved); } catch { /* Keep this choice for this visit. */ }
+            if (document.startViewTransition && window.matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+                root.dataset.vcThemeFade = '';
+                const transition = document.startViewTransition(sync);
+                activeFade = transition;
+                transition.finished.then(() => {
+                    if (activeFade === transition) {
+                        delete root.dataset.vcThemeFade;
+                        activeFade = undefined;
+                    }
+                });
+            } else {
+                sync();
+            }
+        });
+        sync();
+        toggle.closest('.vc-appearance').hidden = false;
+    });
+})();
+</script>

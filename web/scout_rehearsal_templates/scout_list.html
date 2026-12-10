@@ -1,42 +1,39 @@
 {% extends "scout_base.html" %}
 {% from "scout_ui.html" import format_select with context %}
+{% block page_styles %}{{ super() }}
+<style>{% include 'rank_only_styles.css' %}</style>
+{% endblock %}
 {% block scout_content %}
-<header class="page-title"><div><p class="eyebrow">Prospect board · Through the {{ board.grading_season }} season</p><h1>VC Scout</h1><p class="lede">Six-season outlook for {{ board.forecast_window[0] }}–{{ board.forecast_window[-1] }}.</p></div>
-<div class="tally"><strong>{{ "{:,}".format(board.counts.ranked) }}</strong><span>ranked prospects</span></div></header>
+<header class="rank-title"><h1>VC Scout</h1><p>{{ board.forecast_window[0] }}–{{ board.forecast_window[-1] }} prospect rankings</p></header>
 <form id="league-setup" class="controls scout-list-controls" action="{{ url_for('scout_release.scout_list') }}" aria-label="Scout filters"
       hx-get="{{ url_for('scout_release.scout_list') }}" hx-target="#rankings-container" hx-push-url="true"
       hx-trigger="submit, change, input changed delay:300ms from:#search-input" hx-sync="this:replace">
     <input type="hidden" name="mode" value="prospects">
     <input type="hidden" name="rank_by" value="{{ filters.rank_by }}">
     {% for field in ('teams','budget','roster','pslots') %}<input type="hidden" name="{{ field }}" value="{{ settings[field] }}">{% endfor %}
-    <label class="search">Find a player<input id="search-input" type="search" name="search" value="{{ filters.search }}" placeholder="Name or ID"></label>
-    <label>MLB debut<select name="callups"><option value="">All</option><option value="debuted"{% if filters.callups=='debuted' %} selected{% endif %}>Debuted</option><option value="undebuted"{% if filters.callups=='undebuted' %} selected{% endif %}>Not debuted</option></select></label>
-    <button type="button" class="toolbar-filters-btn secondary" id="board-filter" aria-expanded="false" aria-controls="toolbar-secondary">Filters</button>
+    <label class="search"><span>Find a player</span><input id="search-input" form="league-setup" type="search" name="search" value="{{ filters.search }}" placeholder="Name or ID"></label>
+    <label>MLB debut<select name="callups"><option value="">All</option><option value="debuted"{% if filters.callups=='debuted' %} selected{% endif %}>Debuted</option><option value="undebuted"{% if filters.callups=='undebuted' %} selected{% endif %}>No MLB debut</option></select></label>
+    <button type="button" id="board-filter" class="secondary" aria-controls="toolbar-secondary" aria-expanded="false">Filters</button>
     <div id="toolbar-secondary" class="scout-extra-filters">
-        <label>Position<select name="position"><option value="">All positions</option>{% for pos in positions %}<option value="{{ pos }}"{% if filters.position==pos %} selected{% endif %}>{{ 'Pitcher' if pos == 'P' else pos }}</option>{% endfor %}</select></label>
+        <label>Position<select name="position"><option value="">All positions</option>{% for pos in positions %}<option value="{{ pos }}"{% if filters.position==pos %} selected{% endif %}>{{ 'Pitcher' if pos=='P' else pos }}</option>{% endfor %}</select></label>
         <label>Role<select name="role"><option value="">All roles</option>{% for role in ('hitter','pitcher') %}<option value="{{ role }}"{% if filters.role==role %} selected{% endif %}>{{ role|title }}</option>{% endfor %}</select></label>
+        <label>Listing<select name="state"><option value="">All listings</option>{% for key,label in states.items() %}<option value="{{ key }}"{% if filters.state==key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
         {{ format_select(formats, fmt) }}
         <label>Results<select name="limit"><option value="200">200 per page</option><option value="all"{% if request.args.get('limit')=='all' %} selected{% endif %}>Show all prospects</option></select></label>
-        <label class="listing-filter">Listing<select name="state"><option value="">All listings</option>{% for key,label in states.items() %}<option value="{{ key }}"{% if filters.state==key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
     </div>
     <noscript><button type="submit">Apply filters</button></noscript>
 </form>
 <section id="my-players" class="my-players" data-mode="prospects" aria-live="polite" hidden></section>
-<div id="rankings-container">{% include "scout_list_results.html" %}</div>
+<div id="rankings-container">{% include 'scout_list_results.html' %}</div>
 <script>
+{% include 'rank_board.js' %}
 (() => {
-    const form = document.getElementById('league-setup');
-    const filterButton = document.getElementById('board-filter');
-    const filters = document.getElementById('toolbar-secondary');
-    filters.hidden = true;
-    filterButton.addEventListener('click', () => {
-        filters.hidden = !filters.hidden;
-        filterButton.setAttribute('aria-expanded', String(!filters.hidden));
-    });
-    document.body.addEventListener('htmx:afterSwap', event => {
-        if (event.detail.target.id === 'rankings-container') {
-            form.elements.rank_by.value = event.detail.target.querySelector('[data-scout-order]').dataset.scoutOrder;
-        }
+    const toggle = document.getElementById('board-filter');
+    const panel = document.getElementById('toolbar-secondary');
+    panel.hidden = true;
+    toggle.addEventListener('click', () => {
+        panel.hidden = !panel.hidden;
+        toggle.setAttribute('aria-expanded', String(!panel.hidden));
     });
 })();
 </script>

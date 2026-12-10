@@ -1,6 +1,6 @@
 {% from "partials/_mlb_images.html" import headshot, team_logo with context %}
 {% from "partials/_stat_tint.html" import tint %}
-{% from "partials/_card_numbers.html" import redraft_scores %}
+{% from "partials/_card_numbers.html" import redraft_score_line %}
 {% set board = board_table() %}
 {% set dd = mode in ('dd_dynasty', 'prospects') %}
 {% set prospect = mode == 'prospects' %}
@@ -11,7 +11,7 @@
 {% set show_confidence = not dd or dd_schema_version == '1.1' %}
 {% set ncols = 10 + prospect|int + show_confidence|int + board.nstats + show_fit|int + show_now|int + show_league|int %}
 {# Fixed header widths in board.css, excluding Player and the production columns. #}
-{% set fixed_width = 480 + 74 * (not dd)|int + 142 * prospect|int + 52 * show_confidence|int + 56 * (show_fit|int + show_now|int + show_league|int) %}
+{% set fixed_width = 480 + 26 * (not dd)|int + 142 * prospect|int + 52 * show_confidence|int + 56 * (show_fit|int + show_now|int + show_league|int) %}
 {% set production_width = 540 if prospect else 72 * board.nstats %}
 {% macro prospect_summary(row) -%}
     {% set scout_rank = row.scouting_rank|default(none) -%}
@@ -91,7 +91,7 @@
                 {% elif dd %}<span class="board-badges">{% if row.is_prospect %}{% include "partials/_prospect_tag.html" %}{% endif %}{% include "partials/_board_badges.html" %}</span>
                 {% else %}{% set hold = offseason_hold_note(row) %}{% if hold %}<span class="no-ros-badge" title="{{ hold }}">Injury hold</span>{% endif %}{% if row.metadata.get('has_ros') == false %}<span class="no-ros-badge">No projection</span>{% endif %}{% endif %}
                 <span class="phone-meta">{{ row.positions|first|default('—', true) }}{{ position_rank or '' }} · {{ item.team or ('Drafted by ' ~ draft_club.code if draft_club and draft_club.code else '—') }} · {{ item.age if item.age is not none else '—' }}</span>
-                {% if not draft_estimate %}<span class="phone-stats">{% if show_profile %}{{ prospect_summary(row) }}{% else %}{% for cat, stat in item.headline if stat is not none %}{{ ' · ' if not loop.first }}<b>{{ stat|format_stat(cat) }}</b> {{ cat }}{% endfor %}{% endif %}</span>{% endif %}</div>
+                {% if not draft_estimate %}<span class="phone-stats">{% if show_profile %}{{ prospect_summary(row) }}{% elif item.missing_vc %}No VC projection{% else %}{% for cat, stat in item.headline if stat is not none %}{{ ' · ' if not loop.first }}<b>{{ stat|format_stat(cat) }}</b> {{ cat }}{% endfor %}{% endif %}</span>{% endif %}</div>
             </td>
             <td class="col-pos"><span class="position-pill">{{ row.positions|first|default('—', true) }}<sub>{{ position_rank or '' }}</sub></span> {{ row.positions[1:]|join(' ') }}</td>
             <td class="col-team">{% if item.team %}{{ team_logo(item.team) }} {{ item.team }}{% elif draft_club and draft_club.code %}<span title="Drafted by {{ draft_club.name }}">{{ team_logo(draft_club.code) }} {{ draft_club.code }} <small class="draft-club-label">Draft club</small></span>{% else %}—{% endif %}</td>
@@ -99,7 +99,7 @@
             {% if dd %}
             <td class="col-value val-pos">{% if item.value is not none %}{{ '%.1f'|format(item.value) }}{% if mode == 'dd_dynasty' and active_preset and active_preset != '5x5' and row.value_is_league_tuned is defined and not row.value_is_league_tuned(active_preset) %}<sup class="val-untuned-mark" aria-label="baseline value">+</sup>{% endif %}{% else %}—{% endif %}</td>
             {% else %}
-            <td class="col-value val-pos" data-sort-value="{{ item.value if item.value is not none else '' }}">{{ redraft_scores(item.redraft_score, item.value) if item.redraft_score is number else '—' }}</td>
+            <td class="col-value val-pos" data-sort-value="{{ item.value if item.value is not none else '' }}">{{ redraft_score_line(item.redraft_score) if item.redraft_score is number else '—' }}</td>
             {% endif %}
             <td class="{{ 'col-dollar' if dd else 'col-dollars' }}">{% if item.dollars is not none and (item.dollars > 0 or dd) %}${{ '%.0f'|format(item.dollars) }}{% else %}—{% endif %}</td>
             {% if show_now %}{% set nd = now_dollars.get(row.id) %}<td class="col-now-dollar">{{ ('$%.0f'|format(nd)) if nd is not none else '—' }}</td>{% endif %}
@@ -109,6 +109,8 @@
             <td class="col-prospect-context"{% if board.nstats > 1 %} colspan="{{ board.nstats }}"{% endif %}><a href="/methodology#draft-estimate" onclick="event.stopPropagation()">Draft estimate</a>{% if slot.pick %} · Pick {{ slot.pick }}{% endif %}{% if slot.draft_team and not (draft_club and draft_club.code) %} · Drafted by {{ slot.draft_team }}{% endif %}{% if row.stat_line_level_label %} · {{ row.stat_line_level_label }}{% endif %}</td>
             {% elif show_profile %}
             <td class="col-prospect-context"{% if board.nstats > 1 %} colspan="{{ board.nstats }}"{% endif %}>{{ prospect_summary(row) }}</td>
+            {% elif item.missing_vc %}
+            <td class="col-cat" colspan="{{ board.nstats }}">No VC projection</td>
             {% else %}
             {% for cell in item.cells %}
             <td class="col-cat{{ ' na' if cell.raw is none else ' val-pos' if display == 'values' and cell.raw > 0 else ' val-neg' if display == 'values' and cell.raw < 0 }}" data-stat="{{ cell.id }}" data-sort-value="{{ cell.raw if cell.raw is not none else '' }}"{% if cell.description %} title="{{ cell.description }}"{% endif %}>
@@ -124,5 +126,5 @@
     {% endfor %}
     </tbody>
 </table>
-{% if not prospect %}<p class="board-legend">Below league average <i aria-hidden="true"></i> Above league average, by category</p>{% endif %}
+{% if not prospect and not board_vc_season %}<p class="board-legend">Below league average <i aria-hidden="true"></i> Above league average, by category</p>{% endif %}
 {% else %}<div class="no-results"><p>No players found. Try adjusting your filters.</p></div>{% endif %}

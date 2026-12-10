@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {% include "partials/_theme_head.html" %}
+  <title>{{ card.name }} · Share graphic · ValuCast</title>
+  <meta name="description" content="{{ card.description }}">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ValuCast">
+  <meta property="og:title" content="{{ card.name }} · VC Scout">
+  <meta property="og:description" content="{{ card.description }}">
+  <meta property="og:url" content="{{ public_page_url }}">
+  <meta property="og:image" content="{{ public_png_url }}">
+  <meta property="og:image:width" content="1080">
+  <meta property="og:image:alt" content="{{ card.description }}">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="{{ card.name }} · VC Scout">
+  <meta name="twitter:description" content="{{ card.description }}">
+  <meta name="twitter:image" content="{{ public_png_url }}">
+  <meta name="twitter:image:alt" content="{{ card.description }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='site-theme.css') }}">
+  <style>
+    * { box-sizing: border-box }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 1rem/1.4 var(--font-body), sans-serif }
+    main { width: min(100%, 42rem); margin: 0 auto; padding: clamp(.75rem, 3vw, 2rem) }
+    h1 { margin: .5rem 0 1rem; font: 700 clamp(1.3rem, 4vw, 2rem)/1.15 var(--font-display), sans-serif }
+    nav { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .65rem }
+    a { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); font-weight: 650; text-decoration: none }
+    a[download] { background: var(--accent); color: var(--accent-ink); padding: .45rem .9rem; border-radius: .4rem }
+    a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px }
+    img { display: block; width: 100%; height: auto; border-radius: .55rem }
+  </style>
+</head>
+<body>
+  <main>
+    <nav aria-label="Share graphic">
+      <a href="{{ back_url }}">← Back to player</a>
+      <a href="{{ png_url }}" download="{{ filename }}">Download PNG</a>
+    </nav>
+    <h1>{{ card.name }} · Share graphic</h1>
+    {% if preliminary %}
+    <p role="status"><strong>Preliminary</strong> · Prospect values haven't passed ValuCast’s publication check.</p>
+    {% endif %}
+    <img src="{{ png_url }}" alt="{{ card.description }}">
+  </main>
+</body>
+</html>

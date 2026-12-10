@@ -28,5 +28,5 @@
 <span class="sample-risk-badge rank-context graduation" title="{{ row.graduation_context_note or 'Near MLB rookie-limit graduation.' }}">{{ row.graduation_context_label }}</span>
 {% endif %}
 {% if mode == 'prospects' and exceptionally_young_for_level(row.age, row.level) %}
-<span class="sample-risk-badge rank-context positive" title="{{ row.age }} at {{ row.level }} — a full year inside the young-for-level line. Age vs level is one of the most durable prospect signals.">Young for {{ row.level }}</span>
+<span class="sample-risk-badge rank-context positive young-for-chip" title="{{ row.age }} at {{ row.level }} — a full year inside the young-for-level line. Age vs level is one of the most durable prospect signals.">Young for {{ row.level }}</span>
 {% endif %}

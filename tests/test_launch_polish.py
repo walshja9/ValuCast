@@ -98,19 +98,18 @@ class TestLaunchPolish(unittest.TestCase):
         import app as app_module
 
         default = inspect.signature(app_module._graphic_header).parameters["tagline"].default
-        self.assertEqual(default, "Independent prospect intelligence")
+        self.assertIsNone(default)
 
         for renderer in (app_module._buys_share_card_png, app_module._buys_hold_share_card_png):
             self.assertIn('tagline="Ahead of the Curve"', inspect.getsource(renderer))
 
-    def test_share_graphic_display_font_keeps_visible_word_gaps(self):
+    def test_share_graphic_body_font_keeps_visible_word_gaps(self):
         import app as app_module
 
         font = app_module._graphic_font(22)
         gap = font.getlength("A A") - font.getlength("AA")
 
-        # Archivo's native word space is about .22 em at body width.
-        self.assertEqual(font.getname()[0], "Archivo")
+        self.assertEqual(font.getname()[0], "Public Sans Graphics")
         self.assertGreaterEqual(gap, .20 * font.size)
         self.assertAlmostEqual(gap, font.getlength(" "), delta=.5)
 
@@ -162,11 +161,14 @@ class TestLaunchPolish(unittest.TestCase):
         self.assertIn('id="setup-panel" class="setup-panel collapsed', form)
 
     def test_mobile_disclosure_renders_on_all_board_horizons(self):
-        for path in ("/", "/?mode=dd_dynasty", "/?mode=prospects"):
-            html = self.html(path)
-            self.assertIsNotNone(BeautifulSoup(html, "html.parser").select_one("button.toolbar-filters-btn"))
-            self.assertIn('aria-controls="toolbar-secondary"', html)
-            self.assertIn('id="toolbar-secondary"', html)
+        for path in ("/", "/?mode=dd_dynasty", "/?mode=prospects", "/prospects"):
+            with self.subTest(path=path):
+                page = BeautifulSoup(self.html(path), "html.parser")
+                button = page.select_one('button#board-filter[aria-controls="toolbar-secondary"]')
+                self.assertIsNotNone(button)
+                self.assertEqual(button.get("aria-expanded"), "false")
+                self.assertIn(button.get_text(strip=True), ("Filter", "Filters"))
+                self.assertIsNotNone(page.select_one("#toolbar-secondary"))
 
     def test_secondary_board_filter_disclosure_at_phone_and_desktop_widths(self):
         css = self.html("/static/board.css")

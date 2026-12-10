@@ -69,7 +69,7 @@ function openCompare(trigger) {
 
     // A late response can only write to its own opening's result node.
     const result = document.createElement('div');
-    result.textContent = 'Loading comparison…';
+    result.append(document.getElementById('compare-loading-template').content.cloneNode(true));
     compareContent.replaceChildren(result);
     compareOpener = trigger || document.activeElement;
     compareDialog.showModal();

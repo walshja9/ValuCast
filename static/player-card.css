@@ -9,7 +9,7 @@ html[data-vc-shell] body:has(#league-setup, .player-page) .site-footer {
 .player-page { max-width: none; }
 .player-page-card { padding: 0; }
 .player-page .night-game-card, tr.detail-row .night-game-card {
-    padding: 0; border: 0; border-top: 4px solid var(--club);
+    padding: 0; border: 0; border-top: 4px solid color-mix(in srgb, var(--club), white var(--club-lift));
     background: var(--surface); color: var(--ink); text-align: left; white-space: normal;
 }
 .night-game-card .card-hero {
@@ -30,8 +30,8 @@ html[data-vc-shell] body:has(#league-setup, .player-page) .site-footer {
 .card-chip { font-size: 12px; padding: 1px 6px; border: 1px solid var(--line-strong); border-radius: 4px; }
 .card-kpis, .card-rank-tiles, .card-hero .profile-card-badges { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .card-kpis { gap: 16px; }
-.redraft-score-line, .redraft-raw { display: block; white-space: nowrap; }
-.redraft-score-line small, .redraft-raw { font: 500 12px/1.35 var(--font-body); color: var(--muted); }
+.redraft-score-line { display: block; white-space: nowrap; }
+.redraft-score-line small { font: 500 12px/1.35 var(--font-body); color: var(--muted); }
 .redraft-headline .redraft-score-line strong { font: 800 32px/1.15 var(--font-display); color: var(--ink); }
 .card-kpis .headline-value {
     margin: 0; padding: 0; color: var(--ink); background: transparent; border: 0;
@@ -39,7 +39,8 @@ html[data-vc-shell] body:has(#league-setup, .player-page) .site-footer {
 }
 .card-kpis .headline-value > span, .card-rank-tiles dt { color: var(--muted); font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
 .card-rank-tiles { margin: 0; }
-.card-rank-tiles > .headline-rank { border-color: var(--line-strong); background: var(--raise); }
+.card-rank-tiles > .headline-rank { border-color: var(--rank-tile); background: var(--rank-tile); color: var(--rank-tile-ink); }
+.card-rank-tiles > .headline-rank :is(dt, .rank-pool, .rank-definition) { color: var(--rank-tile-sub); }
 .card-rank-note { flex-basis: 100%; margin: 6px 0 0; max-width: 75ch; color: var(--muted); font-size: 12px; line-height: 1.4; }
 .card-rank-note strong { color: var(--ink); font-weight: 600; }
 .card-rank-tiles > div { min-width: 74px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px; }
@@ -78,19 +79,16 @@ html[data-vc-shell] body:has(#league-setup, .player-page) .site-footer {
 .card-contributions .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .card-contributions td:first-child { width: 27%; }
 .card-contributions td:last-child { width: 48px; text-align: right; font-weight: 650; }
-.contribution-track { position: relative; height: 10px; background: linear-gradient(var(--line-strong),var(--line-strong)) 50% 0/1px 100% no-repeat; }
-.contribution-track i { position: absolute; inset-block: 1px; border-radius: 2px; }
+.contribution-track { position: relative; height: 22px; margin-inline: 11px; background: linear-gradient(var(--line-strong),var(--line-strong)) 50% 0/1px 100% no-repeat; }
+.contribution-track i { position: absolute; height: 6px; top: 50%; transform: translateY(-50%); border-radius: 2px; }
 .contribution-track .negative { right: 50%; background: var(--cold); }
 .contribution-track .positive { left: 50%; background: var(--hot); }
-.night-game-card .pct-row { display: grid; grid-template-columns: minmax(78px,104px) minmax(40px,1fr) 70px; gap: 12px; padding: 4px 0; max-width: none; }
+.contribution-ball { position: absolute; top: 50%; left: 100%; transform: translate(-50%, -50%); }
+.negative > .contribution-ball { left: 0; }
+.night-game-card :is(.pct-row,.pct-heading) { gap: 12px; max-width: none; }
+.night-game-card .pct-row { padding: 4px 0; }
 .night-game-card .pct-label { display: block; color: var(--ink); }
-.night-game-card .pct-caption { grid-column: 1 / -1; color: var(--muted); }
-.milb-stats .stat-grid > .pct-row { grid-column: 1 / -1; }
-.night-game-card .pct-track { height: 22px; background: linear-gradient(var(--line),var(--line)) center/100% 2px no-repeat; }
-.night-game-card .pct-num {
-    left: calc(var(--pct)*1% - var(--pct)*.22px); top: 0; transform: none; border: 0; box-shadow: none;
-    width: 22px; background: var(--bubble); color: var(--pct-ink); font-size: 10.5px;
-}
+.milb-stats .stat-grid > :is(.pct-row,.pct-heading) { grid-column: 1 / -1; }
 .night-game-card .pct-raw { text-align: right; font-size: 13px; }
 .skill-shape-card .pct-raw { white-space: normal; }
 .short-value-history p { margin: 0; padding: 10px 12px; color: var(--muted); border: 1px dashed var(--line-strong); border-radius: 6px; }
@@ -119,7 +117,7 @@ html[data-vc-shell] body:has(#league-setup, .player-page) .site-footer {
     .mobile-rank-definitions dl { margin: 2px 0 12px; }
     .mobile-rank-definitions dt { margin-top: 8px; font-weight: 700; }
     .mobile-rank-definitions dd { margin-top: 0; }
-    .night-game-card .pct-row { gap: 6px; }
+    .night-game-card :is(.pct-row,.pct-heading) { gap: 6px; }
 }
 
 .draft-estimate-label { color: var(--ink); border: 1px dashed var(--line-strong); border-radius: 4px; padding: 2px 5px; font: 600 11px/1.3 var(--font-body); }

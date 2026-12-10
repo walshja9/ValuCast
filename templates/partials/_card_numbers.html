@@ -1,6 +1,6 @@
-{% macro redraft_scores(score, raw) -%}
-<span class="redraft-score-line"><small>Redraft score · </small><strong>{{ '%.1f'|format(score) }}/100</strong></span>
-<small class="redraft-raw">Raw season value · {{ '%.2f'|format(raw) }}</small>
+{% from 'partials/_baseball.html' import baseball %}
+{% macro redraft_score_line(score) -%}
+<span class="redraft-score-line"><small>Redraft score</small> <strong>{{ '%.1f'|format(score) }}/100</strong></span>
 {%- endmacro %}
 
 {% macro projection_table(rows, pitching, heading='') %}
@@ -19,17 +19,40 @@
 <div class="projection-scroll{{ ' two-way-stats' if heading }}" tabindex="0" role="region" aria-label="{{ heading or 'Season' }} projections and actual statistics">
 <table class="projection-comparison">
     <thead><tr><th scope="col">Season</th>{% for key in keys.all %}<th scope="col">{{ 'SV+HLD' if key == 'SV_HLD' else key|replace('_','/') }}</th>{% endfor %}</tr></thead>
-    <tbody>{% for label, stats in rows if stats %}
+    <tbody>{% for row in rows if row[1] %}
+        {% set label, stats = row[:2] %}
+        {% set decimal_pa = row[2]|default(false) %}
         <tr><th scope="row">{{ label }}</th>
             {% for key in keys.all %}
             {% set value = strikeout_walk_ratio(stats) if key == 'K_BB' else stats.get(key) %}
-            <td data-stat="{{ key }}">{% if value is none %}—{% elif key in ['AVG','OBP','SLG','OPS','ISO'] %}{{ ('%.3f'|format(value)).lstrip('0') }}{% elif key in ['ERA','WHIP','K_BB','K_9','BB_9'] %}{{ '%.2f'|format(value) }}{% elif value is number %}{{ '%.1f'|format(value) if key == 'IP' else value|round|int }}{% else %}{{ value }}{% endif %}</td>
+            <td data-stat="{{ key }}">{% if value is none %}—{% elif key in ['AVG','OBP','SLG','OPS','ISO'] %}{{ ('%.3f'|format(value)).lstrip('0') }}{% elif key in ['ERA','WHIP','K_BB','K_9','BB_9'] %}{{ '%.2f'|format(value) }}{% elif value is number %}{{ '%.1f'|format(value) if key == 'IP' or (key == 'PA' and decimal_pa) else value|round|int }}{% else %}{{ value }}{% endif %}</td>
             {% endfor %}
         </tr>
     {% endfor %}</tbody>
 </table>
 </div>
 {% endif %}
+{% endmacro %}
+
+{% macro dynasty_forecasts(target, role, vc, steamer, actual, actual_season) %}
+{% set sides = ['hitting', 'pitching'] if role == 'two_way' else ['pitching' if role == 'pitcher' else 'hitting'] %}
+<section class="detail-section season-comparison">
+    <h4>Projection and last season</h4>
+    {% for side in sides %}
+        {% if sides|length > 1 %}<h5>{{ side|title }}</h5>{% endif %}
+        {% if not vc.get(side) %}<p class="sample-context-note">No {{ target }} VC projection for {{ side }}.</p>{% endif %}
+        {{ projection_table([(target ~ ' VC projection', vc.get(side), true), ((actual_season ~ ' actual') if actual_season else 'Actual', actual.get(side))], side == 'pitching') }}
+    {% endfor %}
+    {% if steamer.values()|select|list %}
+    <details class="card-section">
+        <summary>Compare with Steamer</summary>
+        {% for side in sides if steamer.get(side) %}
+            {{ projection_table([(target ~ ' Steamer projection', steamer[side], true), (target ~ ' VC projection', vc.get(side), true)], side == 'pitching', side|title if sides|length > 1 else '') }}
+        {% endfor %}
+    </details>
+    {% endif %}
+    <p class="profile-note"><strong>Opportunity:</strong> PA/IP show projected playing time. If role or availability is absent, ValuCast has not rated it.</p>
+</section>
 {% endmacro %}
 
 {% macro projections(projected, actual, ros, split, actual_split, ros_split, target, season, pitching) %}
@@ -64,7 +87,9 @@
             {% if value is number %}
             <tr>
                 <td>{{ cat.label }}</td>
-                <td aria-hidden="true"><div class="contribution-track"><i class="{{ 'negative' if value < 0 else 'positive' }}" style="width:{{ [value|abs / 3.5 * 50, 50]|min }}%"></i></div></td>
+                <td aria-hidden="true"><div class="contribution-track">
+                    <i class="{{ 'negative' if value < 0 else 'positive' }}" style="width:{{ [value|abs / 3.5 * 50, 50]|min }}%">{{ baseball('contribution-ball') }}</i>
+                </div></td>
                 <td>{{ '%+.2f'|format(value) }}</td>
             </tr>
             {% endif %}

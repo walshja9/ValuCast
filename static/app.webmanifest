@@ -6,20 +6,26 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#0a1220",
-  "theme_color": "#0a1220",
+  "background_color": "#1a2426",
+  "theme_color": "#1a2426",
   "icons": [
     {
-      "src": "/static/brand/valucast-mark-192.png",
+      "src": "/static/brand/app-icons/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/static/brand/valucast-mark-512.png",
+      "src": "/static/brand/app-icons/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
+    },
+    {
+      "src": "/static/brand/app-icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }

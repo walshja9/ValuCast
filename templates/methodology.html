@@ -38,12 +38,12 @@
         <dl>
             <dt id="skill">Skill</dt>
             <dd>How well a player hits or pitches. A hitter's exit velocity, for example, describes
-            the contact he made. The 20–80 grades on prospect cards summarize current skills.
+            the contact he made.{% if scout_pricing_date %} The VC Scout grade summarizes his chances of reaching three MLB milestones.{% else %} The 20–80 grades on prospect cards summarize current skills.{% endif %}
             A projected rate estimates what the player may do in future opportunities.</dd>
             <dt id="percentile">Percentile</dt>
             <dd>How a statistic compares with the qualified players in the group named on the card.
-            A 90th-percentile result ranks ahead of about nine in ten in that group. Prospect
-            skill bars compare qualified prospects across levels. Plate-discipline percentiles
+            A 90th-percentile result ranks ahead of about nine in ten in that group.{% if not scout_pricing_date %} Prospect
+            skill bars compare qualified prospects across levels.{% endif %} Plate-discipline percentiles
             compare players at the same level. MLB Statcast bars use MLB peers.</dd>
             <dt id="estimate">Estimate</dt>
             <dd>A figure inferred from the available evidence. For example, when a pitch lacks
@@ -61,11 +61,34 @@
             <dt id="dynasty-value">ValuCast Value</dt>
             <dd>On Dynasty, this is a 0–100 display score for long-term fantasy value. MLB scores
             depend on the selected format. Prospect values start from VC Scout rank and role.
+            {% if scout_pricing_date %}When his MLB projection is worth more, that sets his price instead.
+            A price carried from a previous fantasy pricing rank or draft slot stays at its {{ scout_pricing_date }} value until that role gets a VC Scout grade.{% endif %}
             <a href="#dynasty-value-scale">See the Dynasty scale.</a> On Redraft, the raw season value
-            measures one season in your scoring format and can be negative. The board, player card
-            and share graphic pair it with the <a href="#redraft-score-scale">Redraft score</a> out of 100.</dd>
+            measures one season in your scoring format and can be negative. It sets the board order.
+            The board displays the <a href="#redraft-score-scale">Redraft score</a> out of 100.
+            Open “How we got this” on a player card to see the raw value behind his score.
+            The player’s share graphic includes both values. The CSV export lists the raw season
+            value in the Value column.</dd>
             {% import "partials/_prospect_rank_definitions.html" as rank_defs %}
             <dt id="valucast-rank"><span id="vc-scout-rank">VC Scout rank</span></dt>
+            {% if scout_pricing_date %}
+            <dd>{{ rank_defs.vc_scout }} The Prospects board opens in VC Scout rank order. Each grade is the average
+            of his chances of reaching the majors, having a full-time season and having an impact season
+            within the next six calendar seasons ({{ scout_forecast_window|join('–') }} on the current cards).
+            The rank orders the grades from highest to lowest. “Graded on” shows which records counted.
+            A first-round pick, including a Prospect Promotion Incentive pick, is graded on draft pick, age
+            and school type in his draft year, even if he has already played at Single-A or above.</dd>
+            <dt id="draft-estimate">Drafted, not yet graded</dt>
+            <dd>A signed pick who has yet to reach Single-A and has no draft-year grade. During their draft year,
+            signed first-round picks (including Prospect Promotion Incentive picks) with a known age and school type
+            can receive a grade before reaching Single-A. Their pro stats first count toward a grade the following
+            season if they qualify.
+            Other signed picks stay unranked until they reach Single-A. After the draft year, the listing continues
+            while the player is younger than 26 on July 1.</dd>
+            <dt id="fantasy-pricing-rank">Fantasy pricing rank</dt>
+            <dd>The rank a carried price comes from, on our previous prospect list. His fantasy prospect rank can
+            differ, because it places him among all prospects at today's prices.</dd>
+            {% else %}
             <dd>{{ rank_defs.vc_scout }} The Prospects board opens in <strong>VC Scout rank</strong> order. VC Scout grades
             a player's MLB potential from the evidence on record. Its 0–100 grade determines his
             place among eligible prospects. “Graded on” identifies the stint used by the primary scouting model.
@@ -78,11 +101,12 @@
             Once a hitter records 50 plate appearances in one stint from Single-A through Triple-A,
             his own performance begins to count. Draft position can still lift his rank, with its
             weight falling to half at 200 plate appearances across those levels.</dd>
-            <dt id="dynasty-prospect-rank">Dynasty Prospect Rank</dt>
+            {% endif %}
+            <dt id="dynasty-prospect-rank">{{ 'Fantasy prospect rank' if scout_pricing_date else 'Dynasty Prospect Rank' }}</dt>
             <dd>{{ rank_defs.dynasty_prospect }} The label names the scoring format. For example,
-            Dynasty Prospect Rank (5×5) uses standard 5×5 scoring. Role and VC Scout rank establish
+            {{ 'Fantasy prospect rank' if scout_pricing_date else 'Dynasty Prospect Rank' }} (5×5) uses standard 5×5 scoring. Role and VC Scout rank establish
             a value from historical fantasy earnings. A higher MLB projection-based value can lift it.
-            Custom category fit ranks hitters and pitchers within their own roles.</dd>
+            {% if not scout_pricing_date %}Custom category fit ranks hitters and pitchers within their own roles.{% endif %}</dd>
             <dt id="overall-dynasty-rank">Overall Dynasty</dt>
             <dd>{{ rank_defs.overall_dynasty }} {{ rank_defs.format_note() }}
             When a board ranks a two-way player's hitting and pitching separately, the pool size
@@ -95,17 +119,25 @@
             <dd>How stable the card's assessment is given its evidence and uncertainty. A High label
             does not promise a particular outcome. An unrated player has no confidence assessment.</dd>
             <dt id="value-trend">Value trend</dt>
+            {% if scout_pricing_date %}
+            <dd>The change in published dynasty value over the dates shown. For prospects, each role and scoring
+            format starts a new series when its pricing method changes. After another comparable price is recorded,
+            an arrow can show a change. The chart appears after seven comparable days. The VC Scout rank chart
+            separately tracks his position among ranked prospects from the day the new list went public.</dd>
+            {% else %}
             <dd>The change in published Dynasty display score over the dates shown. The value
             chart currently needs at least two compatible standard 5×5 observations. A flat line
             means the displayed score held steady. The separate VC Scout rank chart tracks a
             prospect's position relative to other prospects.</dd>
+            {% endif %}
             <dt id="league-context">League settings</dt>
             <dd>The scoring format tells you which categories or points rules the board uses.
             League size, budget and roster depth determine the auction dollars available and
             which players are above replacement. Changing only the budget leaves the score intact.</dd>
             <dt id="category-fit">Category Fit</dt>
-            <dd>A separate view of which players contribute to the categories you select. A change in
-            this order leaves the published VC Scout rank intact.</dd>
+            <dd>{% if scout_pricing_date %}On the Dynasty board, this view shows which players contribute to the categories you select.
+            {% else %}A separate view of which players contribute to the categories you select. A change in
+            this order leaves the published VC Scout rank intact.{% endif %}</dd>
         </dl>
     </section>
 
@@ -113,7 +145,7 @@
         <h2>At a glance — what's ours vs external</h2>
         <table class="provenance-table">
             <tr><th>Component</th><th>Provenance</th></tr>
-            <tr><td>Steamer projections</td><td>External. The default MLB board uses these projections as inputs.</td></tr>
+            <tr><td>Steamer projections</td><td>MLB Dynasty Value uses Steamer projections. Steamer also supplies the default Redraft forecast.</td></tr>
             <tr><td>ValuCast H+P hitting model</td><td>Built by ValuCast. Historical hitter forecasts were tested against classic Marcel.</td></tr>
             <tr><td>H+P hitting inputs</td><td>Baseball Savant xBA/xSLG</td></tr>
             <tr><td>ValuCast H+P pitching model</td><td>The historical model used public MLB statistics and no third-party projections. ValuCast tested it against carrying forward the previous season.</td></tr>
@@ -123,13 +155,15 @@
 
     <section>
         <h2>What ValuCast is</h2>
-        <p><strong>Steamer</strong> forecasts each MLB player's statistics for the default board.
-        <strong>ValuCast</strong> prices those statistics for your fantasy league and ranks the players.
+        <p><strong>ValuCast</strong> uses Steamer’s MLB projections to calculate dynasty values for your league and rank the players.
         VC Scout grades prospect MLB potential from baseball data. Outside rankings on a prospect card
         show how other boards rated that player.</p>
-        <p><strong>ValuCast H+P</strong> is our separate projection system for MLB hitters and pitchers.
-        It forecasts baseball statistics from player performance. Outside rankings and market values
-        provide comparison context only.</p>
+        <p><strong>ValuCast H+P</strong> is our projection system for MLB hitters and pitchers.
+        {% if dynasty_vc_season %}Dynasty shows our {{ dynasty_vc_season }} preseason forecast on the board and player cards.
+        Open <strong>Compare with Steamer</strong> on a card to see Steamer’s forecast for the same player.
+        ValuCast froze its 2027 H+P preseason forecast on December 3, 2026. Its accuracy against 2027 results has yet to be evaluated.
+        {% else %}It forecasts baseball statistics from player performance.{% endif %}
+        Outside rankings and market values provide comparison context only.</p>
     </section>
 
     <section>
@@ -138,10 +172,6 @@
         rest-of-season.{% endif %}</p>
         {% if hp_paused %}
         <p>Steamer is the only projection source on the public Redraft board for {{ hp_season_context.target_season }}.</p>
-        {% if hp_season_context.target_season == 2027 %}
-        <p>ValuCast froze its private 2027 H+P preseason forecast on December 3, 2026.
-        Its accuracy against 2027 results has yet to be evaluated.</p>
-        {% endif %}
         {% else %}
         <p>ValuCast H+P is available as an opt-in projection source on Redraft.
         Choose it to see how the in-house forecast changes player values.</p>
@@ -183,11 +213,18 @@
         Adding display scores would give different totals for equal dollars.</p>
         <dl class="methodology-measures">
             <dt>Prospects</dt>
+            {% if scout_pricing_date %}
+            <dd>We use the prospect’s VC Scout rank to look up what players at that rank on published prospect lists
+            went on to earn in fantasy. At the same rank, the pitcher’s estimate is 48.5% of the hitter’s dollar
+            estimate before conversion to the 0–100 scale. A higher MLB projection for his role sets the price instead.
+            Fantasy prospect rank shows where that price puts him among prospects in the selected scoring format.</dd>
+            {% else %}
             <dd>ValuCast estimates what a prospect might earn in MLB from what earlier players
             at the same VC Scout rank and role earned. The fitted curve gives a pitcher about
             half the value of a hitter at the same rank. If the player's MLB valuation is higher,
             ValuCast uses that value. Dynasty Prospect Rank (5×5) shows how the resulting value compares
             with other prospects.</dd>
+            {% endif %}
             <dt>Age</dt>
             <dd>Age shown is the player's age on the board date. MLB dynasty values use age on June 30, {{ target_season if preseason else served_season }}.</dd>
             <dt id="auction-value">Auction dollars</dt>
@@ -207,6 +244,76 @@
 
     <section id="prospect-rank">
         <h2>How VC Scout grades prospects</h2>
+        {% if scout_pricing_date %}
+        <p>The VC Scout grade, out of 100, averages a prospect's chances of three MLB milestones within six seasons:
+        reaching the majors (a season of 300 plate appearances or 50 innings), a full-time season (450 plate appearances,
+        or 120 innings for a pitcher), and an impact season (that workload with an OPS at least 10% above the MLB average
+        that season, or an ERA at least 10% below it). Starting and relief innings both count toward the workload thresholds.
+        The innings bars are set by starters, so a pitcher who becomes a closer or setup man usually tops out at
+        "Reaches the majors" here, however good he is.</p>
+        <p>The card breaks those chances into four outcomes that add up to 100%. From top to bottom, an impact season
+        counts as 3 milestones, a full-time season without impact counts as 2, reaching only the first milestone counts
+        as 1, and falling short of it counts as 0. Zero includes players who never make MLB and those who play there but
+        never reach 300 plate appearances as a hitter or 50 innings as a pitcher in any one of the six seasons.
+        For a two-way player, the historical test counted the higher milestone reached in either role.</p>
+        <p><strong>Example.</strong> If the four chances are exactly 46%, 37%, 10% and 7%, his expected number of milestones is
+        (0.46 × 3) + (0.37 × 2) + (0.10 × 1) + (0.07 × 0) = 2.22 milestones.
+        2.22 out of 3 gives a grade of 74/100, the same as averaging the three milestone chances. The grade uses the
+        unrounded chances. The card shows whole percentages that add up to 100. Calculating from those rounded
+        percentages can give a slightly different grade.</p>
+        <p><strong>Why these numbers.</strong> The milestone cutoffs, the 10% impact margin, the six-season
+        window and the equal weight on the three milestones are plain definitions we chose, not numbers fitted
+        to the data, and we wrote them down before this model was tested. Reaching the majors is 300 plate
+        appearances or 50 innings in a season: a real MLB job rather than a short call-up, about half a full
+        year for a hitter or a solid season of bullpen work. A full-time season is 450 plate appearances or
+        120 innings: an everyday player's or rotation starter's year, even after several weeks lost to injury
+        or rest. An impact season is a full-time season at least 10% better than the MLB average of that same
+        season, so it adjusts for high-scoring and low-scoring years; a fixed line such as an .800 OPS would
+        not.</p>
+        <p>Six seasons ({{ scout_forecast_window|join('–') }} on the current cards) leaves room for a slow developer: a 19-year-old in Single-A
+        who becomes an everyday player at 24 still counts, where a four-season window would miss that season.
+        The cost is that fewer past classes have a finished window.</p>
+        <p><strong>Statistically, he profiles like.</strong> A Scout card can name up to three past prospects whose stat line in one season was
+        closest to his: same role (hitter or pitcher), same main level (where he played most that season) and within
+        a year of his age. If his main level is the majors, Triple-A and major-league seasons both count.
+        His side uses his most recent season with at least 150 plate appearances or batters faced at Single-A or above.
+        The comparisons come from the 2012–2019 seasons and are rebuilt
+        once per grading season, not nightly. Next to each name is that player's best MLB season in the six seasons after
+        the one compared, using the same four outcomes and thresholds as the card; for the shortened 60-game 2020 season
+        the plate-appearance and innings cutoffs are scaled down in proportion. That is what happened to that player,
+        not a forecast for this prospect, and the
+        comparisons play no part in the grade or the four percentages. A card with no qualifying season, or no close match,
+        shows no names.</p>
+        <p><strong>What it counts.</strong> The model combines eligible stints in his primary role from Single-A up
+        over the last three seasons, including MLB time before he is established. Recent seasons count most.
+        It compares his performance with his leagues and adjusts for level where the rate supports it. With fewer
+        opportunities, his rates are pulled closer to the average for the leagues and levels he played in.
+        Age for level, draft pick, draft age and school type also help set his forecast.</p>
+        <p><strong>What it leaves out.</strong> Outside rankings, scouting grades, market prices and injury discounts.
+        Injury status shows on the card as dated information only.</p>
+        <p><strong>How it was checked.</strong> The method was set in writing before testing. It was fitted only
+        on seasons whose outcomes were already known at each date. For the 2012–2019 classes, the comparison forecast
+        used age, levels played, playing time and draft history. For pitchers it also used appearances and
+        the share of games started. The main test followed players through 2025. The
+        2019 class was the newest with a finished six-season window. There was no minor-league season in 2020,
+        and the six seasons after 2021 were not over when the test was run in December 2026. Adding performance
+        rates improved the six-season forecast for reaching the first milestone for both hitters and pitchers.
+        A separate check on 2022 pitchers, held back from the main
+        test and judged on the four seasons played since (2023–2026), also passed. One rule came after the main
+        test: in their draft year, first-round picks are graded from draft pick, age and school type. A separate
+        test on 2012–2019 first-round picks who were in the model’s class found that forecast more accurate than
+        the model in their draft year. Extending it to signed picks who have not yet played at Single-A, and to
+        Prospect Promotion Incentive picks, is our judgment, not a tested result.</p>
+        <p>Among prospects our model could grade, we compared it with FanGraphs' 2013–2020 preseason prospect lists. When the two disagreed about which of two hitters, or two pitchers, would produce more 5×5 value over the next six seasons, our model picked the better one about as often as FanGraphs did.</p>
+        <p><strong>Who is ranked.</strong> The model grades prospects younger than 26 on July 1 who have a stint
+        from Single-A through Triple-A in their primary role this season and have yet to become established in MLB.
+        A qualifying first-round pick, including a Prospect Promotion Incentive pick, gets his draft-year grade from
+        his draft pick, age and school type even after he reaches Single-A. During that draft year, a signed
+        first-rounder who has yet to reach Single-A also receives that grade if his age and school type are known.
+        Other signed picks who have yet
+        to reach Single-A are listed without a rank. Prospects who missed the season are also listed without a rank, with any dated roster
+        move on their card.</p>
+        {% else %}
         <p>The VC Scout grade is a 0–100 statistical assessment of MLB potential.
         It weighs current performance against the player's age, level and playing time.
         Two prospects with the same batting line can receive different grades if one is younger,
@@ -232,15 +339,18 @@
             On the cards, each format's league-fit rank compares players within their hitter or pitcher
             group. Outside dynasty rankings, values and prospect rankings provide comparison context.</p>
         </details>
+        {% endif %}
+    </section>
 
+    <section aria-label="Historical MLB comparisons">
         <details>
-            <summary>How historical MLB comparisons work</summary>
+            <summary>{% if scout_pricing_date %}Closest MLB Shapes and pitcher shape comps on prospect share cards{% else %}How historical MLB comparisons work{% endif %}</summary>
             <p><strong>Closest MLB Shapes</strong> compares a hitter's MLB-equivalent strikeout rate,
             walk rate and isolated power (ISO) with MLB regulars aged 26 or younger who had at
             least 400 plate appearances in a season from 2000&ndash;2025. Each rate is measured
             against regulars from the same season. The public pipeline rebuilds the comparisons nightly.
-            The card also shows separate matches for power (ISO), contact (K%) and approach (BB%).</p>
-            <p>The outcome bars count distinct players from the 2000&ndash;2020 matches with
+            The share card also shows separate matches for power (ISO), contact (K%) and approach (BB%).</p>
+            <p>The outcome counts cover distinct players from the 2000&ndash;2020 matches with
             five complete follow-up seasons. The cutoffs use average annual plate appearances:
             450+ with a 110+ era-relative OPS for an above-average regular, otherwise 400+
             for an everyday regular, 150+ for limited playing time, and under 150 for faded out.
@@ -250,11 +360,20 @@
             Starters and relievers are compared separately. A mixed historical season or
             unclear current role is excluded. The measured distance describes statistical similarity.
             ValuCast does not convert that distance into a match percentage.</p>
+            {% if scout_pricing_date %}
+            <p><strong>Survivorship bias.</strong> Every share-card match already earned a qualifying MLB season.
+            A prospect who never got that opportunity cannot appear in these comparisons, so those counts cannot tell
+            you his odds of reaching MLB. The VC Scout card's “Statistically, he profiles like” list is separate:
+            it uses different outcomes and cutoffs and does include players who never stuck. The share-card comparisons
+            omit defense and speed, require a high-confidence translation with enough playing time, and carry no weight
+            in the player's VC Scout grade or rank.</p>
+            {% else %}
             <p><strong>Survivorship bias.</strong> Every match already earned a qualifying MLB
             season. A prospect who never got that opportunity cannot appear in the comparison,
-            so the bars cannot tell you his odds of reaching MLB. The comparisons omit defense
+            so those counts cannot tell you his odds of reaching MLB. The comparisons omit defense
             and speed, require a high-confidence translation with enough playing time, and carry
             no weight in the player's score.</p>
+            {% endif %}
         </details>
     </section>
 
@@ -391,7 +510,7 @@
     </section>
 
     <section>
-        <h2 id="sensitivity">How sensitive are the prospect rankings?</h2>
+        <h2 id="sensitivity">How sensitive {% if scout_pricing_date %}were the previous{% else %}are the{% endif %} prospect rankings?</h2>
         {% if sensitivity %}
         <p>On {{ editorial_date(sensitivity.generated_at) }}, ValuCast rescored
         {{ "{:,}".format(sensitivity.board_size) }} prospects, changing one assumption at a
@@ -421,7 +540,7 @@
     <section>
         <h2>How H+P compares with Steamer</h2>
         {% if hp_season_context.in_house_season %}
-        <p class="profile-note">The latest published H+P forecast covers {{ hp_season_context.in_house_season }}.</p>
+        <p class="profile-note">The latest H+P run available to the Redraft engine covers {{ hp_season_context.in_house_season }}.</p>
         {% endif %}
         <p>The historical scorecard compares H+P with classic Marcel and with repeating the
         previous season. Whether H+P beats Steamer or ZiPS over a full season remains open.
@@ -514,10 +633,15 @@
         <details>
         <summary>Dated changes to the current boards and player cards</summary>
         <ul>
+            {% if scout_pricing_date %}
+            <li><strong>{{ scout_pricing_date }} &mdash; VC Scout grade and rank.</strong> Prospect cards show a
+            VC Scout grade and four outcome percentages when a forecast is available, and up to three historical
+            comparisons when there is a match. The Prospects board opens in VC Scout rank order.</li>
+            {% endif %}
             {% for change in methodology_changelog if change.title.rstrip('.') not in ('Ahead-of-the-Curve scorecard v2', 'Methodology honesty polish') %}
             <li><strong>{{ editorial_date(change.date) }} &mdash; {{ change.title }}.</strong> {{ change.detail }}</li>
             {% else %}
-            <li>No board or card changes are listed.</li>
+            {% if not scout_pricing_date %}<li>No board or card changes are listed.</li>{% endif %}
             {% endfor %}
         </ul>
         </details>

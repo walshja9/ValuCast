@@ -1,31 +1,32 @@
 <!DOCTYPE html>
 {% set vc_dynasty = (horizon == 'dynasty' or mode == 'dd_dynasty') and mode != 'prospects' %}
 {% set vc_mobile_board = vc_dynasty and request.path in ['/', '/dynasty'] %}
-<html lang="en" data-vc-shell data-vc-theme="night"{% if vc_dynasty %} data-vc-board="dynasty"{% endif %}{% if vc_mobile_board %} data-vc-mobile-board{% endif %}>
+{% set default_social_image = 'https://valucast.app/static/og-card.png?v=6c0e68b3cbb0' %}
+<html lang="en" data-vc-shell{% if vc_dynasty %} data-vc-board="dynasty"{% endif %}{% if vc_mobile_board %} data-vc-mobile-board{% endif %}>
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#0a1220">
+    {% include "partials/_theme_head.html" %}
     <link rel="manifest" href="{{ url_for('static', filename='app.webmanifest') }}">
-    <title>{% block title %}ValuCast | Independent Prospect Intelligence for Dynasty Baseball{% endblock %}</title>
+    <title>{% block title %}ValuCast | Fantasy baseball values, projections and prospect grades{% endblock %}</title>
     <meta name="description" content="Dynasty, prospect and redraft rankings with league settings, player values and the methods behind them.">
-    <link rel="icon" href="/static/favicon.ico">
-    <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+    <link rel="icon" href="{{ url_for('static', filename='favicon.ico') }}" sizes="16x16 24x24 32x32 48x48">
+    <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}" type="image/svg+xml" sizes="any">
+    <link rel="apple-touch-icon" href="{{ url_for('static', filename='apple-touch-icon.png') }}" sizes="180x180">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="ValuCast">
-    <meta property="og:title" content="{% block og_title %}ValuCast | Independent Prospect Intelligence for Dynasty Baseball{% endblock %}">
+    <meta property="og:title" content="{% block og_title %}{{ self.title() }}{% endblock %}">
     <meta property="og:description" content="{% block og_description %}Dynasty, prospect and redraft rankings with league settings, player values and the methods behind them.{% endblock %}">
-    <meta property="og:url" content="{% block og_url %}https://valucast.app/{% endblock %}">
-    <meta property="og:image" content="{% block og_image %}https://valucast.app/static/og-card.png{% endblock %}">
+    <meta property="og:url" content="{% block og_url %}https://valucast.app{{ request.path }}{% endblock %}">
+    <meta property="og:image" content="{% block og_image %}{{ default_social_image }}{% endblock %}">
     <meta property="og:image:width" content="{% block og_image_width %}1200{% endblock %}">
     <meta property="og:image:height" content="{% block og_image_height %}630{% endblock %}">
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="{% block twitter_title %}ValuCast | Independent Prospect Intelligence for Dynasty Baseball{% endblock %}">
+    <meta name="twitter:title" content="{% block twitter_title %}{{ self.og_title() }}{% endblock %}">
     <meta name="twitter:description" content="{% block twitter_description %}Dynasty, prospect and redraft rankings with league settings, player values and the methods behind them.{% endblock %}">
-    <meta name="twitter:image" content="{% block twitter_image %}https://valucast.app/static/og-card.png{% endblock %}">
-    <link rel="preload" href="{{ url_for('static', filename='fonts/Archivo[wdth,wght].woff2') }}" as="font" type="font/woff2" crossorigin>
+    <meta name="twitter:image" content="{% block twitter_image %}{{ self.og_image() }}{% endblock %}">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-    <script src="{{ url_for('static', filename='dynasty-theme.js') }}"></script>
+    <script src="{{ url_for('static', filename='dynasty-theme.js') }}" defer></script>
     <link rel="stylesheet" href="{{ url_for('static', filename='site-theme.css') }}">
     {% if vc_dynasty %}
     <link rel="stylesheet" href="{{ url_for('static', filename='dynasty-board.css') }}">
@@ -45,13 +46,22 @@
 <body>{% if scout_shell %}
     <a class="scout-skip" href="#scout-main">Skip to content</a>{% endif %}
     <header class="site-header"{% if request.endpoint == 'index' %} data-board-header{% endif %}>
-        <a href="/" class="site-brand" aria-label="ValuCast home"><i class="brand-mark" aria-hidden="true"></i><span class="brand-word">Valu<span>Cast</span></span></a>
+        <a href="/" class="site-brand" aria-label="ValuCast home">
+            <img class="brand-mark brand-mark-phone" data-brand-mark width="24" height="24" alt=""
+                 src="{{ url_for('static', filename='favicon.svg') }}">
+            <svg class="brand-mark" data-brand-mark width="24" height="24" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+                <path fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"
+                      d="M11 12C15.17 27.56 22.78 36.16 32 51.5C41.22 36.16 48.83 27.56 53 12"/>
+            </svg>
+            <span class="brand-word">ValuCast</span>
+        </a>
         {% set research_active = request.path.startswith('/methodology') %}
         {% set board_current = 'page' if request.endpoint == 'index' or scout_list_page else 'location' if request.endpoint == 'player_detail' or scout_shell else none %}
         <nav class="site-nav" aria-label="Primary navigation">
             <a href="/dynasty" class="site-nav-link"{% if board_current and vc_dynasty %} aria-current="{{ board_current }}"{% endif %}>Dynasty</a>
             <a href="/prospects" class="site-nav-link"{% if board_current and (horizon == 'prospects' or mode == 'prospects') %} aria-current="{{ board_current }}"{% elif request.path.startswith('/prospects/') %} aria-current="location"{% endif %}>Prospects</a>
             <a href="/redraft" class="site-nav-link"{% if board_current and horizon == 'redraft' %} aria-current="{{ board_current }}"{% endif %}>Redraft</a>
+            <span class="vc-tab-underline" aria-hidden="true"></span>
             <details class="site-nav-research{% if research_active %} has-current{% endif %}">
                 <summary><span class="vc-menu-label">Menu</span><span class="vc-wide-label">More</span></summary>
                 <div class="site-nav-research-menu">
@@ -91,6 +101,11 @@
             </div>
         </form>
     </dialog>
+    <div id="board-request-error" class="board-request-error" hidden>
+        <div role="alert"><strong>We couldn’t load the board.</strong>
+            <p>Check your connection and try again.</p><p data-board-detail hidden></p>
+        </div>
+    </div>
     <script>
     /* sendError/timeout too: a dropped connection (deploy restart, cold start)
        otherwise fails SILENTLY — filter pills highlight but the board keeps the
@@ -101,6 +116,7 @@
             notice = document.createElement('div');
             notice.id = 'htmx-error-notice';
             notice.className = 'htmx-error-notice';
+            notice.setAttribute('role', 'alert');
             document.body.appendChild(notice);
         }
         notice.textContent = 'Something failed - try again.';
@@ -110,15 +126,7 @@
             notice.hidden = true;
         }, 5000);
     }
-    document.body.addEventListener('htmx:beforeSwap', function (event) {
-        if (event.detail.xhr.status === 503 && event.detail.target.id === 'rankings-container') {
-            event.detail.shouldSwap = true;
-            event.detail.isError = false;
-        }
-    });
-    ['htmx:responseError', 'htmx:sendError', 'htmx:timeout'].forEach(function (evt) {
-        document.body.addEventListener(evt, htmxFailureNotice);
-    });
+    {% include "partials/_board_request_feedback.js" %}
     document.addEventListener('click', function (e) {
         document.querySelectorAll('details.graphic-menu[open], details.site-nav-research[open]').forEach(function (d) {
             if (!d.contains(e.target)) d.removeAttribute('open');

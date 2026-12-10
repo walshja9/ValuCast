@@ -216,7 +216,9 @@ class TestDynastyPresetValueContext(unittest.TestCase):
         stats = {"ace": {"ERA": 2.5}, "reliever": {"ERA": 3.2}, "bat": {"HR": 26}}
         scores = {"ace": {"ERA": -1.5}, "reliever": {"ERA": -.5}, "bat": {"HR": 2}}
         query = dict(mode="dd_dynasty", p1="ace", pcats="ERA", cats="HR", search="other")
-        with patch("app._dynasty_stats_map", return_value=stats), patch("app._dynasty_z_map", return_value=scores):
+        with patch("app._dynasty_vc_season", return_value=None), patch(
+            "app._dynasty_stats_map", return_value=stats
+        ), patch("app._dynasty_z_map", return_value=scores):
             paired = client.get("/compare", query_string={**query, "p2": "reliever"}).get_data(as_text=True)
             era = paired.split('<th scope="row">ERA</th>')[1].split('</tr>')[0]
             self.assertIn('class="compare-best"', era.split("</td>")[0])

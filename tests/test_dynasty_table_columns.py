@@ -178,21 +178,23 @@ def test_desktop_grid_with_a_card_open():
                 phone.goto(f"http://valucast.test/{horizon}")
                 phone.evaluate("document.fonts.ready")
                 if horizon == "prospects" and scout_active:
-                    rows = phone.locator(".scout-list-table tr[data-mlbam-id]")
+                    rows = phone.locator(".rank-names > li[data-mlbam-id]")
                     assert rows.count() == 200
-                    assert rows.first.locator("a[href*='/players/']").is_visible()
-                    compare_players = phone.get_by_role("button", name="Compare players", exact=True)
-                    assert compare_players.inner_text().strip() == "Compare"
-                    chip = rows.first.locator(".callup-chip")
-                    assert chip.evaluate("""el => {
-                        const range = document.createRange(); range.selectNodeContents(el);
-                        const style = getComputedStyle(el), box = el.getBoundingClientRect();
-                        const padded = range.getBoundingClientRect().width + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
-                        return Math.abs(box.width - padded) <= 2 && box.right <= innerWidth;
-                    }""")
-                    assert phone.get_by_role("navigation", name="Sort prospects").is_visible()
-                    guide = phone.locator("details.scout-rank-guide")
+                    assert rows.first.locator("a[data-player-card]").is_visible()
+                    assert rows.first.locator(".rank-text").is_visible()
+                    assert rows.first.locator(".grade-number").is_visible()
+                    tools = phone.locator("details.rank-tools")
+                    assert tools.locator(":scope > summary").is_visible() and not tools.evaluate("el => el.open")
+                    tools.locator(":scope > summary").click()
+                    assert tools.get_by_role("button", name="Compare players", exact=True).is_visible()
+                    assert tools.get_by_role("navigation", name="Sort prospects").is_visible()
+                    guide = tools.locator("details.scout-rank-guide")
                     assert guide.locator("summary").is_visible() and not guide.evaluate("el => el.open")
+                    guide.locator("summary").click()
+                    assert guide.get_by_text("Fantasy prospect rank", exact=True).is_visible()
+                    guide.locator("summary").click()
+                    assert tools.get_by_role("link", name="Share top 10", exact=True).is_visible()
+                    tools.locator("summary").first.click()
                     assert phone.get_by_role("searchbox", name="Find a player").evaluate("""field => {
                         const style = getComputedStyle(field), hint = getComputedStyle(field, '::placeholder');
                         const context = document.createElement('canvas').getContext('2d');
@@ -200,10 +202,9 @@ def test_desktop_grid_with_a_card_open():
                         const available = field.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
                         return field.placeholder === 'Name or ID' && context.measureText(field.placeholder).width <= available;
                     }""")
-                    assert phone.get_by_text("Share graphic", exact=True).evaluate("""summary => {
+                    assert tools.locator(":scope > summary").evaluate("""summary => {
                         const box = summary.getBoundingClientRect();
-                        return summary.clientWidth >= summary.scrollWidth && box.height >= 40
-                            && getComputedStyle(summary).whiteSpace === 'nowrap';
+                        return summary.clientWidth >= summary.scrollWidth && box.height >= 40;
                     }""")
                     box = rows.first.bounding_box()
                     assert 0 <= box["y"] and box["y"] + box["height"] <= height
@@ -213,7 +214,7 @@ def test_desktop_grid_with_a_card_open():
                             phone.locator("#board-filter").click()
                         assert phone.locator("#toolbar-secondary select[name=position]").is_visible() == expected
                         assert phone.evaluate("document.documentElement.scrollWidth === innerWidth")
-                        assert phone.locator(".scout-list-frame").evaluate("e => e.scrollWidth <= e.clientWidth")
+                        assert phone.locator(".rank-directory").evaluate("e => e.scrollWidth <= e.clientWidth")
                         if width in (360, 390):
                             phone.evaluate("scrollTo(0, 0)")
                             first = rows.first.bounding_box()
@@ -258,6 +259,13 @@ def test_desktop_grid_with_a_card_open():
                 heading = inline.locator("header.page-title > div").first.bounding_box()
                 actions = inline.locator("header .scout-actions").bounding_box()
                 assert heading["y"] + heading["height"] <= actions["y"] + 1
+                chip = inline.locator(".callup-chip")
+                assert chip.evaluate("""el => {
+                    const range = document.createRange(); range.selectNodeContents(el);
+                    const style = getComputedStyle(el), box = el.getBoundingClientRect();
+                    const padded = range.getBoundingClientRect().width + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+                    return Math.abs(box.width - padded) <= 2 && box.right <= innerWidth;
+                }""")
                 comparisons = inline.locator(".comp-list")
                 assert comparisons.locator("li").first.evaluate("el => getComputedStyle(el).display") == "flex"
                 assert comparisons.evaluate("""el => Array.from(el.querySelectorAll('li > *')).every(child => {
@@ -267,11 +275,12 @@ def test_desktop_grid_with_a_card_open():
         phone.set_viewport_size({"width": 2000, "height": 1050})
         if scout_active:
             phone.goto("http://valucast.test/prospects")
-            assert phone.get_by_role("button", name="Compare players", exact=True).inner_text().strip() == "Compare players"
+            assert phone.locator(".site-header").get_by_role("button", name="Compare", exact=True).is_visible()
             assert phone.locator("#scout-main").evaluate("""el => {
-                const box = el.getBoundingClientRect(), style = getComputedStyle(el);
-                return box.width === 1250 && Math.abs(box.left + box.right - innerWidth) <= 2
-                    && parseFloat(style.paddingLeft) >= 16 && style.paddingLeft === style.paddingRight;
+                const box = el.getBoundingClientRect();
+                const rows = el.querySelector('.rank-directory').getBoundingClientRect();
+                return rows.width <= box.width && box.width < innerWidth
+                    && Math.abs(box.left + box.right - innerWidth) <= 2;
             }""")
         phone.goto("http://valucast.test/dynasty?pool=pitcher")
         assert phone.locator(".game-toolbar .board-positions").is_visible()
