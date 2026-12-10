@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import json
 import logging
-from datetime import date
+from dataclasses import replace
+from datetime import date, datetime, timezone
 from functools import lru_cache
 from hashlib import sha256
 from math import isfinite
@@ -16,6 +17,7 @@ from prospects.slot_start import (
 )
 
 from .board_eligibility import eligible_board_records, read_ineligible_ids
+from .mlb_images import TEAM_NAMES, team_info
 from .public_snapshot_models import PublicSnapshotRow
 from .position_matching import has_hitter_position, has_pitcher_position, matches_position
 from .search_fold import fold
@@ -420,6 +422,35 @@ def validate_public_snapshot_payload(payload: dict) -> list[str]:
     return problems
 
 
+def _utc_day(value):
+    stamp = datetime.fromisoformat(value)
+    if stamp.tzinfo is None:
+        raise ValueError("Expected a timestamp with timezone")
+    return stamp.astimezone(timezone.utc).date()
+
+
+def _current_scout_orgs(path, generated_at):
+    if path is None:
+        return {}
+    try:
+        payload = json.loads(Path(path).read_bytes())
+        evidence = payload["scout_orgs"]
+        if _utc_day(evidence["fetched_at"]) != _utc_day(generated_at):
+            return {}
+        orgs = evidence["orgs"]
+    except (OSError, KeyError, ValueError, TypeError, OverflowError):
+        return {}
+    if not isinstance(orgs, dict):
+        return {}
+    result = {}
+    for pid, club in orgs.items():
+        if pid.isascii() and pid.isdigit() and not pid.startswith("0") and isinstance(club, str):
+            code = team_info(club)["code"]
+            if code in TEAM_NAMES:
+                result[pid] = code
+    return result
+
+
 class PublicSnapshotStore:
     """Loads the ValuCast public dynasty snapshot.
 
@@ -428,7 +459,7 @@ class PublicSnapshotStore:
     instead of the DD feed. Buys are gated separately by ValuCastBuyStore.
     """
 
-    def __init__(self, path: str | Path) -> None:
+    def __init__(self, path: str | Path, *, prospect_org: str | Path | None = None) -> None:
         self._rows: list[PublicSnapshotRow] = []
         self._by_id: dict[str, PublicSnapshotRow] = {}
         self._is_available = False
@@ -436,9 +467,10 @@ class PublicSnapshotStore:
         self._generated_at: str | None = None
         self._schema_version: str | None = None
         self._validation: dict = {}
-        self._load(Path(path))
+        self.scout_current_orgs: dict[str, str] = {}
+        self._load(Path(path), prospect_org)
 
-    def _load(self, path: Path) -> None:
+    def _load(self, path: Path, prospect_org: str | Path | None) -> None:
         if not path.exists():
             logger.info("ValuCast public snapshot not found at %s", path)
             return
@@ -453,17 +485,22 @@ class PublicSnapshotStore:
             logger.warning("ValuCast public snapshot rejected: %s", "; ".join(problems))
             return
 
+        current_orgs = _current_scout_orgs(prospect_org, raw.get("generated_at"))
         rows = []
         try:
             # A manual exclusion can take effect before the next snapshot is built.
             for record in eligible_board_records(raw["players"], read_ineligible_ids()):
-                rows.append(PublicSnapshotRow.from_snapshot(record))
+                row = PublicSnapshotRow.from_snapshot(record)
+                if row.player_type == "prospect" and not row.team and row.mlbam_id in current_orgs:
+                    row = replace(row, team=current_orgs[row.mlbam_id])
+                rows.append(row)
         except Exception as exc:  # noqa: BLE001
             logger.warning("ValuCast public snapshot row parsing failed: %s", exc)
             return
 
         rows.sort(key=lambda row: row.rank)
         self._rows = rows
+        self.scout_current_orgs = current_orgs
         self._by_id = {row.id: row for row in rows}
         self._generated_at = raw.get("generated_at")
         self._schema_version = raw.get("schema_version")

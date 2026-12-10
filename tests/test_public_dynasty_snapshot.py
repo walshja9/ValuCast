@@ -1350,6 +1350,35 @@ def test_quality_governor_blocks_public_snapshot_promotion():
     assert "Top public rows split two-way identities without a combined-value policy." not in payload["validation"]["blockers"]
 
 
+def test_snapshot_uses_same_utc_day_current_org_only_for_missing_prospect_teams(tmp_path):
+    payload = build_snapshot(_rank_payload(), mlb_layer=_mlb_payload())
+    payload["generated_at"] = "2026-06-12T23:30:00-04:00"
+    for row in payload["players"]:
+        if str(row["mlbam_id"]) in {"1", "99"}:
+            row["team"] = row["mlb_team"] = ""
+    snapshot = _write_snapshot(tmp_path, payload)
+    cache = tmp_path / "orgs.json"
+    current = {"fetched_at": "2026-06-13T03:00:00Z",
+               "orgs": {"1": "CHW", "2": "SEA", "99": "TEX", "340": "TB", "55": "XYZ", "junk": "ATL"}}
+    cache.write_text(json.dumps({"orgs": {"1": "BOS", "66": "NYM"}, "scout_orgs": current}))
+
+    store = PublicSnapshotStore(snapshot, prospect_org=cache)
+    assert store.scout_current_orgs == {"1": "CHW", "2": "SEA", "99": "TEX", "340": "TBR"}
+    filled = store.get_by_id("vc_prospect_1_hitter")
+    assert filled.team == "CHW"
+    assert filled.metadata["team"] == ""
+    assert store.get_by_id("vc_prospect_2_pitcher").team == "MIL"
+    assert next(row for row in store.get_all() if row.player_type == "mlb").team == ""
+    assert PublicSnapshotStore(snapshot).get_by_id(filled.id).team == ""
+
+    for stamp in ("2026-06-13T00:30:00+05:00", "2026-06-14T00:00:00Z", "2026-06-13", None):
+        cache.write_text(json.dumps({"scout_orgs": {**current, "fetched_at": stamp}}))
+        old = PublicSnapshotStore(snapshot, prospect_org=cache)
+        assert old.is_available and old.scout_current_orgs == {} and old.get_by_id(filled.id).team == ""
+    cache.write_text("[]")
+    assert PublicSnapshotStore(snapshot, prospect_org=cache).is_available
+
+
 def test_public_snapshot_store_loads_valid_shadow_snapshot(tmp_path):
     payload = build_snapshot(
         _rank_payload(),

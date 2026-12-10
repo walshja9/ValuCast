@@ -35,7 +35,9 @@ def player_facts(edition, row, role=None):
     index, pulse, debuted = _sources()
     native = index.get((pid, role))
     move = pulse.get(f"{pid}_{role}")
-    team = team_info((move or {}).get("mlb_team") or getattr(native, "team", None))["code"] or None
+    club = ((move or {}).get("mlb_team") or getattr(native, "team", None)
+            or current_app.config.get("SCOUT_CURRENT_ORGS", {}).get(pid))
+    team = team_info(club)["code"] or None
     on_roster = move is not None or getattr(native, "active_mlb_callup", False)
     call_up_label = ""
     call_up_note = ""
