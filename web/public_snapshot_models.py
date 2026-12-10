@@ -155,7 +155,14 @@ class PublicSnapshotRow:
         return raw if type(raw) is int and raw > 0 else None
 
     @property
+    def _has_clean_scout_record(self) -> bool:
+        # An explicit blank is authoritative for an ungraded role with a carried price.
+        return self.is_prospect and "clean_scout_rank" in self.context
+
+    @property
     def is_draft_slot_only(self) -> bool:
+        if self._has_clean_scout_record:
+            return False
         return (
             self.metadata.get("score_source") == "draft_slot_only"
             or self.context.get("prospect_model_score_source") == "draft_slot_only"
@@ -169,6 +176,8 @@ class PublicSnapshotRow:
 
     @property
     def scouting_rank(self) -> int | None:
+        if self._has_clean_scout_record:
+            return self._recorded_rank("clean_scout_rank")
         if not self.is_prospect or self.is_draft_slot_only or self.context.get("stale_scout_sample_season"):
             return None
         return self._recorded_rank("scout_list_rank") or self._recorded_rank("prospect_model_rank") or (self.prospect_rank if self._legacy_scouting_order else None)
@@ -177,6 +186,9 @@ class PublicSnapshotRow:
     def _scout_grade_source(self) -> str | None:
         if self.scouting_rank is None:
             return None
+        if self._has_clean_scout_record:
+            forecast = self.context.get("clean_scout_forecast")
+            return forecast.get("forecast_source") if isinstance(forecast, dict) else None
         source = self.metadata.get("score_source")
         recorded = self.context.get("prospect_model_score_source")
         if source and recorded and source != recorded:
@@ -236,7 +248,13 @@ class PublicSnapshotRow:
                 return None
             if mlb > curve:
                 return "mlb" if mlb == final else None
-        pricing_rank = self._recorded_rank("prospect_model_rank") or self.scouting_rank
+        if self._has_clean_scout_record:
+            pricing_rank = (self.scouting_rank or self._recorded_rank("prospect_model_rank")
+                            or self._recorded_rank("draft_slot_rank"))
+            if trace.get("role") != self.role:
+                return None
+        else:
+            pricing_rank = self._recorded_rank("prospect_model_rank") or self.scouting_rank
         if curve == final and type(trace.get("rank")) is int and trace["rank"] == pricing_rank:
             role = trace.get("role")
             return role if role in ("hitter", "pitcher") else None
@@ -252,6 +270,11 @@ class PublicSnapshotRow:
 
     @property
     def prospect_score(self) -> float | None:
+        if self._has_clean_scout_record:
+            forecast = self.context.get("clean_scout_forecast")
+            if self.scouting_rank and isinstance(forecast, dict):
+                return forecast.get("grade")
+            return None
         if not self.is_prospect or self.is_draft_slot_only or self.context.get("stale_scout_sample_season"):
             return None
         return self.context.get(
@@ -946,6 +969,10 @@ class PublicSnapshotRow:
     @classmethod
     def from_snapshot(cls, record: dict) -> "PublicSnapshotRow":
         context = record.get("context") if isinstance(record.get("context"), dict) else {}
+        if "clean_scout_rank" in context and "stale_scout_sample_season" in context:
+            # Keep the old withholding evidence in metadata, outside the clean display context.
+            context = context.copy()
+            del context["stale_scout_sample_season"]
         return cls(
             id=record["id"],
             name=record["name"],

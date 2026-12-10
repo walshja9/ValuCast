@@ -94,7 +94,6 @@ class AaaStatcastStore:
     def _ensure_loaded(self) -> None:
         if self._loaded:
             return
-        self._loaded = True
         try:
             raw = json.loads(self._path.read_text(encoding="utf-8"))
             if not isinstance(raw, dict):
@@ -109,6 +108,9 @@ class AaaStatcastStore:
             # Missing/unreadable/malformed -> empty store; the card renders without
             # an AAA-Statcast section.
             self._pitchers, self._hitters, self._as_of = {}, {}, None
+        # Simultaneous first requests can read the same immutable artifact. Only
+        # advertise a loaded snapshot once both tables and its date are available.
+        self._loaded = True
 
     @property
     def as_of(self) -> str | None:

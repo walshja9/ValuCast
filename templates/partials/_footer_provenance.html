@@ -1,9 +1,10 @@
 {% from "partials/_editorial_date.html" import editorial_date %}
 {% if not methodology_page %}
 {% set scoring_rules = "points settings" if mode == 'points' else "categories and weights" %}
-<p class="footer-data">
+<p class="footer-data">{% if scout_shell %}
+    VC Scout · Through the {{ board.grading_season }} season.{% endif %}
     {% if mode in ('dd_dynasty', 'prospects') %}
-        Age shown is the player's age on the board date. MLB dynasty values use age on June 30, {{ target_season if preseason else served_season }}.
+        {% if served_season is defined %}Age shown is the player's age on the board date. MLB dynasty values use age on June 30, {{ target_season if preseason else served_season }}.{% endif %}
 
     {% elif source == 'valucast' %}
         Hitter projections use Baseball Savant xBA and xSLG. The pitching model is fully ValuCast-built.
@@ -12,7 +13,9 @@
         {% if preseason %}Redraft values use Steamer {{ target_season }} full-season projections, scored against your league's {{ scoring_rules }}.{% elif ros_retained %}Redraft values use final {{ served_season }} stats, scored against your league's {{ scoring_rules }}.{% else %}Redraft values use {{ served_season }} actual stats + Steamer rest-of-season projections, scored against your league's {{ scoring_rules }}.{% endif %}
         Player values, rankings and auction prices are all built in-house by ValuCast.
     {% endif %}
-    Data: {% if mode in ('dd_dynasty', 'prospects') %}Dynasty model + prospect feed - MLB stats from {% endif %}{% if source == 'valucast' %}ValuCast projections{% elif preseason %}FanGraphs Steamer {{ target_season }} full-season projections{% elif ros_retained %}Final {{ served_season }} MLB season totals{% else %}FanGraphs Steamer rest-of-season{% endif %} + MLB Stats API.
+    {% if mode == 'dd_dynasty' and dynasty_vc_season %}
+        Dynasty shows {{ dynasty_vc_season }} VC projections. MLB Dynasty Value uses Steamer projections. Actual statistics come from the MLB Stats API.
+    {% elif scout_shell and (scout_pricing_date or (config is defined and config.SCOUT_PRICING_DATE)) %}Prospect grades come from VC Scout. Player records come from the MLB Stats API.{% else %}Data: {% if mode in ('dd_dynasty', 'prospects') %}Dynasty model + prospect feed - MLB stats from {% endif %}{% if source == 'valucast' %}ValuCast projections{% elif preseason %}FanGraphs Steamer {{ target_season }} full-season projections{% elif ros_retained %}Final {{ served_season }} MLB season totals{% else %}FanGraphs Steamer rest-of-season{% endif %} + MLB Stats API.{% endif %}
     {% if as_of %}Updated {{ editorial_date(as_of) }}{% endif %}
     <a href="/methodology">How ValuCast works</a>
 </p>

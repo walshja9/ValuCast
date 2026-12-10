@@ -216,7 +216,9 @@ class TestDynastyPresetValueContext(unittest.TestCase):
         stats = {"ace": {"ERA": 2.5}, "reliever": {"ERA": 3.2}, "bat": {"HR": 26}}
         scores = {"ace": {"ERA": -1.5}, "reliever": {"ERA": -.5}, "bat": {"HR": 2}}
         query = dict(mode="dd_dynasty", p1="ace", pcats="ERA", cats="HR", search="other")
-        with patch("app._dynasty_stats_map", return_value=stats), patch("app._dynasty_z_map", return_value=scores):
+        with patch("app._dynasty_vc_season", return_value=None), patch(
+            "app._dynasty_stats_map", return_value=stats
+        ), patch("app._dynasty_z_map", return_value=scores):
             paired = client.get("/compare", query_string={**query, "p2": "reliever"}).get_data(as_text=True)
             era = paired.split('<th scope="row">ERA</th>')[1].split('</tr>')[0]
             self.assertIn('class="compare-best"', era.split("</td>")[0])
@@ -409,6 +411,18 @@ class TestProspectDynastyValueBoard(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
+    def test_combined_download_preserves_clean_format_rank_when_filtered(self):
+        arm, bat = self.rows
+        arm = replace(arm, value_by_preset={"sv_hld": 30.0},
+                      context={"fantasy_prospect_rank_by_preset": {"5x5": 1, "sv_hld": 2}})
+        with patch.object(app_module, "dd_store", _PresetValueStore([arm, bat])), \
+             patch.object(_PresetValueStore, "generated_at", "clean-format-rank-fixture"), \
+             patch.dict(os.environ, {"VALUCAST_DYNASTY_PRESET_VALUE": "1"}), \
+             patch("app._dynasty_z_map", return_value={}), \
+             flask_app.test_request_context("/export?mode=dd_dynasty&preset=sv_hld&search=Curve+Arm"):
+            rows = list(csv.DictReader(io.StringIO(app_module.export_csv().get_data(as_text=True))))
+        self.assertEqual([(r["Player"], r["Prospect Rank"]) for r in rows], [("Curve Arm", "2")])
+
     def test_prospect_score_keeps_model_zero_and_falls_back_for_legacy_snapshots(self):
         row = self.rows[0]
         self.assertEqual(row.prospect_score, 70.0)
@@ -488,6 +502,7 @@ class TestProspectDynastyValueBoard(unittest.TestCase):
             "active_preset": "5x5", "preset_rank_by_id": {}, "prospect_valuation": app_module._prospect_valuation({}),
         }
         with flask_app.test_request_context("/export?mode=prospects&preset=5x5"), \
+             patch("app.SCOUT_MANIFEST", None), \
              patch("app._build_dynasty_context", return_value=context), \
              patch("app._apply_prospect_board_context"):
             response = app_module.export_csv()
@@ -584,6 +599,7 @@ class TestProspectExportParity(unittest.TestCase):
             for i, name in enumerate(("Alpha", "Beta", "Gamma"), 1)
         ]
         patches = {
+            "SCOUT_MANIFEST": None,  # This fixture supplies legacy snapshot rows and tests the legacy CSV contract.
             "dd_store": _PresetValueStore(rows),
             "_DYNASTY_METADATA_CACHE": {},
             "_UNIVERSAL_PROSPECT_AVAILABLE": True,

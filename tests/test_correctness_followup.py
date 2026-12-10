@@ -56,6 +56,14 @@ class TestCorrectnessFollowup(unittest.TestCase):
         scouting = self.client.get("/rankings?mode=prospects").get_data(as_text=True)
         self.assertNotRegex(scouting, tier_pattern)
         html = self.client.get("/rankings?mode=prospects&rank_by=fantasy").get_data(as_text=True)
+        import app as site
+        if site.SCOUT_MANIFEST:
+            from bs4 import BeautifulSoup
+            page = BeautifulSoup(html, "html.parser")
+            tiers = {tag["data-fantasy-tier"] for tag in page.select("[data-fantasy-tier]")}
+            self.assertEqual(tiers, {"1", "2", "3", "4", "5"})
+            self.assertNotIn("data-fantasy-tier", scouting)
+            return
         tiers = set(re.findall(tier_pattern, html))
         self.assertGreaterEqual(len(tiers), 4, f"prospect tiers collapsed: {sorted(tiers)}")
 

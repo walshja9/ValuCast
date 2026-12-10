@@ -134,6 +134,7 @@ class TestBoardFor(BoardTimeMachineFixture):
         view = self.store.board_for(POST_DATE)
         self.assertEqual(view["date"], POST_DATE)
         self.assertEqual(view["rank_version"], "9.9.9")
+        self.assertEqual(view["rank_label"], "Archived fantasy pricing rank")
         self.assertEqual(view["generated_at"], f"{POST_DATE}T08:00:00")
         self.assertEqual(view["quality"], "clean")
         self.assertEqual(view["total_rows"], 3)

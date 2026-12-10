@@ -7,6 +7,7 @@ plus the row join.
 """
 import re
 import unittest
+from unittest.mock import patch
 
 import app
 
@@ -20,8 +21,10 @@ def _player_values(html):
     ))
 
 
+@patch.object(app, "SCOUT_MANIFEST", None)
 class TestProspectLeagueAdapterRoute(unittest.TestCase):
     def setUp(self):
+        # This suite exercises the legacy league-fit adapter and its fallback.
         self.client = app.app.test_client()
         app.app.config["TESTING"] = True
 

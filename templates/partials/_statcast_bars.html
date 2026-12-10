@@ -1,7 +1,7 @@
 {# Statcast percentile sliders + outbound player links.
    Context: statcast_groups, statcast_asof, player_links (all optional). #}
 {% from "partials/_editorial_date.html" import editorial_date %}
-{% from "partials/_percentile_row.html" import bubble_row %}
+{% from "partials/_percentile_row.html" import bubble_heading, bubble_row %}
 {% if statcast_groups %}
 <div class="detail-section statcast-section">
     {% if not statcast_suppress_heading %}
@@ -14,6 +14,7 @@
         {% if statcast_groups | length > 1 %}
         <div class="pct-group-label">{{ group.label }}</div>
         {% endif %}
+        {{ bubble_heading() }}
         {% for m in group.metrics %}
         {{ bubble_row(m.label, m.pct, m.display or '—', 'percentile ' ~ m.pct ~ (' by spin rate' if m.positional else ''), positional=m.positional, caption='Pitch count unavailable' if m.sample_unavailable else '') }}
         {% endfor %}

@@ -1,4 +1,9 @@
 import json
+import pytest
+
+from test_signed_pick_pitcher_price import signed_pick_pitcher, signed_pick_register, with_display_line
+from test_draft_estimate_publication import records as legacy_draft_estimate
+from web.public_snapshot_models import PublicSnapshotRow
 
 from prospects.card_data_audit import build_prospect_card_data_audit
 from scripts.validate_prospect_card_data_audit import validate_prospect_card_data_audit
@@ -113,6 +118,42 @@ def test_prospect_card_data_audit_allows_active_mlb_callup_bridge(tmp_path):
     assert payload["validation"]["ready_for_cards"] is True
     assert payload["cards"][0]["status"] == "ready"
     assert payload["cards"][0]["has_graduated"] is True
+
+
+@pytest.mark.parametrize("has_line", [False, True])
+def test_card_audit_covers_verified_signed_pitcher_and_next_playing_line(tmp_path, has_line, signed_pick_register):
+    signed_pick_register(has_line=has_line)
+    pick = signed_pick_pitcher()
+    pick.update(rank=1, prospect_rank=1)
+    if has_line:
+        with_display_line(pick)
+    standard = _prospect(rank=210, prospect_rank=201)
+    path = tmp_path / "snapshot.json"
+    snapshot = _snapshot([pick, standard])
+    snapshot["input_artifacts"] = {"scout_board_sha256": "test-board"}
+    path.write_text(json.dumps(snapshot), encoding="utf-8")
+    audit = build_prospect_card_data_audit(snapshot_path=path, freshness_audit_path=tmp_path / "missing")
+    assert audit["validation"]["ready_for_cards"], audit["validation"]["blockers"]
+    assert audit["metrics"]["clean_signed_pick_count"] == 1
+    assert audit["metrics"]["clean_signed_picks_with_stat_lines"] == int(has_line)
+    assert "draft_estimate_count" not in audit["metrics"]
+    tested = {row["id"]: row for row in audit["cards"]}
+    assert len(tested) == len(audit["cards"]) == 2
+    assert tested[pick["id"]]["card_type"] == "scout_clean_signed_pick"
+    assert tested[pick["id"]]["has_stat_line"] is has_line
+    assert tested[pick["id"]]["status"] == "ready"
+    assert tested[standard["id"]]["status"] == "ready"
+
+
+def test_card_audit_keeps_legacy_source_receipt_after_public_badge_is_removed(tmp_path, monkeypatch):
+    row, _ = legacy_draft_estimate()
+    monkeypatch.setattr(PublicSnapshotRow, "is_draft_slot_only", property(lambda _: False))
+    path = tmp_path / "snapshot.json"
+    path.write_text(json.dumps(_snapshot([row])), encoding="utf-8")
+    audit = build_prospect_card_data_audit(snapshot_path=path, freshness_audit_path=tmp_path / "none")
+    assert audit["metrics"]["draft_estimate_count"] == 1
+    assert audit["cards"][0]["card_type"] == "draft_estimate"
+    assert audit["cards"][0]["status"] == "ready"
 
 
 def test_prospect_card_data_audit_validator_catches_duplicate_identity(tmp_path):

@@ -3,7 +3,7 @@
 
     var STORAGE_KEY = "vc-watchlist-v1";
     var MAX_ITEMS = 50;
-    var KEY_RE = /^[1-9]\d{0,9}_(hitter|pitcher)$/;
+    var KEY_RE = /^[1-9]\d{0,9}_(hitter|pitcher|scout)$/;
     var refreshToken = 0;
     var enabled = false;
 
@@ -37,7 +37,7 @@
         readKeys().forEach(function (key) { followed[key] = true; });
         document.querySelectorAll(".watch-toggle[data-watch-key]").forEach(function (button) {
             var key = button.getAttribute("data-watch-key");
-            var active = !!followed[key];
+            var active = !!followed[key] || !!followed[button.getAttribute("data-watch-person-key")];
             var name = button.getAttribute("data-watch-name") || "player";
             button.textContent = button.classList.contains("card-watch")
                 ? (active ? "★ Watching" : "☆ Watch") : (active ? "★" : "☆");
@@ -72,6 +72,7 @@
             return;
         }
         var params = new URLSearchParams(window.location.search);
+        if (target.dataset.mode) { params.set("mode", target.dataset.mode); }
         params.delete("pool");
         params.delete("position");
         params.delete("search");
@@ -104,6 +105,7 @@
         var key = button.getAttribute("data-watch-key");
         var keys = readKeys();
         var index = keys.indexOf(key);
+        if (index < 0) { index = keys.indexOf(button.getAttribute("data-watch-person-key")); }
         if (index >= 0) { keys.splice(index, 1); }
         else if (keys.length >= MAX_ITEMS) { announceLimit(button); return; }
         else { keys.push(key); }

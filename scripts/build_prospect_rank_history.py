@@ -5,21 +5,20 @@ data/prediction_archive/valucast_prospect_peak_projection_v1/*.json and rolls th
 prospect-board rank (rank_v1_rank) over time into one compact per-player artifact:
 data/models/valucast_prospect_rank_history.json.
 
-WHY RANK, NOT SCORE: ranks are RELATIVE and survive score re-baselines, so this
-surface is epoch-robust where a raw-score history is not. Franklin Arias 2026-07-14
-re-based 60.1 -> 54.6 in score but only moved 6 -> 7 in rank; the rank archive still
-proves ValuCast ranked him #1 overall on 2026-06-18, weeks before consensus.
+Record each published position with the method in effect on that date. Preserve
+older, unmarked snapshots as one period, and keep breaks when a method returns.
 
-SCOPE: a player is included iff rank_v1_rank <= TOP_N on at least one archived date.
+SCOPE: a player is included for any published clean rank or a historical legacy
+rank inside TOP_N. No extra legacy positions are inferred for deep clean players.
 Per player: the ordered rank series (absent/null-rank dates omitted, never fabricated),
-plus best_rank / earliest best_rank_date / latest_rank / latest_date. Series entries are
+plus the best rank in the player's latest observed method period and last dated rank. Series entries are
 compact [date, rank] pairs (documented in source_policy.series_shape).
 
 DUPLICATE POLICY: the archive carries genuine same-mlbam duplicate rows for deep
 organizational-depth arms (e.g. 826141 Sean Barnett, split A/A+ rows, rank ~2400/2779,
 score 0.0) that appear in every recent file. Those never enter our top-N universe, so
 they can never corrupt a series. We fail loudly ONLY on a duplicate mlbam among the
-rows we actually INCLUDE on a date (rank_v1_rank <= TOP_N) -- that is the only case
+rows we actually INCLUDE on a date -- that is the only case
 where two conflicting ranks would make a single date's series entry ambiguous. Verified:
 zero such in-universe duplicates across the current archive.
 
@@ -31,6 +30,7 @@ own validation block).
 from __future__ import annotations
 
 import argparse
+from bisect import bisect_right
 import json
 import os
 import sys
@@ -39,6 +39,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from prospects.scout_history import CLEAN_METHOD
 
 # --- Paths -----------------------------------------------------------------
 ARCHIVE_DIR = (
@@ -67,9 +68,15 @@ def _iter_ranked_rows(payload: dict, date: str):
     AMONG the included rows -- the only duplicate that would corrupt a series entry.
     """
     seen: set[str] = set()
+    clean = payload.get("scout_list_method") == CLEAN_METHOD
     for row in payload.get("projections") or ():
-        rank = row.get("scout_list_rank", row.get("rank_v1_rank"))
-        if not isinstance(rank, int) or isinstance(rank, bool) or rank > TOP_N:
+        if clean:
+            rank = row.get("scout_list_rank")
+        else:
+            if row.get("stale_scout_sample_season") or row.get("rank_v1_score_source") == "draft_slot_only":
+                continue
+            rank = row.get("scout_list_rank", row.get("rank_v1_rank"))
+        if type(rank) is not int or (not clean and rank > TOP_N):
             continue
         mlbam = row.get("mlbam_id")
         if mlbam is None:
@@ -77,7 +84,7 @@ def _iter_ranked_rows(payload: dict, date: str):
         key = str(mlbam)
         if key in seen:
             raise ValueError(
-                f"duplicate mlbam_id {key} among top-{TOP_N} rows in {date}.json "
+                f"duplicate mlbam_id {key} among included rows in {date}.json "
                 "(two conflicting ranks for one player on one date -- refusing to "
                 "build an ambiguous rank series)"
             )
@@ -85,21 +92,23 @@ def _iter_ranked_rows(payload: dict, date: str):
         yield key, row.get("name"), rank
 
 
-def build_history(archive_dir: Path = ARCHIVE_DIR) -> dict:
-    """Aggregate the dated archive into per-player rank series + summaries."""
+def build_history(
+    archive_dir: Path = ARCHIVE_DIR, *, generated_at: str | None = None
+) -> dict:
+    """Aggregate the dated archive into per-player rank series + summaries.
+
+    A release build passes its edition's own ``generated_at`` so the same inputs
+    always give the same bytes; the standalone daily artifact keeps the wall clock.
+    """
     dates = []
-    scout_method = None
+    periods = []
     # player_key -> {"name": str, "series": [[date, rank], ...]}  (dates ascending)
     players: dict[str, dict] = {}
     for date in _archive_dates(archive_dir):
         payload = json.loads((archive_dir / f"{date}.json").read_text(encoding="utf-8"))
         current_method = payload.get("scout_list_method")
-        if current_method != scout_method:
-            # A change in who gets a Scout position can move every subsequent
-            # rank on unchanged performance. Start a new dated comparison window.
-            players.clear()
-            dates.clear()
-        scout_method = current_method
+        if not periods or current_method != periods[-1]["method"]:
+            periods.append({"start": date, "method": current_method})
         dates.append(date)
         for key, name, rank in _iter_ranked_rows(payload, date):
             entry = players.get(key)
@@ -111,11 +120,12 @@ def build_history(archive_dir: Path = ARCHIVE_DIR) -> dict:
             entry["series"].append([date, rank])
 
     out_players: dict[str, dict] = {}
+    starts = [period["start"] for period in periods]
     for key, entry in players.items():
         series = entry["series"]  # already date-ascending (dates iterated sorted)
-        # best_rank = lowest rank number; best_rank_date = EARLIEST date achieving it.
-        best_date, best_rank = min(series, key=lambda dr: (dr[1], dr[0]))
         latest_date, latest_rank = series[-1]
+        period_start = starts[bisect_right(starts, latest_date) - 1]
+        best_date, best_rank = min((p for p in series if p[0] >= period_start), key=lambda dr: (dr[1], dr[0]))
         out_players[key] = {
             "name": entry["name"],
             "series": series,
@@ -127,8 +137,8 @@ def build_history(archive_dir: Path = ARCHIVE_DIR) -> dict:
 
     return {
         "artifact": "valucast_prospect_rank_history",
-        "schema_version": 1,
-        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "schema_version": 2,
+        "generated_at": datetime.now(timezone.utc).isoformat() if generated_at is None else generated_at,
         "source_policy": {
             "display_only": True,
             "feeds_model_score": False,
@@ -136,9 +146,11 @@ def build_history(archive_dir: Path = ARCHIVE_DIR) -> dict:
             "feeds_buy_score": False,
             "inputs": "valucast_prospect_peak_projection_v1_dated_archive",
             "top_n": TOP_N,
+            "rank_coverage": "Legacy top 500; all published clean positions",
             "series_shape": "[date, rank] pairs, date-ascending; null/absent dates omitted",
         },
         "archive_dates": dates,
+        "method_periods": periods,
         "player_count": len(out_players),
         "players": out_players,
         "validation": _validation_block(out_players, dates),

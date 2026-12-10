@@ -1,5 +1,5 @@
 {% from "partials/_card_section.html" import card_section %}
-{% from "partials/_card_numbers.html" import projections, value_breakdown, redraft_scores with context %}
+{% from "partials/_card_numbers.html" import projections, value_breakdown, redraft_score_line with context %}
 {% from "partials/_card_board_context.html" import actions, tiles, neighbors %}
 {% from "partials/_mlb_images.html" import headshot with context %}
 {% set club = player.metadata.get('team') %}
@@ -15,7 +15,7 @@
             </div>
         </div>
         <div class="card-kpis">
-            {% if redraft_score is number %}<div class="redraft-headline">{{ redraft_scores(redraft_score, result.total_value) }}</div>{% endif %}
+            {% if redraft_score is number %}<div class="redraft-headline">{{ redraft_score_line(redraft_score) }}</div>{% endif %}
             {{ tiles(headline_rank, player.positions|first if player.positions else '', card_position_rank, card_dollars) }}
         </div>
         <div class="profile-card-badges">
@@ -32,7 +32,7 @@
             <p>100 is the top projected player this season in your scoring format. The bottom 5% score zero. A change in another player’s projection can move this score.</p>
             <p>{{ player.name }} has a raw season value of {{ '%.2f'|format(result.total_value) }}. On this board, {{ '%.2f'|format(low) }} sets zero and {{ '%.2f'|format(high) }} sets 100. That gives him a Redraft score of {{ '%.1f'|format(redraft_score) }}/100.</p>
             {% else %}
-            <p>The lower and upper ends of this board’s scale coincide at {{ '%.2f'|format(low) }}. ValuCast assigns a Redraft score of 50.0/100 in this case.</p>
+            <p>{{ player.name }} has a raw season value of {{ '%.2f'|format(result.total_value) }}. Both ends of this board’s scale are {{ '%.2f'|format(low) }}, so his Redraft score is 50.0/100.</p>
             {% endif %}
         </div>
     </details>
@@ -58,7 +58,6 @@
             {% endif %}
         {% endfor %}
         <div class="detail-section league-read-card">
-            <span class="profile-card-kicker">Raw season value</span>
             <h4>What this means in your league</h4>
             <p>
                 ValuCast reads this as a
@@ -78,7 +77,7 @@
         <div class="card-column">
             {% include "partials/_statcast_bars.html" %}
             {% if not inline_card %}<section class="detail-section short-value-history"><h4>Value trend</h4><p>Daily redraft value history is unavailable for this league.</p></section>{% endif %}
-            {{ neighbors(card_neighbors, card_link_query, 'Nearest by raw season value') }}
+            {{ neighbors(card_neighbors, card_link_query, 'Nearby Redraft scores', '/100') }}
         </div>
     </div>
     {% call card_section('How to read this card') %}

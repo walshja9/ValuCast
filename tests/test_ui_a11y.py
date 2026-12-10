@@ -16,8 +16,8 @@ class TestTokens(unittest.TestCase):
         theme = self.client.get("/static/site-theme.css").get_data(as_text=True)
         self.assertIn(":root", css)
         self.assertRegex(theme, r":root\s*\{[^}]*--ink:\s*light-dark\(#[0-9a-f]{6}, #[0-9a-f]{6}\);")
-        self.assertRegex(theme, r":root\s*\{[^}]*--c-blue:\s*var\(--ink\);")
-        self.assertIn("var(--c-blue", css)  # actually used, not just declared
+        self.assertRegex(theme, r":root\s*\{[^}]*--c-blue:\s*var\(--accent-green\);")
+        self.assertRegex(css, r"(?m)^a\s*\{[^}]*color:\s*var\(--c-blue\);")
 
 
 class TestTypeScale(unittest.TestCase):
@@ -95,6 +95,8 @@ class TestComparisonDialog(unittest.TestCase):
                 self.assertIn('<form method="dialog"', dialog)
                 self.assertIn('aria-label="Close player comparison" autofocus', dialog)
                 self.assertIn('id="compare-content" aria-live="polite"', dialog)
+                self.assertIn('<template id="compare-loading-template">', dialog)
+                self.assertIn('<span>Loading comparison…</span>', dialog)
 
     def test_both_fragment_types_leave_controls_owned_by_the_dialog(self):
         client = app.test_client()

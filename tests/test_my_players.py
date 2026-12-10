@@ -188,7 +188,9 @@ def test_dynasty_now_panel_uses_displayed_dynasty_rank_not_sort_position():
     assert panel["rank_label"] == f"#{row.dynasty_rank}"
 
 
-def test_custom_prospect_panel_uses_displayed_prospect_rank_not_sort_position():
+def test_custom_prospect_panel_uses_displayed_prospect_rank_not_sort_position(monkeypatch):
+    # League Fit belongs to the legacy edition. Its watchlist must use the displayed rank.
+    monkeypatch.setattr(app_module, "SCOUT_MANIFEST", None)
     args = MultiDict([
         ("mode", "prospects"),
         ("preset", "ops_7x7"),

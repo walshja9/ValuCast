@@ -44,13 +44,19 @@ class TestMethodologyValidation(unittest.TestCase):
 
     def test_prospect_value_order_and_tail_copy(self):
         flat = " ".join(self.html.split())
-        self.assertIn("The Prospects board opens in <strong>VC Scout rank</strong> order", flat)
-        self.assertIn("Dynasty Prospect Rank (5×5)", flat)
+        if app_module.SCOUT_MANIFEST is None:
+            self.assertIn("The Prospects board opens in <strong>VC Scout rank</strong> order", flat)
+            self.assertIn("The VC Scout grade is a 0–100 statistical assessment of MLB potential", flat)
+            self.assertIn("Dynasty Prospect Rank (5×5)", flat)
+        else:
+            self.assertIn("The Prospects board opens in VC Scout rank order", flat)
+            self.assertIn("The rank orders the grades from highest to lowest", flat)
+            self.assertIn('id="fantasy-pricing-rank"', flat)
+            self.assertIn("Fantasy prospect rank (5×5)", flat)
         self.assertIn("His fantasy rank among all players, majors and minors.", flat)
         self.assertIn("steeper slope measured on organization lists from 2010-2017", flat)
         self.assertIn("checked to about rank 900", flat)
         self.assertIn("Deeper ranks continue that slope.", flat)
-        self.assertIn("The VC Scout grade is a 0–100 statistical assessment of MLB potential", flat)
         self.assertNotIn("The prospect board keeps its own order and score", flat)
         self.assertNotIn("marked extrapolated", flat)
         self.assertNotIn("organisation", flat)
@@ -94,7 +100,7 @@ class TestMethodologyValidation(unittest.TestCase):
         for target in (2026, 2027):
             with self.subTest(target=target), patch("scraper.season.TARGET_SEASON", target):
                 html = self.client.get("/methodology").data.decode("utf-8")
-                self.assertIn("The latest published H+P forecast covers 2026.", html)
+                self.assertIn("The latest H+P run available to the Redraft engine covers 2026.", html)
 
     # The changelog says what a reader will notice, without announcing the season.
     def test_changelog_records_age_basis_and_phase_wording(self):
@@ -220,6 +226,14 @@ class TestMethodologyValidation(unittest.TestCase):
 
     def test_prospect_rank_v1_explains_scoring_boundary(self):
         flat = " ".join(self.html.split())
+        if app_module.SCOUT_MANIFEST is not None:
+            self.assertIn("four outcomes that add up to 100%", flat)
+            self.assertIn("2.22 out of 3 gives a grade of 74/100", flat)
+            self.assertIn("Starting and relief innings both count", flat)
+            self.assertIn("Injury status shows on the card as dated information only", flat)
+            self.assertNotIn("each format's league-fit rank compares players", flat)
+            self.assertNotIn("availability/sample risk", flat)
+            return
         self.assertIn("The VC Scout grade is a 0–100 statistical assessment of MLB potential", flat)
         self.assertIn("eligible prospect universe", flat)
         self.assertIn("assign VC Scout ranks", flat)
@@ -305,7 +319,7 @@ class TestReframeRipples(unittest.TestCase):
         # The in-house source is paused between seasons; make it current explicitly.
         with patch.object(app_module, "_inhouse_source_current", return_value=True):
             html = self.client.get("/rankings?source=valucast").data.decode("utf-8")
-        self.assertIn("Steamer is the default MLB projection source.", html)
+        self.assertIn("Steamer is the default Redraft projection source.", html)
         self.assertIn("H+P stays opt-in.", html)
         self.assertNotIn("default comparison board", html.lower())
         self.assertNotIn("external benchmark", html.lower())

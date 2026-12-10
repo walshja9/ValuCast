@@ -348,7 +348,8 @@ def _prospect_value_history_from_archives(
         if not date_str or date_str < PROSPECT_VALUE_HISTORY_EPOCH_DATE:
             continue
         payload = _load_json(path)
-        if not isinstance(payload, dict) or draft_ranking_rules(payload) != current_rules:
+        if (not isinstance(payload, dict) or draft_ranking_rules(payload) != current_rules
+                or payload.get("pricing_rank_method") != (prospect_rank or {}).get("pricing_rank_method")):
             history.clear()
             continue
         for row in payload.get("board") or []:

@@ -119,15 +119,15 @@ class TestDisplayGroups(unittest.TestCase):
 
 class TestPercentileColor(unittest.TestCase):
     def test_endpoints_and_midpoint(self):
-        self.assertEqual(percentile_color(0), "#5b9cf0")
-        self.assertEqual(percentile_color(50), "#8b95a3")
-        self.assertEqual(percentile_color(100), "#f0565c")
+        self.assertEqual(percentile_color(0), "#79b2e7")
+        self.assertEqual(percentile_color(50), "#a2adb0")
+        self.assertEqual(percentile_color(100), "#f28a4a")
 
     def test_out_of_range_clamps(self):
         self.assertEqual(percentile_color(-10), percentile_color(0))
         self.assertEqual(percentile_color(140), percentile_color(100))
 
-    def test_high_percentiles_move_toward_red(self):
+    def test_high_percentiles_move_toward_rust(self):
         reds = [int(percentile_color(p)[1:3], 16) for p in (50, 60, 70, 80, 90, 100)]
         self.assertEqual(reds, sorted(reds))
 

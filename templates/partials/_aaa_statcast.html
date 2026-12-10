@@ -1,0 +1,65 @@
+{% from 'partials/_editorial_date.html' import editorial_date %}
+{% set has_aaa_pitch_shape = aaa_pitch_shape is defined and aaa_pitch_shape and (aaa_pitch_shape.pitch_types or aaa_pitch_shape.outcomes) %}
+{% set has_aaa_contact_quality = aaa_contact_quality is defined and aaa_contact_quality and aaa_contact_quality.rows %}
+{% if has_aaa_pitch_shape or has_aaa_contact_quality %}
+<div class="detail-section aaa-statcast-card">
+    {# Visible freshness: surface the artifact's as_of so a stale AAA-Statcast
+       layer is obvious on the card (F4, audit 2026-07-30), matching the
+       "through <date>" style of the actual-stats header. #}
+    {% set aaa_statcast_as_of = aaa_pitch_shape.as_of if has_aaa_pitch_shape else aaa_contact_quality.as_of %}
+    <div class="prospect-profile-top">
+        <div>
+            <span class="profile-card-kicker">AAA Statcast</span>
+            <h4>{% if has_aaa_pitch_shape and has_aaa_contact_quality %}Pitch Shape & Contact Quality{% elif has_aaa_pitch_shape %}Pitch Shape{% else %}Contact Quality{% endif %}</h4>
+            <p class="profile-note">measured AAA Statcast (Savant) &middot; AAA only{% if aaa_statcast_as_of %} &middot; through {{ editorial_date(aaa_statcast_as_of) }}{% endif %} &middot; display context &mdash; not a model input</p>
+            <p class="profile-percentile-legend">Statcast-tracked AAA. <a href="/methodology#aaa-statcast">How this is measured</a>.</p>
+        </div>
+    </div>
+    {% if has_aaa_pitch_shape %}
+    <div class="stat-group">
+        {% if has_aaa_contact_quality %}<h5>Pitch Shape</h5>{% endif %}
+        {% if aaa_pitch_shape.pitch_types %}
+        <div class="aaa-statcast-pitch-types">
+            {% for pt in aaa_pitch_shape.pitch_types %}
+            <div class="aaa-statcast-pitch">
+                <div class="aaa-statcast-pitch-head">
+                    <span class="aaa-statcast-pitch-label">{{ pt.label }}</span>
+                    {% if pt.usage %}<span class="aaa-statcast-usage">{{ pt.usage }}</span>{% endif %}
+                </div>
+                <div class="aaa-statcast-pitch-metrics">
+                    {% for m in pt.rows %}
+                    <span class="aaa-statcast-metric"><b>{{ m.label }}</b> <span class="aaa-statcast-value">{{ m.value }}</span></span>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+        {% if aaa_pitch_shape.outcomes %}
+        <div class="aaa-statcast-outcomes">
+            {% for o in aaa_pitch_shape.outcomes %}
+            <span class="aaa-statcast-outcome"><b>{{ o.label }}</b> <span class="aaa-statcast-value">{{ o.value }}</span>{% if o.opportunities %} <small>({{ o.opportunities }})</small>{% endif %}</span>
+            {% endfor %}
+        </div>
+        {% endif %}
+        {% if aaa_pitch_shape.n_pitches %}<p class="aaa-statcast-sample">{{ aaa_pitch_shape.n_pitches }} tracked AAA pitches</p>{% endif %}
+    </div>
+    {% endif %}
+    {% if has_aaa_contact_quality %}
+    <div class="stat-group">
+        {% if has_aaa_pitch_shape %}<h5>Contact Quality</h5>{% endif %}
+        <div class="aaa-statcast-outcomes">
+            {% for r in aaa_contact_quality.rows %}
+            <span class="aaa-statcast-outcome"><b>{{ r.label }}</b> <span class="aaa-statcast-value">{{ r.value }}</span>{% if r.opportunities %} <small>({{ r.opportunities }})</small>{% endif %}</span>
+            {% endfor %}
+        </div>
+        {# n_bip counts ALL balls in play (the old "tracked balls in play" label
+           overstated it); ev_n is the EV-tracked BBE count that actually
+           denominates Avg EV / Hard-Hit%. ev_n is absent on artifacts built
+           before 2026-07-30 (arrives at the first fresh rebuild) — fail soft
+           to the n_bip-only wording until then. #}
+        {% if aaa_contact_quality.n_bip %}<p class="aaa-statcast-sample">{{ aaa_contact_quality.n_bip }} balls in play{% if aaa_contact_quality.ev_n %} &middot; {{ aaa_contact_quality.ev_n }} with tracked EV{% endif %} &middot; {{ aaa_contact_quality.n_pitches }} pitches</p>{% endif %}
+    </div>
+    {% endif %}
+</div>
+{% endif %}

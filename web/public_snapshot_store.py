@@ -3,15 +3,21 @@ from __future__ import annotations
 
 import json
 import logging
+from dataclasses import replace
+from datetime import date, datetime, timezone
+from functools import lru_cache
+from hashlib import sha256
 from math import isfinite
 from pathlib import Path
 
+from mlb.value_table import PRESETS
 from prospects.slot_start import (
     SLOT_ONLY_SOURCE, SLOT_POOL_CLASS, SLOT_START_HITTER_V1, SLOT_START_VERSION,
     validate_slot_observations,
 )
 
 from .board_eligibility import eligible_board_records, read_ineligible_ids
+from .mlb_images import TEAM_NAMES, team_info
 from .public_snapshot_models import PublicSnapshotRow
 from .position_matching import has_hitter_position, has_pitcher_position, matches_position
 from .search_fold import fold
@@ -20,6 +26,8 @@ logger = logging.getLogger(__name__)
 
 SUPPORTED_SCHEMA_VERSIONS = {"1.1"}
 ARTIFACT_NAME = "valucast_public_dynasty_snapshot"
+CLEAN_SIGNED_PICK_SOURCE = "scout_clean_signed_pick"
+SIGNED_PICK_EVIDENCE_SHA256 = "ac0dcd8651345a14c3819afe76b5f35ca850140e3c3085cc4280f85bbace9eeb"
 REQUIRED_RECORD_FIELDS = (
     "id",
     "player_type",
@@ -149,6 +157,136 @@ def _valid_draft_card(record: dict) -> bool:
             and context.get("stat_line_team") == sample.get("team"))
 
 
+def _number(value):
+    return type(value) is int or (type(value) is float and isfinite(value))
+
+
+def _positive_int(value):
+    return type(value) is int and value > 0
+
+
+def _valid_clean_forecast(context, signed_pick):
+    rank, forecast = context["clean_scout_rank"], context.get("clean_scout_forecast")
+    if rank is None:
+        return not signed_pick and context.get("scout_list_rank") is None and forecast is None
+    if not (_positive_int(rank) and rank == context.get("scout_list_rank") and isinstance(forecast, dict)):
+        return False
+    odds = [forecast.get(key) for key in ("p_established", "p_regular", "p_star")]
+    if not all(_number(p) and 0 <= p <= 1 for p in odds):
+        return False
+    grade, source = forecast.get("grade"), forecast.get("forecast_source")
+    # The board stores odds to four decimals and their average grade to two.
+    if not (_number(grade) and 0 <= grade <= 100 and abs(grade - 100 * sum(odds) / 3) <= .010000001):
+        return False
+    if signed_pick:
+        return source == "pick, age and school type" and grade == context.get("prospect_model_score")
+    return source in ("clean", "pick, age and school type")
+
+
+@lru_cache(maxsize=1)
+def _signed_pick_evidence():
+    """Use the dated evidence shipped independently of the snapshot being validated."""
+    path = Path(__file__).with_name("signed_pick_pitcher_evidence.json")
+    try:
+        source = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        return {}
+    if sha256(source.encode("utf-8")).hexdigest() != SIGNED_PICK_EVIDENCE_SHA256:
+        return {}
+    return json.loads(source)
+
+
+def _valid_pick_display(record, context, year, evidence, evidence_day):
+    # The picking club is known even when the current club is unknown.
+    org = context.get("current_org_evidence")
+    team = None
+    if org is not None:
+        observation = {"current_org_evidence": org}
+        if validate_slot_observations(observation, as_of=evidence_day) != observation:
+            return False
+        team = org["team"]
+    if team != evidence["current_org"] or (org and org["as_of"] != evidence_day):
+        return False
+    if any((record.get(key) or None) != team for key in ("team", "mlb_team")):
+        return False
+    line = record.get("stat_line")
+    observed = evidence["observed"]
+    if observed is None:
+        return line is None and record.get("level") is None and all(
+            context.get(key) is None for key in DRAFT_STAT_CONTEXT_FIELDS)
+    sample = context.get("stat_line_sample")
+    return (
+        isinstance(line, dict) and line == observed["stat_line"] and _positive_int(sample)
+        and record.get("level") == context.get("stat_line_level") == observed["level"]
+        and context.get("stat_line_team") == observed["team"]
+        and _number(line.get("bf")) and line["bf"] == sample
+        and all(value is None or _number(value) for value in line.values())
+        and context.get("stat_line_source") == "valucast_input_contract"
+        and context.get("stat_line_source_kind") == "current_season"
+        and context.get("stat_line_sample_unit") == "BF"
+        and context.get("stat_line_sample_season") == year
+        and context.get("stat_line_level") in ("A", "A+", "AA", "AAA")
+    )
+
+
+def valid_clean_signed_pick_card(record: dict) -> bool:
+    """A clean pick forecast can have a price before it has any playing line."""
+    components, context = record.get("components"), record.get("context")
+    if not isinstance(components, dict) or set(components) != {"signed_pick"} or not isinstance(context, dict):
+        return False
+    pick, curve = components["signed_pick"], context.get("prospect_curve")
+    if not isinstance(pick, dict) or not isinstance(curve, dict):
+        return False
+    try:
+        update_day = date.fromisoformat(str(record.get("updated_at", ""))[:10])
+    except ValueError:
+        return False
+    player_id, year = pick.get("mlbam_id"), pick.get("draft_year")
+    age, bonus = pick.get("age"), pick.get("signing_bonus")
+    if not (
+        _positive_int(player_id) and str(player_id) == str(record.get("mlbam_id"))
+        and record.get("id") == f"vc_prospect_{player_id}_pitcher"
+        and record.get("player_type") == "prospect" and record.get("role") == "pitcher"
+        and isinstance(record.get("positions"), list) and bool(record["positions"])
+        and all(position in ("P", "SP", "RP") for position in record["positions"])
+        and pick.get("source") == "mlb_rule4_draft" and _positive_int(year) and year <= update_day.year
+        and _positive_int(pick.get("pick")) and pick.get("round") in ("1", "PPI")
+        and _number(bonus) and bonus > 0
+        and "age" in pick and (age is None or (_number(age) and age > 0))
+        and "school_type" in pick and pick["school_type"] in ("college", "high_school", None)
+    ):
+        return False
+    register = _signed_pick_evidence()
+    evidence = register.get("players", {}).get(str(player_id))
+    if (not evidence or evidence["pick"] != pick or record.get("name") != evidence["name"]
+            or year != register["grading_season"] or update_day.isoformat() < register["as_of"]
+            or "clean_scout_rank" not in context or not _valid_clean_forecast(context, signed_pick=True)):
+        return False
+    grade, scout_rank = context.get("prospect_model_score"), context.get("scout_list_rank")
+    if not (
+        record.get("score_source") == context.get("prospect_model_score_source") == CLEAN_SIGNED_PICK_SOURCE
+        and record.get("value_source") == "valucast_prospect_rank_curve_v10_1"
+        and _number(grade) and 0 <= grade <= 100 and _positive_int(scout_rank)
+        and _positive_int(record.get("rank")) and _positive_int(record.get("prospect_rank"))
+        and curve.get("method") == "v10_1_prospect_rank_curve" and curve.get("role") == "pitcher"
+        and _positive_int(curve.get("rank")) and curve["rank"] == scout_rank
+        and context.get("prospect_model_rank", scout_rank) == scout_rank
+        and not curve.get("mlb_layer_floor") and not curve.get("mlb_layer_value_by_preset")
+    ):
+        return False
+    prices = record.get("value_by_preset")
+    if not (isinstance(prices, dict) and set(prices) == set(PRESETS)
+            and all(_number(value) and 0 <= value <= 100 for value in prices.values())
+            and record.get("value") == prices["5x5"] and curve.get("curve_value_by_preset") == prices):
+        return False
+    if any(record.get(key) is not None for key in (
+        "confidence", "eta", "eta_window", "peak_projection", "mlb_stat_line", "z_scores",
+        "stat_line_translated", "best_single_level_stat_line", "combined_season_stat_line",
+    )):
+        return False
+    return _valid_pick_display(record, context, year, evidence, register["as_of"])
+
+
 def required_field_problems(players: list) -> list[str]:
     problems = []
     for index, record in enumerate(players):
@@ -156,14 +294,31 @@ def required_field_problems(players: list) -> list[str]:
             problems.append(f"players[{index}] must be an object")
             continue
         draft_estimate = record.get("score_source") == SLOT_ONLY_SOURCE
+        signed_pick = record.get("score_source") == CLEAN_SIGNED_PICK_SOURCE
+        components, context = record.get("components"), record.get("context")
+        if isinstance(components, dict) and "signed_pick" in components and not signed_pick:
+            problems.append(f"players[{index}] has signed-pick evidence with a different score source")
+        if isinstance(context, dict) and "clean_scout_rank" in context:
+            if record.get("player_type") != "prospect" or not _valid_clean_forecast(context, signed_pick):
+                problems.append(f"players[{index}] has an invalid clean Scout rank or forecast")
+        if isinstance(context, dict) and "fantasy_prospect_rank_by_preset" in context:
+            ranks = context["fantasy_prospect_rank_by_preset"]
+            if not (record.get("player_type") == "prospect" and isinstance(ranks, dict)
+                    and set(ranks) == set(PRESETS) and all(_positive_int(rank) for rank in ranks.values())
+                    and _positive_int(record.get("prospect_rank")) and ranks["5x5"] == record["prospect_rank"]):
+                problems.append(f"players[{index}] has invalid fantasy prospect ranks by format")
         for field in REQUIRED_RECORD_FIELDS:
-            if draft_estimate and field == "confidence":
+            if (draft_estimate or signed_pick) and field == "confidence":
                 continue
             if _missing_required(record.get(field)):
                 problems.append(f"players[{index}].{field} is required")
         if draft_estimate:
             if not _valid_draft_card(record):
                 problems.append(f"players[{index}] has invalid draft-estimate evidence")
+            continue
+        if signed_pick:
+            if not valid_clean_signed_pick_card(record):
+                problems.append(f"players[{index}] has invalid signed-pick pitcher price evidence")
             continue
         if record.get("player_type") == "prospect":
             for field in PROSPECT_REQUIRED_RECORD_FIELDS:
@@ -208,6 +363,12 @@ def validate_public_snapshot_payload(payload: dict) -> list[str]:
         return problems
 
     problems.extend(required_field_problems(players))
+
+    if any(isinstance(row, dict) and row.get("score_source") == CLEAN_SIGNED_PICK_SOURCE for row in players):
+        inputs = payload.get("input_artifacts")
+        approved_board = _signed_pick_evidence().get("scout_board_sha256")
+        if not approved_board or not isinstance(inputs, dict) or inputs.get("scout_board_sha256") != approved_board:
+            problems.append("signed-pick prices require the registered draft-year Scout board")
 
     ids = []
     identity_keys = []
@@ -261,6 +422,35 @@ def validate_public_snapshot_payload(payload: dict) -> list[str]:
     return problems
 
 
+def _utc_day(value):
+    stamp = datetime.fromisoformat(value)
+    if stamp.tzinfo is None:
+        raise ValueError("Expected a timestamp with timezone")
+    return stamp.astimezone(timezone.utc).date()
+
+
+def _current_scout_orgs(path, generated_at):
+    if path is None:
+        return {}
+    try:
+        payload = json.loads(Path(path).read_bytes())
+        evidence = payload["scout_orgs"]
+        if _utc_day(evidence["fetched_at"]) != _utc_day(generated_at):
+            return {}
+        orgs = evidence["orgs"]
+    except (OSError, KeyError, ValueError, TypeError, OverflowError):
+        return {}
+    if not isinstance(orgs, dict):
+        return {}
+    result = {}
+    for pid, club in orgs.items():
+        if pid.isascii() and pid.isdigit() and not pid.startswith("0") and isinstance(club, str):
+            code = team_info(club)["code"]
+            if code in TEAM_NAMES:
+                result[pid] = code
+    return result
+
+
 class PublicSnapshotStore:
     """Loads the ValuCast public dynasty snapshot.
 
@@ -269,7 +459,7 @@ class PublicSnapshotStore:
     instead of the DD feed. Buys are gated separately by ValuCastBuyStore.
     """
 
-    def __init__(self, path: str | Path) -> None:
+    def __init__(self, path: str | Path, *, prospect_org: str | Path | None = None) -> None:
         self._rows: list[PublicSnapshotRow] = []
         self._by_id: dict[str, PublicSnapshotRow] = {}
         self._is_available = False
@@ -277,9 +467,10 @@ class PublicSnapshotStore:
         self._generated_at: str | None = None
         self._schema_version: str | None = None
         self._validation: dict = {}
-        self._load(Path(path))
+        self.scout_current_orgs: dict[str, str] = {}
+        self._load(Path(path), prospect_org)
 
-    def _load(self, path: Path) -> None:
+    def _load(self, path: Path, prospect_org: str | Path | None) -> None:
         if not path.exists():
             logger.info("ValuCast public snapshot not found at %s", path)
             return
@@ -294,17 +485,22 @@ class PublicSnapshotStore:
             logger.warning("ValuCast public snapshot rejected: %s", "; ".join(problems))
             return
 
+        current_orgs = _current_scout_orgs(prospect_org, raw.get("generated_at"))
         rows = []
         try:
             # A manual exclusion can take effect before the next snapshot is built.
             for record in eligible_board_records(raw["players"], read_ineligible_ids()):
-                rows.append(PublicSnapshotRow.from_snapshot(record))
+                row = PublicSnapshotRow.from_snapshot(record)
+                if row.player_type == "prospect" and not row.team and row.mlbam_id in current_orgs:
+                    row = replace(row, team=current_orgs[row.mlbam_id])
+                rows.append(row)
         except Exception as exc:  # noqa: BLE001
             logger.warning("ValuCast public snapshot row parsing failed: %s", exc)
             return
 
         rows.sort(key=lambda row: row.rank)
         self._rows = rows
+        self.scout_current_orgs = current_orgs
         self._by_id = {row.id: row for row in rows}
         self._generated_at = raw.get("generated_at")
         self._schema_version = raw.get("schema_version")

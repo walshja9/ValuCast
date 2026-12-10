@@ -61,6 +61,7 @@ def test_redraft_watchlist_keeps_board_order_and_unavailable_fallback(watchlist_
 
 @pytest.mark.parametrize("mode", ["dd_dynasty", "prospects"])
 def test_watchlist_dynasty_branch_requests_full_board(monkeypatch, mode):
+    monkeypatch.setattr(app_module, "SCOUT_MANIFEST", None)  # This fixture builds legacy rows.
     rows = [
         SimpleNamespace(
             id=f"dynasty-{index}", mlbam_id=900000 + index, role="hitter",

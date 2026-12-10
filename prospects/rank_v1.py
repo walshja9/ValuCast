@@ -3003,6 +3003,7 @@ def archive_rank(
         "date": date_str,
         "rank_version": payload["rank_version"],
         **({"scout_list_method": payload["scout_list_method"]} if "scout_list_method" in payload else {}),
+        **({"pricing_rank_method": payload["pricing_rank_method"]} if "pricing_rank_method" in payload else {}),
         "generated_at": payload["generated_at"],
         "candidate_count": payload["candidate_count"],
         "ranked_count": payload["ranked_count"],

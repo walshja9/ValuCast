@@ -1,0 +1,60 @@
+{% from "scout_ui.html" import pager with context %}
+{% import "partials/_prospect_rank_definitions.html" as rank_guide %}
+{% set fantasy = filters.rank_by == 'fantasy' %}
+{% with prospect_preliminary=publication_status=='preliminary' %}{% include "partials/_prospect_notice.html" %}{% endwith %}
+{% if filters.search or filters.position or filters.role or filters.callups or filters.state %}
+<nav aria-label="Active filters" class="rank-chips">
+    {% for key,label in [('search',filters.search),('position','Pitcher' if filters.position=='P' else filters.position),('role',filters.role|title),('callups','No MLB debut' if filters.callups=='undebuted' else 'Debuted'),('state',states.get(filters.state,''))] if filters[key] %}
+    <a href="{{ query_link('scout_list',**{key:none,'page':none,'q':none if key=='search' else request.args.get('q'),'pool':none if key=='role' else request.args.get('pool')}) }}" aria-label="Remove {{ key }} filter {{ label }}">{{ label }} <span aria-hidden="true">×</span></a>
+    {% endfor %}
+</nav>
+{% endif %}
+{% if fantasy %}<h2 class="fantasy-order-title">Fantasy prospect rank · {{ format_label(fmt) }}</h2>{% endif %}
+<div class="rank-topline" data-scout-order="{{ filters.rank_by }}">
+    {% with prospect_preliminary=publication_status=='preliminary' %}{% include "partials/_prospect_tag.html" %}{% endwith %}
+    {{ pager(page,pages,total,page_size,'scout_list') }}
+    <details class="rank-tools"><summary>Tools</summary><div>
+        <button type="button" id="board-compare-action" onclick="this.closest('details').open=false;beginCompare(this)" aria-controls="compare-bar">Compare players</button>
+        <nav class="scout-order" aria-label="Sort prospects" hx-boost="true" hx-target="#rankings-container" hx-push-url="true">
+            {% for order,label in [('default','VC Scout rank'),('fantasy','Fantasy prospect rank')] if order=='default' or format_priced %}
+            <a href="{{ query_link('scout_list',rank_by=order,page=none) }}"{% if order==filters.rank_by %} aria-current="true"{% endif %}>{{ label }}</a>
+            {% endfor %}
+        </nav>
+        {% for size in (10,20,50,100) %}<a href="/prospects/share-card?limit={{ size }}&amp;{{ share_query }}">Share top {{ size }}</a>{% endfor %}
+        <a href="{{ query_link('download', page=none,rank_by=filters.rank_by) }}">Download CSV</a>
+        <details class="scout-rank-guide"><summary>What these ranks mean</summary>
+            <p><strong>VC Scout rank</strong> · {{ rank_guide.vc_scout }}</p>
+            <p><strong>Fantasy prospect rank</strong> · {{ rank_guide.dynasty_prospect }} {% if format_priced %}Ranks use {{ format_label(fmt) }} scoring.{% else %}Fantasy ranks are unavailable for this scoring format.{% endif %}</p>
+        </details>
+    </div></details>
+</div>
+<div class="rank-directory">
+{% if rows %}
+    <div class="rank-head" aria-hidden="true"><span class="rank-label"><span class="compact-omit">{{ 'Fantasy' if fantasy else 'Scout' }} </span>rank</span><span class="player-label">Player</span><span class="position-label">Pos</span><span class="team-label">Team</span><span class="grade-text">Grade<span class="compact-omit"> / 100</span></span></div>
+    <ul aria-label="{{ 'Fantasy prospect rankings' if fantasy else 'Scout rankings' }}" class="rank-names">
+    {% for row,role,price,facts in rows %}
+        {% set rank = (price.get('prospect_rank') if price else none) if fantasy else row.clean_rank %}
+        {% set tier = prospect_fantasy_tier(rank) if fantasy and fmt=='5x5' and rank is not none else none %}
+        {% if row.mlbam_id == divider_id %}<li class="cutoff-row">Prospect roster cutoff ({{ cutoff }} prospect slots)</li>{% endif %}
+        <li data-role="{{ role or '' }}" data-listing-state="{{ row.listing_state }}" data-forecast-role="{{ row.forecast_role or '' }}" data-listed-role="{{ row.listed_role or '' }}" data-mlbam-id="{{ row.mlbam_id }}" data-scout-rank="{{ row.clean_rank if row.clean_rank is not none else '' }}">
+            <a data-player-card href="{{ url_for('scout_release.card',pid=row.mlbam_id,format=fmt) }}">
+                <span class="rank-text{% if rank is none %} is-unranked{% endif %}">{% if rank is none %}Unranked{% else %}<span class="sr">{{ 'Fantasy prospect' if fantasy else 'Scout' }} rank </span>{{ rank|rank_label }}{% endif %}</span>
+                <span class="player-text">{{ display_name(row) }}</span>
+                <span class="row-facts{% if not facts.positions and not facts.team and not tier %} is-empty{% endif %}">
+                    <span class="row-position{% if not facts.positions %} is-missing{% endif %}"><span class="sr">Position </span>{{ facts.positions|join(' / ') or '—' }}</span>
+                    <span class="row-team{% if not facts.team %} is-missing{% endif %}"><span class="sr">Team </span>{{ facts.team or '—' }}</span>
+                    {% if tier %}<small class="scout-tier" data-fantasy-tier="{{ tier }}">Tier {{ tier }}</small>{% endif %}
+                </span>
+                <span class="grade-text">{% if row.grade is not none %}<span class="sr">Scout grade </span><span class="grade-number">{{ "%.2f"|format(row.grade) }}</span><span class="sr"> out of 100</span>{% else %}<span class="sr">No Scout grade</span><span class="grade-number" aria-hidden="true">—</span>{% endif %}</span>
+            </a>
+            <button type="button" class="rank-detail-toggle" aria-expanded="false" aria-label="Player details for {{ display_name(row) }}"><span aria-hidden="true">▸</span></button>
+            <button type="button" class="row-watch watch-toggle" data-watch-key="{{ row.mlbam_id }}_{{ role or 'scout' }}" data-watch-person-key="{{ row.mlbam_id }}_scout" data-watch-name="{{ display_name(row) }}" data-metric="watch_player" aria-pressed="false" aria-label="Follow {{ display_name(row) }} in My Players" hidden>☆</button>
+            <button type="button" class="compare-cb" data-compare-id="{{ row.mlbam_id }}" data-compare-name="{{ display_name(row) }}" aria-pressed="false" aria-label="Add {{ display_name(row) }} to compare" onclick="toggleCompare(this.dataset.compareId)">+</button>
+        </li>
+    {% endfor %}
+    </ul>
+{% else %}
+    <p class="rank-empty">No players match these filters.</p>
+{% endif %}
+</div>
+{% if pages>1 %}{{ pager(page,pages,total,page_size,'scout_list') }}{% endif %}

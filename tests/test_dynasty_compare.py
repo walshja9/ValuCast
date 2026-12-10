@@ -20,6 +20,8 @@ def player(rank, name, value, points, *, prospect=False, mlbam=None, role="pitch
 
 @pytest.fixture
 def board(monkeypatch, tmp_path):
+    # The invented ID/role pairs here exercise the legacy store.
+    monkeypatch.setattr(app_module, "SCOUT_MANIFEST", None)
     rows = [player(i, f"Other {i}", 80, 80) for i in range(1, 201)]
     rows.extend([
         player(201, "Starter A", 30, 12), player(202, "Starter B", 20, 38),

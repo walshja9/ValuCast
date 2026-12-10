@@ -1,5 +1,8 @@
 """Reader tests for the fail-soft AAA-Statcast store."""
 import json
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from threading import Event, current_thread, main_thread
 
 from web.aaa_statcast_store import AaaStatcastStore
 
@@ -48,6 +51,29 @@ def test_fail_soft_missing_artifact(tmp_path):
     assert store.pitch_shape_for("803349") == {}
     assert store.contact_quality_for("699024") == {}
     assert store.as_of is None
+
+
+def test_second_card_can_read_during_first_load(tmp_path, monkeypatch):
+    path = _write_artifact(tmp_path, pitchers={"1": _pitcher()}, hitters={"2": _hitter()})
+    store = AaaStatcastStore(path=path)
+    first_read, resume = Event(), Event()
+    read_text = Path.read_text
+
+    def delay_first_read(candidate, **kwargs):
+        if candidate == path and current_thread() is not main_thread():
+            first_read.set()
+            assert resume.wait(timeout=5)
+        return read_text(candidate, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", delay_first_read)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        first = pool.submit(store.pitch_shape_for, "1")
+        try:
+            assert first_read.wait(timeout=5)
+            assert store.contact_quality_for("2")["rows"]
+        finally:
+            resume.set()
+        assert first.result()["pitch_types"]
 
 
 def test_fail_soft_malformed_artifact(tmp_path):

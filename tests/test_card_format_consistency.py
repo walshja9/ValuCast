@@ -32,9 +32,11 @@ def card(monkeypatch):
 
 
 def test_scouting_prose_is_separate_from_workload_evidence(card, monkeypatch):
+    monkeypatch.setattr(app.store, "_target_season", 2026)
+    monkeypatch.setattr(app.store, "_projection_phase", "in_season_outlook")
     monkeypatch.setattr(app, "_artifact_context_for_row", lambda _: {
         "scouting_report": {"report": "Contact quality was strong."},
-        "role_profile": {"projected_volume": 418, "projected_volume_unit": "PA"},
+        "role_profile": {"in_house_season": 2026, "projected_volume": 418, "projected_volume_unit": "PA"},
     })
     detail = card.get("/player/card-fixture?mode=dd_dynasty", headers={"HX-Request": "true"})
     assert detail.status_code == 200
@@ -42,6 +44,7 @@ def test_scouting_prose_is_separate_from_workload_evidence(card, monkeypatch):
     assert html.index("<h4>Scouting read</h4>") < html.index("Contact quality was strong.")
     assert html.index("Contact quality was strong.") < html.index('<h4>Opportunity <a')
     assert html.index('<h4>Opportunity <a') < html.index("418 PA")
+    assert "Remaining 2026 season" in html
     assert 'href="/methodology#opportunity"' in html and 'href="/scouting?' not in html
 
 

@@ -214,7 +214,11 @@ def _call(function, name):
     )
 
 
-def test_watchlist_delta_and_dynasty_png_chip_use_current_method_history(app_functions):
+def test_watchlist_delta_and_dynasty_png_chip_use_current_method_history(app_functions, monkeypatch):
+    import app as site
+    from dataclasses import replace
+    from werkzeug.datastructures import MultiDict
+
     functions = _run_functions(
         app_functions["_buy_spark_label"],
         app_functions["_value_momentum_label"],
@@ -229,10 +233,13 @@ def test_watchlist_delta_and_dynasty_png_chip_use_current_method_history(app_fun
         _dynasty_card_read=lambda *_: "",
     )
     row = _row_from_snapshot({"value_history": FULL_HISTORY, "chart_value_history": CHART_HISTORY})
-    movement = _dict_value(app_functions["_my_players_context"], "movement_label")
-
-    # V9: MLB watchlist movement must use the same method revision as the chart.
-    assert _evaluate(movement, row=row, **functions) == "UP +10.0 OVER 2D"
+    row = replace(row, mlbam_id="11", role="hitter")
+    monkeypatch.setattr(site, "dd_store", SimpleNamespace(is_available=True, generated_at=None))
+    monkeypatch.setattr(site, "_build_dynasty_context", lambda *args, **kwargs: {"dd_rows": [row]})
+    panel = site._my_players_context(MultiDict([("mode", "dd_dynasty")]), ["11_hitter"])
+    # V9: the actual MLB watchlist row must use the same method revision as the chart.
+    assert panel["watch_rows"][0]["resolved"]
+    assert panel["watch_rows"][0]["movement_label"] == "UP +10.0 OVER 2D"
     assert functions["_card_value_fields"]("dynasty", row, {})["momentum_label"] == "UP +10.0 OVER 2D"
 
 

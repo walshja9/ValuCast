@@ -12,6 +12,8 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from web.public_snapshot_store import CLEAN_SIGNED_PICK_SOURCE, valid_clean_signed_pick_card
+
 ROOT = Path(__file__).resolve().parents[1]
 INPUTS_PATH = ROOT / "data" / "prospects" / "prospect_model_inputs.json"
 RANK_PATH = ROOT / "data" / "models" / "valucast_prospect_rank_v1.json"
@@ -108,7 +110,9 @@ def _public_prospects(public_snapshot: dict | None, limit: int) -> list[dict]:
     rows = [
         row
         for row in public_snapshot.get("players") or []
-        if isinstance(row, dict) and row.get("player_type") == "prospect" and row.get("score_source") != "draft_slot_only"
+        if isinstance(row, dict) and row.get("player_type") == "prospect"
+        and row.get("score_source") != "draft_slot_only"
+        and not (row.get("score_source") == CLEAN_SIGNED_PICK_SOURCE and valid_clean_signed_pick_card(row))
     ]
     rows.sort(
         key=lambda row: (

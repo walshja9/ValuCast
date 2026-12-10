@@ -258,6 +258,7 @@ def build_recent_signal_report(
         "status": "blocked" if blockers else "candidate_ready",
         "source_policy": {
             "kind": "valucast_recent_signal_report",
+            "rank_label": "Fantasy pricing rank",
             "rank_archives": "valucast_prospect_rank_v1",
             "buy_archives": "valucast_prospect_buys",
             "feeds_model_score": False,

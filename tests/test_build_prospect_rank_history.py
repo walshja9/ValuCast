@@ -2,6 +2,7 @@
 import json
 import sys
 import tempfile
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -73,9 +74,13 @@ def test_chart_starts_new_scout_period_and_never_uses_a_withheld_pricing_rank(tm
         (archive / f"{day}.json").write_text(json.dumps({
             "date": day, "scout_list_method": "current_scout_positions_v2", "projections": rows}))
     history = b.build_history(archive)
-    assert "1" not in history["players"]
-    assert history["players"]["2"]["series"] == [["2026-06-16", 96], ["2026-06-17", 95]]
-    assert history["archive_dates"] == ["2026-06-16", "2026-06-17"]
+    assert history["players"]["1"]["series"] == [["2026-06-15", 96]]
+    assert history["players"]["2"]["series"] == [["2026-06-15", 97], ["2026-06-16", 96], ["2026-06-17", 95]]
+    assert history["archive_dates"] == ["2026-06-15", "2026-06-16", "2026-06-17"]
+    assert history["method_periods"] == [
+        {"start": "2026-06-15", "method": previous_method},
+        {"start": "2026-06-16", "method": "current_scout_positions_v2"},
+    ]
     assert _row(1, 96) in json.loads((archive / "2026-06-15.json").read_text())["projections"]
 
 
@@ -100,6 +105,14 @@ def test_top_n_boundary_is_inclusive():
     payload = b.build_history(archive)
     assert "1" in payload["players"]
     assert "2" not in payload["players"]
+
+
+def test_draft_estimate_and_stale_pricing_rank_are_never_scout_observations(tmp_path):
+    archive = _make_at(tmp_path, {"2026-12-06": [
+        {**_row(1, 9), "rank_v1_score_source": "draft_slot_only"},
+        {**_row(2, 20), "stale_scout_sample_season": 2024}, _row(3, 30),
+    ]})
+    assert set(b.build_history(archive)["players"]) == {"3"}
 
 
 def test_player_ranked_once_is_kept_with_all_ranked_points():
@@ -208,6 +221,14 @@ def test_envelope_and_validation_house_style():
     assert v["ready_for_rank_history"] is True
     assert v["archive_date_count"] == 2
     assert v["player_count"] == 1
+
+
+def test_generated_at_is_the_callers_stamp_or_else_the_current_time():
+    archive = _make({"2026-06-15": [_row(1, 3)]})
+    stamp = "2026-12-09T12:20:19.436294+00:00"
+    assert b.build_history(archive, generated_at=stamp)["generated_at"] == stamp
+    default = datetime.fromisoformat(b.build_history(archive)["generated_at"])
+    assert abs(datetime.now(timezone.utc) - default) < timedelta(minutes=1)
 
 
 def test_series_is_date_ascending_regardless_of_dir_iteration():

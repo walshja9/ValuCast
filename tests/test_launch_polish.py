@@ -2,6 +2,7 @@ import re
 import sys
 import unittest
 from pathlib import Path
+from bs4 import BeautifulSoup
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
@@ -22,7 +23,7 @@ class TestLaunchPolish(unittest.TestCase):
         html = self.html("/prospects")
 
         self.assertIn(
-            "<title>Prospect Rankings | ValuCast</title>",
+            "<title>VC Scout · ValuCast</title>" if app_module.SCOUT_MANIFEST else "<title>Prospect Rankings | ValuCast</title>",
             html,
         )
         description = "Dynasty, prospect and redraft rankings with league settings, player values and the methods behind them."
@@ -30,15 +31,24 @@ class TestLaunchPolish(unittest.TestCase):
         self.assertIn(f'<meta property="og:description" content="{description}">', html)
         self.assertIn(f'<meta name="twitter:description" content="{description}">', html)
 
-        heading = re.search(r'<header id="prospect-list-heading"[^>]*>(.*?)</header>', html, re.S).group(1)
-        self.assertEqual(html.count("<h1>Prospects</h1>"), 1)
-        self.assertIn('<div class="prospect-lists" role="group" aria-label="Prospect list">', heading)
-        self.assertIn('>Scout list</button>', heading)
-        self.assertIn('>Fantasy list (5×5)</button>', heading)
-        self.assertIn('<dt>VC Scout Rank</dt>', heading)
-        self.assertIn('<dt>Dynasty Prospect Rank (5×5)</dt>', heading)
-        toolbar = re.search(r'<div id="rank-toolbar" class="game-toolbar">(.*?)</div>', html, re.S).group(1)
-        self.assertIn('id="secondary-board-date"', toolbar)
+        if app_module.SCOUT_MANIFEST:
+            page = BeautifulSoup(html, "html.parser")
+            self.assertEqual([h.get_text(strip=True) for h in page.find_all("h1")], ["VC Scout"])
+            self.assertTrue(page.select_one('.scout-rank-guide'))
+            self.assertEqual(
+                [a.get_text(strip=True) for a in page.select('nav[aria-label="Sort prospects"] a')],
+                ["VC Scout rank", "Fantasy prospect rank"],
+            )
+        else:
+            heading = re.search(r'<header id="prospect-list-heading"[^>]*>(.*?)</header>', html, re.S).group(1)
+            self.assertEqual(html.count("<h1>Prospects</h1>"), 1)
+            self.assertIn('<div class="prospect-lists" role="group" aria-label="Prospect list">', heading)
+            self.assertIn('>Scout list</button>', heading)
+            self.assertIn('>Fantasy list (5×5)</button>', heading)
+            self.assertIn('<dt>VC Scout Rank</dt>', heading)
+            self.assertIn('<dt>Dynasty Prospect Rank (5×5)</dt>', heading)
+            toolbar = re.search(r'<div id="rank-toolbar" class="game-toolbar">(.*?)</div>', html, re.S).group(1)
+            self.assertIn('id="secondary-board-date"', toolbar)
         self.assertNotIn('aria-label="Prospect tools"', html)
 
         nav = re.search(r'<nav class="site-nav".*?</nav>', html, re.S).group(0)
@@ -61,12 +71,20 @@ class TestLaunchPolish(unittest.TestCase):
             "and actionable signals.",
             html,
         )
-        self.assertIn(
-            "VC Scout rank orders prospects by our assessment of their MLB potential. "
-            "Dynasty Prospect Rank (5×5) orders the same players by long-term fantasy value.",
-            html,
-        )
-        self.assertIn("Board source: ValuCast public snapshot", html)
+        if app_module.SCOUT_MANIFEST:
+            guide = page.select_one(".scout-rank-guide").get_text(" ", strip=True)
+            self.assertIn("VC Scout rank", guide)
+            self.assertIn("Fantasy prospect rank", guide)
+        else:
+            self.assertIn(
+                "VC Scout rank orders prospects by our assessment of their MLB potential. "
+                "Dynasty Prospect Rank (5×5) orders the same players by long-term fantasy value.",
+                html,
+            )
+        if app_module.SCOUT_MANIFEST:
+            self.assertIn("VC Scout · Through the", page.select_one(".footer-data").get_text(" ", strip=True))
+        else:
+            self.assertIn("Board source: ValuCast public snapshot", html)
         self.assertIn('href="/methodology">How ValuCast works</a>', html)
         self.assertNotIn('href="/receipts"', html)
 
@@ -80,19 +98,18 @@ class TestLaunchPolish(unittest.TestCase):
         import app as app_module
 
         default = inspect.signature(app_module._graphic_header).parameters["tagline"].default
-        self.assertEqual(default, "Independent prospect intelligence")
+        self.assertIsNone(default)
 
         for renderer in (app_module._buys_share_card_png, app_module._buys_hold_share_card_png):
             self.assertIn('tagline="Ahead of the Curve"', inspect.getsource(renderer))
 
-    def test_share_graphic_display_font_keeps_visible_word_gaps(self):
+    def test_share_graphic_body_font_keeps_visible_word_gaps(self):
         import app as app_module
 
         font = app_module._graphic_font(22)
         gap = font.getlength("A A") - font.getlength("AA")
 
-        # Archivo's native word space is about .22 em at body width.
-        self.assertEqual(font.getname()[0], "Archivo")
+        self.assertEqual(font.getname()[0], "Public Sans Graphics")
         self.assertGreaterEqual(gap, .20 * font.size)
         self.assertAlmostEqual(gap, font.getlength(" "), delta=.5)
 
@@ -144,11 +161,14 @@ class TestLaunchPolish(unittest.TestCase):
         self.assertIn('id="setup-panel" class="setup-panel collapsed', form)
 
     def test_mobile_disclosure_renders_on_all_board_horizons(self):
-        for path in ("/", "/?mode=dd_dynasty", "/?mode=prospects"):
-            html = self.html(path)
-            self.assertIn('class="toolbar-filters-btn"', html)
-            self.assertIn('aria-controls="toolbar-secondary"', html)
-            self.assertIn('id="toolbar-secondary"', html)
+        for path in ("/", "/?mode=dd_dynasty", "/?mode=prospects", "/prospects"):
+            with self.subTest(path=path):
+                page = BeautifulSoup(self.html(path), "html.parser")
+                button = page.select_one('button#board-filter[aria-controls="toolbar-secondary"]')
+                self.assertIsNotNone(button)
+                self.assertEqual(button.get("aria-expanded"), "false")
+                self.assertIn(button.get_text(strip=True), ("Filter", "Filters"))
+                self.assertIsNotNone(page.select_one("#toolbar-secondary"))
 
     def test_secondary_board_filter_disclosure_at_phone_and_desktop_widths(self):
         css = self.html("/static/board.css")
@@ -167,7 +187,8 @@ class TestLaunchPolish(unittest.TestCase):
         self.assertIn("budget=320", url)
 
     def test_prospect_rankings_replace_url_keeps_cutoff_setting(self):
-        response = self.client.get("/rankings?mode=prospects&pslots=8")
+        response = self.client.get("/rankings?mode=prospects&pslots=8",
+                                   headers={"HX-Request": "true", "HX-Target": "rankings-container"})
         self.assertIn("pslots=8", response.headers.get("HX-Replace-Url", ""))
 
     def test_hostile_pool_param_falls_back_cleanly(self):

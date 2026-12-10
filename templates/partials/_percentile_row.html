@@ -1,12 +1,19 @@
+{% from 'partials/_baseball.html' import baseball %}
+{% macro bubble_heading(metric='Metric', score='Percentile', raw='Value') %}
+<div class="pct-heading" aria-hidden="true"><span>{{ metric }}</span><span>{{ score }}</span><span>{{ raw }}</span></div>
+{% endmacro %}
+
 {% macro bubble_row(label, pct, raw, description, positional=false, estimated=false, caption='', number=none) %}
 <div class="pct-row">
     <span class="pct-label">{{ label }}{% if estimated %} <a class="pd-est-tag" href="/methodology#estimate" title="Estimated from a pixel-coordinate calibration">est.</a>{% endif %}</span>
     {% if pct is number %}
     {% set endpoint = 'var(--cold)' if pct < 50 else 'var(--hot)' %}
     {% set weight = 0 if positional else (pct - 50)|abs * 2 %}
-    <div class="pct-track" role="img" aria-label="{{ label }}: {{ description }}">
-        <span class="pct-num" style="--pct: {{ pct }}; --bubble: color-mix(in srgb, {{ endpoint }} {{ weight }}%, var(--mid));">{{ pct if number is none else number }}</span>
+    <div class="pct-track" role="img" aria-label="{{ label }}: {{ description }}"
+         style="--pct: {{ pct }}; --bubble: color-mix(in srgb, {{ endpoint }} {{ weight }}%, var(--mid));">
+        {{ baseball('pct-ball') }}
     </div>
+    <span class="pct-num" aria-hidden="true">{{ pct if number is none else number }}</span>
     {% else %}
     <span class="pd-context" aria-label="{{ label }}: {{ description }}">context · not ranked</span>
     {% endif %}

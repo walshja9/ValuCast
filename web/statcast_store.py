@@ -53,19 +53,18 @@ _RATES = {
 _VELOCITIES = {"exit_velocity", "fb_velocity"}
 _SPINS = {"fb_spin", "curve_spin"}
 
-# Night game colours for raster graphics. HTML uses the corresponding mode tokens.
-_LOW = (91, 156, 240)
-_MID = (139, 149, 163)
-_HIGH = (240, 86, 92)
+# Card data defaults to Night. Raster graphics pass the palette used by their canvas.
+_NIGHT_SCALE = ((121, 178, 231), (162, 173, 176), (242, 138, 74))
 
 
-def percentile_color(pct: int | float) -> str:
-    """Hex color for a 0-100 percentile on the Night game scale."""
+def percentile_color(pct: int | float, scale=_NIGHT_SCALE) -> str:
+    """Interpolate a 0–100 percentile from blue through neutral to rust."""
+    low, mid, high = scale
     p = max(0.0, min(100.0, float(pct)))
     if p <= 50:
-        lo, hi, t = _LOW, _MID, p / 50
+        lo, hi, t = low, mid, p / 50
     else:
-        lo, hi, t = _MID, _HIGH, (p - 50) / 50
+        lo, hi, t = mid, high, (p - 50) / 50
     rgb = tuple(round(a + (b - a) * t) for a, b in zip(lo, hi))
     return "#{:02x}{:02x}{:02x}".format(*rgb)
 

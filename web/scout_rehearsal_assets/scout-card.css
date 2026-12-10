@@ -1,0 +1,207 @@
+.scout-detail .scout-player-facts,
+.scout-detail .scout-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .6rem 1.25rem;
+    align-items: baseline;
+    margin: .75rem 0;
+}
+.scout-detail .scout-player-facts dt,
+.scout-detail .rank-definition {
+    display: block;
+    font-size: .8rem;
+    font-weight: normal;
+}
+.scout-detail .scout-player-facts dd { margin: 0; font-weight: 650; }
+.scout-detail .scout-evidence .detail-section { padding-block: .75rem; }
+.scout-detail .scout-evidence .stat-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem 1.25rem;
+}
+.scout-detail .scout-evidence .stat-item { display: grid; }
+.scout-detail :is(.aaa-statcast-pitch-metrics, .aaa-statcast-outcomes) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .35rem 1rem;
+    margin-block: .35rem .75rem;
+}
+.scout-detail .aaa-statcast-value { white-space: nowrap; }
+.scout-detail .scout-evidence .stat-label,
+.scout-detail .scout-evidence .statcast-asof,
+.scout-detail .scout-evidence .translated-from { font-size: .8rem; font-weight: normal; }
+.detail-row .scout-detail :is(.rank-history, meter) { max-width: 100%; }
+.detail-row .scout-detail .odds { list-style: none; padding-left: 0; }
+.detail-row .scout-detail .odds meter { display: block; width: 100%; }
+.detail-row .scout-detail .active-price dd { margin: 0; }
+
+.scout-detail .rank-tile,
+.scout-detail .forecast {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    background: transparent;
+    color: var(--ink);
+}
+.scout-detail .rank-tile h2,
+.scout-detail .forecast:has(.scout-grade-number) h2 {
+    margin: 0;
+    color: var(--ink);
+    font: 650 .86rem/1.3 var(--font-body);
+}
+.scout-detail .rank-tile strong,
+.scout-detail .scout-grade-number {
+    display: block;
+    width: fit-content;
+    margin: .35rem 0;
+    font: 650 clamp(1.6rem, 5vw, 2.5rem)/1.25 var(--font-display);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -.035em;
+}
+.scout-detail .rank-tile strong {
+    padding-inline: .2em;
+    border-radius: 4px;
+    background: var(--rank-tile);
+    color: var(--rank-tile-ink);
+}
+.scout-detail .rank-tile span { color: var(--muted); }
+.scout-detail .scout-grade-number small {
+    font: 500 .84rem/1 var(--font-body);
+    letter-spacing: normal;
+}
+.scout-detail .scout-outlook { grid-column: 1 / -1; min-width: 0; }
+.scout-detail .scout-outlook .grade-source { margin: .3rem 0 1rem; }
+.scout-detail .scout-grade-track {
+    border-radius: 100px;
+    background: var(--bar-track);
+}
+.scout-detail .scout-grade-track { height: 10px; margin: .35rem 0 1rem; }
+.scout-detail .scout-grade-fill {
+    position: relative;
+    width: var(--scout-grade);
+    height: 100%;
+    background: var(--accent-green);
+    border-radius: inherit;
+}
+.scout-detail .scout-grade-ball {
+    position: absolute;
+    top: -6px;
+    right: -11px;
+    display: block;
+    width: 22px;
+    height: 22px;
+}
+.scout-detail .scout-grade-ball circle {
+    fill: var(--grade-ball-fill);
+    stroke: var(--grade-ball-ring);
+}
+/* Real cards play on insertion. The static layout is always their final state. */
+@media screen and (prefers-reduced-motion: no-preference) {
+    .scout-detail { animation: scout-card-appear 200ms cubic-bezier(.2,.8,.2,1); }
+    .scout-detail .scout-grade-fill { animation: scout-grade-reveal 300ms cubic-bezier(.2,.8,.2,1); }
+    .scout-detail .scout-grade-ball { animation: scout-ball-roll 300ms cubic-bezier(.2,.8,.2,1); }
+    .scout-detail .odds li:nth-child(2) { --outcome-delay: 150ms; }
+    .scout-detail .odds li:nth-child(3) { --outcome-delay: 200ms; }
+    .scout-detail .odds li:nth-child(4) { --outcome-delay: 250ms; }
+    .scout-detail .odds :is(meter, .outcome-ball) {
+        animation: scout-outcome-reveal 250ms cubic-bezier(.2,.8,.2,1) var(--outcome-delay, 100ms) backwards;
+    }
+    .scout-detail .odds .outcome-ball { animation-name: scout-outcome-follow; }
+}
+@keyframes scout-card-appear { from { opacity: 0; transform: translateY(10px); } }
+@keyframes scout-grade-reveal { from { width: 0; } }
+@keyframes scout-ball-roll { from { transform: rotate(-540deg); } }
+@keyframes scout-outcome-reveal { from { transform: scaleX(0); } }
+@keyframes scout-outcome-follow { from { left: 0%; } }
+
+/* Use the Dynasty card frame and its header, typography and actions. */
+html[data-vc-shell] main:has(> #scout-main > .scout-report) {
+    max-width: none;
+    padding-inline: clamp(.5rem, 1.4vw, 1.5rem);
+}
+.scout-surface.wrap:has(> .scout-report) { max-width: none; padding-inline: 0; }
+.scout-report.night-game-card {
+    min-width: 0;
+    margin-block: .5rem 1rem;
+    color: var(--ink);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-top: 4px solid color-mix(in srgb, var(--club), white var(--club-lift));
+    text-align: left;
+    white-space: normal;
+}
+.scout-report .page-title.card-hero { padding: 1rem 1.25rem; align-items: center; }
+.scout-report .page-title .card-identity { max-width: none; }
+.scout-report .card-identity h1 { font-size: clamp(2rem, 2.7vw, 2.75rem); }
+.scout-report .card-identity .lede { margin: .2rem 0; font-size: .87rem; }
+.scout-report .scout-player-facts { gap: .35rem 1rem; margin-block: .35rem; }
+.scout-report .scout-player-facts > div { display: flex; gap: .35rem; align-items: baseline; }
+.scout-report .scout-player-facts dt { color: var(--muted); }
+.scout-report .report-headlines { display: flex; gap: .65rem 1.5rem; align-items: start; }
+.scout-report .report-headlines > div { max-width: 20rem; }
+.scout-report .report-headlines strong { margin-block: .2rem; }
+.scout-report .forecast .scout-grade-track { margin: .65rem 11px .8rem; }
+.scout-report .report-headlines :is(.rank-tile h2, .forecast:has(.scout-grade-number) h2) {
+    font: 700 .72rem/1.4 var(--font-body); letter-spacing: .035em; text-transform: uppercase;
+}
+.scout-report .report-headlines :is(.rank-tile span, .forecast .eyebrow) { font-size: .75rem; }
+.scout-report .scout-actions { gap: .4rem; }
+.scout-report .report-columns { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
+.scout-report .card-column { gap: 0; padding: 0; }
+.scout-report .metrics {
+    display: block; border: 0; border-radius: 0; background: transparent;
+    margin: 0; padding: 1rem 1.25rem;
+}
+.scout-report .card-section, .scout-report .scout-evidence {
+    padding: 1rem 1.25rem; margin: 0; min-width: 0;
+}
+.scout-report .report-forecast > .card-section, .scout-report .scout-evidence { border-top: 1px solid var(--line); }
+.scout-report .card-section h2 { font: 700 1.15rem/1.25 var(--font-display); }
+.scout-report .report-columns p { max-width: 76ch; }
+.scout-report .report-columns .fine, .scout-report .scout-outlook > p:last-of-type { color: var(--muted); }
+.scout-report .odds { margin-block: .65rem; }
+.scout-report .odds li { padding-block: .25rem .5rem; }
+.scout-report .odds li > div:first-child { display: flex; justify-content: space-between; gap: .7rem; }
+.scout-report .odds li b { margin-left: auto; white-space: nowrap; text-align: right; }
+.scout-report .odds .outcome-line {
+    position: relative; display: block; height: 22px; margin: .15rem 11px 0;
+    background: linear-gradient(var(--bar-track), var(--bar-track)) center / 100% 5px no-repeat;
+}
+.scout-report .odds .outcome-line meter {
+    position: absolute; top: 50%; left: 0; width: 100%; height: 5px;
+    margin: -2.5px 0 0; transform-origin: left center;
+}
+.scout-report .outcome-ball {
+    position: absolute; top: 50%; left: var(--probability); width: 22px; height: 22px;
+    transform: translate(-50%, -50%); pointer-events: none;
+}
+.scout-report .active-price { display: block; }
+.scout-report .active-price > div { grid-template-columns: minmax(7rem, 32%) minmax(0, 1fr); }
+.scout-report .scout-evidence .detail-section { padding: .65rem 0; }
+.scout-report .scout-evidence .detail-section:first-child { padding-top: 0; }
+.scout-report .scout-evidence .statcast-section { padding: 0; }
+.scout-report .scout-evidence .stat-grid { gap: .5rem 1rem; }
+.scout-report .scout-evidence .stat-grid > :is(.pct-row, .pct-heading) { flex: 1 1 100%; }
+.scout-report .stints, .scout-report .comp-list { padding-left: 0; }
+
+@media (max-width: 60rem) {
+    .scout-report .report-columns { display: flex; flex-direction: column; }
+    .scout-report .report-columns > .card-column { display: contents; }
+    .scout-report .report-forecast { order: 1; }
+    .scout-report .scout-evidence { order: 4; }
+    .scout-report .report-fantasy > :where(section) { order: 5; }
+    .scout-report .report-fantasy > [data-history-start] { order: 6; }
+    .scout-report .report-fantasy > [aria-labelledby^="price-title"] { order: 2; }
+    .scout-report .report-fantasy > .availability { order: 3; }
+}
+@media (max-width: 47.5rem) {
+    .scout-report .page-title.card-hero { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: .65rem; }
+    .scout-report .card-identity { grid-column: 2; }
+    .scout-report .report-headlines, .scout-report .scout-actions { grid-column: 1 / -1; }
+    .scout-report .card-identity { flex-basis: auto; }
+    .scout-report .report-headlines { width: 100%; gap: .8rem; justify-content: start; }
+    .scout-report .report-headlines > div { flex: 1; min-width: 0; }
+    .scout-report .card-section, .scout-report .scout-evidence, .scout-report .metrics,
+    .scout-report .page-title.card-hero { padding-inline: .85rem; }
+    .scout-report .report-columns { overflow-wrap: break-word; }
+}

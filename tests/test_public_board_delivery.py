@@ -4,14 +4,38 @@ import io
 import re
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
+
+import pytest
+from bs4 import BeautifulSoup
 from werkzeug.datastructures import MultiDict
 
 import app as site
 
 
 def test_full_combined_export_has_every_unique_asset_and_provenance():
-    response = site.app.test_client().get('/export?mode=prospects')
+    response = site.app.test_client().get('/export?mode=prospects', follow_redirects=True)
+    assert response.status_code == 200
     rows = list(csv.DictReader(io.StringIO(response.get_data(as_text=True))))
+    if site.SCOUT_MANIFEST is not None:
+        edition = site.app.extensions["public_scout"].board
+        expected = {str(row["mlbam_id"]): row for row in edition["players"]}
+        assert len(rows) == len(expected) == len(edition["players"])
+        assert {row["mlbam_id"] for row in rows} == set(expected)
+        labels = {"ranked": "Ranked", "signed_unranked": "Drafted, not yet graded",
+                  "missed_season": "No 2026 games recorded",
+                  "age_ineligible_or_disputed": "Age eligibility"}
+        for row in rows:
+            player = expected[row["mlbam_id"]]
+            assert row["scout_rank"] == str(player["clean_rank"] or "")
+            assert row["listing_state"] == labels[player["listing_state"]]
+            assert row["forecast_role"] == (player["forecast_role"] or "")
+            for field in ("grade", "p_established", "p_regular", "p_star"):
+                assert row[field] == (str(player[field]) if player[field] is not None else "")
+            assert row["grading_season"] == str(edition["grading_season"])
+        ranks = sorted(int(row["scout_rank"]) for row in rows if row["scout_rank"])
+        assert ranks == list(range(1, edition["counts"]["ranked"] + 1))
+        assert "attachment" in response.headers["Content-Disposition"]
+        return
     prospects = [r for r in site.dd_store.get_all() if r.is_prospect]
     expected = {str(r.mlbam_id) for r in prospects if not r.context.get('stale_scout_sample_season')}
     assert len(expected) > 200
@@ -33,9 +57,23 @@ def test_full_combined_export_has_every_unique_asset_and_provenance():
 
 def test_all_prospects_are_accessible_in_web_board_and_limit_survives_htmx():
     client = site.app.test_client()
-    default = client.get('/?mode=prospects').get_data(as_text=True)
+    default = client.get('/?mode=prospects', follow_redirects=True).get_data(as_text=True)
+    full = client.get('/rankings?mode=prospects&limit=all', headers={'HX-Request': 'true', 'HX-Target': 'rankings-container'})
+    if site.SCOUT_MANIFEST is not None:
+        edition = site.app.extensions["public_scout"].board
+        expected = {str(row["mlbam_id"]) for row in edition["players"]}
+        assert 'aria-label="Results pages"' in default
+        assert len(BeautifulSoup(default, "html.parser").select(".rank-directory [data-mlbam-id]")) == 200
+        assert full.status_code == 200
+        assert "HX-Redirect" not in full.headers
+        assert "limit=all" in full.headers["HX-Replace-Url"]
+        partial = BeautifulSoup(full.data, "html.parser")
+        assert partial.html is None
+        rows = partial.select(".rank-directory [data-mlbam-id]")
+        assert len(rows) == len(expected)
+        assert {row["data-mlbam-id"] for row in rows} == expected
+        return
     assert 'Show all prospects' in default
-    full = client.get('/rankings?mode=prospects&limit=all', headers={'HX-Request': 'true'})
     prospects = {r.id: r for r in site.dd_store.get_all() if r.is_prospect}
     expected = {r.mlbam_id for r in prospects.values() if not r.context.get('stale_scout_sample_season')}
     rendered = re.findall(r'data-compare-id="([^"]+)"', full.get_data(as_text=True))
@@ -57,7 +95,7 @@ def test_old_snapshot_shows_date_and_age_instead_of_today_claim():
     # AUDIT: UTC timestamp -> local calendar date, matching the displayed snapshot age.
     old = (site.date.today() - timedelta(days=21)).isoformat()
     with patch.object(type(site.dd_store), 'generated_at', new_callable=property, fget=lambda _: old):
-        response = site.app.test_client().get('/?mode=prospects')
+        response = site.app.test_client().get('/?mode=prospects', follow_redirects=True)
         html = response.get_data(as_text=True)
         assert '21 days old' in html
         day = site.date.fromisoformat(old)
@@ -95,6 +133,7 @@ def test_future_timestamp_is_not_fresh():
     assert site._artifact_is_fresh(future) is False
 
 
+@patch.object(site, "SCOUT_MANIFEST", None)
 def test_league_order_is_applied_before_display_limit():
     all_rows = site._prospect_rows(limit=None)
     target = all_rows[200]
@@ -112,3 +151,29 @@ def test_league_order_is_applied_before_display_limit():
     assert ctx['dd_rows'][0].prospect_rank == target.prospect_rank
     assert ctx['league_adapter_ranks'][target.id] == 1
     assert [str(row.mlbam_id) for row in ctx['dd_rows']] == [row['MLBAM ID'] for row in exported[:200]]
+
+@pytest.mark.skipif(site.SCOUT_MANIFEST is None, reason="requires the activated Scout edition")
+@pytest.mark.parametrize("order", ["default", "league", "fantasy"])
+def test_activated_scout_and_fantasy_order_match_the_edition_on_the_public_routes(order):
+    """An old League Fit bookmark lands on Scout. Fantasy ranks remain their own list."""
+    edition = site.app.extensions["public_scout"]
+    players = edition.board["players"]
+    if order == "fantasy":
+        def fantasy_rank(player):
+            identity = edition.prices["players"].get(str(player["mlbam_id"]))
+            price_row = edition.dynasty_by_id.get(identity, {})
+            price = price_row.get("prices", {}).get("5x5", {}).get("repriced") or {}
+            return price.get("prospect_rank") or float("inf")
+        players = sorted(players, key=fantasy_rank)
+    expected = [str(player["mlbam_id"]) for player in players]
+
+    client = site.app.test_client()
+    query = {"mode": "prospects", "rank_by": order}
+    doc = BeautifulSoup(client.get("/prospects", query_string=query, follow_redirects=True).data, "html.parser")
+    listed = doc.select(".rank-directory [data-mlbam-id]")
+    assert [r["data-mlbam-id"] for r in listed] == expected[:200]
+    assert [r["data-scout-rank"] for r in listed] == [str(p["clean_rank"] or "") for p in players[:200]]
+    download = client.get("/export", query_string=query, follow_redirects=True)
+    exported = list(csv.DictReader(io.StringIO(download.get_data(as_text=True))))
+    assert [r["mlbam_id"] for r in exported] == expected
+    assert [r["scout_rank"] for r in exported] == [str(p["clean_rank"] or "") for p in players]

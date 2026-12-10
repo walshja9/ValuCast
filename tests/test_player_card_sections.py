@@ -3,11 +3,34 @@ import re
 from types import SimpleNamespace
 
 import pytest
+from bs4 import BeautifulSoup
 from jinja2 import Environment, FileSystemLoader
 
 
+def test_contribution_marker_belongs_to_each_signed_fill():
+    from bs4 import BeautifulSoup
+
+    env = Environment(loader=FileSystemLoader(Path(__file__).resolve().parents[1] / "templates"))
+    env.globals["category_applies"] = lambda *_: True
+    breakdown = env.get_template("partials/_card_numbers.html").module.value_breakdown
+    values = {"R": -4.0, "HR": 1.75, "SB": 0.0, "SO": 5.0, "missing": None}
+    categories = [SimpleNamespace(id=label, label=label) for label in values]
+    page = BeautifulSoup(breakdown(SimpleNamespace(category_values=values), categories), "html.parser")
+    rows = page.select("tbody tr")
+    assert len(rows) == 4
+    for row, (direction, width, number) in zip(rows, [
+        ("negative", 50, "-4.00"), ("positive", 25, "+1.75"),
+        ("positive", 0, "+0.00"), ("positive", 50, "+5.00"),
+    ]):
+        fill = row.select_one(f".contribution-track > .{direction}")
+        assert float(fill["style"].removeprefix("width:").removesuffix("%")) == width
+        assert len(fill.select("svg.contribution-ball[aria-hidden=true]")) == 1
+        assert row.select("td")[-1].get_text(strip=True) == number
+
+
 @pytest.mark.parametrize("stats", [{}, {"HR": 0}])
-def test_points_card_keeps_value_visible_and_only_offers_available_stats(stats):
+@pytest.mark.parametrize("scale, score", [((-3, 17), 76.25), ((12.25, 12.25), 50.0)])
+def test_points_card_keeps_value_visible_and_only_offers_available_stats(stats, scale, score):
     templates = Path(__file__).resolve().parents[1] / "templates"
     template = Environment(loader=FileSystemLoader(templates), autoescape=True).get_template(
         "partials/player_detail.html"
@@ -15,15 +38,18 @@ def test_points_card_keeps_value_visible_and_only_offers_available_stats(stats):
     page = template.render(
         mode="points", request=SimpleNamespace(args={}, query_string=b""),
         player=dict(id="example", name="Sample Hitter", positions=["OF"], metadata={}, stats=stats),
-        result=dict(total_value=12.25), redraft_score=76.25,
-        redraft_value_scale=(-3, 17), active_categories=[],
+        result=dict(total_value=12.25), redraft_score=score,
+        redraft_value_scale=scale, active_categories=[],
         offseason_hold_note=lambda player: None, category_applies=lambda result, cats: False,
     )
 
     overview, separator, sections = page.partition('<summary>How we got this</summary>')
-    assert separator and "Sample Hitter" in overview and "12.25" in overview
-    assert '76.2/100' in overview and 'Raw season value · 12.25' in overview
-    assert '-3.00' in sections and '17.00' in sections
+    assert separator and "Sample Hitter" in overview and "12.25" not in overview
+    assert f"{score:.1f}/100" in overview
+    explanation, _, remaining = sections.partition("</details>")
+    assert "raw season value of 12.25" in explanation
+    assert all(f"{end:.2f}" in explanation for end in scale)
+    assert "raw season value" not in remaining.lower()
     assert page.count("<details") == 2 and "<summary>How to read this card</summary>" in sections
     assert "Where the value comes from" not in overview
     assert ("Projection and last season" in page) == bool(stats)
@@ -84,7 +110,11 @@ def test_prospect_bubbles_keep_cohort_grade_estimate_and_sample_on_card():
     assert 'VC Scout grade</span><span class="stat-value">62.8/100</span>' in html
     assert "prospect-profile-card" not in html and "profile-bar-track" not in html
     assert 'Walk rate: 75th percentile in the ValuCast prospect pool' in html
-    assert re.search(r'Contact: current grade 65 on the 20-80 scale".*?--pct: 75;[^>]*>65</span>', html, re.S)
+    doc = BeautifulSoup(html, "html.parser")
+    grade = doc.select_one('.pct-track[aria-label="Contact: current grade 65 on the 20-80 scale"]')
+    assert "--pct: 75;" in grade["style"]
+    assert grade.find_next_sibling(class_="pct-num").text == "65"
+    assert doc.select_one(".skill-shape-card .pct-heading").get_text(" ", strip=True) == "Skill Grade Basis"
     assert 'color-mix(in srgb, var(--hot) 50%, var(--mid))' in html
     assert 'color-mix(in srgb, var(--cold) 50%, var(--mid))' in html
     assert 'color-mix(in srgb, var(--hot) 0%, var(--mid))' in html
@@ -99,6 +129,25 @@ def test_prospect_bubbles_keep_cohort_grade_estimate_and_sample_on_card():
     assert simple.count('class="pct-num"') == 1
 
 
+@pytest.mark.parametrize("pct, positional, tone", [
+    (0, False, "var(--cold) 100%"), (100, False, "var(--hot) 100%"),
+    (5, True, "var(--cold) 0%"), (None, False, None),
+])
+def test_percentile_ball_keeps_number_and_raw_stat_separate(pct, positional, tone):
+    env = Environment(loader=FileSystemLoader(Path(__file__).resolve().parents[1] / "templates"))
+    macro = env.get_template("partials/_percentile_row.html").module.bubble_row
+    row = BeautifulSoup(macro("Metric", pct, "0 rpm", "saved description", positional), "html.parser")
+    assert row.select_one(".pct-raw").text == "0 rpm"
+    if pct is None:
+        assert not row.select(".pct-track, .pct-ball, .pct-num")
+        assert row.select_one(".pd-context").text == "context · not ranked"
+        return
+    track = row.select_one('.pct-track[role="img"][aria-label="Metric: saved description"]')
+    assert f"--pct: {pct};" in track["style"] and tone in track["style"]
+    assert track.select_one('svg.pct-ball[aria-hidden="true"]') and not track.get_text(strip=True)
+    assert track.find_next_sibling(class_="pct-num").text == str(pct)
+
+
 @pytest.mark.parametrize("index, expected", [
     (0, [1, 2]), (3, [1, 2, 4, 5]), (5, [3, 4]),
 ])
@@ -109,12 +158,13 @@ def test_card_neighbors_follow_board_order_and_keep_canonical_labels(index, expe
         SimpleNamespace(player=SimpleNamespace(id=f"p{i}", name=f"Player {i}"), total_value=70 - i)
         for i in range(6)
     ]
-    board = dict(results=rows, overall_ranks={f"p{i}": 10 + i for i in range(6)},
+    board = dict(results=rows, redraft_value_scale=(60, 80),
+                 overall_ranks={f"p{i}": 10 + i for i in range(6)},
                  listed_position_ranks={f"p{index}": 2}, dollar_values={f"p{index}": 12},
                  tiers={f"p{index}": 4})
     card = _card_board_metadata(board, f"p{index}")
     assert [(p["id"], p["rank"], p["value"]) for p in card["card_neighbors"]] == [
-        (f"p{i}", 10 + i, 70 - i) for i in expected
+        (f"p{i}", 10 + i, 50 - 5 * i) for i in expected
     ]
     assert [card["card_position_rank"], card["card_dollars"], card["card_tier"]] == [2, 12, 4]
 
