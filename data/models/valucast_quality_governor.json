@@ -102,19 +102,19 @@
       "id": "mlb_top_value_gap",
       "message": "Top MLB dynasty value is within the maximum spike threshold.",
       "metrics": {
-        "gap": 0.4,
+        "gap": 0.41,
         "max_allowed_gap": 18.0,
         "second": {
           "mlbam_id": 694192,
           "name": "Jackson Chourio",
           "rank": 2,
-          "value": 94.28
+          "value": 94.29
         },
         "top": {
           "mlbam_id": 691406,
           "name": "Junior Caminero",
           "rank": 1,
-          "value": 94.68
+          "value": 94.7
         }
       },
       "status": "passed",
@@ -152,7 +152,7 @@
               "SP"
             ],
             "rank": 9,
-            "value": 79.99
+            "value": 80.01
           },
           {
             "name": "Tarik Skubal",
@@ -160,7 +160,7 @@
               "SP"
             ],
             "rank": 24,
-            "value": 66.05
+            "value": 66.12
           }
         ],
         "reliever_count": 0,
@@ -183,14 +183,14 @@
             "name": "Kade Anderson",
             "rank": 4,
             "role": "pitcher",
-            "score": 51.01
+            "score": 51.03
           },
           {
             "mlbam_id": 815549,
             "name": "Ryan Sloan",
             "rank": 14,
             "role": "pitcher",
-            "score": 41.13
+            "score": 41.14
           },
           {
             "mlbam_id": 803285,
@@ -231,9 +231,9 @@
       "id": "prospect_transition_continuity",
       "message": "Prospect transition calibration is continuous across the latest vintages.",
       "metrics": {
-        "baseline_date": "2026-12-08",
+        "baseline_date": "2026-12-09",
         "bucket_step_threshold": 6.0,
-        "current_date": "2026-12-09",
+        "current_date": "2026-12-10",
         "evaluated_matched_row_count": 3226,
         "hitter_count": 0,
         "incident_count": 0,
@@ -485,7 +485,7 @@
       "id": "recent_signal_report",
       "message": "Recent movement signal is available for cards and scouting reports.",
       "metrics": {
-        "archive_day_span": 152,
+        "archive_day_span": 153,
         "blockers": [],
         "report_present": true,
         "report_status": "candidate_ready",
@@ -571,14 +571,14 @@
             "name": "Kade Anderson",
             "rank": 4,
             "role": "pitcher",
-            "score": 51.01
+            "score": 51.03
           },
           {
             "mlbam_id": 815549,
             "name": "Ryan Sloan",
             "rank": 14,
             "role": "pitcher",
-            "score": 41.13
+            "score": 41.14
           },
           {
             "mlbam_id": 803285,
@@ -661,7 +661,7 @@
         "public_board_ready": true,
         "review_ready": true,
         "review_status": "candidate_ready",
-        "row_count": 162
+        "row_count": 174
       },
       "status": "passed"
     },
@@ -670,7 +670,7 @@
       "message": "ValuCast Prospect Movers artifact is ready for public display.",
       "metrics": {
         "cooling_count": 0,
-        "generated_at": "2026-12-09T00:00:00+00:00",
+        "generated_at": "2026-12-10T00:00:00+00:00",
         "movers_artifact_present": true,
         "policy_ok": true,
         "rising_count": 0
@@ -719,21 +719,21 @@
     "mlb_stability_top_n": 25,
     "two_way_policy_rank_limit": 200
   },
-  "generated_at": "2026-12-09T12:20:19.436294+00:00",
+  "generated_at": "2026-12-10T12:21:29.971920+00:00",
   "governor_name": "ValuCast Quality Governor",
   "governor_version": "0.2.5",
   "metrics": {
     "generated_dates": {
-      "buy_review": "2026-12-09",
-      "buy_signals": "2026-12-09",
-      "milb_stat_freshness_audit": "2026-12-09",
-      "mlb_layer": "2026-12-09",
-      "movers": "2026-12-09",
-      "prospect_card_data_audit": "2026-12-09",
-      "prospect_coverage_audit": "2026-12-09",
-      "prospect_rank": "2026-12-09",
-      "public_snapshot": "2026-12-09",
-      "recent_signal_report": "2026-12-09"
+      "buy_review": "2026-12-10",
+      "buy_signals": "2026-12-10",
+      "milb_stat_freshness_audit": "2026-12-10",
+      "mlb_layer": "2026-12-10",
+      "movers": "2026-12-10",
+      "prospect_card_data_audit": "2026-12-10",
+      "prospect_coverage_audit": "2026-12-10",
+      "prospect_rank": "2026-12-10",
+      "public_snapshot": "2026-12-10",
+      "recent_signal_report": "2026-12-10"
     },
     "mlb_count": 1270,
     "prospect_count": 3226,
