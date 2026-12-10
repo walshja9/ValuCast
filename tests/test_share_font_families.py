@@ -18,7 +18,7 @@ def test_graphic_family_uses_expected_face_and_axes(family, size, weight, width,
     path = {"body": "PublicSans-Graphics.ttf", "display": "BricolageGrotesque-Graphics.ttf",
             "wordmark": "Archivo[wdth,wght].ttf"}[family]
     font = app._graphic_font(size, bold=True, width=width, family=family)
-    expected = ImageFont.truetype(str(app._GRAPHIC_FONT_DIR / path), size)
+    expected = ImageFont.truetype(str(app._GRAPHIC_FONT_DIR / path), size, layout_engine=ImageFont.Layout.BASIC)
     axes = {"body": [weight], "display": [96, weight, 75], "wordmark": [weight, width]}[family]
     expected.set_variation_by_axes(axes)
     assert bytes(font.getmask(sample)) == bytes(expected.getmask(sample))
@@ -122,7 +122,8 @@ def test_png_header_draws_the_stitched_mark_and_bricolage_wordmark():
     image = Image.new("RGB", (1080, 245), app._GRAPHIC_PALETTE["bg"])
     expected = image.copy()
     app._graphic_header(image, ImageDraw.Draw(image), headline="Demo", subtitle="Demo", decorative_curve=False)
-    wordmark = ImageFont.truetype(str(app._GRAPHIC_FONT_DIR / "BricolageGrotesque-Graphics.ttf"), 44)
+    wordmark = ImageFont.truetype(str(app._GRAPHIC_FONT_DIR / "BricolageGrotesque-Graphics.ttf"), 44,
+                                  layout_engine=ImageFont.Layout.BASIC)
     wordmark.set_variation_by_axes([44, 700, 100])
     ImageDraw.Draw(expected).text((112, 54), "ValuCast", anchor="lm", font=wordmark, fill=app._GRAPHIC_PALETTE["text"])
     crop = (112, 26, 400, 82)
