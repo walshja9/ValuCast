@@ -851,6 +851,20 @@ class TestDynastyMode(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("text/csv", response.content_type)
 
+    def assert_share_preview_links(self, doc, png_url):
+        download = doc.select_one(".meta + .actions a.download[download]")
+        self.assertIsNotNone(download)
+        self.assertEqual(download.get_text(strip=True), "Download PNG")
+        self.assertEqual(download["href"], png_url)
+        image = doc.select_one(".card-wrap img")
+        self.assertIsNotNone(image)
+        self.assertEqual(image["src"], png_url)
+        self.assertEqual(image.parent.name, "a")
+        self.assertEqual(image.parent["href"], png_url)
+        self.assertFalse(image.parent.has_attr("download"))
+        self.assertIs(download.find_next("img"), image)
+        return image
+
     def test_prospects_position_graphic_preview(self):
         from app import dd_store
         if not dd_store.is_available:
@@ -859,14 +873,20 @@ class TestDynastyMode(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("text/html", response.content_type)
         doc = BeautifulSoup(response.data, "html.parser")
-        self.assertEqual(doc.select_one(".card-wrap img")["alt"], doc.select_one(".meta p:last-child").get_text())
-        caption = doc.select_one(".meta p:last-child").get_text()
+        image = self.assert_share_preview_links(doc, "/prospects/share-card.png?limit=10&position=SS")
+        self.assertEqual(doc.select_one("a.back")["href"], "/prospects?position=SS")
+        caption = doc.select_one(".meta .caption").get_text()
         if app_module.SCOUT_MANIFEST:
-            self.assertIn("Top 10 SS prospects · VC Scout grade out of 100", caption)
+            title = "Top 10 SS prospects"
+            self.assertEqual([h.get_text() for h in doc.select("h1")], [title])
+            self.assertEqual(doc.title.get_text(), title)
+            self.assertEqual(doc.select_one('meta[property="og:title"]')["content"], title)
+            self.assertIn("VC Scout grade out of 100", caption)
+            self.assertNotIn(title, caption)
+            self.assertTrue(image["alt"].startswith(f"{title} ranked by VC Scout grade, "))
         else:
             self.assertIn("Top 10 SS Prospects", caption)
-        self.assertIn(b"Download PNG", response.data)
-        self.assertIn(b"/prospects/share-card.png?limit=10&amp;position=SS", response.data)
+            self.assertEqual(image["alt"], caption)
         index = self.client.get("/?mode=prospects").data
         self.assertIn(b"/prospects/share-card?limit=10", index)
 
@@ -907,7 +927,7 @@ class TestDynastyMode(unittest.TestCase):
         self.assertIn("text/html", preview.content_type)
         self.assertIn(b"<title>ValuCast Dynasty Top 50 | ValuCast</title>", preview.data)
         self.assertIn(b"Top 50 Dynasty", preview.data)
-        self.assertIn(b"/dynasty/share-card.png?limit=50", preview.data)
+        self.assert_share_preview_links(BeautifulSoup(preview.data, "html.parser"), "/dynasty/share-card.png?limit=50")
         for limit in (20, 50, 100):
             png = self.client.get(f"/dynasty/share-card.png?limit={limit}")
             self.assertEqual(png.status_code, 200)
@@ -921,7 +941,9 @@ class TestDynastyMode(unittest.TestCase):
         self.assertIn("text/html", preview.content_type)
         self.assertIn(b"<title>ValuCast Redraft Top 50 | ValuCast</title>", preview.data)
         self.assertIn(b"Top 50 Redraft", preview.data)
-        self.assertIn(b"/redraft/share-card.png?limit=50", preview.data)
+        doc = BeautifulSoup(preview.data, "html.parser")
+        self.assert_share_preview_links(doc, "/redraft/share-card.png?limit=50")
+        self.assertEqual(doc.select_one("a.back")["href"], "/redraft")
         for limit in (20, 50, 100):
             png = self.client.get(f"/redraft/share-card.png?limit={limit}")
             self.assertEqual(png.status_code, 200)
@@ -986,7 +1008,7 @@ class TestDynastyMode(unittest.TestCase):
         self.assertEqual(response.data[:8], b"\x89PNG\r\n\x1a\n")
         self.assertIn("image/png", response.content_type)
         self.assertIn(
-            'filename="valucast-top-10-ss-prospects.png"',
+            'filename="valucast-top-10-ss-prospects-scout.png"',
             response.headers.get("Content-Disposition", ""),
         )
 
@@ -998,7 +1020,7 @@ class TestDynastyMode(unittest.TestCase):
         response = self.client.get("/prospects/share-card.png?position=SP&limit=20")
         self.assertEqual(response.status_code, 200)
         self.assertIn(
-            'filename="valucast-top-20-sp-prospects.png"',
+            'filename="valucast-top-20-sp-prospects-scout.png"',
             response.headers.get("Content-Disposition", ""),
         )
 
@@ -1017,15 +1039,20 @@ class TestDynastyMode(unittest.TestCase):
             self.assertIn("image/png", png.content_type)
             self.assertGreater(len(png.data), len(top20.data))
             self.assertIn(
-                f'filename="valucast-top-{limit}-all-prospects.png"',
+                f'filename="valucast-top-{limit}-prospects-scout.png"',
                 png.headers.get("Content-Disposition", ""),
             )
 
             preview = self.client.get(f"/prospects/share-card?limit={limit}")
             self.assertEqual(preview.status_code, 200)
             self.assertIn("text/html", preview.content_type)
-            self.assertIn(f"Top {limit} Prospects".encode(), preview.data)
-            self.assertIn(f"/prospects/share-card.png?limit={limit}".encode(), preview.data)
+            doc = BeautifulSoup(preview.data, "html.parser")
+            self.assert_share_preview_links(doc, f"/prospects/share-card.png?limit={limit}")
+            if app_module.SCOUT_MANIFEST:
+                self.assertEqual(doc.select_one("h1").get_text(), f"Top {limit} prospects")
+                self.assertIn("VC Scout grade out of 100", doc.select_one(".caption").get_text())
+            else:
+                self.assertIn(f"Top {limit} Prospects", doc.select_one(".caption").get_text())
 
     def test_graphic_support_tag_y_moves_down_for_wrapped_names(self):
         one_line_y = app_module._graphic_support_tag_y(200, 1, one_line_offset=76, wrapped_offset=92)
