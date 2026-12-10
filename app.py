@@ -3,6 +3,7 @@ from __future__ import annotations
 from base64 import b64encode
 from bisect import bisect_left, insort
 from collections import OrderedDict
+from contextlib import nullcontext
 import csv
 import gzip
 import io
@@ -2298,9 +2299,22 @@ def _share_list_rank(row, index):
     return f"#{index}{mark}"
 
 
+def _share_facts(*parts):
+    return " · ".join(part for part in parts if part not in (None, "", "-", "—"))
+
+
 def _scout_share_font_size(label, size, available, family="display"):
     width = _graphic_font(size, bold=family == "display", family=family).getlength(label)
     return max(1, min(size, int(size * available / max(width, 1))))
+
+
+def _scout_fit_body_font(text, size, width):
+    font = _graphic_font(size)
+    while size > 1 and font.getlength(text) > width:
+        size -= 1
+        font = _graphic_font(size)
+    return font
+
 
 def _scout_share_caption(text):
     size = max(24, _scout_share_font_size(text, 32, 968, "body"))
@@ -2342,7 +2356,7 @@ def _scout_grade_share_svg(rows, valuation, position, search):
     for index, row in enumerate(rows):
         rank = _share_list_rank(row, index + 1)
         rank_size = _scout_share_font_size(rank, 56, 76)
-        meta = " · ".join(("/".join(row.positions), row.team, row.level))
+        meta = _share_facts("/".join(row.positions or ()), row.team, row.level)
         name_width = _graphic_font(40, bold=True).getlength(row.name)
         meta_width = _graphic_font(32).getlength(meta)
         scale = min(1, 710 / max(name_width + meta_width, 1))
@@ -2422,6 +2436,8 @@ def _prospect_graphic_svg(rows, *, limit, position=None, search=None, noun="Pros
         return label if len(label) <= max_chars else label[: max_chars - 3].rstrip() + "..."
 
     def svg_tag(row):
+        if board == "Prospects":
+            return _share_facts("/".join(row.positions or ()), row.team, row.level)
         pieces = ["/".join(row.positions[:2]) if row.positions else "UT"]
         lvl = row.level or (None if getattr(row, "is_draft_slot_only", False) else "MLB" if row.status == "mlb" else "PRO")
         if lvl:
@@ -2480,10 +2496,11 @@ def _prospect_graphic_svg(rows, *, limit, position=None, search=None, noun="Pros
             rank = _share_list_rank(row, i + 1)
             value = svg_value_label(row)
             if cols == 2:
+                tag = svg_clip(svg_tag(row), 20 if board == "Prospects" else 12)
                 parts.extend([
                     f'<text x="{x + 12:.1f}" y="{y + 27}" fill="#1E6B4A" font-size="15" font-weight="700">{rank}</text>',
                     f'<text x="{x + 68:.1f}" y="{y + 27}" fill="#1A2426" font-size="16" font-weight="600">{escape(svg_clip(row.name, 26))}</text>',
-                    f'<text x="{x + 292:.1f}" y="{y + 27}" fill="#546064" font-size="12" font-weight="500">{escape(svg_clip(svg_tag(row), 12))}</text>',
+                    f'<text x="{x + 292:.1f}" y="{y + 27}" fill="#546064" font-size="12" font-weight="500">{escape(tag)}</text>',
                     f'<text x="{x + cell_w - 12:.1f}" y="{y + 27}" text-anchor="end" fill="#1A2426" font-size="16" font-weight="700">{escape(value)}</text>',
                 ])
             else:
@@ -2497,10 +2514,13 @@ def _prospect_graphic_svg(rows, *, limit, position=None, search=None, noun="Pros
             y = header_height + i * row_height
             card_h = row_height - 10
             rank = _share_list_rank(row, i + 1)
-            positions = ", ".join(row.positions) if row.positions else "N/A"
-            team = row.team or "FA"
-            age = row.age if row.age is not None else "N/A"
-            detail = f"{positions} | {team} | Age {age}"
+            if board == "Prospects":
+                detail = svg_tag(row)
+            else:
+                positions = ", ".join(row.positions) if row.positions else "N/A"
+                team = row.team or "FA"
+                age = row.age if row.age is not None else "N/A"
+                detail = f"{positions} | {team} | Age {age}"
             name_size = 25 if limit == 10 else 21
             detail_size = 15 if limit == 10 else 12
             rank_box = card_h - 12
@@ -2531,13 +2551,153 @@ def _prospect_graphic_svg(rows, *, limit, position=None, search=None, noun="Pros
     return "".join(parts)
 
 
-def _scout_grade_share_png(rows, valuation, position, search):
+def _draw_scout_png_caption(draw, parts):
+    color = _GRAPHIC_PALETTE["muted"]
+    caption = " · ".join(parts)
+    font = _graphic_font(24)
+    if font.getlength(caption) <= 968:
+        draw.text((56, 139), caption, anchor="ls", font=_scout_fit_body_font(caption, 32, 968), fill=color)
+        return 0
+
+    split = 1
+    while split < len(parts) - 1 and font.getlength(" · ".join(parts[:split + 1])) <= 968:
+        split += 1
+    draw.text((56, 139), " · ".join(parts[:split]), anchor="ls", font=font, fill=color)
+    remaining = " · ".join(parts[split:])
+    if font.getlength(remaining) <= 968:
+        draw.text((56, 171), remaining, anchor="ls", font=font, fill=color)
+    else:
+        # Only a free-text search can exceed the second line. Keep its label and date legible.
+        prefix = " · ".join([*parts[split:-2], "search: "])
+        search = parts[-2].removeprefix("search: ")
+        date = " · " + parts[-1]
+        from PIL import Image, ImageDraw
+
+        x = 56 + math.ceil(font.getlength(prefix))
+        available = max(1, math.floor(1024 - x - font.getlength(date)))
+        left, top, right, bottom = font.getbbox(search, anchor="ls")
+        ink = Image.new("L", (max(1, right - left), max(1, bottom - top)))
+        ImageDraw.Draw(ink).text((-left, -top), search, anchor="ls", font=font, fill=255)
+        draw.text((56, 171), prefix, anchor="ls", font=font, fill=color)
+        draw.bitmap((x, 171 + top), ink.resize((available, ink.height), Image.Resampling.LANCZOS), fill=color)
+        draw.text((1024, 171), date, anchor="rs", font=font, fill=color)
+    return 32
+
+
+def _draw_scout_share_headings(draw, y, rank_x, name_x, number_x, metric, font, rank_font):
+    muted = _GRAPHIC_PALETTE["muted"]
+    draw.text((rank_x, y), "Rank", anchor="lm", font=rank_font, fill=muted)
+    draw.text((name_x, y), "Player", anchor="lm", font=font, fill=muted)
+    draw.text((number_x, y), metric, anchor="rm", font=font, fill=muted)
+
+
+def _draw_scout_share_grid(draw, rows, limit, top, bottom, metric, numbers):
+    c = _GRAPHIC_PALETTE
+    columns = 2 if limit <= 50 else 4
+    per_column = limit // columns
+    cell_width = 968 // columns
+    gap = 8
+    name_size, rank_size, facts_size = {
+        20: (26, 22, 17), 50: (16, 15, 12), 100: (13, 12, 0), 200: (13, 12, 0),
+    }[limit]
+    rank_font = _graphic_font(rank_size, bold=True)
+    number_font = _graphic_font(name_size, bold=True)
+    heading_font = _graphic_font(16 if limit == 20 else 12)
+    ranks = [_share_list_rank(row, index) for index, row in enumerate(rows, 1)]
+    rank_width = max(rank_font.getbbox(rank)[2] for rank in ranks)
+    rank_gap = 12 if columns == 4 else gap
+    rank_heading_font = _scout_fit_body_font("Rank", heading_font.size, rank_width + rank_gap - 2)
+    number_width = max(heading_font.getlength(metric), max(number_font.getlength(n) for n in numbers))
+    name_offset = gap + rank_width + rank_gap
+    name_width = cell_width - name_offset - 2 * gap - number_width - 2
+    if facts_size:
+        facts = [(_share_facts("/".join(row.positions or ())) or "—")
+                 + (f" · {row.team}" if _share_facts(row.team) else "") for row in rows]
+        facts_font = _graphic_font(facts_size)
+        widest_fact = max(facts_font.getlength(label) for label in facts)
+        facts_width = min(cell_width // 4, max(widest_fact, heading_font.getlength("Pos · Team")))
+        name_width -= facts_width + gap
+    else:
+        name_font = _graphic_font(name_size)
+        surnames = [row.name.partition(" ")[2] or row.name for row in rows]
+        while name_font.size > 1 and any(name_font.getbbox(s)[2] > name_width for s in surnames):
+            name_font = _graphic_font(name_font.size - 1)
+        position_font = _graphic_font(max(1, name_font.size - 1))
+
+    for start in range(0, len(rows), per_column):
+        column = start // per_column
+        left = 56 + column * cell_width
+        right = left + cell_width
+        rank_x = left + gap
+        name_x = left + name_offset
+        number_x = right - gap
+        _draw_scout_share_headings(draw, top - 19, rank_x, name_x, number_x, metric, heading_font, rank_heading_font)
+        if facts_size:
+            facts_x = number_x - number_width - gap - facts_width
+            draw.text((facts_x, top - 19), "Pos · Team", anchor="lm", font=heading_font, fill=c["muted"])
+
+        for offset, row in enumerate(rows[start:start + per_column]):
+            index = start + offset
+            y = top + offset * (bottom - top) // per_column
+            next_y = top + (offset + 1) * (bottom - top) // per_column
+            center = (y + next_y) // 2
+            if offset % 2 == 0:
+                draw.rectangle((left, y, right - 1, next_y - 1), fill=c["card_2"])
+            draw.line((left, y, right - 1, y), fill=c["border"])
+            if column:
+                draw.line((left, y, left, next_y - 1), fill=c["line_strong"] if columns == 4 else c["border"])
+
+            position = _share_facts(row.positions[0]) if not facts_size and row.positions else ""
+            name = row.name
+            first, space, rest = name.partition(" ")
+            short = f"{first[:1]}. {rest}" if space else name
+            if columns == 4:
+                tag_width = position_font.getbbox(position)[2] if position else 0
+                for candidate in (name, short):
+                    width = (name_font.getlength(candidate + " ") + tag_width if position
+                             else name_font.getbbox(candidate)[2])
+                    if width <= name_width:
+                        name = candidate
+                        break
+                else:
+                    position = ""
+                    name = short if name_font.getbbox(short)[2] <= name_width else rest or name
+            else:
+                name_font = _graphic_font(name_size)
+                if _graphic_text_width(draw, name, name_font) > name_width:
+                    name = short
+                    while name_font.size > 11 and _graphic_text_width(draw, name, name_font) > name_width:
+                        name_font = _graphic_font(name_font.size - 1)
+                    name = _graphic_fit_text(draw, name, name_font, name_width)
+            draw.text((rank_x, center), ranks[index], anchor="lm", font=rank_font, fill=c["green"])
+            draw.text((name_x, center), name, anchor="lm", font=name_font, fill=c["text"])
+            if position:
+                position_x = name_x + name_font.getlength(name + " ")
+                draw.text((position_x, center), position, anchor="lm", font=position_font, fill=c["muted"])
+            if facts_size:
+                facts_font = _scout_fit_body_font(facts[index], facts_size, facts_width)
+                draw.text((facts_x, center), facts[index], anchor="lm", font=facts_font, fill=c["muted"])
+            draw.text((number_x, center), numbers[index], anchor="rm", font=number_font, fill=c["text"])
+
+
+def _scout_share_number(value, fantasy, missing="—"):
+    if value is None:
+        return missing
+    return f"{value:.1f}" if fantasy else f"{value:.2f}"
+
+
+def _scout_grade_share_png(rows, valuation, limit):
     from PIL import Image, ImageDraw
 
     c = _GRAPHIC_PALETTE
-    image = Image.new("RGB", (1080, 1350), c["bg"])
+    height = 2400 if limit == 200 else 1350
+    image = Image.new("RGB", (1080, height), c["bg"])
     draw = ImageDraw.Draw(image)
-    title, subtitle, descriptor = _scout_grade_share_labels(valuation, position, search)
+    fantasy = valuation["scout_share_filters"]["rank_by"] == "fantasy"
+    title, caption_parts, descriptor, filtered = _scout_share_png_labels(valuation, limit, len(rows), fantasy)
+    metric = "Value" if fantasy else "Grade"
+    values = [row.value if fantasy else row.scout_grade for row in rows]
+    numbers = [_scout_share_number(value, fantasy) for value in values]
 
     def display(size):
         return _graphic_font(size, bold=True, family="display")
@@ -2546,38 +2706,60 @@ def _scout_grade_share_png(rows, valuation, position, search):
     _draw_share_lockup(image, draw, 1024, 56, right=True)
     title_size = _scout_share_font_size(title, 72, 685)
     draw.text((56, 91), title, anchor="ls", font=display(title_size), fill=c["text"])
-    visible_subtitle, subtitle_size = _scout_share_caption(subtitle)
-    draw.text((56, 139), visible_subtitle, anchor="ls", font=_graphic_font(subtitle_size), fill=c["muted"])
+    caption_shift = _draw_scout_png_caption(draw, caption_parts)
+    footer_y = height - 142
     if not rows:
-        draw.text((56, 239), "No prospects found for this filter.", anchor="ls",
+        draw.text((56, 239 + caption_shift), "No prospects found for this filter.", anchor="ls",
                   font=_graphic_font(32), fill=c["muted"])
-    with Image.open(_GRAPHIC_FONT_DIR.parent / "brand" / "grade-ball-22.png") as ball:
-        for index, row in enumerate(rows):
-            y = 168 + 104 * index
-            draw.rectangle((56, y, 1023, y + 1), fill=c["border"])
-            rank = _share_list_rank(row, index + 1)
-            rank_size = _scout_share_font_size(rank, 56, 76)
-            draw.text((56, y + 49), rank, anchor="ls", font=display(rank_size), fill=c["green"])
-            meta = " · ".join(("/".join(row.positions), row.team, row.level))
-            full_width = _graphic_font(40, bold=True).getlength(row.name) + _graphic_font(32).getlength(meta)
-            scale = min(1.0, 710 / max(1, full_width))
-            name_font = _graphic_font(max(22, int(40 * scale)), bold=True)
-            meta_font = _graphic_font(max(18, int(32 * scale)))
-            name = _graphic_fit_text(draw, row.name, name_font, 710 - meta_font.getlength(meta))
-            draw.text((140, y + 48), name, anchor="ls", font=name_font, fill=c["text"])
-            draw.text((156 + name_font.getlength(name), y + 48), meta, anchor="ls", font=meta_font, fill=c["muted"])
-            grade = row.scout_grade
-            draw.text((1024, y + 51), "—" if grade is None else f"{grade:.2f}",
-                      anchor="rs", font=display(48), fill=c["text"])
-            if grade is not None:
-                end = 140 + round(884 * grade / 100)
-                draw.rounded_rectangle((140, y + 76, 1023, y + 85), radius=5, fill=c["track"])
-                if end > 140:
-                    draw.rounded_rectangle((140, y + 76, end - 1, y + 85), radius=5, fill=c["green"])
-                image.paste(ball, (end - 11, y + 70), ball)
-    draw.rectangle((56, 1208, 1023, 1209), fill=c["border"])
-    draw.text((56, 1266), "valucast.app", anchor="ls", font=_graphic_font(32, bold=True), fill=c["green"])
-    draw.text((56, 1305), descriptor, anchor="ls", font=_graphic_font(28), fill=c["muted"])
+    elif limit != 10:
+        _draw_scout_share_grid(draw, rows, limit, 196 + caption_shift, footer_y, metric, numbers)
+    else:
+        ranks = [_share_list_rank(row, index) for index, row in enumerate(rows, 1)]
+        low, high = 1, 56
+        while low < high:
+            size = (low + high + 1) // 2
+            if max(display(size).getbbox(rank)[2] for rank in ranks) <= 76:
+                low = size
+            else:
+                high = size - 1
+        rank_font = display(low)
+        name_x = 56 + max(rank_font.getbbox(rank)[2] for rank in ranks) + 16
+        heading_font = _graphic_font(16)
+        _draw_scout_share_headings(draw, 157 + caption_shift, 56, name_x, 1024, metric, heading_font, heading_font)
+        row_top = 168 + caption_shift
+        row_step = min(104, (footer_y - row_top) // 10)
+        number_font = display(48)
+        name_width = 1024 - max(number_font.getlength(label) for label in numbers) - 16 - name_x
+        ball_asset = _GRAPHIC_FONT_DIR.parent / "brand" / "grade-ball-22.png"
+        with (nullcontext() if fantasy else Image.open(ball_asset)) as ball:
+            for index, row in enumerate(rows):
+                y = row_top + row_step * index
+                draw.rectangle((56, y, 1023, y + 1), fill=c["border"])
+                draw.text((56, y + 49), ranks[index], anchor="ls", font=rank_font, fill=c["green"])
+                name_font = _graphic_font(40, bold=True)
+                while name_font.size > 22 and name_font.getlength(row.name) > name_width:
+                    name_font = _graphic_font(name_font.size - 1, bold=True)
+                name = _graphic_fit_text(draw, row.name, name_font, name_width)
+                draw.text((name_x, y + 39), name, anchor="ls", font=name_font, fill=c["text"])
+                meta = _share_facts("/".join(row.positions or ()), row.team, row.level)
+                draw.text((name_x, y + 68), meta, anchor="ls", font=_scout_fit_body_font(meta, 24, name_width),
+                          fill=c["muted"])
+                draw.text((1024, y + 51), numbers[index], anchor="rs", font=number_font, fill=c["text"])
+                value = values[index]
+                if value is not None:
+                    end = name_x + round((1024 - name_x) * value / 100)
+                    draw.rounded_rectangle((name_x, y + 82, 1023, y + 91), radius=5, fill=c["track"])
+                    if end > name_x:
+                        draw.rounded_rectangle((name_x, y + 82, end - 1, y + 91), radius=5, fill=c["green"])
+                    if ball is not None:
+                        image.paste(ball, (end - 11, y + 76), ball)
+    draw.rectangle((56, footer_y, 1023, footer_y + 1), fill=c["border"])
+    draw.text((56, footer_y + 58), "valucast.app", anchor="ls", font=_graphic_font(32, bold=True), fill=c["green"])
+    draw.text((56, footer_y + 97), descriptor, anchor="ls", font=_graphic_font(28),
+              fill=c["muted"])
+    if filtered:
+        draw.text((56, footer_y + 129), "Ranks are overall ranks.", anchor="ls", font=_graphic_font(24),
+                  fill=c["muted"])
     output = io.BytesIO()
     image.save(output, format="PNG")
     return output.getvalue()
@@ -2603,8 +2785,8 @@ def _prospect_graphic_png(
     """
     from PIL import Image, ImageDraw
 
-    if limit == 10 and (valuation or {}).get("scout_grade_date"):
-        return _scout_grade_share_png(rows, valuation, position, search)
+    if "scout_release_date" in (valuation or {}):
+        return _scout_grade_share_png(rows, valuation, limit)
 
     # ponytail: reuse the module-level graphic helpers instead of re-defining them here
     font = _graphic_font
@@ -2634,6 +2816,8 @@ def _prospect_graphic_png(
         return row.level or "MLB"
 
     def tag(row, *, age=False, compact=False):
+        if noun not in {"Dynasty", "Redraft"}:
+            return _share_facts("/".join(row.positions or ()), row.team, row.level)
         positions = "/".join(row.positions[:2]) if row.positions else "UT"
         lvl = level_text(row)
         if compact:
@@ -3174,7 +3358,8 @@ def _graphic_font(size, *, bold=False, serif=False, mono=False, width=100, famil
 
     filename, bold_weight = _GRAPHIC_FACES[family]
     try:
-        font = ImageFont.truetype(str(_GRAPHIC_FONT_DIR / filename), size)
+        # Match the approved lettering even when Pillow has optional RAQM shaping.
+        font = ImageFont.truetype(str(_GRAPHIC_FONT_DIR / filename), size, layout_engine=ImageFont.Layout.BASIC)
         settings = {b"weight": bold_weight if bold else 500, b"width": width, b"optical size": size}
         axes = font.get_variation_axes()
         font.set_variation_by_axes([
@@ -3207,7 +3392,7 @@ def _graphic_font(size, *, bold=False, serif=False, mono=False, width=100, famil
     ]
     for candidate in candidates:
         try:
-            return ImageFont.truetype(str(candidate), size)
+            return ImageFont.truetype(str(candidate), size, layout_engine=ImageFont.Layout.BASIC)
         except OSError:
             continue
     return ImageFont.load_default()
@@ -10139,19 +10324,22 @@ def _prospect_share_rows(args, limit, position, search, row_filter):
         label = scout_views.format_label(fmt)
         order = f"Fantasy prospect rank ({label})" if fantasy else "VC Scout rank"
         rows, prices = [], {}
-        for row in scout_views.filtered(edition, filters)[:limit]:
+        matches = scout_views.filtered(edition, filters)
+        for row in matches[:limit]:
             pid = row["mlbam_id"]
             facts = scout_views.player_facts(edition, row)
             price = scout_views.price_pair(edition, row, fmt).get("repriced") or {}
             prices[pid] = {"rank": price.get("prospect_rank"), "value": price.get("value")}
             rows.append(SimpleNamespace(
-                id=pid, name=scout_views.display_name(row), positions=facts["positions"] or ("—",),
+                id=pid, name=" ".join(scout_views.display_name(row).split()), positions=facts["positions"] or ("—",),
                 level=facts["level"] or "—", age=facts["age"], team=facts["team"] or "—", eta=facts["eta"],
                 is_prospect=True, value=price.get("value"), share_rank_name=order,
                 scout_grade=row.get("grade") if row["clean_rank"] is not None else None,
                 share_rank=price.get("prospect_rank") if fantasy else row["clean_rank"]))
         return rows, order, {"preset": fmt if scout_views.priced_format(fmt) else None, "label": label, "rows": prices,
                              "prospect_rank_label": "Fantasy prospect rank", "scout_share_filters": filters,
+                             "scout_match_count": len(matches),
+                             "scout_release_date": SCOUT_MANIFEST["release_date"],
                              "scout_grade_date": None if fantasy else SCOUT_MANIFEST["release_date"]}
     valuation = _prospect_valuation(args)
     if args.get("rank_by") == "league":
@@ -10161,6 +10349,34 @@ def _prospect_share_rows(args, limit, position, search, row_filter):
     scouting = not _prospect_uses_fantasy_order(args, valuation)
     rows = _prospect_rows(position, search, row_filter, limit, scouting=scouting, pool=args.get("pool"), valuation=valuation)
     return rows, "VC Scout rank" if scouting else f"Dynasty Prospect Rank ({valuation['label']})", valuation
+
+
+def _scout_share_png_labels(valuation, limit, count, fantasy):
+    filters = valuation["scout_share_filters"]
+    position = filters["position"]
+    subject = "pitcher" if position == "P" else position
+    prefix = f"Top {limit}" if count == limit else str(count)
+    title = " ".join(filter(None, (prefix, subject, "prospect" if count == 1 else "prospects")))
+    if fantasy:
+        label = valuation["label"]
+        metric = f"Fantasy rank · {label} value out of 100"
+        descriptor = f"Fantasy rank among prospects in {label} scoring. It shifts with league settings."
+    else:
+        metric = "VC Scout grade out of 100"
+        descriptor = "His chance to become an MLB regular in six seasons. Not a ceiling grade."
+    if _prospect_publication_status() == "preliminary":
+        metric = f"Preliminary · {metric}"
+    qualifiers = []
+    if filters["role"]:
+        qualifiers.append("Hitters" if filters["role"] == "hitter" else "Pitchers")
+    if filters["state"]:
+        qualifiers.append(f"listing: {scout_views.STATES[filters['state']]}")
+    if filters["callups"]:
+        qualifiers.append("Debuted in MLB" if filters["callups"] == "debuted" else "No MLB debut yet")
+    if filters["search"]:
+        qualifiers.append("search: " + " ".join(filters["search"].split()))
+    date = _editorial_date(valuation["scout_release_date"], short=True)
+    return title, [metric, *qualifiers, f"Updated {date}"], descriptor, bool(position or qualifiers)
 
 
 def _scout_grade_share_labels(valuation, position, search):
@@ -10206,6 +10422,19 @@ def _prospect_graphic_payload():
     return svg, filename, limit, position, search
 
 
+def _prospect_share_png_filename(limit, debut_view, order_label, valuation):
+    position = _share_player_slug(request.args.get("position"), fallback="all")
+    scope = f"-{position}" if position != "all" or debut_view else ""
+    view = f"-{debut_view}" if debut_view else ""
+    if order_label == "VC Scout rank":
+        order = "scout"
+    elif order_label == "League fit":
+        order = "league"
+    else:
+        order = f"fantasy-{valuation['preset']}"
+    return f"valucast-top-{limit}{scope}{view}-prospects-{order}.png"
+
+
 @app.route("/prospects/share-card")
 def prospects_share_card():
     if not dd_store.is_available:
@@ -10216,8 +10445,8 @@ def prospects_share_card():
     search = request.args.get("search") or None
     row_filter, debut_view = _prospect_share_debut_view(request.args)
     params = {"limit": limit}
-    if position:
-        params["position"] = position
+    if request.args.get("position"):
+        params["position"] = request.args["position"]
     if search:
         params["search"] = search
     if debut_view:
@@ -10227,27 +10456,45 @@ def prospects_share_card():
             params[key] = request.args.getlist(key)
     query = urlencode(params, doseq=True)
     png_url = "/prospects/share-card.png?" + query
-    scope = (request.args.get("position") or "all").lower()
-    view_slug = f"-{debut_view}" if debut_view else ""
-    filename = f"valucast-top-{limit}-{scope}{view_slug}-prospects.png"
-    _, order_label, valuation = _prospect_share_rows(request.args, 1, position, search, row_filter)
-    noun = _prospect_share_heading(debut_view, order_label, valuation)
-    title = f"Top {limit} {position + ' ' if position else ''}{noun}"
-    if search:
-        title = f"{title} | {search}"
-    if limit == 10 and valuation.get("scout_grade_date"):
-        heading, caption, _ = _scout_grade_share_labels(valuation, position, search)
-        title = f"{heading} · {caption}"
+    back_query = urlencode([(key, value) for key, value in request.args.items(multi=True)
+                            if key in params and key != "limit"])
+    rows, order_label, valuation = _prospect_share_rows(request.args, 3, position, search, row_filter)
+    filename = _prospect_share_png_filename(limit, debut_view, order_label, valuation)
+    if "scout_release_date" in valuation:
+        fantasy = valuation["scout_share_filters"]["rank_by"] == "fantasy"
+        count = min(limit, valuation["scout_match_count"])
+        title, caption_parts, _, _ = _scout_share_png_labels(valuation, limit, count, fantasy)
+        caption = " · ".join(caption_parts)
+        order = f"fantasy value ({valuation['label']})" if fantasy else "VC Scout grade"
+        date = _editorial_date(valuation["scout_release_date"], short=True)
+        entries = []
+        for row in rows:
+            rank = f"{row.share_rank:,}" if row.share_rank is not None else "unranked"
+            value = row.value if fantasy else row.scout_grade
+            number = _scout_share_number(value, fantasy, missing="no value" if fantasy else "no grade")
+            entries.append(f"{rank} {row.name} {number}")
+        leaders = ", ".join(entries) or "no prospects found for this filter"
+        image_alt = f"{title} ranked by {order}, {date}: {leaders}."
+        page_title = title
+    else:
+        title = f"ValuCast Prospects Top {limit}"
+        noun = _prospect_share_heading(debut_view, order_label, valuation)
+        caption = f"Top {limit} {position + ' ' if position else ''}{noun}"
+        if search:
+            caption += f" | {search}"
+        image_alt = caption
+        page_title = None
     html = build_share_preview_html(
-        title=f"ValuCast Prospects Top {limit}",
-        subtitle=title,
+        title=title,
+        page_title=page_title,
+        subtitle=caption,
         png_url=png_url,
         filename=filename,
         public_png_url=_public_url(png_url),
         public_page_url=_public_url("/prospects/share-card?" + query),
         description="ValuCast's current prospect board, filtered from the live Prospects tab.",
-        image_alt=title,
-        back_url="/?mode=prospects",
+        image_alt=image_alt,
+        back_url="/prospects" + ("?" + back_query if back_query else ""),
         back_label="Back to prospects",
         preliminary=_prospect_publication_status() == "preliminary",
     )
@@ -10270,13 +10517,10 @@ def prospects_share_card_png():
     png = _prospect_graphic_png(
         rows, limit=limit, position=position, search=search, noun=noun, valuation=valuation,
     )
-    scope = (request.args.get("position") or "all").lower()
-    view_slug = f"-{debut_view}" if debut_view else ""
+    filename = _prospect_share_png_filename(limit, debut_view, order_label, valuation)
     response = make_response(png)
     response.headers["Content-Type"] = "image/png"
-    response.headers["Content-Disposition"] = (
-        f'inline; filename="valucast-top-{limit}-{scope}{view_slug}-prospects.png"'
-    )
+    response.headers["Content-Disposition"] = f'inline; filename="{filename}"'
     return response
 
 
@@ -10895,7 +11139,7 @@ def redraft_share_card():
         public_page_url=_public_url("/redraft/share-card?" + urlencode(params)),
         description="ValuCast redraft values, from the live board.",
         image_alt=preview_title,
-        back_url="/",
+        back_url="/redraft",
         back_label="Back to redraft",
     )
     response = make_response(html)

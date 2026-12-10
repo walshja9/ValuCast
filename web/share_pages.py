@@ -24,9 +24,11 @@ def build_share_preview_html(
     back_url: str,
     back_label: str,
     preliminary: bool = False,
+    page_title: str | None = None,
 ) -> str:
     """Return the small branded preview/download shell for a share PNG."""
     safe_title = escape(title)
+    safe_page_title = escape(page_title) if page_title is not None else f"{safe_title} | ValuCast"
     safe_subtitle = escape(subtitle)
     safe_png_url = escape(png_url)
     safe_public_png_url = escape(public_png_url)
@@ -36,10 +38,10 @@ def build_share_preview_html(
     safe_alt = escape(image_alt)
     safe_back_url = escape(back_url)
     safe_back_label = escape(back_label)
-    heading = safe_title
+    badge = ""
     notice = ""
     if preliminary:
-        heading += ' <span class="preliminary-tag">Preliminary</span>'
+        badge = ' <span class="preliminary-tag">Preliminary</span>'
         notice = ('<p class="notice" role="status">Prospect values are preliminary. '
                   "They haven't passed ValuCast's publication check.</p>")
     return f"""<!doctype html>
@@ -48,45 +50,46 @@ def build_share_preview_html(
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   {_THEME_HEAD}
-  <title>{safe_title} | ValuCast</title>
+  <title>{safe_page_title}</title>
   <meta name="description" content="{safe_description}">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="ValuCast">
-  <meta property="og:title" content="{safe_title} | ValuCast">
+  <meta property="og:title" content="{safe_page_title}">
   <meta property="og:description" content="{safe_description}">
   <meta property="og:url" content="{safe_public_page_url}">
   <meta property="og:image" content="{safe_public_png_url}">
   <meta property="og:image:width" content="1080">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="{safe_title} | ValuCast">
+  <meta name="twitter:title" content="{safe_page_title}">
   <meta name="twitter:description" content="{safe_description}">
   <meta name="twitter:image" content="{safe_public_png_url}">
   <link rel="stylesheet" href="/static/style.css">
   <link rel="stylesheet" href="/static/site-theme.css">
   <style>
     body {{ margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-body); }}
-    main {{ min-height: 100vh; display: grid; place-items: center; gap: 16px; padding: 24px; }}
+    main {{ min-height: 100vh; display: grid; align-content: start; justify-items: center; gap: 16px; padding: 24px; }}
     .meta, .actions, .card-wrap {{ width: min(1080px, 100%); }}
-    h1 {{ margin: 0 0 4px; color: var(--ink); font: 600 22px/1.2 var(--font-display); }}
+    h1 {{ display: inline; margin: 0; color: var(--ink); font: 600 22px/1.2 var(--font-display); }}
     p {{ margin: 0; color: var(--muted); font-weight: 500; }}
+    .caption {{ margin-top: 4px; }}
     img {{ width: 100%; height: auto; display: block; border-radius: 16px; box-shadow: var(--shadow-soft); }}
-    .actions {{ display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px; align-items: center; }}
-    .actions a {{ display: inline-flex; align-items: center; min-height: 44px; }}
-    .download {{ color: var(--accent-ink); background: var(--accent); border-radius: 8px; padding: 10px 16px; text-decoration: none; font-weight: 700; }}
+    .actions {{ display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 12px; align-items: center; }}
+    .actions a {{ display: inline-flex; align-items: center; height: 44px; }}
+    .download {{ color: var(--accent-ink); background: var(--accent); border-radius: 4px; padding: 0 16px; text-decoration: none; font-weight: 700; }}
     .back {{ color: var(--muted); text-decoration: none; font-weight: 600; }}
   </style>
 </head>
 <body>
   <main>
     <div class="meta">
-      <h1>{heading}</h1>{notice}
-      <p>{safe_subtitle}</p>
+      <h1>{safe_title}</h1>{badge}
+      <p class="caption">{safe_subtitle}</p>{notice}
     </div>
-    <div class="card-wrap"><img src="{safe_png_url}" alt="{safe_alt}"></div>
     <div class="actions">
-      <a class="back" href="{safe_back_url}">{safe_back_label}</a>
       <a class="download" href="{safe_png_url}" download="{safe_filename}">Download PNG</a>
+      <a class="back" href="{safe_back_url}">{safe_back_label}</a>
     </div>
+    <a class="card-wrap" href="{safe_png_url}"><img src="{safe_png_url}" alt="{safe_alt}"></a>
   </main>
 </body>
 </html>"""
