@@ -14,7 +14,8 @@ CATEGORIES = "R HR RBI SB AVG OPS SO K QS SV HLD ERA WHIP K/BB".split()
 
 
 def table_html(*, schema="1.1", preset=True, custom=False, mode="dd_dynasty", count=2,
-               prospect_order="default", position="3B", pool="", stats=None, scores=None, tiers=None, cutoff_rank=1):
+               prospect_order="default", position="3B", pool="", stats=None, scores=None, tiers=None, cutoff_rank=1,
+               **context):
     env = Environment(loader=FileSystemLoader(ROOT / "templates"), undefined=ChainableUndefined)
     from app import board_table
     env.globals["board_table"] = board_table
@@ -34,7 +35,7 @@ def table_html(*, schema="1.1", preset=True, custom=False, mode="dd_dynasty", co
         dynasty_dollars={}, now_dollars={}, cutoff_rank=cutoff_rank, dyn_stats_map={"1": stats or {"HR": 42}},
         dyn_z_map={"1": scores or {}},
         dyn_stat_cats=CATEGORIES, watch_identity_for_row=lambda row: row.id,
-        offseason_hold_note=lambda row: None, exceptionally_young_for_level=lambda age, level: False,
+        offseason_hold_note=lambda row: None, exceptionally_young_for_level=lambda age, level: False, **context,
     )
 
 
@@ -94,7 +95,7 @@ def test_desktop_grid_with_a_card_open():
         except playwright.Error as error:
             pytest.skip(f"Chromium unavailable: {error}")
         page = browser.new_page(viewport={"width": 1388, "height": 924})
-        table = table_html(count=3, tiers={"1": 1, "2": 1, "3": 2}, cutoff_rank=None)
+        table = table_html(count=3, tiers={"1": 1, "2": 1, "3": 2}, cutoff_rank=1)
         page.set_content('<html data-vc-shell data-vc-board="dynasty" data-vc-mobile-board>'
                          '<main><form id="league-setup"><select id="board-sort"></select>'
                          '<section id="rankings-container">' + table + '</section></form></main></html>')
@@ -133,6 +134,8 @@ def test_desktop_grid_with_a_card_open():
         for expected in (["1", "2", "3"], ["3", "2", "1"]):
             page.locator("th.col-name button").click()
             assert page.locator("tr.player-row").evaluate_all("rows => rows.map(r => r.dataset.playerId)") == expected
+            assert page.locator(".game-board.client-sorted .tier-start").count() == 0
+            assert not page.locator(".cutoff-row").is_visible()
             assert page.evaluate("""() => {
                 const rankX = document.querySelector('th.col-rank').getBoundingClientRect().x;
                 return [...document.querySelectorAll('tr.player-row')].every(row =>
@@ -154,6 +157,16 @@ def test_desktop_grid_with_a_card_open():
         assert min(watch["width"], watch["height"], compare["width"], compare["height"]) >= 44
         assert watch["y"] == compare["y"] and watch["x"] + watch["width"] <= compare["x"]
 
+        page.locator("#board-sort").evaluate("select => sortTable(select)")
+        assert page.locator("tr.player-row").evaluate_all("rows => rows.map(r => r.dataset.playerId)") == ["1", "2", "3"]
+        assert page.locator(".client-sorted, th[aria-sort=descending], th[aria-sort=ascending]").count() == 0
+        assert page.locator(".cutoff-row").is_visible()
+        assert page.locator(".cutoff-row + .tier-start").get_attribute("data-player-id") == "2"
+        assert page.locator("tr.tier-start .col-tier").all_text_contents() == ["Tier 1", "Tier 1", "Tier 2"]
+        assert page.locator(".player-row").evaluate_all(
+            "rows => rows.every(r => r.nextElementSibling.id === 'detail-' + r.dataset.playerId)"
+        )
+
         # Exercise the actual board chrome, including Filter-only controls, in both phone viewports.
         from app import app
         client = app.test_client()
@@ -169,7 +182,7 @@ def test_desktop_grid_with_a_card_open():
 
         phone.route("**/*", serve_local)
         scout_active = "public_scout" in app.extensions
-        phone_sizes = [(390, 844), (360, 800)]
+        phone_sizes = [(390, 844), (360, 800), (412, 915)]
         if scout_active:
             phone_sizes.append((320, 812))
         for width, height in phone_sizes:
@@ -187,35 +200,80 @@ def test_desktop_grid_with_a_card_open():
                     assert tools.locator(":scope > summary").is_visible() and not tools.evaluate("el => el.open")
                     tools.locator(":scope > summary").click()
                     assert tools.get_by_role("button", name="Compare players", exact=True).is_visible()
-                    assert tools.get_by_role("navigation", name="Sort prospects").is_visible()
+                    assert tools.get_by_role("navigation", name="Sort prospects").count() == 0
                     guide = tools.locator("details.scout-rank-guide")
                     assert guide.locator("summary").is_visible() and not guide.evaluate("el => el.open")
                     guide.locator("summary").click()
                     assert guide.get_by_text("Fantasy prospect rank", exact=True).is_visible()
                     guide.locator("summary").click()
-                    assert tools.get_by_role("link", name="Share top 10", exact=True).is_visible()
+                    assert tools.get_by_role("link", name="Share top 10 as image", exact=True).is_visible()
+                    items = tools.locator(":scope > div > :is(a,button), .scout-rank-guide > summary")
+                    assert items.evaluate_all("""items => items.every(item => {
+                        const range = document.createRange();
+                        range.selectNode(item.firstChild);
+                        const box = item.getBoundingClientRect(), first = items[0].getBoundingClientRect();
+                        return box.x === first.x && box.width === first.width && range.getClientRects().length === 1
+                            && getComputedStyle(item).fontWeight === getComputedStyle(items[0]).fontWeight
+                            && range.getBoundingClientRect().right <= box.right;
+                    })""")
                     tools.locator("summary").first.click()
-                    assert phone.get_by_role("searchbox", name="Find a player").evaluate("""field => {
+                    search = phone.locator(".site-header .board-search").get_by_role("searchbox", name="Find a player")
+                    assert search.bounding_box()["width"] == search.bounding_box()["height"] == 44
+                    assert phone.get_by_role("heading", name="VC Scout", exact=True).count() == 1
+                    assert phone.locator(".rank-title").bounding_box()["height"] == 1
+                    assert phone.locator(".rank-topline .rank-outlook").is_visible()
+                    search.click()
+                    assert search.evaluate("""field => {
                         const style = getComputedStyle(field), hint = getComputedStyle(field, '::placeholder');
                         const context = document.createElement('canvas').getContext('2d');
                         context.font = [hint.fontWeight, hint.fontSize, hint.fontFamily].join(' ');
                         const available = field.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-                        return field.placeholder === 'Name or ID' && context.measureText(field.placeholder).width <= available;
+                        return field.placeholder === 'Name or ID' && context.measureText(field.placeholder).width <= available
+                            && style.fontSize === '16px' && style.fontWeight === '400'
+                            && style.outlineWidth === '2px' && style.outlineOffset === '2px';
                     }""")
+                    search.press("Tab")
+                    group = phone.get_by_role("group", name="Rank by")
+                    scoring = phone.locator("#league-setup select[name=format]")
+                    assert group.get_by_role("radio", name="VC Scout").is_checked() and not scoring.is_visible()
+                    for label, order in (("Fantasy", "fantasy"), ("VC Scout", "default")):
+                        group.get_by_role("radio", name=label).check()
+                        phone.locator(f'.rank-topline[data-scout-order="{order}"]').wait_for()
+                        assert scoring.is_visible() == (order == "fantasy")
+                        if order == "fantasy":
+                            assert scoring.bounding_box()["width"] == pytest.approx(group.locator("..").bounding_box()["width"], abs=1)
+                            tier = rows.locator(":is(.row-position,.row-team):not(.is-missing) ~ .scout-tier").first
+                            assert tier.evaluate("el => getComputedStyle(el, '::before').content") == '"·"'
+                        head = phone.locator(".rank-head")
+                        right_label = head.locator(".grade-text").bounding_box()
+                        number = rows.first.locator(".grade-number").bounding_box()
+                        assert right_label["x"] + right_label["width"] == pytest.approx(number["x"] + number["width"], abs=1)
+                        assert head.locator(".rank-label").bounding_box()["height"] == pytest.approx(right_label["height"], abs=1)
                     assert tools.locator(":scope > summary").evaluate("""summary => {
                         const box = summary.getBoundingClientRect();
                         return summary.clientWidth >= summary.scrollWidth && box.height >= 40;
                     }""")
                     box = rows.first.bounding_box()
                     assert 0 <= box["y"] and box["y"] + box["height"] <= height
-                    assert phone.locator("[name=callups]").is_visible()
                     for expected in (False, True, False):
                         if phone.locator("#board-filter").get_attribute("aria-expanded") != str(expected).lower():
                             phone.locator("#board-filter").click()
                         assert phone.locator("#toolbar-secondary select[name=position]").is_visible() == expected
+                        assert phone.locator("#toolbar-secondary select[name=callups]").is_visible() == expected
                         assert phone.evaluate("document.documentElement.scrollWidth === innerWidth")
                         assert phone.locator(".rank-directory").evaluate("e => e.scrollWidth <= e.clientWidth")
-                        if width in (360, 390):
+                        if expected and width in (360, 390, 412):
+                            assert phone.locator("#toolbar-secondary select").evaluate_all("""fields => fields.every(field => {
+                                const probe = field.cloneNode(true);
+                                probe.style.cssText = 'position:absolute;visibility:hidden;width:max-content;max-width:none';
+                                field.after(probe);
+                                const style = getComputedStyle(field);
+                                const fits = probe.offsetWidth <= field.offsetWidth && style.fontSize === '16px'
+                                    && style.fontWeight === '400' && style.paddingLeft === '10px' && style.paddingRight === '10px';
+                                probe.remove();
+                                return fits;
+                            })""")
+                        if width in (360, 390, 412):
                             phone.evaluate("scrollTo(0, 0)")
                             first = rows.first.bounding_box()
                             assert 0 <= first["y"] and first["y"] + first["height"] <= height
@@ -235,6 +293,19 @@ def test_desktop_grid_with_a_card_open():
                 else:
                     assert first_row_y <= 300
                     assert visible_rows >= 9
+                    strip = phone.locator(".board-column-labels")
+                    assert strip.is_visible() and strip.get_attribute("aria-hidden") == "true"
+                    assert strip.bounding_box()["height"] == pytest.approx(22, abs=1)
+                    assert strip.locator("span").evaluate_all("""cells => cells.every(cell => {
+                        const range = document.createRange(); range.selectNodeContents(cell);
+                        return range.getClientRects().length === 1;
+                    })""")
+                    assert strip.locator("span").nth(1).bounding_box()["x"] == pytest.approx(
+                        rows.first.locator(".player-name-link").bounding_box()["x"], abs=1)
+                    assert strip.locator("span").all_text_contents() == [
+                        "Rank", "Player",
+                        ("Value" if horizon == "dynasty" else "Score") + " / 100 · Auction $",
+                    ]
                 assert phone.evaluate("document.documentElement.scrollWidth === innerWidth")
                 assert rows.first.locator(".player-name-link").is_visible()
                 assert rows.first.locator(".phone-stats").is_visible()
@@ -245,11 +316,51 @@ def test_desktop_grid_with_a_card_open():
                 assert phone.locator("#toolbar-secondary").is_visible()
                 assert phone.locator("#toolbar-secondary .board-positions").is_visible()
                 assert phone.locator("#board-sort").is_visible()
+                if horizon != "prospects":
+                    assert phone.locator("label:has(> #board-sort) > span").inner_text() == "Sort"
+                    menu = phone.locator("#board-sort")
+                    assert menu.locator("option").first.text_content() == "Default order"
+                    panel = phone.locator("#toolbar-secondary")
+                    positions = panel.get_by_role("group", name="Position", exact=True)
+                    assert positions.get_by_role("radio", name="All", exact=True).count() == 1
+                    assert positions.locator("legend").inner_text() == "Position"
+                    if horizon == "dynasty":
+                        assert panel.get_by_role("group", name="Player universe").locator("legend").inner_text() == "Players"
+                    assert panel.locator(".board-filter-caption").evaluate_all("""captions => {
+                        const sort = getComputedStyle(document.querySelector('label:has(#board-sort) > span'));
+                        return captions.every(el => el.offsetHeight > 0 && getComputedStyle(el).font === sort.font
+                            && getComputedStyle(el).color === sort.color);
+                    }""")
+                    chips = panel.locator(":is(.pool-btn,.source-opt,.rank-by-toggle label) > span:visible, .preset-btn:visible")
+                    assert chips.evaluate_all("""chips => chips.every(chip => {
+                        const range = document.createRange(); range.selectNodeContents(chip);
+                        const lines = [...range.getClientRects()].filter(rect => rect.width > 0);
+                        return lines.length === 1 && lines[0].width <= chip.clientWidth;
+                    })""")
+                    assert phone.locator(".board-pools label").first.inner_text() == "All"
+                    ids = "rows => rows.map(row => row.dataset.playerId)"
+                    original = rows.evaluate_all(ids)
+                    menu.select_option("asc:name")
+                    assert phone.locator(".game-board.client-sorted").count() == 1
+                    assert phone.locator(".game-board .tier-start").count() == 0
+                    menu.select_option("")
+                    assert rows.evaluate_all(ids) == original
+                    assert phone.locator(".game-board.client-sorted").count() == 0
+                if horizon == "dynasty" and width == 390:
+                    phone.locator(".pool-toggle").get_by_text("Prospects", exact=True).click()
+                    phone.locator(".board-pools label").filter(has_text="Hitters").click()
+                    assert phone.evaluate("""() => {
+                        const board = new FormData(document.getElementById('league-setup'));
+                        const manual = new FormData(document.getElementById('dynasty-league-manual'));
+                        const links = document.querySelectorAll('#export-btn, [data-dynasty-limit]');
+                        return [board, manual, ...Array.from(links, a => new URL(a.href).searchParams)]
+                            .every(params => params.get('pool') === 'hitter' && params.get('universe') === 'prospect');
+                    }""")
                 assert phone.evaluate("document.documentElement.scrollWidth === innerWidth")
                 phone.locator("#board-filter").click()
                 phone.locator(".board-league").click()
                 assert phone.locator("#dynasty-league-editor" if horizon == "dynasty" else "#setup-panel").is_visible()
-            if scout_active:
+            if scout_active and width != 412:
                 phone.goto("http://valucast.test/dynasty?search=Kade+Anderson")
                 phone.locator("tr.player-row").filter(has_text="Kade Anderson").first.locator(".detail-toggle").click()
                 inline = phone.locator("article.scout-detail")
@@ -276,6 +387,11 @@ def test_desktop_grid_with_a_card_open():
         if scout_active:
             phone.goto("http://valucast.test/prospects")
             assert phone.locator(".site-header").get_by_role("button", name="Compare", exact=True).is_visible()
+            assert phone.locator('#league-setup > label select[name=callups]').is_visible()
+            assert phone.locator('#league-setup select[name=callups]').count() == 1
+            assert phone.get_by_role("group", name="Rank by").is_visible()
+            assert phone.locator(".rank-title").bounding_box()["height"] > 1
+            assert phone.locator(".rank-topline .rank-outlook").is_hidden()
             assert phone.locator("#scout-main").evaluate("""el => {
                 const box = el.getBoundingClientRect();
                 const rows = el.querySelector('.rank-directory').getBoundingClientRect();
@@ -283,7 +399,10 @@ def test_desktop_grid_with_a_card_open():
                     && Math.abs(box.left + box.right - innerWidth) <= 2;
             }""")
         phone.goto("http://valucast.test/dynasty?pool=pitcher")
-        assert phone.locator(".game-toolbar .board-positions").is_visible()
+        assert phone.locator(".board-column-labels").is_hidden()
+        desktop_positions = phone.locator(".game-toolbar .board-positions")
+        assert desktop_positions.is_visible() and desktop_positions.locator("legend").is_hidden()
+        assert desktop_positions.get_by_role("radio", name="All positions", exact=True).count() == 1
         assert phone.evaluate("""() => {
             const box = selector => document.querySelector(selector).getBoundingClientRect();
             const board = box('.game-board');
@@ -299,10 +418,31 @@ def test_desktop_grid_with_a_card_open():
         browser.close()
 
 def test_one_filtered_player_has_a_singular_result_count():
-    html = table_html(count=1)
-    assert "1 of 1 player<" in html
+    html = table_html(count=1, listed_position_ranks={"1": 68})
     assert '>1 player</span>' in html
     assert "1 players" not in html
+    assert "Showing the top" not in html
+    assert '<span class="phone-meta">3B #68 · TBR · 23</span>' in html
+    assert '3B<sub>68</sub>' in html
+
+
+@pytest.mark.parametrize("query,visible", [
+    ("pool=hitter", True), ("universe=mlb&pool=pitcher", True),
+    ("universe=prospect&pool=hitter", False), ("pool=prospect", False),
+])
+def test_dynasty_mlb_projection_caption_follows_the_selected_universe(monkeypatch, query, visible):
+    import app as site
+
+    monkeypatch.setattr(site, "_dynasty_vc_season", lambda: 2027)
+    response = site.app.test_client().get("/rankings?mode=dd_dynasty&" + query)
+    assert response.status_code == 200
+    assert ("MLB stats · 2027 VC projections" in response.get_data(as_text=True)) == visible
+
+
+def test_dynasty_cap_explains_the_filtered_total():
+    html = table_html(count=200, total_rows=1130)
+    assert ">Top 200 of 1,130 players</span>" in html
+    assert "Showing the top 200 of 1,130 players. Search or filter to find the rest." in html
 
 
 @pytest.mark.parametrize("category,raw,stat_z,card_value", [

@@ -1,11 +1,15 @@
 (() => {
     const wide = matchMedia('(min-width: 960px)');
     const header = document.querySelector('.site-header');
-    const originalBoardHeader = header.hasAttribute('data-board-header');
     const filters = document.getElementById('league-setup');
     const search = filters.querySelector('label.search');
-    const searchHome = document.createComment('Scout board search');
-    search.before(searchHome);
+    header.setAttribute('data-board-header', '');
+    search.classList.add('board-search');
+    header.append(search);
+    // The form clears stale retry feedback as soon as a field is edited.
+    search.addEventListener('input', () => filters.dispatchEvent(new Event('input')));
+    const debut = filters.elements.callups.closest('label');
+    const perPage = filters.elements.limit.closest('label');
     const compare = document.createElement('button');
     compare.type = 'button';
     compare.className = 'board-action';
@@ -28,13 +32,12 @@
 
     function resize() {
         closeCard();
-        header.toggleAttribute('data-board-header', wide.matches || originalBoardHeader);
-        search.classList.toggle('board-search', wide.matches);
         if (wide.matches) {
-            header.append(search, compare);
+            document.getElementById('board-filter').before(debut);
+            header.append(compare);
             search.querySelector('input').placeholder = 'Search prospects';
         } else {
-            searchHome.after(search);
+            perPage.before(debut);
             compare.remove();
             search.querySelector('input').placeholder = 'Name or ID';
         }

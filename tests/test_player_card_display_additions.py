@@ -196,6 +196,7 @@ def test_real_card_omits_buy_reason_and_external_lead_time(monkeypatch):
 def _contact_quality(**overrides):
     section = {
         "as_of": "2026-07-14",
+        "season": 2026,
         "n_pitches": 700,
         "n_bip": 120,
         "ev_n": None,  # legacy default: pre-fix artifacts lack ev_n
@@ -223,14 +224,14 @@ def test_aaa_sample_line_shows_ev_sample_when_present():
 
 def test_aaa_card_shows_artifact_as_of():
     html = _render_detail(_prospect_row(), aaa_contact_quality=_contact_quality())
-    assert "through Jul 14, 2026" in html
+    assert 'AAA Statcast, 2026 · Updated <time datetime="2026-07-14">Jul 14, 2026</time>' in html
 
 
 def test_aaa_card_omits_as_of_when_absent():
     html = _render_detail(
         _prospect_row(), aaa_contact_quality=_contact_quality(as_of=None)
     )
-    assert "through" not in html.split("AAA Statcast")[1].split("</p>")[0]
+    assert '<p class="profile-note">AAA Statcast, 2026</p>' in html
 
 
 def test_aaa_chase_counts_render_beside_the_rate_for_each_role():

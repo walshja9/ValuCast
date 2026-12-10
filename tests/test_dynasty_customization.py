@@ -829,12 +829,18 @@ class TestDynastyPresetValueTemplates(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertIn(
-            "+ Prospect values use the ValuCast baseline -- not yet tuned to your league's W/SV categories.",
+            "Values marked + are ValuCast's standard prospect values. They are not adjusted for your scoring format yet.",
             body,
         )
         self.assertIn('class="val-untuned-mark"', prospect_row)
         self.assertIn(">+</sup>", prospect_row)
         self.assertNotIn('class="val-untuned-mark"', mlb_row)
+
+        for pool, marked in (("mlb", False), ("prospect", True)):
+            fragment = self.client.get(f"/rankings?mode=dd_dynasty&preset=sv_hld&pool={pool}").get_data(as_text=True)
+            self.assertIn('id="prospect-value-note" class="profile-note" hx-swap-oob="outerHTML"', fragment)
+            self.assertEqual('class="val-untuned-mark"' in fragment, marked)
+            self.assertEqual("Values marked +" in fragment, marked)
 
     def test_default_scoring_does_not_mark_untuned_values(self):
         os.environ["VALUCAST_DYNASTY_PRESET_VALUE"] = "1"
@@ -846,9 +852,9 @@ class TestDynastyPresetValueTemplates(unittest.TestCase):
 
         self.assertEqual(implicit_response.status_code, 200)
         self.assertEqual(explicit_response.status_code, 200)
-        self.assertNotIn("Prospect values use the ValuCast baseline", implicit_body)
+        self.assertNotIn("Values marked +", implicit_body)
         self.assertNotIn('class="val-untuned-mark"', self._row_fragment(implicit_body, "Fallback Prospect"))
-        self.assertNotIn("Prospect values use the ValuCast baseline", explicit_body)
+        self.assertNotIn("Values marked +", explicit_body)
         self.assertNotIn('class="val-untuned-mark"', self._row_fragment(explicit_body, "Fallback Prospect"))
 
     def test_flag_on_sv_hld_value_column_uses_preset_value(self):

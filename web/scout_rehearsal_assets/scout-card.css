@@ -20,7 +20,14 @@
     gap: .5rem 1.25rem;
 }
 .scout-detail .scout-evidence .stat-item { display: grid; }
-.scout-detail :is(.aaa-statcast-pitch-metrics, .aaa-statcast-outcomes) {
+.scout-detail .aaa-pitch-table { font-size: .8125rem; font-variant-numeric: tabular-nums; }
+.scout-detail .aaa-pitch-table :is(th, td) {
+    padding: .3rem .2rem; font-size: inherit; text-align: right; white-space: nowrap;
+    text-transform: none; letter-spacing: normal;
+}
+.scout-detail .aaa-pitch-table th:first-child { min-width: 4.25rem; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.scout-detail .aaa-pitch-table tbody tr:first-child { font-size: inherit; font-weight: inherit; }
+.scout-detail .aaa-statcast-outcomes {
     display: flex;
     flex-wrap: wrap;
     gap: .35rem 1rem;
@@ -70,6 +77,7 @@
     letter-spacing: normal;
 }
 .scout-detail .scout-outlook { grid-column: 1 / -1; min-width: 0; }
+.scout-detail .scout-outlook p + p, .scout-detail .card-identity p.fine { margin-top: .45rem; }
 .scout-detail .scout-outlook .grade-source { margin: .3rem 0 1rem; }
 .scout-detail .scout-grade-track {
     border-radius: 100px;
@@ -146,6 +154,9 @@ html[data-vc-shell] main:has(> #scout-main > .scout-report) {
 }
 .scout-report .report-headlines :is(.rank-tile span, .forecast .eyebrow) { font-size: .75rem; }
 .scout-report .scout-actions { gap: .4rem; }
+.scout-detail .card-hero .profile-card-badges :is(a, button):not([hidden]),
+.scout-detail form.inline :is(select, button) { min-height: 44px; border-radius: 4px; }
+.scout-detail .measurement-link { display: flex; width: fit-content; align-items: center; min-height: 44px; }
 .scout-report .report-columns { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
 .scout-report .card-column { gap: 0; padding: 0; }
 .scout-report .metrics {
@@ -175,6 +186,8 @@ html[data-vc-shell] main:has(> #scout-main > .scout-report) {
     position: absolute; top: 50%; left: var(--probability); width: 22px; height: 22px;
     transform: translate(-50%, -50%); pointer-events: none;
 }
+.scout-detail time { white-space: nowrap; text-transform: none; }
+.scout-detail .active-price .price-why { color: var(--muted); font-weight: 400; }
 .scout-report .active-price { display: block; }
 .scout-report .active-price > div { grid-template-columns: minmax(7rem, 32%) minmax(0, 1fr); }
 .scout-report .scout-evidence .detail-section { padding: .65rem 0; }

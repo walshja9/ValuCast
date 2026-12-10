@@ -19,7 +19,7 @@ class TestCategoryOrdering(unittest.TestCase):
     def test_shuffled_preset_still_reads_standard(self):
         qs = "cats=AVG&cats=R&cats=HR&cats=RBI&cats=SB&pcats=WHIP&pcats=W&pcats=SV&pcats=K&pcats=ERA"
         r = self.client.get("/rankings?" + qs)
-        self.assertIn(b"Standard 5x5", r.data)
+        self.assertIn("Standard 5×5", r.get_data(as_text=True))
         self.assertNotIn(b"Custom", r.data)
 
     def test_column_order_is_canonical_regardless_of_input(self):

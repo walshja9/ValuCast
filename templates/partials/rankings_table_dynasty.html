@@ -8,7 +8,11 @@
 {% if mode == 'prospects' and custom_cats_active %}
 <p class="profile-note prospect-rerank-caption">League fit ({{ prospect_preset_label }}) ranks hitters and pitchers separately for your selected categories.</p>
 {% endif %}
-{% set total = total_rows|default(dd_rows|length) %}
+{% set shown = dd_rows|length %}
+{% set total = total_rows|default(shown) %}
+{% if mode == 'dd_dynasty' and v11 and preset_value_enabled and request.endpoint == 'rankings' %}
+{% with replace_value_note=true %}{% include "partials/dynasty_category_fit.html" %}{% endwith %}
+{% endif %}
 <div class="results-meta">
     <a class="my-players-jump" href="#my-players">My Players</a>
 {% if mode == 'prospects' and prospect_preliminary %}
@@ -19,17 +23,21 @@
 </details>
 {% endif %}
 
-    <span{% if mode == 'dd_dynasty' %} class="vc-wide-label"{% endif %}>{{ dd_rows | length }} of {{ '{:,}'.format(total) if mode == 'prospects' else total }} {{ 'prospect' if mode == 'prospects' else 'player' }}{{ '' if total == 1 else 's' }}{% if total_rows | default(0) > dd_rows | length %} (showing top {{ dd_rows | length }}){% endif %}</span>
-    {% if mode == 'prospects' and prospect_rank_entries %}<span>The full list has {{ '{:,}'.format(prospect_rank_entries) }} ranked entries, with separate hitting and pitching ranks for two-way players.</span>{% endif %}
-    {% if mode == 'dd_dynasty' %}
-    {% if board_vc_season %}<span>MLB stats · {{ board_vc_season }} VC projections</span>{% endif %}
-    <span class="vc-mobile-only" hidden title="Showing {{ dd_rows | length }} of {{ total }} player{{ '' if total == 1 else 's' }}">{{ '{:,}'.format(total) }} player{{ '' if total == 1 else 's' }}</span>
+    {% if mode == 'prospects' %}
+    <span>{{ shown }} of {{ '{:,}'.format(total) }} prospect{{ '' if total == 1 else 's' }}{% if shown < total %} (showing top {{ shown }}){% endif %}</span>
+    {% if prospect_rank_entries %}<span>The full list has {{ '{:,}'.format(prospect_rank_entries) }} ranked entries, with separate hitting and pitching ranks for two-way players.</span>{% endif %}
+    {% else %}
+    <span>{% if shown < total %}Top {{ shown }} of {% endif %}{{ '{:,}'.format(total) }} {{ 'player' if total == 1 else 'players' }}</span>
+    {% if board_vc_season and pool != 'prospect' %}<span>MLB stats · {{ board_vc_season }} VC projections</span>{% endif %}
     {% if prospect_preliminary %}<details class="vc-mobile-only vc-prospect-status" hidden><summary>Prospect rankings preliminary</summary>{% include "partials/_prospect_notice.html" %}</details>{% endif %}
     {% endif %}
     {% if mode == 'dd_dynasty' and custom_cats_active %}<span class="rerank-note vc-custom-basis">{{ dynasty_scoring_label }} dynasty values · {{ target_season }} Now $ uses your league categories</span>{% endif %}
     {% if mode == 'dd_dynasty' and v11 %}<span id="fit-status" class="fit-status">Dynasty order</span>{% endif %}
 </div>
 
+{% if mode == 'dd_dynasty' and shown %}
+<div class="board-column-labels" aria-hidden="true" hidden><span>Rank</span><span>Player</span><span>Value / 100 · Auction $</span></div>
+{% endif %}
 {% include "partials/_board_table.html" %}
 {% if mode == 'prospects' and prospect_movers %}
 <div class="movers-strip" aria-label="Biggest prospect movers">

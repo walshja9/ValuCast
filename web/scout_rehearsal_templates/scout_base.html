@@ -5,6 +5,8 @@
 {% set horizon = 'dynasty' if mode == 'dd_dynasty' else 'prospects' %}
 {% block title %}VC Scout · ValuCast{% endblock %}
 {% block page_styles %}
+{# base.html loads player-card.css only for its own board and card endpoints; inline cards no longer bring it. #}
+{% if request.endpoint not in ('index', 'player_detail') %}<link rel="stylesheet" href="{{ url_for('static', filename='player-card.css') }}">{% endif %}
 <link rel="stylesheet" href="{{ url_for('scout_release.static', filename='scout.css') }}">
 {% endblock %}
 {% block content %}

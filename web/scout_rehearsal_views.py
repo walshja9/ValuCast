@@ -140,7 +140,7 @@ def prices_for_card(data, row, role, fmt):
             and price.get("source_rank") is not None)
         points = price_points(record["id"], fmt) if record and price else ()
         values.append(dict(role=role_name, price=price, carried=carried, source=price_source(price, carried),
-                           points=points, spark=build_spark(points, precision=2) if len(points) >= 7 else None))
+                           points=points, spark=build_spark(points, precision=2)))
     return values
 
 
@@ -263,7 +263,7 @@ def template_tools():
 @blueprint.app_template_filter("scout_history_date")
 def scout_history_date(iso_day):
     day = date.fromisoformat(iso_day)
-    return f"{day:%B} {day.day}, {day.year}"
+    return f"{day:%b} {day.day}, {day.year}"
 
 
 @blueprint.get("/")
@@ -288,7 +288,7 @@ def scout_list():
                            fmt=fmt, formats=format_options(data, fmt), format_priced=priced_format(fmt),
                            rows=[(r, display_role(data, r), price_pair(data, r, fmt).get("repriced"), player_facts(data, r))
                                  for r in rows],
-                           total=len(filtered_rows),
+                           total=len(filtered_rows), ranked_count=sum(r["clean_rank"] is not None for r in filtered_rows),
                            page=page, pages=pages, page_size=len(rows) if show_all else PAGE_SIZE)
     response = make_response(markup)
     if partial:
@@ -333,7 +333,7 @@ def record_summary(records):
         return "See the playing record below."
     seasons = sorted({int(s[0]) for s in records})
     levels = sorted({s[1] for s in records}, key=level_order.index)
-    years = str(seasons[0]) if len(seasons) == 1 else f"{seasons[0]}–{str(seasons[-1])[-2:]}"
+    years = str(seasons[0]) if len(seasons) == 1 else f"{seasons[0]}–{seasons[-1]}"
     level = levels[0] if len(levels) == 1 else f"{levels[0]} to {levels[-1]}"
     volume = f"{sum(int(s[-2]) for s in records):,} {stint_unit(records[0][-1])}"
     return f"{years} · {level} · {volume}"
@@ -375,12 +375,22 @@ def availability_lines(row):
         return []
     first, sep, later = row["injury_note"].partition(" Reinstated ")
     label = "Injury transaction" if sep else "Latest transaction"
-    note = f"{label} ({row['injury_status_date']}): {first}"
-    if not sep:
-        return [note]
-    date = re.match(r"(\d{4}-\d{2}-\d{2}) in MLB's offseason roster activation", later)
-    return [note, (f"Reinstated {date[1]} in MLB's offseason roster move. That is not a return to games."
-                   if date else "Reinstated " + later)]
+    if row.get("injury_status_date"):
+        label += f" ({row['injury_status_date']})"
+    lines = [f"{label}: {first}"]
+    if sep:
+        activation = re.match(r"(\d{4}-\d{2}-\d{2}) in MLB's offseason roster activation", later)
+        if activation:
+            later = f"{activation[1]} in MLB's offseason roster move. That is not a return to games."
+        lines.append("Reinstated " + later)
+
+    def format_date(match):
+        try:
+            return scout_history_date(match[0]).replace(" ", "\u00a0")
+        except ValueError:
+            return match[0]
+
+    return [re.sub(r"\b\d{4}-\d{2}-\d{2}\b", format_date, line) for line in lines]
 
 
 def find_player(data, pid):

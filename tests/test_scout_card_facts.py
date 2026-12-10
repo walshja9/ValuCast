@@ -74,10 +74,18 @@ def test_dynasty_opens_same_scout_card_inline_with_observed_stats(private_site):
     assert inline.select_one("[data-scout-rank]")["data-scout-rank"] == "17"
     for label in ("Young for AA", "Called up · ATH", "MLB Stats", "MiLB Stats", "MLB-Equivalent Rates", "8.9%"):
         assert label in inline.get_text(" ", strip=True)
-    assert {link["href"].split("/")[-1] for link in inline.select('link[rel="stylesheet"]')} == {"scout.css", "player-card.css", "scout-card.css"}
+    assert {link["href"].split("/")[-1] for link in inline.select('link[rel="stylesheet"]')} == {"scout.css", "scout-card.css"}
     assert "1.58" in inline.select_one(".milb-stats").stripped_strings
     full = BeautifulSoup(client.get("/players/101").data, "html.parser")
     assert full.html and full.find("article").select_one("form select[name=format]")
+    assert full.select_one('link[rel="stylesheet"][href$="/player-card.css"]')
+    assert full.title.string == "Invented player · VC Scout · ValuCast"
+    assert full.select_one(".card-identity .eyebrow").get_text(" ", strip=True) == "VC Scout / Player card"
+    assert inline.select_one(".card-identity .eyebrow") is None
+    for doc in (inline, full):
+        assert doc.find("dt", string="Position").find_next_sibling("dd").text == "SP"
+        assert [badge.text for badge in doc.select(".small-sample")] == ["small sample · 2 IP", "small sample · 21 IP"]
+        assert "current season - via MLB Stats API" not in doc.get_text()
     assert inline.form is None
     assert inline.select_one("a[href='/players/101?format=5x5']") is not None
     for selector in (".odds", ".scout-evidence", ".role-price"):
@@ -101,7 +109,12 @@ def test_why_this_price_explains_the_selected_format_and_winning_source(private_
         response = client.get(url, query_string={"format": fmt}, headers={"HX-Request": "true"} if inline else {})
         assert response.status_code == 200
         doc = BeautifulSoup(response.data, "html.parser")
-        why = doc.find("dt", string="Why this price").find_next_sibling("dd").get_text(" ", strip=True)
+        explanation = doc.find("dt", string="Why this price").find_next_sibling("dd")
+        assert "price-why" in explanation["class"]
+        why = explanation.get_text(" ", strip=True)
+        label = {"5x5": "5×5", "obp": "OBP", "points": "Points"}[fmt]
+        definition = doc.select_one("[data-active-value] + .rank-definition")
+        assert definition.text == f"Fantasy value out of 100 in {label} scoring."
         if fmt == "points":
             assert why == expected
         else:
@@ -159,6 +172,8 @@ def test_scout_grade_and_outcomes_have_distinct_scales(private_site, inline):
     blank = card()
     assert blank.select_one('[data-scout-rank=""] [aria-label="Unranked"]')
     assert not blank.select('[role="meter"], .scout-grade-ball, .odds')
+    row["listing_state"] = "age_ineligible_or_disputed"
+    assert "younger than 26 on Jul\xa01." in card().select_one(".forecast").text
 
 
 def test_scout_grade_ball_uses_the_full_scale_and_respects_motion(private_site):
@@ -230,11 +245,31 @@ def test_scout_grade_ball_uses_the_full_scale_and_respects_motion(private_site):
         browser.close()
 
 
-def test_scout_board_expands_the_same_responsive_report_as_the_player_link(private_site):
+@pytest.fixture
+def pitch_shape():
+    return {"season": 2025, "as_of": "2026-07-05", "pitch_types": [
+        {"label": "4-Seam", "usage": "33.0%", "rows": [
+            {"label": "Velo", "value": "94.1 mph"}, {"label": "IVB", "value": "+16.0 in"},
+            {"label": "HB", "value": "-2.2 in"}, {"label": "Spin", "value": "2,670 rpm"},
+            {"label": "Ext", "value": "6.2 ft"}]},
+        {"label": "Knuckle-Curve", "usage": None, "rows": [{"label": "HB", "value": "+0.0 in"}]},
+    ], "outcomes": [{"label": "CSW%", "value": "31.0%"}]}
+
+
+def test_scout_board_expands_the_same_responsive_report_as_the_player_link(private_site, pitch_shape):
     import sys
 
     api = pytest.importorskip("playwright.sync_api")
-    app, _, _, _ = private_site
+    app, edition, _, _ = private_site
+    price = dict(value=29.85, prospect_rank=13, dynasty_rank=105, source="Clean Scout rank", source_rank=17)
+    record = dict(id="pitcher-id", role="pitcher", mlbam_id=101, prices={"5x5": {"repriced": price}})
+    edition.prices.update(players={"101": record["id"]}, dynasty=[record])
+    edition.dynasty_by_id[record["id"]] = record
+    app.add_url_rule("/share/<player_id>", endpoint="prospect_player_card_preview", view_func=lambda player_id: "")
+    app.config["SCOUT_CARD_MEASUREMENTS"] = lambda pid, role: {
+        "aaa_pitch_shape": pitch_shape, "statcast_groups": [{"label": "Pitching", "metrics": []}],
+        "statcast_asof": "2026-07-01",
+    }
     client = app.test_client()
     with api.sync_playwright() as pw:
         try:
@@ -252,11 +287,16 @@ def test_scout_board_expands_the_same_responsive_report_as_the_player_link(priva
             route.fulfill(status=response.status_code, content_type=response.content_type, body=response.data)
 
         page.route("**/*", serve)
-        for width in (390, 1280):
+        for width in (360, 390, 412, 1280):
             page.set_viewport_size({"width": width, "height": 850})
             page.goto("http://localhost/?q=Invented&format=5x5")
             row = page.locator('[data-mlbam-id="101"]')
             toggle = row.locator(".rank-detail-toggle")
+            assert row.evaluate("""row => {
+                const rank = getComputedStyle(row.querySelector('.rank-text'));
+                return rank.color === getComputedStyle(document.querySelector('.rank-head')).color
+                    && getComputedStyle(row.querySelector('.grade-number')).fontWeight === '650';
+            }""")
             for inline in (True, False):
                 if inline:
                     toggle.click()
@@ -268,7 +308,7 @@ def test_scout_board_expands_the_same_responsive_report_as_the_player_link(priva
                 forecast = card.locator(".report-forecast").bounding_box()
                 price = card.locator(".report-fantasy section").first.bounding_box()
                 evidence = card.locator(".scout-evidence").bounding_box()
-                if width == 390:
+                if width < 960:
                     assert forecast["y"] + forecast["height"] <= price["y"] + 1
                     assert price["y"] + price["height"] <= evidence["y"] + 1
                 else:
@@ -277,9 +317,26 @@ def test_scout_board_expands_the_same_responsive_report_as_the_player_link(priva
                 assert card.bounding_box()["x"] >= -1
                 assert card.bounding_box()["x"] + card.bounding_box()["width"] <= width + 1
                 assert card.locator(".odds .outcome-ball").count() == 4
+                scroll = card.locator(".aaa-statcast-card .projection-scroll")
+                if width >= 390:
+                    assert scroll.evaluate("el => el.scrollWidth <= el.clientWidth")
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                assert card.locator(".price-why").evaluate("""el => getComputedStyle(el).fontWeight === '400'
+                    && getComputedStyle(el).color === getComputedStyle(document.querySelector('.scout-player-facts dt')).color""")
+                assert card.locator(".prospect-statcast .statcast-asof").inner_text() == (
+                    "via Baseball Savant · Jul 1, 2026 · vs MLB league percentiles")
+                assert card.locator(".small-sample").evaluate_all(
+                    "badges => badges.length === 2 && badges.every(b => b.getClientRects().length === 1)")
+                assert card.locator(".callup-chip").evaluate("el => getComputedStyle(el).borderRadius") == "4px"
+                assert card.locator(".odds + p + p").evaluate("el => parseFloat(getComputedStyle(el).marginTop) > 0")
+                assert card.locator(".card-identity .fine").last.evaluate("el => parseFloat(getComputedStyle(el).marginTop) > 0")
+                controls = card.locator(".scout-actions :is(a,button):visible, .measurement-link, form.inline :is(select,button)")
+                assert controls.evaluate_all("els => els.length >= 4 && els.every(el => el.offsetHeight === 44)")
+                assert card.locator(".measurement-link").evaluate("el => getComputedStyle(el).display === 'flex'")
+                assert card.locator(".aaa-statcast-card time").evaluate("el => getComputedStyle(el).whiteSpace === 'nowrap'")
                 if inline:
                     assert "?q=Invented&format=5x5" in page.url
-                    assert card.get_by_text("Open full card").get_attribute("href").endswith("format=5x5")
+                    assert card.get_by_role("link", name="Open as a page").get_attribute("href").endswith("format=5x5")
                     toggle.click()
                     assert not card.count()
                 else:
@@ -386,14 +443,17 @@ def test_role_scoped_aaa_statcast_reaches_the_card(private_site, monkeypatch):
     import app as site
 
     app, _, _, _ = private_site
-    shape = {"pitch_types": [], "outcomes": [{"label": "Whiff%", "value": "27.1%"}], "as_of": "2026-07-05"}
+    shape = {"season": 2026, "pitch_types": [], "outcomes": [{"label": "Whiff%", "value": "27.1%"}],
+             "as_of": "2026-07-05"}
     contact = {"rows": [{"label": "Avg EV", "value": "93.2 mph"}], "as_of": "2026-07-05"}
     monkeypatch.setattr(site.aaa_statcast_store, "pitch_shape_for", lambda pid: shape if pid == 101 else {})
     monkeypatch.setattr(site.aaa_statcast_store, "contact_quality_for", lambda pid: contact if pid == 101 else {})
     app.config["SCOUT_CARD_MEASUREMENTS"] = site._scout_card_measurements
     card = BeautifulSoup(app.test_client().get("/players/101").data, "html.parser")
     text = card.select_one(".aaa-statcast-card").get_text(" ", strip=True)
-    assert "Pitch Shape" in text and "27.1%" in text and "Jul 5, 2026" in text
+    assert "Pitch Shape" in text and "27.1%" in text
+    assert "AAA Statcast, 2026 · Updated Jul 5, 2026" in text
+    assert "AAA only" not in text and "not a model input" not in text
     assert "Avg EV" not in text
     hitter = site._scout_card_measurements(101, "hitter")
     assert hitter["aaa_contact_quality"] == contact and not hitter["aaa_pitch_shape"]
@@ -412,7 +472,10 @@ def test_stale_stats_show_dated_sample_and_formatted_rates(private_site):
     milb = doc.select_one(".milb-stats")
     assert "2025" in milb.h4.get_text() and "AA" in milb.h4.get_text()
     assert "35⅔" in milb.stripped_strings and "K-BB%" in milb.stripped_strings
+    assert milb.select_one(".small-sample") is None
     tr = doc.select_one(".translated-section")
+    assert "AAA & AA · 36 IP" in tr.h4.get_text()
+    assert tr.select_one(".translated-from").get_text(strip=True) == "AAA & AA: 9.00 · MLB avg 8.65"
     assert "2025" in tr.h4.get_text() and "AAA & AA" in tr.h4.get_text()
     assert "8.00" in tr.stripped_strings and "9.00" in tr.get_text() and "8.65" in tr.get_text()
 
@@ -423,7 +486,9 @@ def test_roster_reinstatement_disputed_age_and_positions(private_site):
     app, edition, native, _ = private_site
     row = edition.by_id[101]
     edition.details[101] = {"age_reason": "disputed"}
-    row.update(listing_state="missed_season", injury_status="injured", injury_note="Reinstated 2026-11-02 in MLB's offseason roster activation.")
+    row.update(listing_state="missed_season", injury_status="injured", injury_status_date="2026-05-21",
+               injury_note="Placed on the injured list. Reinstated 2026-11-02 in MLB's offseason roster activation.")
+    edition.board["availability_as_of"] = "2026-12-06"
     native.age = 26
     native.team = "ARI"
     app.config["SCOUT_FACT_SOURCES"] = lambda: ({("101","pitcher"): native}, {"101_pitcher":{"mlb_team":"AZ"}})
@@ -432,6 +497,14 @@ def test_roster_reinstatement_disputed_age_and_positions(private_site):
         assert facts["age_listed"] and facts["eta"] is None
         assert facts["call_up_label"] == "MLB roster · ARI" and "reinstatement" in facts["call_up_note"].lower()
         assert not facts["pending_team_level"]
+    for headers in ({}, {"HX-Request": "true"}):
+        doc = BeautifulSoup(app.test_client().get("/players/101", headers=headers).data, "html.parser")
+        assert doc.select_one(".card-identity .callup-chip").text == "MLB roster · ARI"
+        assert facts["call_up_note"] not in doc.get_text()
+        availability = doc.select_one(".availability")
+        assert availability.select_one("time").text == "Dec 6, 2026"
+        assert "May\xa021,\xa02026" in availability.text
+        assert "Reinstated Nov\xa02,\xa02026 in MLB's offseason roster move." in availability.text
     native.role = "hitter"
     native.positions = ("DH",)
     native.active_mlb_callup = False
@@ -465,7 +538,7 @@ def test_scout_action_sizes_and_young_badge_on_phone(private_site):
         except api.Error as exc:
             pytest.skip(f"Chromium unavailable: {exc}")
         # Measure the final hit area without the card entrance transform.
-        page = browser.new_page(viewport={"width": 360, "height": 800}, reduced_motion="reduce")
+        page = browser.new_page(viewport={"width": 360, "height": 800}, has_touch=True, reduced_motion="reduce")
 
         def serve(route):
             url = urlsplit(route.request.url)
@@ -476,17 +549,67 @@ def test_scout_action_sizes_and_young_badge_on_phone(private_site):
             route.fulfill(status=response.status_code, content_type=response.content_type, body=response.data)
 
         page.route("**/*", serve)
-        page.goto("http://localhost/")
+        page.goto("http://localhost/?rank_by=fantasy&position=P")
         row = page.locator('[data-mlbam-id="101"]')
         assert row.locator(".young-for-chip").count() == 0
+        assert row.locator(".is-unranked").inner_text() == "Unranked"
+        assert row.evaluate("""row => {
+            const textBox = el => {
+                const range = document.createRange(); range.selectNodeContents(el);
+                return range.getBoundingClientRect();
+            };
+            const rank = textBox(row.querySelector('.rank-text'));
+            const toggle = row.querySelector('.rank-detail-toggle');
+            return rank.left === 16 && textBox(document.querySelector('.rank-label')).left === 16
+                && toggle.firstElementChild.getBoundingClientRect().right < rank.left
+                && parseFloat(getComputedStyle(toggle).fontSize) >= 17
+                && rank.right + 4 <= row.querySelector('.player-text').getBoundingClientRect().left;
+        }""")
+        chip = page.get_by_role("link", name="Remove position filter Pitcher")
+        assert chip.evaluate("""el => {
+            const style = getComputedStyle(el), mark = el.querySelector('span').getBoundingClientRect();
+            return el.offsetWidth >= 44 && el.offsetHeight >= 44 && style.borderTopStyle === 'solid'
+                && style.borderRadius === '4px' && mark.right < el.getBoundingClientRect().right;
+        }""")
+        toggle = page.locator("#board-filter")
+        surface = toggle.evaluate("el => getComputedStyle(el).backgroundColor")
+        toggle.tap()
+        assert toggle.evaluate("""el => {
+            const checked = getComputedStyle(document.querySelector('.rank-by input:checked + span'));
+            const button = getComputedStyle(el);
+            return button.backgroundColor === checked.backgroundColor && button.color === checked.color
+                && button.borderTopColor === checked.borderTopColor;
+        }""")
+        toggle.tap()
+        assert toggle.evaluate("el => getComputedStyle(el).backgroundColor") == surface
         tools = page.locator(".rank-tools")
-        tools.locator(":scope > summary").click()
-        tools.get_by_role("button", name="Compare players").click()
+        summary = tools.locator(":scope > summary")
+        summary.tap()
+        page.locator(".rank-label").tap()
+        assert not tools.evaluate("el => el.open")
+        summary.tap()
+        tools.get_by_role("link", name="Share top 10 as image", exact=True).press("Escape")
+        api.expect(summary).to_be_focused()
+        assert not tools.evaluate("el => el.open")
+        summary.tap()
+        tools.get_by_role("button", name="Compare players").tap()
+        api.expect(page.locator("#search-input")).not_to_be_focused()
+        assert page.locator(".compare-bar button").evaluate_all("buttons => buttons.every(b => b.offsetHeight === 44)")
         for button in (row.locator(".row-watch"), row.locator(".compare-cb")):
             assert button.is_visible()
             assert button.evaluate("el => el.offsetWidth >= 44 && el.offsetHeight >= 44")
 
         card_url = row.locator("a[data-player-card]").get_attribute("href")
+        page.goto("http://localhost/?search=missing")
+        assert page.locator(".rank-empty").evaluate("""el => {
+            const range = document.createRange(); range.selectNode(el.firstChild);
+            return range.getBoundingClientRect().left === 16;
+        }""")
+        page.set_viewport_size({"width": 915, "height": 412})
+        toggle.tap()
+        assert page.locator("#search-input, .scout-list-controls :is(input,select,button):visible").evaluate_all(
+            "controls => controls.every(el => el.offsetHeight === 44)")
+        page.set_viewport_size({"width": 360, "height": 800})
         page.goto("http://localhost" + card_url)
         for inline in (False, True):
             if inline:
@@ -539,18 +662,17 @@ def test_team_note_when_level_is_known_but_team_is_missing(private_site, url):
             assigned = client.get(row.select_one("a[data-player-card]")["href"])
         assert "Current MLB organization unavailable." not in assigned.get_data(as_text=True)
 
-def test_aaa_metrics_keep_the_value_and_unit_together_on_a_phone(private_site):
+def test_pitch_table_preserves_columns_and_scrolls_inside_a_narrow_card(private_site, pitch_shape):
     from pathlib import Path
     import sys
 
     playwright = pytest.importorskip("playwright.sync_api")
     app, _, _, _ = private_site
-    pitches = {"pitch_types": [{"label": "Four-seam fastball", "usage": "33%", "rows": [
-        {"label": "Velocity", "value": "94.1 mph"}, {"label": "Spin", "value": "2,670 rpm"},
-        {"label": "Extension", "value": "6.2 ft"}]}]}
-    app.config["SCOUT_CARD_MEASUREMENTS"] = lambda pid, role: {"aaa_pitch_shape": pitches}
+    app.config["SCOUT_CARD_MEASUREMENTS"] = lambda pid, role: {"aaa_pitch_shape": pitch_shape}
     card = BeautifulSoup(app.test_client().get("/players/101").data, "html.parser").select_one(".scout-detail")
-    css = (Path(__file__).resolve().parents[1] / "web/scout_rehearsal_assets/scout-card.css").read_text()
+    root = Path(__file__).resolve().parents[1]
+    css = "\n".join((root / path).read_text(encoding="utf-8") for path in (
+        "static/player-card.css", "web/scout_rehearsal_assets/scout-card.css"))
     with playwright.sync_playwright() as pw:
         try:
             browser = pw.chromium.launch(channel="msedge" if sys.platform == "win32" else None)
@@ -560,18 +682,24 @@ def test_aaa_metrics_keep_the_value_and_unit_together_on_a_phone(private_site):
             page = browser.new_page(viewport={"width": 360, "height": 800}, java_script_enabled=True)
             # Limit the usable width as an expanded card inside the Dynasty table does.
             page.set_content(f"<style>{css} .scout-evidence {{width:225px}}</style>{card}")
-            cells = page.locator(".aaa-statcast-pitch-metrics .aaa-statcast-metric")
-            assert cells.count() == 3
-            boxes = [cell.bounding_box() for cell in cells.all()]
-            assert boxes[-1]["y"] > boxes[0]["y"]
-            for cell in cells.all():
-                value = cell.locator(".aaa-statcast-value")
-                assert value.count() == 1
-                assert value.evaluate("""el => {
-                    const range = document.createRange();
-                    range.selectNodeContents(el);
-                    return range.getClientRects().length === 1;
-                }""")
-            assert cells.locator(".aaa-statcast-value").all_text_contents() == ["94.1 mph", "2,670 rpm", "6.2 ft"]
+            region = page.get_by_role("region", name="Pitch shape by pitch")
+            assert region.evaluate("el => el.scrollWidth > el.clientWidth && getComputedStyle(el).overflowX === 'auto'")
+            table = region.get_by_role("table", name="Pitch shape")
+            assert table.get_by_role("columnheader").all_inner_texts() == [
+                "Pitch", "Use", "Velo\nmph", "IVB\nin", "HB\nin", "Spin\nrpm", "Ext\nft"]
+            assert table.locator("abbr").evaluate_all("els => els.map(el => el.title)") == [
+                "Induced vertical break", "Horizontal break", "Extension"]
+            rows = table.locator("tbody tr")
+            assert rows.count() == 2
+            assert rows.first.locator("th,td").all_text_contents() == ["4-Seam", "33.0%", "94.1", "+16.0", "−2.2", "2,670", "6.2"]
+            assert rows.last.locator("th,td").all_text_contents() == ["Knuckle-Curve", "—", "—", "—", "+0.0", "—", "—"]
+            assert table.locator("td").evaluate_all("""cells => cells.every(cell => {
+                const range = document.createRange();
+                range.selectNodeContents(cell);
+                return range.getClientRects().length === 1 && getComputedStyle(cell).textAlign === 'right'
+                    && getComputedStyle(cell).fontVariantNumeric.includes('tabular-nums');
+            })""")
+            assert page.get_by_title("Called strikes plus whiffs").inner_text() == "CSW"
+            assert page.locator(".aaa-statcast-card .profile-note").inner_text() == "AAA Statcast, 2025 · Updated Jul 5, 2026"
         finally:
             browser.close()

@@ -284,10 +284,12 @@ def _png_cache_key():
             tuple(sorted(filters.items())), (request.args.get("position") or "all").lower(),
             request.args.get("search") or "",
         )
+    args = _dynasty_board_args(request.args) if request.endpoint == "dynasty_share_card_png" else request.args
     params = [
         (k, "custom" if k == "format" and v not in DYNASTY_VALUE_PRESETS and v not in ("", "roto_5x5") else v)
-        for k, v in request.args.items(multi=True)
-        if (k in _PNG_CACHE_PARAMS or k in _PNG_CACHE_PREFIXED_KEYS)
+        for k, v in args.items(multi=True)
+        if (k in _PNG_CACHE_PARAMS or k in _PNG_CACHE_PREFIXED_KEYS
+            or (k == "universe" and request.endpoint == "dynasty_share_card_png"))
         and k != "league"
     ]
     if request.args.get("league") == "1":
@@ -579,14 +581,31 @@ _BOARD_LINK_FIELDS = _REDRAFT_LINK_FIELDS | {"roster", "pslots", "rank_by", "pre
                                             "callups", "fit_cats"}
 
 
-def _board_link_params(args):
+def _dynasty_board_args(args):
+    """Normalize the former five-way pool before filtering or building a board URL."""
+    if "pool" not in args and "universe" not in args:
+        return args
+    args = args.copy()
+    pool = args.get("pool", "")
+    universe = args.get("universe", "")
+    if pool in ("prospect", "mlb"):
+        pool, universe = "", pool
+    args["pool"] = pool if pool in ("hitter", "pitcher") else ""
+    args["universe"] = universe if universe in ("prospect", "mlb") else ""
+    return args
+
+
+def _board_link_params(args, mode=None):
+    if mode == "dd_dynasty":
+        args = _dynasty_board_args(args)
     values = args.to_dict(flat=False) if hasattr(args, "getlist") else args
     return {key: value for key, value in values.items()
-            if key in _BOARD_LINK_FIELDS or key in _PNG_CACHE_PREFIXED_KEYS}
+            if key in _BOARD_LINK_FIELDS or key in _PNG_CACHE_PREFIXED_KEYS
+            or (key == "universe" and mode == "dd_dynasty")}
 
 
 def _board_url(mode, args):
-    params = _board_link_params(args)
+    params = _board_link_params(args, mode)
     if mode in ("points", "roto"):
         params["mode"] = mode
     query = urlencode(params, doseq=True)
@@ -596,7 +615,7 @@ def _board_url(mode, args):
 def _home_board_mode(args):
     if "mode" in args:
         return args["mode"]
-    if any(key in args for key in ("preset", "pslots", "roster")):
+    if any(key in args for key in ("preset", "pslots", "roster", "universe")) or args.get("pool") in ("prospect", "mlb"):
         return "dd_dynasty"
     # Old redraft bookmarks often omitted the default categories mode.
     if any(k in _REDRAFT_LINK_FIELDS or k in _PNG_CACHE_PREFIXED_KEYS for k in args):
@@ -1429,6 +1448,12 @@ DYNASTY_CATEGORY_PRESETS = {
     },
     **CATEGORY_PRESETS,
 }
+# Setup buttons submit category lists, so their captions can use display names.
+_CATEGORY_BUTTON_LABELS = {"5x5": "Standard 5×5", "6x6": "6×6 (OBP/QS)"}
+_DYNASTY_CATEGORY_BUTTONS = {
+    _CATEGORY_BUTTON_LABELS.get(name, name.replace("x", "×")): preset
+    for name, preset in DYNASTY_CATEGORY_PRESETS.items()
+}
 _FIT_STAT_SPACE_FLIP = frozenset({"SO", "ERA", "WHIP", "L", "BB_9"})
 BOARD_HITTER_CATS = ("R", "HR", "RBI", "SB", "AVG", "OPS", "SO")
 BOARD_PITCHER_CATS = ("K", "QS", "SV", "HLD", "ERA", "WHIP", "K_BB")
@@ -1872,12 +1897,12 @@ def _dynasty_category_summary(cats, pcats):
             and pcats == canonicalize_cats(preset["pcats"])
         ):
             if name == "6x6":
-                return "6x6 (OBP, QS)"
-            return name
+                return "6×6 (OBP, QS)"
+            return name.replace("x", "×")
     extras = [cat for cat in cats if cat not in DYNASTY_DEFAULT_CATS]
     extras += [cat for cat in pcats if cat not in DYNASTY_DEFAULT_PCATS]
     detail = ", ".join(extras or list(cats) + list(pcats))
-    return f"Custom {len(cats)}x{len(pcats)} ({detail})"
+    return f"Custom {len(cats)}×{len(pcats)} ({detail})"
 
 
 @lru_cache(maxsize=16)
@@ -5108,8 +5133,17 @@ def _dynasty_player_card_png(row, context):
     return output.getvalue()
 
 
+def _dynasty_filtered_rows(args, universe):
+    return dd_store.filter(player_type=universe or None, pool=args.get("pool") or None,
+                           position=args.get("position") or None, search=args.get("search") or None)
+
+
 def _build_dynasty_context(args, *, full_export=False):
     """Build template context for DD Dynasty mode."""
+    mode = args.get("mode", "dd_dynasty")
+    if mode == "dd_dynasty":
+        args = _dynasty_board_args(args)
+    universe = args.get("universe", "") if mode == "dd_dynasty" else ""
     pool = args.get("pool", "")
     position = args.get("position", "")
     search = args.get("search", "")
@@ -5120,7 +5154,7 @@ def _build_dynasty_context(args, *, full_export=False):
         rank_by = "dynasty"
     preset_value_enabled = os.environ.get("VALUCAST_DYNASTY_PRESET_VALUE", "1") == "1"
     active_preset = _active_value_preset(args)
-    rows = dd_store.filter(pool=pool or None, position=position or None, search=search or None)
+    rows = _dynasty_filtered_rows(args, universe)
     preset_rank_by_id = _preset_rank_by_id(active_preset)
     now_dollars = (
         _custom_dynasty_values(tuple(cats), tuple(pcats), settings.teams, settings.budget)
@@ -5143,6 +5177,11 @@ def _build_dynasty_context(args, *, full_export=False):
     total_rows = len(rows)
     row_limit = None if full_export or args.get("limit") == "all" else 200
     rows = rows[:row_limit]
+    untuned_value_ids = {
+        row.id for row in rows
+        if hasattr(row, "value_is_league_tuned") and not row.value_is_league_tuned(active_preset)
+        and row.value_for(active_preset) is not None
+    } if active_preset and active_preset != "5x5" else set()
     dynasty_dollars, tiers = _dynasty_metadata(settings, preset=active_preset)
     scoring_label = "Standard 5×5" if active_preset in (None, "5x5") else _TRADE_PRESET_LABELS[active_preset].replace("x", "×")
     summary = f"{settings.summary()} · {scoring_label}"
@@ -5150,9 +5189,12 @@ def _build_dynasty_context(args, *, full_export=False):
         summary += f" · {_dynasty_category_summary(cats, pcats)} season categories"
     return {
         "mode": "dd_dynasty",
-        "player_link_query": urlencode({"mode": "dd_dynasty", **_board_link_params(args)}, doseq=True),
+        "player_link_query": urlencode({"mode": "dd_dynasty", **_board_link_params(args),
+                                        "pool": pool, "universe": universe}, doseq=True),
+        "universe": universe,
         "dynasty_value_preset_labels": _TRADE_PRESET_LABELS,
         "dynasty_scoring_label": scoring_label,
+        "untuned_value_ids": untuned_value_ids,
         "pool": pool,
         "position": position,
         "search": search,
@@ -5162,7 +5204,7 @@ def _build_dynasty_context(args, *, full_export=False):
         "row_limit": row_limit,
         "dyn_z_map": {} if args.get("mode") == "prospects" else _dynasty_z_map(),
         "dyn_stats_map": {} if args.get("mode") == "prospects" else _dynasty_stats_map(),
-        "board_vc_season": _dynasty_vc_season() if args.get("mode") != "prospects" else None,
+        "board_vc_season": _dynasty_vc_season() if mode != "prospects" and universe != "prospect" else None,
         # Stat columns follow the active category selection (7/2: they were
         # pinned to the classic 10, so preset swaps never changed the board).
         "dyn_stat_cats": tuple(cats) + tuple(pcats),
@@ -5175,7 +5217,7 @@ def _build_dynasty_context(args, *, full_export=False):
         "pcats": pcats,
         "hitting_categories": HITTING_CATEGORIES,
         "pitching_categories": PITCHING_CATEGORIES,
-        "category_presets": DYNASTY_CATEGORY_PRESETS,
+        "category_presets": _DYNASTY_CATEGORY_BUTTONS,
         "active_preset": active_preset,
         "preset_rank_by_id": preset_rank_by_id,
         "preset_value_enabled": preset_value_enabled,
@@ -5375,7 +5417,7 @@ def _config_summary(
         return f"Points League \u00b7 {league}"
     for name, preset in CATEGORY_PRESETS.items():
         if set(cats) == set(preset["cats"]) and set(pcats) == set(preset["pcats"]):
-            label = "Standard 5x5" if name == "5x5" else "6x6 (OBP/QS)" if name == "6x6" else name
+            label = _CATEGORY_BUTTON_LABELS.get(name, name)
             suffix = " \u00b7 SP/RP split" if split_rp else ""
             return f"{label} \u00b7 {league}{suffix}"
     cat_count = len(cats) + len(pcats)
@@ -5558,6 +5600,7 @@ def _build_context(args, *, full_export=False):
                 results = [r for r in extra if query in fold_search(r.player.name)]
 
     # Keep the display cap while exporting every matching player's allocation.
+    total_rows = len(results)
     if not full_export:
         results = results[:200]
 
@@ -5617,6 +5660,7 @@ def _build_context(args, *, full_export=False):
         "split_rp": split_rp,
         "weights": weights,
         "results": results,
+        "total_rows": total_rows,
         "canonical_results": all_results,
         "listed_position_ranks": bundle["listed_position_ranks"],
         "player_link_query": urlencode({"mode": mode, **_board_link_params(args)}, doseq=True),
@@ -5645,7 +5689,7 @@ def _build_context(args, *, full_export=False):
     }
 
 
-_WATCH_DISPLAY_FILTERS = frozenset({"pool", "position", "search", "callups", "display"})
+_WATCH_DISPLAY_FILTERS = frozenset({"pool", "universe", "position", "search", "callups", "display"})
 
 
 def _watch_role_for_pool(pool) -> str:
@@ -5953,7 +5997,10 @@ def league_import():
     a future paid gate wraps exactly this route. Always returns the panel
     fragment (200): failures become an inline notice, knobs untouched."""
     if _browser_direct_partial_request():
-        args = request.args.to_dict(flat=False)
+        args = request.args
+        if args.get("mode", "dd_dynasty") == "dd_dynasty":
+            args = _dynasty_board_args(args)
+        args = args.to_dict(flat=False)
         args.setdefault("mode", ["dd_dynasty"])
         return _redirect_home(args)
     current = parse_league_settings(request.args)
@@ -5963,7 +6010,7 @@ def league_import():
         "pcats": pcats,
         "hitting_categories": HITTING_CATEGORIES,
         "pitching_categories": PITCHING_CATEGORIES,
-        "category_presets": DYNASTY_CATEGORY_PRESETS,
+        "category_presets": _DYNASTY_CATEGORY_BUTTONS,
     }
     # Rightmost XFF hop is the one Render's proxy appended; the leftmost is
     # client-supplied and made the rate limit trivially spoofable.
@@ -9564,6 +9611,9 @@ def _build_dynasty_player_detail_context(player_id, args, *, prospect_score_mode
     share_params = {key: args.getlist(key) for key in ("cats", "pcats", "fit_cats") if args.getlist(key)}
     if active_preset:
         share_params["preset"] = active_preset
+    if not prospect_score_mode and (args.get("pool") or args.get("universe")):
+        filters = _dynasty_board_args(args)
+        share_params.update(pool=filters["pool"], universe=filters["universe"])
     if prospect_score_mode:
         for key in ("format", "preset", "rank_by", "rules"):
             if args.get(key):
@@ -9772,7 +9822,7 @@ def player_detail(player_id):
 
 def _render_player_detail(card_template, mode, name, context):
     context.update(mode=mode, board_return_url=_board_url(mode, request.args),
-                   card_link_query=urlencode({"mode": mode, **_board_link_params(request.args)}, doseq=True))
+                   card_link_query=urlencode({"mode": mode, **_board_link_params(request.args, mode)}, doseq=True))
     if request.headers.get("HX-Request") == "true":
         return render_template(card_template, inline_card=True, **context)
     context.update(card_template=card_template, mode=mode, horizon=_horizon_of(mode), player_name=name,
@@ -10605,7 +10655,7 @@ def dynasty_player_card_preview(player_id):
     row = context["row"]
     slug = _share_player_slug(row.name, "dynasty-player")
     filename = f"valucast-{slug}.png"
-    query = request.query_string.decode("utf-8")
+    query = urlencode(_dynasty_board_args(request.args).to_dict(flat=False), doseq=True)
     suffix = f"?{query}" if query else ""
     png_url = f"/dynasty/player-card/{escape(player_id)}.png{suffix}"
     page_url = f"/dynasty/player-card/{player_id}{suffix}"
@@ -10668,20 +10718,11 @@ def prospects_graphic():
 DYNASTY_SHARE_FOOTER = "ValuCast Dynasty Rank - value, age, position, role"
 
 
-def _dynasty_share_rows(pool=None, position=None, search=None):
-    rows = dd_store.filter(pool or None, position or None, search or None)
+def _dynasty_share_rows(args):
+    rows = _dynasty_filtered_rows(args, args.get("universe"))
     return sorted(
         rows, key=lambda r: (r.dynasty_rank if r.dynasty_rank is not None else 999999)
     )
-
-
-def _dynasty_share_scope(pool, position):
-    parts = []
-    if pool and pool.lower() not in ("all", ""):
-        parts.append(pool)
-    if position:
-        parts.append(position)
-    return " ".join(parts)
 
 
 @app.route("/dynasty/share-card")
@@ -10689,18 +10730,12 @@ def dynasty_share_card():
     if not dd_store.is_available:
         abort(503, description="The Dynasty share graphic is temporarily unavailable. Try again shortly.")
     limit = _prospect_share_limit(request.args)
-    pool = request.args.get("pool") or None
-    position = request.args.get("position") or None
-    search = request.args.get("search") or None
-    params = {"limit": limit}
-    if pool:
-        params["pool"] = pool
-    if position:
-        params["position"] = position
-    if search:
-        params["search"] = search
+    args = _dynasty_board_args(request.args)
+    search = args.get("search")
+    filters = {key: args[key] for key in ("pool", "universe", "position", "search") if key in args}
+    params = {"limit": limit, **filters}
     png_url = "/dynasty/share-card.png?" + urlencode(params)
-    scope = _dynasty_share_scope(pool, position)
+    scope = " ".join(args[key] for key in ("universe", "pool", "position") if args.get(key))
     title = f"Top {limit} {scope + ' ' if scope else ''}Dynasty"
     if search:
         title = f"{title} | {search}"
@@ -10718,10 +10753,10 @@ def dynasty_share_card():
         public_page_url=_public_url("/dynasty/share-card?" + urlencode(params)),
         description="ValuCast's current dynasty board, from the live Dynasty tab.",
         image_alt=preview_title,
-        back_url="/?mode=dd_dynasty",
+        back_url=_board_url("dd_dynasty", filters),
         back_label="Back to dynasty",
         preliminary=(_prospect_publication_status() == "preliminary" and any(
-            row.is_prospect for row in _dynasty_share_rows(pool, position, search)[:limit]
+            row.is_prospect for row in _dynasty_share_rows(args)[:limit]
         )),
     )
     response = make_response(html)
@@ -10734,10 +10769,10 @@ def dynasty_share_card_png():
     if not dd_store.is_available:
         return "", 503
     limit = _prospect_share_limit(request.args)
-    pool = request.args.get("pool") or None
-    position = request.args.get("position") or None
-    search = request.args.get("search") or None
-    rows = _dynasty_share_rows(pool, position, search)[:limit]
+    args = _dynasty_board_args(request.args)
+    position = args.get("position") or None
+    search = args.get("search") or None
+    rows = _dynasty_share_rows(args)[:limit]
     png = _prospect_graphic_png(
         rows,
         limit=limit,
@@ -10761,10 +10796,10 @@ def dynasty_share_card_svg():
     if not dd_store.is_available:
         return "<svg xmlns='http://www.w3.org/2000/svg'></svg>", 503
     limit = _prospect_share_limit(request.args)
-    pool = request.args.get("pool") or None
-    position = request.args.get("position") or None
-    search = request.args.get("search") or None
-    rows = _dynasty_share_rows(pool, position, search)[:limit]
+    args = _dynasty_board_args(request.args)
+    position = args.get("position") or None
+    search = args.get("search") or None
+    rows = _dynasty_share_rows(args)[:limit]
     svg = _prospect_graphic_svg(
         rows, limit=limit, position=position, search=search, noun="Dynasty",
         footer_note=DYNASTY_SHARE_FOOTER,

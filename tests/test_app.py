@@ -824,7 +824,7 @@ class TestDynastyMode(unittest.TestCase):
         html = response.get_data(as_text=True)
         if app_module.SCOUT_MANIFEST is not None:
             card = BeautifulSoup(html, "html.parser")
-            self.assertTrue(card.select_one('.rank-tools a[href*="rank_by=fantasy"]'))
+            self.assertTrue(card.select_one('#league-setup input[type="radio"][name="rank_by"][value="fantasy"]:not([disabled])'))
             ranks = [int(row["data-scout-rank"]) for row in card.select(".rank-names > li[data-mlbam-id]")]
             self.assertTrue(ranks)
             self.assertEqual(ranks, list(range(1, len(ranks) + 1)))
@@ -2170,16 +2170,14 @@ def preliminary_surface(monkeypatch):
         ),
     ]
 
-    def filter_rows(pool=None, position=None, search=None):
-        return [row for row in rows
-                if (not pool or row.player_type == pool)
-                and (not position or position in row.positions)
-                and (not search or search.lower() in row.name.lower())]
+    class PublicationStore(SimpleNamespace):
+        filter = app_module.PublicSnapshotStore.filter
 
-    fake = SimpleNamespace(
+    fake = PublicationStore(
+        _rows=rows,
         is_available=True, generated_at="2026-11-03", schema_version="1.0",
         surface_readiness={}, surface_blockers={},
-        get_all=lambda: rows, filter=filter_rows,
+        get_all=lambda: rows,
         get_by_id=lambda player_id: next((r for r in rows if r.id == player_id), None),
     )
     monkeypatch.setattr(app_module, "dd_store", fake)
@@ -2199,6 +2197,90 @@ def preliminary_surface(monkeypatch):
     monkeypatch.setattr(app_module, "_VALUE_MAP_CACHE", (None, None))
     monkeypatch.setitem(app.config, "TESTING", True)
     return fake, rows
+
+
+@pytest.mark.parametrize("query,role,universe,expected", [
+    ("universe=prospect&pool=hitter", "hitter", "prospect", ["publication-prospect"]),
+    ("pool=prospect", "", "prospect", ["publication-prospect", "publication-pitcher"]),
+    ("pool=hitter", "hitter", "", ["publication-mlb", "publication-prospect"]),
+    ("universe=mlb&pool=pitcher", "pitcher", "mlb", []),
+])
+def test_dynasty_filter_controls_rows_and_links(preliminary_surface, monkeypatch, query, role, universe, expected):
+    from dataclasses import replace
+    from urllib.parse import parse_qs, urlsplit
+
+    _, rows = preliminary_surface
+    rows.append(replace(rows[1], id="publication-pitcher", name="Publication Pitcher", rank=3,
+                        mlbam_id="990003", role="pitcher", positions=("SP",)))
+    client = app.test_client()
+    response = client.get("/dynasty?" + query)
+    assert response.status_code == 200
+    page = BeautifulSoup(response.data, "html.parser")
+    for key, selected in (("pool", role), ("universe", universe)):
+        assert [el["value"] for el in page.select(f'#league-setup input[name="{key}"][checked]')] == [selected]
+    assert [row["data-player-id"] for row in page.select("tr.player-row")] == expected
+    assert f"{len(expected)} player{'s' if len(expected) != 1 else ''}" in page.select_one(".results-meta").stripped_strings
+
+    def assert_filters(url):
+        params = parse_qs(urlsplit(url).query, keep_blank_values=True)
+        assert params["pool"] == [role] and params["universe"] == [universe]
+
+    fragment = client.get("/rankings?mode=dd_dynasty&" + query, headers={"HX-Request": "true"})
+    assert fragment.status_code == 200
+    assert_filters(fragment.headers["HX-Replace-Url"])
+    assert [row["data-player-id"] for row in BeautifulSoup(fragment.data, "html.parser").select("tr.player-row")] == expected
+    for link in page.select(".player-name-link"):
+        assert_filters(link["href"])
+
+    export = page.select_one("#export-btn")["href"]
+    assert_filters(export)
+    csv_response = client.get(export)
+    assert csv_response.status_code == 200
+    names = [row["Player"] for row in csv.DictReader(io.StringIO(csv_response.get_data(as_text=True)))]
+    assert names == [row.name for row in rows if row.id in expected]
+
+    links = page.select('a[href^="/dynasty/share-card?"]')
+    assert len(links) == 3
+    for link in links:
+        assert_filters(link["href"])
+    preview = client.get(links[0]["href"])
+    assert preview.status_code == 200
+    image = BeautifulSoup(preview.data, "html.parser").select_one('img[src*="/dynasty/share-card.png"]')["src"]
+    assert_filters(image)
+
+    def render_png(filtered, **options):
+        assert [row.id for row in filtered] == expected
+        return b"filtered graphic"
+
+    monkeypatch.setattr(app_module, "_prospect_graphic_png", render_png)
+    assert client.get(image).data == b"filtered graphic"
+
+
+def test_dynasty_cap_counts_only_matching_prospect_hitters(preliminary_surface):
+    from dataclasses import replace
+
+    _, rows = preliminary_surface
+    hitter = rows[1]
+    rows.extend(replace(hitter, id=f"cap-{rank}", rank=rank) for rank in range(3, 203))
+    rows.append(replace(hitter, id="excluded-arm", rank=203, positions=("SP",), role="pitcher"))
+    response = app.test_client().get("/rankings?mode=dd_dynasty&universe=prospect&pool=hitter")
+    assert response.status_code == 200
+    page = BeautifulSoup(response.data, "html.parser")
+    assert "Top 200 of 201 players" in page.select_one(".results-meta").stripped_strings
+    displayed = page.select("tr.player-row")
+    assert len(displayed) == 200
+    assert [row.select_one(".col-rank").get_text(strip=True) for row in displayed] == [
+        str(rank) for rank in range(2, 202)
+    ]
+
+
+def test_dynasty_png_cache_varies_by_universe(preliminary_surface):
+    def key(query):
+        with app.test_request_context("/dynasty/share-card.png?" + query):
+            return app_module._png_cache_key()
+
+    assert key("pool=hitter&universe=mlb") != key("pool=hitter&universe=prospect")
+    assert key("pool=prospect") == key("pool=&universe=prospect")
 
 
 def _set_publication_gate(fake, gate):

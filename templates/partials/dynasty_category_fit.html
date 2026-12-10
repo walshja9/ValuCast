@@ -8,9 +8,9 @@
     </div>
     <div class="fit-presets" aria-label="Category Fit presets">
         <button type="button" class="preset-btn" data-fit-preset="h2h" onclick="applyFitPreset('h2h')">H2H Categories</button>
-        <button type="button" class="preset-btn" data-fit-preset="roto" onclick="applyFitPreset('roto')">5x5 Roto</button>
+        <button type="button" class="preset-btn" data-fit-preset="roto" onclick="applyFitPreset('roto')">5×5 Roto</button>
         <button type="button" class="preset-btn" data-fit-preset="obp" onclick="applyFitPreset('obp')">OBP League</button>
-        <button type="button" class="preset-btn" data-fit-preset="sixBySix" onclick="applyFitPreset('sixBySix')">6x6 OBP/QS</button>
+        <button type="button" class="preset-btn" data-fit-preset="sixBySix" onclick="applyFitPreset('sixBySix')">6×6 OBP/QS</button>
         <button type="button" class="preset-btn" data-fit-preset="svh" onclick="applyFitPreset('svh')">Saves + Holds</button>
         <button type="button" class="preset-btn" data-fit-preset="points" onclick="applyFitPreset('points')">Points</button>
     </div>
@@ -46,17 +46,17 @@
     </div>
 </section>{% endif %}
 {% if preset_value_enabled|default(false) %}
-{% set league_custom_preset_active = active_preset and active_preset != '5x5' %}
+{% if not replace_value_note %}
 <details class="dynasty-formats" id="preset-value-panel">
     <summary id="preset-value-heading">Browse formats</summary>
     <input type="hidden" name="preset" id="dynasty-preset-input" value="{{ active_preset or '5x5' }}">
     {% set preset_labels = {
-        '5x5': '5x5',
+        '5x5': '5×5',
         'obp': 'OBP',
-        '6x6': '6x6',
+        '6x6': '6×6',
         'sv_hld': 'SV+HLD',
-        '7x7': '7x7',
-        '7x7_ops': '7x7 OPS',
+        '7x7': '7×7',
+        '7x7_ops': '7×7 OPS',
         'points': 'Points',
     } %}
     <div class="fit-presets" aria-label="League scoring presets">
@@ -74,7 +74,6 @@
         {% endfor %}
     </div>
 </details>
-{% if league_custom_preset_active %}
-<p class="profile-note">+ Prospect values use the ValuCast baseline -- not yet tuned to your league's W/SV categories.</p>
 {% endif %}
+<p id="prospect-value-note" class="profile-note"{% if replace_value_note %} hx-swap-oob="outerHTML"{% endif %}{% if not untuned_value_ids %} hidden{% endif %}>{% if untuned_value_ids %}Values marked + are ValuCast's standard prospect values. They are not adjusted for your scoring format yet.{% endif %}</p>
 {% endif %}

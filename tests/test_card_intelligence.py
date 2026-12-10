@@ -1124,7 +1124,7 @@ class TestCardIntelligenceUI(unittest.TestCase):
 
     def test_small_sample_card_has_tag_without_percentiles(self):
         response = self.client.get("/player/dd_prospect_small?mode=prospects", headers={"HX-Request": "true"})
-        self.assertIn(b"small sample", response.data)
+        self.assertIn("small sample · ".encode("utf-8"), response.data)
         self.assertIn(b"MiLB Stats", response.data)
         self.assertNotIn(b'class="pct-rail"', response.data)
 

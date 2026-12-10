@@ -8,7 +8,7 @@ function beginCompare(trigger) {
     }
     document.getElementById('compare-bar').style.display = 'flex';
     document.getElementById('compare-count').textContent = selected.size ? 'Choose a second player with +' : 'Choose two players with +';
-    document.getElementById('search-input').focus();
+    if (matchMedia('(pointer:fine)').matches) document.getElementById('search-input').focus();
 }
 
 function syncCompareControls(root = document) {

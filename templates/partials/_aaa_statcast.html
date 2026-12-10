@@ -3,42 +3,42 @@
 {% set has_aaa_contact_quality = aaa_contact_quality is defined and aaa_contact_quality and aaa_contact_quality.rows %}
 {% if has_aaa_pitch_shape or has_aaa_contact_quality %}
 <div class="detail-section aaa-statcast-card">
-    {# Visible freshness: surface the artifact's as_of so a stale AAA-Statcast
-       layer is obvious on the card (F4, audit 2026-07-30), matching the
-       "through <date>" style of the actual-stats header. #}
-    {% set aaa_statcast_as_of = aaa_pitch_shape.as_of if has_aaa_pitch_shape else aaa_contact_quality.as_of %}
+    {% set sample = aaa_pitch_shape if has_aaa_pitch_shape else aaa_contact_quality %}
     <div class="prospect-profile-top">
         <div>
             <span class="profile-card-kicker">AAA Statcast</span>
             <h4>{% if has_aaa_pitch_shape and has_aaa_contact_quality %}Pitch Shape & Contact Quality{% elif has_aaa_pitch_shape %}Pitch Shape{% else %}Contact Quality{% endif %}</h4>
-            <p class="profile-note">measured AAA Statcast (Savant) &middot; AAA only{% if aaa_statcast_as_of %} &middot; through {{ editorial_date(aaa_statcast_as_of) }}{% endif %} &middot; display context &mdash; not a model input</p>
-            <p class="profile-percentile-legend">Statcast-tracked AAA. <a href="/methodology#aaa-statcast">How this is measured</a>.</p>
+            <p class="profile-note">AAA Statcast{% if sample.season %}, {{ sample.season }}{% endif %}{% if sample.as_of %} · Updated <time datetime="{{ sample.as_of }}">{{ editorial_date(sample.as_of) }}</time>{% endif %}</p>
+            <a class="profile-percentile-legend measurement-link" href="/methodology#aaa-statcast">How this is measured</a>
         </div>
     </div>
     {% if has_aaa_pitch_shape %}
     <div class="stat-group">
         {% if has_aaa_contact_quality %}<h5>Pitch Shape</h5>{% endif %}
         {% if aaa_pitch_shape.pitch_types %}
-        <div class="aaa-statcast-pitch-types">
-            {% for pt in aaa_pitch_shape.pitch_types %}
-            <div class="aaa-statcast-pitch">
-                <div class="aaa-statcast-pitch-head">
-                    <span class="aaa-statcast-pitch-label">{{ pt.label }}</span>
-                    {% if pt.usage %}<span class="aaa-statcast-usage">{{ pt.usage }}</span>{% endif %}
-                </div>
-                <div class="aaa-statcast-pitch-metrics">
-                    {% for m in pt.rows %}
-                    <span class="aaa-statcast-metric"><b>{{ m.label }}</b> <span class="aaa-statcast-value">{{ m.value }}</span></span>
+        {% set columns = [('Velo', 'mph', ''), ('IVB', 'in', 'Induced vertical break'), ('HB', 'in', 'Horizontal break'), ('Spin', 'rpm', ''), ('Ext', 'ft', 'Extension')] %}
+        <div class="projection-scroll" role="region" aria-label="Pitch shape by pitch" tabindex="0">
+            <table class="projection-comparison aaa-pitch-table" aria-label="Pitch shape">
+                <thead><tr><th scope="col">Pitch</th><th scope="col">Use</th>
+                    {% for label, unit, meaning in columns %}
+                    <th scope="col">{% if meaning %}<abbr title="{{ meaning }}">{{ label }}</abbr>{% else %}{{ label }}{% endif %}<br>{{ unit }}</th>
                     {% endfor %}
-                </div>
-            </div>
-            {% endfor %}
+                </tr></thead>
+                <tbody>{% for pt in aaa_pitch_shape.pitch_types %}
+                <tr><th scope="row">{{ pt.label }}</th><td>{{ pt.usage or '—' }}</td>
+                    {% for label, unit, meaning in columns %}
+                    {% set value = pt.rows|selectattr('label', 'equalto', label)|map(attribute='value')|first|default('—') %}
+                    <td>{{ value.removesuffix(' ' ~ unit)|replace('-', '−') }}</td>
+                    {% endfor %}
+                </tr>
+                {% endfor %}</tbody>
+            </table>
         </div>
         {% endif %}
         {% if aaa_pitch_shape.outcomes %}
         <div class="aaa-statcast-outcomes">
             {% for o in aaa_pitch_shape.outcomes %}
-            <span class="aaa-statcast-outcome"><b>{{ o.label }}</b> <span class="aaa-statcast-value">{{ o.value }}</span>{% if o.opportunities %} <small>({{ o.opportunities }})</small>{% endif %}</span>
+            <span class="aaa-statcast-outcome"><b>{% if o.label == 'CSW%' %}<abbr title="Called strikes plus whiffs">CSW</abbr>%{% else %}{{ o.label }}{% endif %}</b> <span class="aaa-statcast-value">{{ o.value }}</span>{% if o.opportunities %} <small>({{ o.opportunities }})</small>{% endif %}</span>
             {% endfor %}
         </div>
         {% endif %}

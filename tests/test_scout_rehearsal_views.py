@@ -65,6 +65,8 @@ def test_card_shows_one_active_price_per_role_and_unpriced_stays_blank():
     history = dict(public_start_date="2027-01-05", view_w=240, view_h=60, aria_label="Recorded Scout ranks",
                    segments=[], observations=[dict(date="2027-01-05", rank=44)])
     app.config["SCOUT_RANK_HISTORY"] = lambda pid: history
+    prices = [("2027-01-05", 222.22)]
+    app.config["DYNASTY_PRICE_HISTORIES"] = {("a", "5x5"): prices}
     client = app.test_client()
     def doc():
         response = client.get("/players/101")
@@ -100,11 +102,20 @@ def test_card_shows_one_active_price_per_role_and_unpriced_stays_blank():
     assert "VC Scout rank #44" in page.get_text()
     assert "Fantasy pricing rank #1,502" in page.get_text()
     assert "#2,205" in page.get_text() and "#4,076" in page.get_text()
-    assert "It stays at its January 5, 2027 value until he gets a VC Scout grade as a pitcher." in page.get_text()
+    assert "It stays at its Jan 5, 2027 value until he gets a VC Scout grade as a pitcher." in page.get_text()
     panel = page.select_one('section[aria-labelledby="history-title"]')
     assert panel["data-history-start"] == "2027-01-05"
     assert [(p["data-history-observation"], p["data-history-rank"]) for p in panel.select("[data-history-observation]")] == [("2027-01-05","44")]
-    assert "January 5, 2027" in panel.get_text() and "#44" in panel.get_text()
+    started = "Tracking started Jan 5, 2027. A chart appears after the next daily update."
+    assert panel.select_one("[data-history-observation]").get_text() == started
+    assert "#44" in panel.get_text()
+    value_history = page.select_one('[data-value-observations="1"]')
+    assert value_history.p.get_text() == started and not value_history.select("svg, details")
+    prices.append(("2027-01-06", 222.23))
+    updated = doc().select_one('[data-value-observations="2"]')
+    assert updated.select_one("svg polyline")
+    assert updated.select_one("[data-value-change]")["aria-label"] == "Value change since Jan 5, 2027"
+    assert [day.text for day in updated.select("time")] == ["Jan 5, 2027", "Jan 6, 2027"]
     assert not panel.select("svg, details")
     row.update(forecast_source="pick, age and school type", forecast_role="pitcher", counted_stints="")
     board["forecast_window"] = [2028, 2033]
@@ -146,7 +157,7 @@ def test_card_shows_one_active_price_per_role_and_unpriced_stays_blank():
     assert "No VC Scout rank recorded since launch." in panel.get_text() and "#" not in panel.get_text()
     assert not panel.select("svg,[data-history-observation]")
     first["prices"]["5x5"]["repriced"] = carried
-    assert "It stays at its January 5, 2027 value until he gets a VC Scout grade for this role." in doc().get_text()
+    assert "It stays at its Jan 5, 2027 value until he gets a VC Scout grade for this role." in doc().get_text()
 
     row["name"] = "=invented"
     result, = csv.DictReader(io.StringIO(client.get("/export.csv").get_data(as_text=True)))
@@ -175,6 +186,7 @@ def test_unusual_stints_keep_record_visible_without_fabricating_totals():
     normal = stint_records("2026 AA TEX 400 PA; 2026 AAA Pacific Coast 20 PA")
     assert stint_lines(normal) == ["2026 · AA · 400 PA", "2026 · AAA · 20 PA"]
     assert record_summary(normal) == "2026 · AA to AAA · 420 PA"
+    assert record_summary(stint_records("2021 A CAL 10 PA") + normal) == "2021–2026 · A to AAA · 430 PA"
     for extra in ["unexpected stint", "2026 XYZ LEAGUE 10 PA", "2026 AAA PCL n/a PA"]:
         records = normal + stint_records(extra)
         assert len(stint_lines(records)) == 3

@@ -4,7 +4,7 @@
          data-target-level="{{ comps.target_level or '' }}" data-role="{{ comps.role or '' }}">
   <h2 id="comp-heading{{id_suffix}}">Statistically, he profiles like</h2>
   {% if comps.target_season and comps.target_season < board.grading_season %}
-    <p class="fine comp-target">Based on his {{ comps.target_season }} season {{ 'in' if comps.target_level == 'MLB' else 'at' }} {{ named_sample_levels([comps.target_level])|first }}.</p>
+    <p class="fine comp-target">Based on his {{ comps.target_season }} season {{ 'in' if comps.target_level == 'MLB' else 'at' }} {{ named_sample_levels([comps.target_level])|first }}. His {{ board.grading_season }} sample is under the 150 {{ 'batters faced' if comps.role == 'pitcher' else 'plate appearances' }} a comparison needs.</p>
   {% endif %}
   {% if comps.comps %}
     <ol class="comp-list">

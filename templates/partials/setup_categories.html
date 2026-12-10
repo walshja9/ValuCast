@@ -2,7 +2,7 @@
     {% for name, preset in category_presets.items() %}
     <a href="/?mode={{ mode }}&cats={{ preset.cats | join(',') }}&pcats={{ preset.pcats | join(',') }}"
        class="preset-btn {{ 'active' if cats == preset.cats and pcats == preset.pcats else '' }}">
-        {% if name == '5x5' %}Standard 5x5{% elif name == '6x6' %}6x6 (OBP/QS){% else %}{{ name }}{% endif %}
+        {% if name == '5x5' %}Standard 5×5{% elif name == '6x6' %}6×6 (OBP/QS){% else %}{{ name }}{% endif %}
     </a>
     {% endfor %}
     <div class="split-toggle">

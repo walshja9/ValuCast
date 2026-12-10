@@ -121,13 +121,16 @@ def test_card_comp_rows_and_empty_states(profile, expected):
     ("A", "at Single-A"), ("A+", "at High-A"), ("AA", "at Double-A"),
     ("AAA", "at Triple-A"), ("MLB", "in the majors"),
 ])
-def test_prior_comp_season_spells_out_its_level(level, phrase):
-    profile = {**target([person(1)]), "target_level": level}
+@pytest.mark.parametrize("role, unit", [("pitcher", "batters faced"), ("hitter", "plate appearances")])
+def test_prior_comp_season_spells_out_its_level(level, phrase, role, unit):
+    profile = {**target([person(1)], role=role), "target_level": level}
     app = create_app(SimpleNamespace())
     with app.test_request_context():
         html = render_template("scout_comps.html", comps=profile, board=BOARD)
     section = BeautifulSoup(html, "html.parser").select_one("#scout-comps")
-    assert section.select_one(".comp-target").text == f"Based on his 2025 season {phrase}."
+    assert section.select_one(".comp-target").text == (
+        f"Based on his 2025 season {phrase}. His 2026 sample is under the 150 {unit} a comparison needs."
+    )
     text = " ".join(section.get_text(" ", strip=True).split())
     assert ("main level was Triple-A or MLB" in text) == (level == "MLB")
     if level == "MLB":

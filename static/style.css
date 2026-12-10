@@ -735,7 +735,7 @@ thead th { color: var(--c-muted); font-size: 12px; font-weight: 600; letter-spac
     z-index: 100; box-shadow: 0 -2px 8px rgba(0,0,0,.5);
 }
 .compare-bar button {
-    padding: 0.4rem 1rem; border: none; border-radius: 6px;
+    min-height: 44px; padding: 0.4rem 1rem; border: none; border-radius: 4px;
     font-size: 0.85rem; cursor: pointer; font-weight: 500;
 }
 .compare-bar button:first-of-type { background: var(--c-signal); color: var(--c-signal-ink); }
@@ -1551,7 +1551,7 @@ thead th { color: var(--c-muted); font-size: 12px; font-weight: 600; letter-spac
 .pct-rail { position: relative; height: var(--bar-h-rail); margin-top: .3rem; background: var(--bar-rail); border-radius: var(--bar-radius); overflow: hidden; }
 .pct-rail-fill { position: absolute; inset: 0 auto 0 0; background: var(--c-slate); border-radius: var(--bar-radius); }
 .stat-caption { margin-top: .2rem; font-size: .7rem; line-height: 1.25; color: var(--c-muted); font-style: italic; }
-.small-sample { text-transform: none; letter-spacing: 0; font-weight: 600; font-size: .7rem; color: var(--c-amber); background: color-mix(in srgb, var(--c-amber) 14%, transparent); border-radius: 999px; padding: .12rem .45rem; }
+.small-sample { white-space: nowrap; text-transform: none; letter-spacing: 0; font-weight: 600; font-size: .7rem; color: var(--c-amber); background: color-mix(in srgb, var(--c-amber) 14%, transparent); border-radius: 999px; padding: .12rem .45rem; }
 .prospect-sample-context .stat-grid { margin-bottom: .45rem; }
 .prospect-sample-context .stat-grid,
 .translated-section .stat-grid { grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); }
@@ -2076,7 +2076,7 @@ main {
 
 /* Data badges are not pills (4px); full radius is reserved for switches/status
    dots (mover-chip stays a pill — it's an interactive filter). */
-.small-sample, .pct-chip,
+.small-sample, .pct-chip, .callup-chip,
 .no-ros-badge {
     border-radius: var(--radius-sm);
 }

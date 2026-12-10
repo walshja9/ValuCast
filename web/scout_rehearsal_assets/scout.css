@@ -68,7 +68,6 @@
             gap: 3px 5px;
         }
         & .scout-extra-filters .listing-filter { grid-column: span 2; }
-        & #toolbar-secondary select { padding-inline: 4px; }
         & .scout-list-tools { margin: 4px 0; gap: 0; }
         & .scout-list-tools .section-title {
             display: flex;
@@ -82,7 +81,6 @@
 }
 @media (max-width: 350px) {
     .scout-surface .scout-list-controls { padding-inline: 5px; gap: 4px; grid-template-columns: minmax(0, 1fr) 6.3rem auto; }
-    .scout-list-controls .search input, .scout-list-controls select[name="callups"] { padding-inline: 4px; }
     .scout-list-controls #board-filter { padding-inline: 7px; }
 }
 .scout-rank-guide summary { width: fit-content; cursor: pointer; }
@@ -136,8 +134,17 @@
   gap: .75rem;
 }
 .scout-list-controls .scout-extra-filters[hidden] { display: none; }
-.scout-list-controls #board-filter { min-height: 44px; }
-.scout-list-controls #board-filter:is(:hover, :active) { background: var(--accent-soft); }
+.scout-list-controls #board-filter { min-height: 44px; background: var(--surface); }
+@media (hover: hover) {
+  .scout-list-controls #board-filter:hover { background: var(--accent-soft); }
+}
+.scout-list-controls #board-filter:active { background: var(--accent-soft); }
+@media (width < 960px) {
+  .scout-list-controls #board-filter[aria-expanded="false"] { background: var(--surface); }
+}
+.scout-list-controls #board-filter[aria-expanded="true"] {
+  background: var(--accent); border-color: var(--accent); color: var(--accent-ink); box-shadow: none;
+}
 .scout-list-actions, .scout-order, .scout-facts, .scout-player-actions { display: flex; flex-wrap: wrap; gap: .35rem .75rem; }
 .scout-list-actions { align-items: center; }
 .scout-list-actions button, .scout-player-actions button, .scout-actions .watch-toggle {
