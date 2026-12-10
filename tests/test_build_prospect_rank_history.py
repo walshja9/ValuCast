@@ -2,6 +2,7 @@
 import json
 import sys
 import tempfile
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -220,6 +221,14 @@ def test_envelope_and_validation_house_style():
     assert v["ready_for_rank_history"] is True
     assert v["archive_date_count"] == 2
     assert v["player_count"] == 1
+
+
+def test_generated_at_is_the_callers_stamp_or_else_the_current_time():
+    archive = _make({"2026-06-15": [_row(1, 3)]})
+    stamp = "2026-12-09T12:20:19.436294+00:00"
+    assert b.build_history(archive, generated_at=stamp)["generated_at"] == stamp
+    default = datetime.fromisoformat(b.build_history(archive)["generated_at"])
+    assert abs(datetime.now(timezone.utc) - default) < timedelta(minutes=1)
 
 
 def test_series_is_date_ascending_regardless_of_dir_iteration():

@@ -92,8 +92,14 @@ def _iter_ranked_rows(payload: dict, date: str):
         yield key, row.get("name"), rank
 
 
-def build_history(archive_dir: Path = ARCHIVE_DIR) -> dict:
-    """Aggregate the dated archive into per-player rank series + summaries."""
+def build_history(
+    archive_dir: Path = ARCHIVE_DIR, *, generated_at: str | None = None
+) -> dict:
+    """Aggregate the dated archive into per-player rank series + summaries.
+
+    A release build passes its edition's own ``generated_at`` so the same inputs
+    always give the same bytes; the standalone daily artifact keeps the wall clock.
+    """
     dates = []
     periods = []
     # player_key -> {"name": str, "series": [[date, rank], ...]}  (dates ascending)
@@ -132,7 +138,7 @@ def build_history(archive_dir: Path = ARCHIVE_DIR) -> dict:
     return {
         "artifact": "valucast_prospect_rank_history",
         "schema_version": 2,
-        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "generated_at": datetime.now(timezone.utc).isoformat() if generated_at is None else generated_at,
         "source_policy": {
             "display_only": True,
             "feeds_model_score": False,

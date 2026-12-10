@@ -1,8 +1,59 @@
 from copy import deepcopy
+from datetime import datetime
+import inspect
+import json
 
 import pytest
 
+from scripts import build_prospect_rank_history as rank_history_builder
 from scripts import build_scout_release as release
+
+
+def test_rank_history_bytes_do_not_depend_on_when_the_build_runs(tmp_path, monkeypatch):
+    board = {
+        "scout_list_method": "clean_2026_season_end",
+        "players": [
+            {
+                "mlbam_id": 7,
+                "name": "Example Player",
+                "clean_rank": 1,
+                "grade": 60,
+                "forecast_role": "hitter",
+                "listed_role": None,
+            }
+        ],
+    }
+    stamp = "2026-12-09T12:20:19.436294+00:00"
+
+    def build(label, hour, **stamped):
+        class Clock(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return cls(2026, 12, 10, hour, tzinfo=tz)
+
+        monkeypatch.setattr(rank_history_builder, "datetime", Clock)
+        scratch = tmp_path / label
+        scratch.mkdir()
+        out = scratch / "rank-history.json"
+        release.write_json(
+            out, release.rank_history(board, {}, {}, "2026-12-10", scratch, **stamped)
+        )
+        return out.read_bytes()
+
+    sealed = build("sealed", 20, generated_at=stamp)
+    assert build("opening", 10, generated_at=stamp) == sealed
+    assert json.loads(sealed)["generated_at"] == stamp
+    # Control: without the edition stamp the build time leaks into the bytes.
+    assert build("clock-a", 20) != build("clock-b", 10)
+
+
+def test_release_build_stamps_rank_history_with_the_snapshot_time():
+    # Source check: stage() needs the private approved inputs to run end to end. The
+    # build itself refuses any other stamp, and the two-build comparison at seal time
+    # is the full proof of reproducibility.
+    source = inspect.getsource(release.stage)
+    assert 'generated_at=legacy["generated_at"]' in source
+    assert 'history["generated_at"] != legacy["generated_at"]' in source
 
 
 def test_before_refresh_opening_and_same_day_refresh_share_one_history_day():

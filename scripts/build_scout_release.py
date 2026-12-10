@@ -140,7 +140,7 @@ def price_history(rows, day, previous):
     return histories
 
 
-def rank_history(board, roles, previous, day, scratch):
+def rank_history(board, roles, previous, day, scratch, *, generated_at=None):
     folder = scratch / "rank-observations"
     folder.mkdir()
     old_by_date = {d: [] for d in previous.get("archive_dates", []) if d < day}
@@ -160,7 +160,7 @@ def rank_history(board, roles, previous, day, scratch):
         )
     _, peak = clean_history_inputs(board, day, roles)
     write_json(folder / f"{day}.json", peak)
-    return build_history(folder)
+    return build_history(folder, generated_at=generated_at)
 
 
 def stage(
@@ -308,10 +308,19 @@ def stage(
             staged / "price-history.json",
             price_history(rows.values(), history_day, previous_prices),
         )
-        write_json(
-            staged / "rank-history.json",
-            rank_history(board, roles, previous_ranks, history_day, tmp),
+        # Stamp with the snapshot's own time, never the wall clock: rebuilding the
+        # same inputs must reproduce the sealed bytes.
+        history = rank_history(
+            board,
+            roles,
+            previous_ranks,
+            history_day,
+            tmp,
+            generated_at=legacy["generated_at"],
         )
+        if history["generated_at"] != legacy["generated_at"]:
+            raise ValueError("Rank history must carry the snapshot's own timestamp")
+        write_json(staged / "rank-history.json", history)
         if comparison_output:
             write_json(tmp / "comparison.json", prices)
         for role in prices["dynasty"]:
