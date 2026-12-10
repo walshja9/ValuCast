@@ -1,5 +1,6 @@
 """On-demand positional prospect share cards."""
 import pytest
+from types import SimpleNamespace
 
 import app as app_module
 
@@ -20,6 +21,16 @@ def test_each_position_renders_png(client, pos):
 
 def test_unknown_position_404s(client):
     assert client.get("/share/prospects/dh.png").status_code == 404
+
+
+def test_active_position_order_uses_scout_ranks_and_omits_unranked(monkeypatch):
+    def pitcher(scout_rank, fantasy_rank):
+        return SimpleNamespace(role="pitcher", scouting_rank=scout_rank, prospect_rank=fantasy_rank)
+
+    first, second, unranked = pitcher(5, 80), pitcher(30, 2), pitcher(None, 1)
+    monkeypatch.setattr(app_module, "SCOUT_MANIFEST", {"release_date": "2026-12-09"})
+    monkeypatch.setattr(app_module.dd_store, "filter", lambda **kwargs: [unranked, second, first])
+    assert app_module._positional_prospect_rows("p", 10) == [first, second]
 
 
 @pytest.mark.skipif(not app_module.dd_store.is_available, reason="needs prospect feed")

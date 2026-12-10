@@ -1,6 +1,7 @@
 import sys
 import unittest
 from pathlib import Path
+from bs4 import BeautifulSoup
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
@@ -45,6 +46,16 @@ class TestToolbar(unittest.TestCase):
 
     def test_prospects_toolbar_minimal(self):
         html = self.client.get("/?mode=prospects").data.decode("utf-8")
+        if app_module.SCOUT_MANIFEST:
+            page = BeautifulSoup(html, "html.parser")
+            self.assertIsNotNone(page.select_one("select[name=role] option[value=pitcher]"))
+            self.assertIsNotNone(page.select_one("select[name=position]"))
+            self.assertIsNotNone(page.select_one("select[name=callups]"))
+            self.assertIsNone(page.select_one("[name=source]"))
+            links = [a["href"].split("?", 1)[-1].split("&")[0]
+                     for a in page.select('.graphic-menu a[href^="/prospects/share-card"]')]
+            self.assertCountEqual(links, ["limit=10", "limit=20", "limit=50", "limit=100"])
+            return
         self.assertIn('aria-label="Player pool"', html)
         self.assertIn('name="pool" value="pitcher"', html)
         self.assertNotIn('name="source"', html)
@@ -57,6 +68,7 @@ class TestToolbar(unittest.TestCase):
         self.assertIn("/prospects/share-card?limit=100", html)
         self.assertIn("openProspectGraphic", html)
 
+    @patch.object(app_module, "SCOUT_MANIFEST", None)
     def test_custom_prospect_league_selection_survives_reopening_board(self):
         html = self.client.get("/prospects?rank_by=league&cats=HR").get_data(as_text=True)
         self.assertIn('id="prospect-rank-by" value="league"', html)
@@ -68,6 +80,20 @@ class TestToolbar(unittest.TestCase):
 
     def test_prospects_debut_filter_hides_and_isolates_debuted_players(self):
         # Put recorded MLB service on both sides of the unfiltered limit.
+        if app_module.SCOUT_MANIFEST:
+            players = app.extensions["public_scout"].board["players"]
+            inside, refill, outside = [str(players[k]["mlbam_id"]) for k in (0, 200, 201)]
+            with patch.object(app_module, "_debuted_prospect_ids", return_value={inside: "4 PA", outside: "1 IP"}):
+                for view, count, expected in (
+                    ("", 200, (True, False, False)), ("undebuted", 200, (False, True, False)),
+                    ("milb", 200, (False, True, False)), ("debuted", 2, (True, False, True)),
+                ):
+                    with self.subTest(view=view):
+                        page = BeautifulSoup(self._prospect_board(view), "html.parser")
+                        ids = [r["data-mlbam-id"] for r in page.select("tr[data-mlbam-id]")]
+                        self.assertEqual(len(ids), count)
+                        self.assertEqual(tuple(pid in ids for pid in (inside, refill, outside)), expected)
+            return
         rows = app_module._prospect_rows(limit=None, scouting=True)
         self.assertGreater(len(rows), 201)
         inside = next(row for row in rows[:200] if row.mlbam_id not in (None, ""))
@@ -95,7 +121,13 @@ class TestToolbar(unittest.TestCase):
     def test_prospect_debut_filter_requires_service_for_same_day_pulse(self):
         row = next(row for row in app_module._prospect_rows() if app_module._row_identity_key(row))
         key = app_module._row_identity_key(row)
-        player_id = f'data-player-id="{row.id}"'
+        if app_module.SCOUT_MANIFEST:
+            pid = app.extensions["public_scout"].board["players"][0]["mlbam_id"]
+            row = next(r for r in app_module.dd_store.get_all() if str(r.mlbam_id) == str(pid))
+            key = app_module._row_identity_key(row)
+            player_id = f'data-mlbam-id="{pid}"'
+        else:
+            player_id = f'data-player-id="{row.id}"'
         service = {str(row.mlbam_id): "1 IP" if row.role == "pitcher" else "4 PA"}
         with (
             patch.object(app_module, "_call_up_pulse_keys", return_value=frozenset({key})),
@@ -119,9 +151,12 @@ class TestToolbar(unittest.TestCase):
         if not by_identity:
             self.skipTest("no call-up pulse entries in current data")
         app_module._ACTIVE_ROSTER_ROWS = None  # reset process cache
-        names = {r.get("name") for r in app_module._active_mlb_roster_rows()}
-        missing = [e.get("name") for e in by_identity.values()
-                   if isinstance(e, dict) and e.get("name") not in names]
+        listed = app_module._active_mlb_roster_rows()
+        ids = {str(r["mlbam_id"]) for r in listed if r.get("mlbam_id")}
+        names = {r["name"].casefold() for r in listed if r.get("name")}
+        missing = [entry.get("name") for entry in by_identity.values() if isinstance(entry, dict)
+                   and (str(entry["mlbam_id"]) not in ids if entry.get("mlbam_id")
+                        else entry["name"].casefold() not in names)]
         self.assertEqual(missing, [])
 
     def test_scoring_switch_updates_display_slot_oob(self):

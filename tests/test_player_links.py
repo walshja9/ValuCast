@@ -68,13 +68,28 @@ class TestCardRoutes(unittest.TestCase):
         self.assertIn('class="contribution-track"', html)
 
     def test_prospect_card_has_neither(self):
-        from app import dd_store
-        prospect = next(r for r in dd_store.get_all() if r.is_prospect)
-        html = self.client.get(
-            f"/player/{prospect.id}?mode=prospects",
-            headers={"HX-Request": "true"}).data.decode("utf-8")
+        from app import app, dd_store, statcast
+        edition = app.extensions.get("public_scout")
+        hitters = [r for r in dd_store.get_all() if r.is_prospect and r.role == "hitter"
+                   and (edition is None or int(r.mlbam_id or 0) in edition.by_id)]
+        unmeasured = next(r for r in hitters if not r.mlb_stat_line and not statcast.display_groups(r.mlbam_id))
+
+        def card(row):
+            response = self.client.get(f"/player/{row.id}?mode=prospects", headers={"HX-Request": "true"})
+            self.assertEqual(response.status_code, 200)
+            return response.get_data(as_text=True)
+
+        html = card(unmeasured)
         self.assertNotIn("statcast-section", html)
         self.assertNotIn("player-links", html)
+
+        if edition is not None:
+            measured, group = next((r, group) for r in hitters
+                                   for group in statcast.display_groups(r.mlbam_id) if group["label"] == "Batting")
+            html = card(measured)
+            self.assertIn("statcast-section", html)
+            self.assertIn(group["metrics"][0]["label"], html)
+            self.assertNotIn("player-links", html)
 
     def test_dynasty_mlb_card_has_statcast_via_name_join(self):
         from app import dd_store

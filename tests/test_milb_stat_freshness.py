@@ -3,6 +3,8 @@ import json
 
 from prospects.milb_stat_freshness import build_milb_stat_freshness_audit
 from prospects.milb_stat_freshness import run_milb_stat_freshness_audit
+from prospects.milb_stat_freshness import _public_prospects
+from test_signed_pick_pitcher_price import signed_pick_pitcher, signed_pick_register
 from scripts.validate_milb_stat_freshness_audit import (
     validate_milb_stat_freshness_audit,
 )
@@ -45,6 +47,16 @@ def _inputs():
             ],
         },
     }
+
+
+def test_signed_pick_cannot_hide_the_last_modeled_row_from_freshness_check(signed_pick_register):
+    pick = signed_pick_pitcher()
+    pick.update(rank=1, prospect_rank=1)
+    modeled = {"player_type": "prospect", "prospect_rank": 2, "name": "Second"}
+    public = {"players": [pick, modeled]}
+    assert _public_prospects(public, 1) == [modeled]
+    pick["components"]["signed_pick"]["signing_bonus"] = 0
+    assert _public_prospects(public, 1) == [pick]
 
 
 def _rank_payload(history_rank=80):

@@ -1,0 +1,21 @@
+{% from "partials/_compare_rows.html" import pair, projections %}
+{% if not request.headers.get('HX-Request') %}<h2>Player Comparison</h2>{% endif %}
+<div class="compare-result">
+{% if players|length == 2 %}
+{% include "partials/_prospect_notice.html" %}
+{% set a,b = players %}
+<table class="compare-table">
+<thead><tr><th scope="col"><span class="sr">Player</span></th>{% for p in players %}<th scope="col" class="compare-player"><a href="{{ p.url }}">{{ p.name }}</a>{% if p.facts.team or p.facts.positions %}<br><span class="detail-meta">{{ [p.facts.positions|join('/'),p.facts.team]|select|join(' · ') }}</span>{% endif %}</th>{% endfor %}</tr></thead>
+<tbody>
+{{ pair('VC Scout rank', a.rank, b.rank, lower=true, prefixes=('#','#')) }}
+{{ pair('VC Scout grade / 100', a.row.grade if a.primary else none, b.row.grade if b.primary else none, fmt='%.2f') }}
+{{ pair('Fantasy prospect rank (' ~ format_label(fmt) ~ ')', a.price.get('prospect_rank'), b.price.get('prospect_rank'), lower=true, prefixes=('#','#')) }}
+{{ pair('Overall dynasty rank', a.price.get('dynasty_rank'), b.price.get('dynasty_rank'), lower=true, prefixes=('#','#')) }}
+{{ pair('Dynasty value (' ~ format_label(fmt) ~ ')', a.price.get('value'), b.price.get('value'), fmt='%.2f') }}
+{{ pair('Age', a.facts.age, b.facts.age) }}
+{{ pair('Level', a.facts.level, b.facts.level) }}
+{{ pair('ETA', a.facts.eta, b.facts.eta) }}
+{{ projections(category_rows, true) }}
+</tbody></table>
+{% else %}<p class="error">One or both players not found.</p>{% endif %}
+</div>

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from bs4 import BeautifulSoup
 
 from prospects.comps import (
     CompPool,
@@ -380,6 +381,16 @@ def test_build_script_reads_committed_pitcher_history(monkeypatch, tmp_path):
     assert payload["pitchers"]["88"]["role_pool"] == "starter"
 
 
+def assert_clean_card_comps(body, app, mlbam_id):
+    expected = app.config["SCOUT_COMPS"][int(mlbam_id)]
+    panel = BeautifulSoup(body, "html.parser").select_one('section[id^="scout-comps"]')
+    assert panel and panel["data-status"] == expected["status"]
+    assert panel.h2.get_text(strip=True) == "Statistically, he profiles like"
+    shown = [(item["data-comp-id"], item.select_one(".comp-name").get_text(strip=True))
+             for item in panel.select("li[data-comp-id]")]
+    assert shown == [(str(c["id"]), c["name"]) for c in expected["comps"][:3]]
+
+
 def test_detail_card_renders_comps_from_the_committed_artifact():
     import json
     from pathlib import Path
@@ -406,6 +417,9 @@ def test_detail_card_renders_comps_from_the_committed_artifact():
     ).data.decode("utf-8")
 
     comp = comped[str(row["mlbam_id"])]
+    if app_module.SCOUT_MANIFEST is not None:
+        assert_clean_card_comps(html, app_module.app, row["mlbam_id"])
+        return
     assert "Closest MLB Shapes" in html
     for twin in comp["twins"]:
         assert twin["name"] in html
@@ -448,8 +462,12 @@ def test_detail_and_share_cards_render_hitter_component_matches():
     share_text = " ".join(app_module._share_card_comp_lines(comp))
 
     for label, metric in (("Power", "ISO"), ("Contact", "K%"), ("Approach", "BB%")):
-        assert f"{label} — {metric}" in html
+        if app_module.SCOUT_MANIFEST is None:
+            assert f"{label} — {metric}" in html
         assert comp["components"][label.lower()]["match"] in share_text
+    if app_module.SCOUT_MANIFEST is not None:
+        assert_clean_card_comps(html, app_module.app, mlbam_id)
+        return
     assert "measured distance" in html
     assert "match percentage" not in html.lower()
     assert "The forecast is the model's role probabilities" not in html
@@ -484,14 +502,18 @@ def test_detail_and_share_cards_render_role_separated_pitcher_matches():
     ).data.decode("utf-8")
     share_text = " ".join(app_module._share_card_comp_lines(comp))
 
+    assert "translated target K-BB%" in share_text
+    for twin in comp["twins"]:
+        assert twin["name"] in share_text
+    if app_module.SCOUT_MANIFEST is not None:
+        assert_clean_card_comps(html, app_module.app, mlbam_id)
+        return
     assert "Pitcher Shape Comps" in html
     assert f"{comp['role_pool']} pool" in html.lower()
     assert "measured distance" in html
     assert "success probability:" not in html.lower()
-    assert "translated target K-BB%" in share_text
     for twin in comp["twins"]:
         assert twin["name"] in html
-        assert twin["name"] in share_text
 
 
 def test_methodology_documents_shape_comps():

@@ -1,0 +1,145 @@
+{% from 'partials/_percentile_row.html' import bubble_row %}
+{% from 'partials/_editorial_date.html' import editorial_date %}
+
+{% macro stat_value(value, key='', scout=false) -%}
+    {% if value is number %}
+        {% if scout and key == 'ip' %}{% set outs = (value * 3) | round | int %}{{ outs // 3 }}{{ ('', '⅓', '⅔')[outs % 3] }}
+        {% elif key in ['avg', 'obp', 'slg', 'ops', 'iso'] %}{{ "%.3f" | format(value) }}
+        {% elif key in ['k_pct', 'bb_pct', 'k_bb_pct'] %}{{ "%.1f" | format(value) }}%
+        {% elif key in ['era', 'whip', 'k_per_9', 'bb_per_9'] %}{{ "%.2f" | format(value) }}
+        {% elif value == value | int %}{{ value | int }}
+        {% else %}{{ "%.1f" | format(value) }}{% endif %}
+    {% else %}{{ value }}{% endif %}
+{%- endmacro %}
+
+{% macro ordinal(n) -%}
+{{ n }}{% if 10 <= n % 100 <= 13 %}th{% elif n % 10 == 1 %}st{% elif n % 10 == 2 %}nd{% elif n % 10 == 3 %}rd{% else %}th{% endif %}
+{%- endmacro %}
+
+{% macro translated_value(value, fmt, scout) -%}
+{%- if scout and value is number -%}
+{{ ('%.3f' if fmt == 'iso' else '%.1f' if fmt == 'pct' else '%.2f') | format(value) }}
+{%- else -%}{{ value }}{%- endif -%}
+{%- if fmt == 'pct' -%}%{%- endif -%}
+{%- endmacro %}
+
+{% macro season_lines(row, show_mlb, has_skill_card=false, scout=false) %}
+{% if show_mlb and row.mlb_stat_line %}
+<div class="detail-section">
+    <h4>{{ served_season }} MLB Stats
+        <span class="statcast-asof">current season - via MLB Stats API</span>
+        {% if row.mlb_stat_line.get('pa') is not none and row.mlb_stat_line.get('pa') < 100 %}<span class="small-sample">small sample - {{ row.mlb_stat_line.get('pa') | int }} PA</span>
+        {% elif row.mlb_stat_line.get('ip') is not none and row.mlb_stat_line.get('ip') < 30 %}<span class="small-sample">small sample - {{ stat_value(row.mlb_stat_line.ip, 'ip', true)|trim if scout else row.mlb_stat_line.ip }} IP</span>{% endif %}
+    </h4>
+    <div class="stat-grid">
+        {% for key in ['pa', 'avg', 'ops', 'hr', 'rbi', 'r', 'sb', 'ip', 'era', 'whip', 'k', 'qs', 'sv'] %}{% if row.mlb_stat_line.get(key) is not none %}
+        <div class="stat-item"><span class="stat-label">{{ key | upper }}</span><span class="stat-value">{{ stat_value(row.mlb_stat_line.get(key), key, scout) }}</span></div>
+        {% endif %}{% endfor %}
+    </div>
+</div>
+{% endif %}
+{% if row.stat_line and not has_skill_card %}
+<section class="detail-section milb-stats">
+    <h4><span>MiLB Stats{% if scout and row.context %}{% for value in [row.context.stat_line_sample_season, row.context.stat_line_level] if value %} · {{ value }}{% endfor %}{% endif %}</span>
+        {% if stat_percentiles is defined and stat_percentiles %}<span class="profile-note">{% if row.level == 'MLB' %}last MiLB sample - {% endif %}{{ profile_pool_label if profile_pool_label is defined else 'vs ValuCast prospect pool' }}</span>
+        {% elif row.stat_line and row.stat_line.get('pa') is not none and row.stat_line.get('pa') < 100 %}<span class="small-sample">small sample - {{ row.stat_line.get('pa') | int }} PA</span>{% endif %}
+    </h4>
+    {% for heading, keys in [('Rate Stats', ['avg', 'obp', 'slg', 'ops']), ('Plate Discipline', ['k_pct', 'bb_pct', 'iso'])] %}
+    {% set group_rows %}
+        {% for key in keys if row.stat_line.get(key) is not none %}
+        {% set label = key|replace('_pct', '%')|upper %}
+        {% set pct = stat_percentiles.get(key) if stat_percentiles else none %}
+        {% set caption = stat_captions.get(key) if stat_captions else '' %}
+        {% if pct is number %}
+            {{ bubble_row(label, pct, stat_value(row.stat_line[key], key), ordinal(pct) ~ ' percentile in the ValuCast prospect pool', caption=caption) }}
+        {% else %}
+            <div class="stat-item"><span class="stat-label">{{ label }}</span><span class="stat-value">{{ stat_value(row.stat_line[key], key) }}</span>{% if caption %}<span class="stat-caption">{{ caption }}</span>{% endif %}</div>
+        {% endif %}
+        {% endfor %}
+    {% endset %}
+    {% if group_rows|trim %}
+    <div class="stat-group"><h5>{{ heading }}</h5><div class="stat-grid">{{ group_rows }}</div></div>
+    {% endif %}
+    {% endfor %}
+    {% if row.stat_line.get('era') is not none or row.stat_line.get('whip') is not none or row.stat_line.get('k_per_9') is not none or row.stat_line.get('bb_per_9') is not none or row.stat_line.get('k_bb_pct') is not none %}
+    <div class="stat-group">
+        <h5>Pitching Rates</h5>
+        <div class="stat-grid">
+            {% for key in ['era', 'whip', 'k_per_9', 'bb_per_9', 'k_bb_pct'] %}{% if row.stat_line.get(key) is not none %}
+            <div class="stat-item"><span class="stat-label">{{ 'K-BB%' if scout and key == 'k_bb_pct' else key | replace('_per_9', '/9') | replace('_pct', '%') | upper }}</span><span class="stat-value">{{ stat_value(row.stat_line.get(key), key, scout) }}</span></div>
+            {% endif %}{% endfor %}
+        </div>
+    </div>
+    {% endif %}
+    {% if row.stat_line.get('pa') is not none or row.stat_line.get('ip') is not none %}
+    <div class="stat-group">
+        <h5>Volume</h5>
+        <div class="stat-grid">
+            {% for key in ['pa', 'ip'] %}{% if row.stat_line.get(key) is not none %}
+            <div class="stat-item"><span class="stat-label">{{ key | upper }}</span><span class="stat-value">{{ stat_value(row.stat_line.get(key), key, scout) }}</span></div>
+            {% endif %}{% endfor %}
+        </div>
+    </div>
+    {% endif %}
+</section>
+{% endif %}
+{% if row.stat_line_translated and row.stat_line_translated.get('stats') %}
+{% set tr = row.stat_line_translated %}
+<section class="detail-section translated-section">
+    <h4><span>MLB-Equivalent Rates{% if scout and tr.get('season') %} · {{ tr.season }}{% endif %}</span>
+        <span class="statcast-asof">{{ tr.get('level_label') or tr.get('level') }} - {{ tr.get('sample') }} {{ tr.get('sample_unit') }}</span>
+        {% if tr.get('confidence') %}<span class="pct-chip {% if tr.get('confidence') == 'low' %}low{% endif %}">{{ tr.get('confidence') }} confidence</span>{% endif %}
+    </h4>
+    <div class="stat-grid">
+        {% for s in tr.get('stats') %}
+        <div class="stat-item">
+            <span class="stat-label">{{ s.label }}</span>
+            <span class="stat-value">{{ translated_value(s.mlb, s.fmt, scout) }}</span>
+            <span class="translated-from">{{ tr.get('level_label') or tr.get('level') }}: {{ translated_value(s.milb, s.fmt, scout) }} - MLB avg {{ translated_value(s.mlb_avg, s.fmt, scout) }}</span>
+        </div>
+        {% endfor %}
+    </div>
+    <p class="stat-caption">We translate only the stats that carry over from the minors. Small samples are nudged toward MLB average.</p>
+</section>
+{% endif %}
+{% endmacro %}
+
+{% macro zone_discipline(plate_discipline) %}
+{% if plate_discipline %}
+<div class="detail-section plate-discipline-card">
+    <div class="prospect-profile-top">
+        <div>
+            <span class="profile-card-kicker">Plate Discipline</span>
+            <h4>How He Handles the Zone</h4>
+            <p class="profile-note">Compared with the same-level cohort. Higher percentiles on graded metrics are better. Gray bubbles show position within the cohort.</p>
+            <p class="profile-percentile-legend">Computed from MLB play-by-play feeds. <a href="/methodology#plate-discipline">How this is measured</a>.</p>
+        </div>
+    </div>
+    {% for group in plate_discipline %}
+    <div class="plate-discipline-level">
+        <div class="plate-discipline-level-head">
+            <span class="plate-discipline-level-label">{{ group.level }}</span>
+            {% if group.pitches %}<span class="plate-discipline-sample">{{ group.pitches }} pitches</span>{% endif %}
+        </div>
+        <div class="pct-group">
+            {% for metric in group.metrics %}
+            {% set description = (ordinal(metric.pct) ~ ' percentile in the ' ~ group.level ~ ' cohort') if metric.pct is number else 'below the cohort sample floor, not ranked' %}
+            {{ bubble_row(metric.label, metric.pct, metric.display, description ~ (' by rate, position only' if metric.positional else ''), positional=metric.positional, estimated=metric.estimated, caption=metric.sample) }}
+            {% endfor %}
+        </div>
+        {% if group.estimated %}<p class="plate-discipline-est-note">Zone metrics (Chase%, Z-Swing%, Z-Contact%, Zone%) are <span class="pd-est-inline">est.</span> &mdash; some pitches in this sample lack tracked coordinates, so their zone calls use a pixel-coordinate calibration.</p>{% endif %}
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
+{% endmacro %}
+
+{% macro mlb_percentiles(statcast_groups, statcast_asof) %}
+{% if statcast_groups %}
+<div class="detail-section prospect-statcast">
+    <h4>MLB Statcast <span class="statcast-asof">via Baseball Savant{% if statcast_asof %} - {{ editorial_date(statcast_asof) }}{% endif %} - vs MLB league percentiles</span></h4>
+    {% set statcast_suppress_heading = true %}
+    {% include "partials/_statcast_bars.html" %}
+</div>
+{% endif %}
+{% endmacro %}

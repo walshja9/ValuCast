@@ -83,4 +83,9 @@ def test_player_detail_renders_format_ranks_for_covered_prospects():
         headers={"HX-Request": "true"},
     )
     assert response.status_code == 200
-    assert "format-ranks" in response.get_data(as_text=True)
+    body = response.get_data(as_text=True)
+    if valucast_app.SCOUT_MANIFEST is not None:
+        assert "VC Scout rank" in body and "Statistically, he profiles like" in body
+        assert "format-ranks" not in body
+    else:
+        assert "format-ranks" in body

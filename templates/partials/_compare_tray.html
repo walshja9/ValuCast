@@ -1,0 +1,13 @@
+<div id="compare-bar" class="compare-bar glass" style="display:none;">
+    <span id="compare-count" aria-live="polite">0 selected</span>
+    <button id="compare-btn" onclick="openCompare(this)" disabled>Compare</button>
+    <button onclick="clearCompare()" class="btn-clear">Clear</button>
+</div>
+
+<dialog id="compare-overlay" class="compare-modal" aria-labelledby="compare-title">
+    <form method="dialog" class="compare-header">
+        <h2 id="compare-title">Player Comparison</h2>
+        <button type="submit" class="close-btn" aria-label="Close player comparison" autofocus>&times;</button>
+    </form>
+    <div id="compare-content" aria-live="polite"></div>
+</dialog>

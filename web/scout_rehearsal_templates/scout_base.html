@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% set scout_shell = true %}
+{% set scout_list_page = request.endpoint in ('index', 'rankings', 'scout_release.scout_list') %}
+{% set mode = 'dd_dynasty' if request.endpoint == 'scout_release.dynasty' else 'prospects' %}
+{% set horizon = 'dynasty' if mode == 'dd_dynasty' else 'prospects' %}
+{% block title %}VC Scout · ValuCast{% endblock %}
+{% block page_styles %}
+<link rel="stylesheet" href="{{ url_for('scout_release.static', filename='scout.css') }}">
+{% endblock %}
+{% block content %}
+<div class="wrap scout-surface" id="scout-main" tabindex="-1">
+    {% if snapshot_stale %}{% include "partials/_stale_notice.html" %}{% endif %}
+    {% block scout_content %}{% endblock %}
+</div>
+{% if scout_list_page %}
+{% include "partials/_compare_tray.html" %}
+<script>
+{% include "partials/_compare_controls.js" %}
+
+function pickCardForCompare(id, trigger) {
+    if (toggleCompare(id) && selected.has(id)) beginCompare(trigger || compareDiscovery());
+}
+const pageUrl = new URL(location.href);
+const compareId = new URLSearchParams(pageUrl.hash.slice(1)).get('compare') || pageUrl.searchParams.get('compare');
+if (compareId) {
+    pickCardForCompare(compareId);
+    pageUrl.searchParams.delete('compare');
+    history.replaceState(history.state, '', pageUrl.pathname + pageUrl.search);
+}
+
+document.body.addEventListener('htmx:afterSwap', event => {
+    if (selected.size) syncCompareControls(event.detail.target);
+});
+</script>
+{% endif %}
+{% endblock %}

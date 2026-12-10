@@ -1,0 +1,41 @@
+{% if comps %}
+<section class="card-section" id="scout-comps{{id_suffix}}" aria-labelledby="comp-heading{{id_suffix}}"
+         data-status="{{ comps.status }}" data-target-season="{{ comps.target_season or '' }}"
+         data-target-level="{{ comps.target_level or '' }}" data-role="{{ comps.role or '' }}">
+  <h2 id="comp-heading{{id_suffix}}">Statistically, he profiles like</h2>
+  {% if comps.target_season and comps.target_season < board.grading_season %}
+    <p class="fine comp-target">Based on his {{ comps.target_season }} season {{ 'in' if comps.target_level == 'MLB' else 'at' }} {{ named_sample_levels([comps.target_level])|first }}.</p>
+  {% endif %}
+  {% if comps.comps %}
+    <ol class="comp-list">
+      {% for comp in comps.comps[:3] %}
+        <li data-comp-id="{{ comp.id }}">
+          <span class="comp-name">{{ comp.name }}</span>
+          <span class="comp-record"><span class="comp-season">{{ comp.season }}</span> · <span class="comp-level">{{ comp.level }}</span></span>
+          <span class="comp-outcome"><span class="comp-arrow" aria-hidden="true">→</span> <span class="sr-only">became </span>{{ comp.outcome }}</span>
+        </li>
+      {% endfor %}
+    </ol>
+    <p class="fine">
+      {% if comps.target_level == 'MLB' %}
+        His main level (where he played most that season) was MLB. These are past prospects in the same
+        role (hitter or pitcher), at a similar age (within a year), whose main level was Triple-A or MLB
+        and whose stat line was closest to his.
+      {% else %}
+        Past prospects in the same role (hitter or pitcher), at a similar age (within a year) and the
+        same main level (where he played most that season), whose stat line was closest to his.
+      {% endif %}
+      Each label is that player's best MLB season in the six seasons after the season shown, scored with
+      {% if row is defined and row.grade is not none %}
+        the four outcomes above. It is history, not this prospect's forecast, and plays no part in his grade.
+      {% else %}
+        the same four Scout outcomes. It is history and plays no part in Scout grading.
+      {% endif %}
+    </p>
+  {% elif comps.status == "no_match" %}
+    <p class="comp-empty">No close historical match for this profile.</p>
+  {% else %}
+    <p class="comp-empty">{% if row is defined and row.forecast_source == 'pick, age and school type' %}No playing-record comparison is made for a draft-pick grade.{% else %}Not enough playing time yet to compare.{% endif %} A comparison needs a season of 150 plate appearances or batters faced at Single-A or above.</p>
+  {% endif %}
+</section>
+{% endif %}

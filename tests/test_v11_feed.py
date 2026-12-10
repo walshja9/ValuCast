@@ -1,6 +1,8 @@
 """v1.1 feed fields: coercion, sparkline geometry, card surfaces."""
 import unittest
 
+from bs4 import BeautifulSoup
+
 import app as app_module
 from web.dynasty_models import DynastyRankingRow
 from web.value_spark import build_spark, chart_value_history
@@ -165,11 +167,25 @@ class TestSparkOnCards(_CardCase):
 
 class TestCallUpMlbLine(_CardCase):
     def test_mlb_line_absent_for_pure_minors(self):
-        row = next(r for r in app_module.dd_store.get_all()
-                   if r.is_prospect and r.level not in (None, "MLB"))
-        resp = self.client.get(f"/player/{row.id}?mode=dd_dynasty", headers=HX)
-        self.assertEqual(resp.status_code, 200)
-        self.assertNotIn(b"2026 MLB Stats", resp.data)
+        edition = app_module.app.extensions.get("public_scout")
+        minors = [r for r in app_module.dd_store.get_all()
+                  if r.is_prospect and r.level not in (None, "MLB")
+                  and (edition is None or int(r.mlbam_id or 0) in edition.by_id)]
+        pure_minor = next(r for r in minors if not r.mlb_stat_line)
+        response = self.client.get(f"/player/{pure_minor.id}?mode=dd_dynasty", headers=HX)
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn(b"MLB Stats", response.data)
+
+        if edition is not None:
+            callup = next(r for r in minors if r.role == "hitter" and (r.mlb_stat_line or {}).get("pa", 0) > 0)
+            response = self.client.get(f"/player/{callup.id}?mode=dd_dynasty", headers=HX)
+            self.assertEqual(response.status_code, 200)
+            self.assertIn(b"MLB Stats", response.data)
+            soup = BeautifulSoup(response.data, "html.parser")
+            section = next(h.parent for h in soup.select(".scout-evidence h4") if "MLB Stats" in h.get_text())
+            pa = next(item for item in section.select(".stat-item")
+                      if item.select_one(".stat-label").get_text(strip=True) == "PA")
+            self.assertEqual(pa.select_one(".stat-value").get_text(strip=True), str(int(callup.mlb_stat_line["pa"])))
 
 
 class TestTranslatedBlock(_CardCase):

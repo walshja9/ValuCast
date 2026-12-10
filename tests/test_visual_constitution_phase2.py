@@ -53,8 +53,9 @@ def test_active_controls_use_palette_tint():
     for selector in retired + live:
         block = _last_block(selector)
         if selector in retired:
-            assert "var(--c-dynasty)" in block, selector
-            assert "rgba(167, 139, 250, .14)" in block, selector
+            assert "background: var(--accent-soft)" in block, selector
+            assert "border-color: var(--accent-green)" in block, selector
+            assert "color: var(--c-dynasty)" in [rule.strip() for rule in block.split(";")], selector
             assert "var(--c-signal)" not in block, selector
         else:
             assert "background: var(--active-fill)" in block, selector
@@ -146,7 +147,8 @@ def test_bar_grammar_tokens_are_defined():
     for token in ["--bar-h", "--bar-h-rail", "--bar-radius"]:
         assert f"{token}:" in CSS
     theme = (ROOT / "static/site-theme.css").read_text(encoding="utf-8")
-    assert "--bar-rail: var(--surface-2);" in theme
+    assert re.search(r":root\s*\{[^}]*--bar-rail:\s*var\(--bar-track\);", theme)
+    assert re.search(r":root\s*\{[^}]*--bar-track:\s*light-dark\(#[0-9a-f]{6}, #[0-9a-f]{6}\);", theme)
 
 
 def test_data_bar_tracks_share_bar_grammar_tokens():

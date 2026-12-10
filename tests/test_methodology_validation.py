@@ -44,13 +44,18 @@ class TestMethodologyValidation(unittest.TestCase):
 
     def test_prospect_value_order_and_tail_copy(self):
         flat = " ".join(self.html.split())
-        self.assertIn("The Prospects board opens in <strong>VC Scout rank</strong> order", flat)
+        if app_module.SCOUT_MANIFEST is None:
+            self.assertIn("The Prospects board opens in <strong>VC Scout rank</strong> order", flat)
+            self.assertIn("The VC Scout grade is a 0–100 statistical assessment of MLB potential", flat)
+        else:
+            self.assertIn("The Prospects board opens in VC Scout rank order", flat)
+            self.assertIn("The rank orders the grades from highest to lowest", flat)
+            self.assertIn('id="fantasy-pricing-rank"', flat)
         self.assertIn("Dynasty Prospect Rank (5×5)", flat)
         self.assertIn("His fantasy rank among all players, majors and minors.", flat)
         self.assertIn("steeper slope measured on organization lists from 2010-2017", flat)
         self.assertIn("checked to about rank 900", flat)
         self.assertIn("Deeper ranks continue that slope.", flat)
-        self.assertIn("The VC Scout grade is a 0–100 statistical assessment of MLB potential", flat)
         self.assertNotIn("The prospect board keeps its own order and score", flat)
         self.assertNotIn("marked extrapolated", flat)
         self.assertNotIn("organisation", flat)
@@ -220,6 +225,14 @@ class TestMethodologyValidation(unittest.TestCase):
 
     def test_prospect_rank_v1_explains_scoring_boundary(self):
         flat = " ".join(self.html.split())
+        if app_module.SCOUT_MANIFEST is not None:
+            self.assertIn("four outcomes that add up to 100%", flat)
+            self.assertIn("2.22 out of 3 gives a grade of 74/100", flat)
+            self.assertIn("Starting and relief innings both count", flat)
+            self.assertIn("Injury status shows on the card as dated information only", flat)
+            self.assertNotIn("each format's league-fit rank compares players", flat)
+            self.assertNotIn("availability/sample risk", flat)
+            return
         self.assertIn("The VC Scout grade is a 0–100 statistical assessment of MLB potential", flat)
         self.assertIn("eligible prospect universe", flat)
         self.assertIn("assign VC Scout ranks", flat)

@@ -178,7 +178,13 @@ def test_real_card_omits_buy_reason_and_external_lead_time(monkeypatch):
     assert "Ahead of the field for" not in html
     assert "Young runway" not in html
     assert "Buy Board" not in html
-    assert 'class="player-detail night-game-card dynasty-detail prospect-detail"' in html
+    if app_module.SCOUT_MANIFEST and int(prospect.mlbam_id) in app_module.app.extensions["public_scout"].by_id:
+        expected = app_module.app.extensions["public_scout"].by_id[int(prospect.mlbam_id)]["clean_rank"]
+        assert f'data-scout-rank="{expected if expected is not None else ""}"' in html
+        assert "HX-Redirect" not in resp.headers
+        assert "<html" not in html and 'scout-detail' in html
+    else:
+        assert 'class="player-detail night-game-card dynasty-detail prospect-detail"' in html
 
 
 # ---------------------------------------------------------------------------

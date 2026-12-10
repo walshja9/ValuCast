@@ -163,15 +163,64 @@ def test_desktop_grid_with_a_card_open():
             url = urlsplit(route.request.url)
             if url.hostname != "valucast.test":
                 return route.abort()
-            response = client.get(url.path + ("?" + url.query if url.query else ""))
+            response = client.get(url.path + ("?" + url.query if url.query else ""),
+                                  headers={k: v for k, v in route.request.headers.items() if k.startswith("hx-")})
             route.fulfill(status=response.status_code, content_type=response.content_type, body=response.data)
 
         phone.route("**/*", serve_local)
-        for width, height in ((390, 844), (360, 800)):
+        scout_active = "public_scout" in app.extensions
+        phone_sizes = [(390, 844), (360, 800)]
+        if scout_active:
+            phone_sizes.append((320, 812))
+        for width, height in phone_sizes:
             phone.set_viewport_size({"width": width, "height": height})
-            for horizon in ("dynasty", "prospects", "redraft"):
+            for horizon in (("prospects",) if width == 320 else ("dynasty", "prospects", "redraft")):
                 phone.goto(f"http://valucast.test/{horizon}")
                 phone.evaluate("document.fonts.ready")
+                if horizon == "prospects" and scout_active:
+                    rows = phone.locator(".scout-list-table tr[data-mlbam-id]")
+                    assert rows.count() == 200
+                    assert rows.first.locator("a[href*='/players/']").is_visible()
+                    compare_players = phone.get_by_role("button", name="Compare players", exact=True)
+                    assert compare_players.inner_text().strip() == "Compare"
+                    chip = rows.first.locator(".callup-chip")
+                    assert chip.evaluate("""el => {
+                        const range = document.createRange(); range.selectNodeContents(el);
+                        const style = getComputedStyle(el), box = el.getBoundingClientRect();
+                        const padded = range.getBoundingClientRect().width + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+                        return Math.abs(box.width - padded) <= 2 && box.right <= innerWidth;
+                    }""")
+                    assert phone.get_by_role("navigation", name="Sort prospects").is_visible()
+                    guide = phone.locator("details.scout-rank-guide")
+                    assert guide.locator("summary").is_visible() and not guide.evaluate("el => el.open")
+                    assert phone.get_by_role("searchbox", name="Find a player").evaluate("""field => {
+                        const style = getComputedStyle(field), hint = getComputedStyle(field, '::placeholder');
+                        const context = document.createElement('canvas').getContext('2d');
+                        context.font = [hint.fontWeight, hint.fontSize, hint.fontFamily].join(' ');
+                        const available = field.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+                        return field.placeholder === 'Name or ID' && context.measureText(field.placeholder).width <= available;
+                    }""")
+                    assert phone.get_by_text("Share graphic", exact=True).evaluate("""summary => {
+                        const box = summary.getBoundingClientRect();
+                        return summary.clientWidth >= summary.scrollWidth && box.height >= 40
+                            && getComputedStyle(summary).whiteSpace === 'nowrap';
+                    }""")
+                    box = rows.first.bounding_box()
+                    assert 0 <= box["y"] and box["y"] + box["height"] <= height
+                    assert phone.locator("[name=callups]").is_visible()
+                    for expected in (False, True, False):
+                        if phone.locator("#board-filter").get_attribute("aria-expanded") != str(expected).lower():
+                            phone.locator("#board-filter").click()
+                        assert phone.locator("#toolbar-secondary select[name=position]").is_visible() == expected
+                        assert phone.evaluate("document.documentElement.scrollWidth === innerWidth")
+                        assert phone.locator(".scout-list-frame").evaluate("e => e.scrollWidth <= e.clientWidth")
+                        if width in (360, 390):
+                            phone.evaluate("scrollTo(0, 0)")
+                            first = rows.first.bounding_box()
+                            assert 0 <= first["y"] and first["y"] + first["height"] <= height
+                            for control in phone.locator(".scout-list-controls :is(select, input, button):visible").all():
+                                assert control.bounding_box()["height"] >= 44
+                    continue
                 rows = phone.locator(".game-board .player-row")
                 visible_rows = rows.evaluate_all("rows => rows.filter(r => r.getBoundingClientRect().bottom <= innerHeight).length")
                 first_row_y = rows.first.bounding_box()["y"]
@@ -199,7 +248,31 @@ def test_desktop_grid_with_a_card_open():
                 phone.locator("#board-filter").click()
                 phone.locator(".board-league").click()
                 assert phone.locator("#dynasty-league-editor" if horizon == "dynasty" else "#setup-panel").is_visible()
+            if scout_active:
+                phone.goto("http://valucast.test/dynasty?search=Kade+Anderson")
+                phone.locator("tr.player-row").filter(has_text="Kade Anderson").first.locator(".detail-toggle").click()
+                inline = phone.locator("article.scout-detail")
+                inline.wait_for()
+                phone.wait_for_load_state("networkidle")
+                phone.evaluate("document.fonts.ready")
+                heading = inline.locator("header.page-title > div").first.bounding_box()
+                actions = inline.locator("header .scout-actions").bounding_box()
+                assert heading["y"] + heading["height"] <= actions["y"] + 1
+                comparisons = inline.locator(".comp-list")
+                assert comparisons.locator("li").first.evaluate("el => getComputedStyle(el).display") == "flex"
+                assert comparisons.evaluate("""el => Array.from(el.querySelectorAll('li > *')).every(child => {
+                    const box = child.getBoundingClientRect();
+                    return box.left >= 0 && box.right <= innerWidth + 1;
+                })""")
         phone.set_viewport_size({"width": 2000, "height": 1050})
+        if scout_active:
+            phone.goto("http://valucast.test/prospects")
+            assert phone.get_by_role("button", name="Compare players", exact=True).inner_text().strip() == "Compare players"
+            assert phone.locator("#scout-main").evaluate("""el => {
+                const box = el.getBoundingClientRect(), style = getComputedStyle(el);
+                return box.width === 1250 && Math.abs(box.left + box.right - innerWidth) <= 2
+                    && parseFloat(style.paddingLeft) >= 16 && style.paddingLeft === style.paddingRight;
+            }""")
         phone.goto("http://valucast.test/dynasty?pool=pitcher")
         assert phone.locator(".game-toolbar .board-positions").is_visible()
         assert phone.evaluate("""() => {

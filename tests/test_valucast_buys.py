@@ -334,6 +334,26 @@ def test_history_drives_momentum_from_valucast_scores():
     assert row["score_history"] == [(_d(0), 53.0), (_d(1), 58.0)]
 
 
+def test_pricing_histories_do_not_jump_over_an_intervening_price_method(tmp_path):
+    from prospects.buys import comparable_rank_history
+    from prospects.rank_v1 import archive_rank
+
+    def snapshot(day, price_method, scout_method):
+        return {"date": day, "generated_at": day+"T12:00:00Z", "rank_version": "v1",
+                "candidate_count": 0, "ranked_count": 0, "board": [], "validation": {},
+                "pricing_rank_method": price_method, "scout_list_method": scout_method}
+    days = [snapshot(_d(1), "old", "old"), snapshot(_d(2), "new", "clean"),
+            snapshot(_d(3), "old", "clean"), snapshot(_d(4), "old", "old")]
+    archived = []
+    for item in days:
+        path, _ = archive_rank(item, item["date"], tmp_path)
+        archived.append(json.loads(path.read_text()))
+    def dates(rows):
+        return [row["date"] for row in rows]
+    assert dates(comparable_rank_history(days[-1], archived, _d(4))) == [_d(3), _d(4)]
+    assert dates(comparable_rank_history(days[-1], archived, _d(4), scout_positions=True)) == [_d(4)]
+
+
 def test_neutral_momentum_does_not_become_the_headline_reason():
     rows = [_row(9, "Neutral Momentum", 700, 20.0, age=24, level="AAA", confidence="low")]
     rows[0]["components"]["sample_reliability"] = 0.0

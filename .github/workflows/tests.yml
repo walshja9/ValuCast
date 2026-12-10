@@ -38,7 +38,7 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt -e . pytest
+          python -m pip install -r requirements.txt -e . pytest 'beautifulsoup4>=4.12,<5'
 
       - name: Validate committed artifacts
         env:
@@ -55,3 +55,9 @@ jobs:
 
       - name: Run test suite
         run: python -m pytest -q --deselect=tests/test_prospect_v23_development.py::test_committed_registration_passes_dynamic_verification
+
+      - name: Check the selected public Scout routes and seven downloads
+        run: |
+          if python -c 'import json,sys; sys.exit(json.load(open("config/scout_release.json"))["active"] != "clean")'; then
+            python scripts/check_scout_release.py
+          fi

@@ -42,11 +42,12 @@
     <script src="{{ url_for('static', filename='install-app.js') }}" defer></script>
     <script src="{{ url_for('static', filename='watchlist.js') }}" defer></script>
 </head>
-<body>
+<body>{% if scout_shell %}
+    <a class="scout-skip" href="#scout-main">Skip to content</a>{% endif %}
     <header class="site-header"{% if request.endpoint == 'index' %} data-board-header{% endif %}>
         <a href="/" class="site-brand" aria-label="ValuCast home"><i class="brand-mark" aria-hidden="true"></i><span class="brand-word">Valu<span>Cast</span></span></a>
         {% set research_active = request.path.startswith('/methodology') %}
-        {% set board_current = 'page' if request.endpoint == 'index' else 'location' if request.endpoint == 'player_detail' else none %}
+        {% set board_current = 'page' if request.endpoint == 'index' or scout_list_page else 'location' if request.endpoint == 'player_detail' or scout_shell else none %}
         <nav class="site-nav" aria-label="Primary navigation">
             <a href="/dynasty" class="site-nav-link"{% if board_current and vc_dynasty %} aria-current="{{ board_current }}"{% endif %}>Dynasty</a>
             <a href="/prospects" class="site-nav-link"{% if board_current and (horizon == 'prospects' or mode == 'prospects') %} aria-current="{{ board_current }}"{% elif request.path.startswith('/prospects/') %} aria-current="location"{% endif %}>Prospects</a>
@@ -55,7 +56,7 @@
                 <summary><span class="vc-menu-label">Menu</span><span class="vc-wide-label">More</span></summary>
                 <div class="site-nav-research-menu">
                     <a href="/methodology"{% if request.endpoint == 'methodology' %} aria-current="page"{% elif research_active %} aria-current="location"{% endif %}>Methodology</a>
-                    {% if request.endpoint == 'index' %}
+                    {% if request.endpoint == 'index' or scout_list_page %}
                     <button type="button" class="menu-compare" aria-controls="compare-bar" onclick="this.closest('details').open=false; beginCompare(compareDiscovery())">Compare players</button>
                     {% endif %}
                     <div class="vc-appearance" hidden>
@@ -64,7 +65,7 @@
                 </div>
             </details>
         </nav>
-        {% if request.endpoint == 'index' %}{% include "partials/secondary_board_actions.html" %}{% endif %}
+        {% if request.endpoint == 'index' and not scout_shell %}{% include "partials/secondary_board_actions.html" %}{% endif %}
     </header>
     <main>
         {% if prospect_surface and request.endpoint != 'player_detail' and not (request.endpoint == 'index' and horizon == 'prospects') %}{% include "partials/_prospect_notice.html" %}{% endif %}

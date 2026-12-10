@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from bs4 import BeautifulSoup
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
@@ -56,7 +57,8 @@ class TestIndexRoute(unittest.TestCase):
             with self.subTest(path=path):
                 response = self.client.get(path)
                 self.assertEqual(response.status_code, 200)
-                self.assertIn(f"<title>{title} Rankings | ValuCast</title>", response.get_data(as_text=True))
+                expected = "VC Scout · ValuCast" if title == "Prospect" and app_module.SCOUT_MANIFEST else f"{title} Rankings | ValuCast"
+                self.assertEqual(BeautifulSoup(response.data, "html.parser").title.get_text(strip=True), expected)
 
     def test_index_contains_valucast(self):
         response = self.client.get("/")
@@ -330,6 +332,14 @@ class TestPlayerCardDecisionHierarchy(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         body = response.data.decode()
         self.assertTrue(row.has_peak_projection)
+        if app_module.SCOUT_MANIFEST is not None:
+            expected = app.extensions["public_scout"].by_id[int(row.mlbam_id)]
+            card = BeautifulSoup(body, "html.parser")
+            self.assertEqual(card.select_one("[data-scout-rank]")["data-scout-rank"], str(expected["clean_rank"]))
+            self.assertEqual(len(card.select(".odds li")), 4)
+            self.assertIn("Grading record", body)
+            self.assertNotIn("Peak Outlook", body)
+            return
         self.assertIn('<h4><a href="/methodology#skill" aria-label="How ValuCast measures skill">Skill</a></h4>', body)
         self.assertNotIn('class="detail-section prospect-profile-card"', body)
         evidence = app_module._artifact_context_for_row(row)
@@ -713,6 +723,12 @@ class TestDynastyMode(unittest.TestCase):
                 for mode in ("dd_dynasty", "prospects"):
                     with self.subTest(phase=label, mode=mode):
                         html = self.client.get(f"/rankings?mode={mode}").data.decode("utf-8")
+                        if mode == "prospects" and app_module.SCOUT_MANIFEST:
+                            page = BeautifulSoup(html, "html.parser")
+                            for tr in page.select("tr[data-mlbam-id]")[:10]:
+                                self.assertRegex(tr.select_one(".col-age").get_text(strip=True), r"^Age \d+")
+                            self.assertTrue(page.select_one("tr[data-mlbam-id] .col-age"))
+                            continue
                         header_row = re.search(r"<thead>\s*<tr>(.*?)</tr>", html, re.S)
                         player_row = re.search(r'<tr class="player-row\b[^"]*"[^>]*>(.*?)</tr>', html, re.S)
                         self.assertIsNotNone(header_row)
@@ -788,6 +804,12 @@ class TestDynastyMode(unittest.TestCase):
             self.skipTest("DD feed not available")
         response = self.client.get("/?mode=prospects")
         html = response.get_data(as_text=True)
+        if app_module.SCOUT_MANIFEST is not None:
+            card = BeautifulSoup(html, "html.parser")
+            self.assertTrue(card.select_one('a[href*="rank_by=fantasy"]'))
+            ranks = [int(row["data-scout-rank"]) for row in card.select("tr[data-mlbam-id]")]
+            self.assertEqual(ranks, list(range(1, len(ranks) + 1)))
+            return
         self.assertLess(html.index('aria-label="Order by VC Scout rank"'),
                         html.index('aria-label="Order by Dynasty Prospect Rank (5×5)"'))
 
@@ -832,7 +854,17 @@ class TestDynastyMode(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("image/svg+xml", response.content_type)
         self.assertIn(b"Filtered from the current prospect board", response.data)
-        self.assertIn(b"SS RANK", response.data)
+        if app_module.SCOUT_MANIFEST:
+            from xml.etree import ElementTree
+            exported = self.client.get("/export?mode=prospects&position=SS", follow_redirects=True)
+            shortstops = list(csv.DictReader(io.StringIO(exported.get_data(as_text=True))))[:10]
+            self.assertEqual(len(shortstops), 10)
+            elements = ElementTree.fromstring(response.data).findall(".//{http://www.w3.org/2000/svg}text")
+            ranks = [item.text for item in elements if re.fullmatch(r"#(?:[\d,]+)", item.text or "")]
+            self.assertEqual(ranks, [f"#{int(r['scout_rank']):,}" for r in shortstops])
+            self.assertEqual([item.text for item in elements].count("VC Scout rank"), len(shortstops))
+        else:
+            self.assertIn(b"SS RANK", response.data)
         self.assertNotIn(b"dynasty value", response.data.lower())
         self.assertNotIn(b">DV<", response.data)
         self.assertNotIn(b"PROSPECT RANK", response.data)
@@ -983,8 +1015,20 @@ class TestDynastyMode(unittest.TestCase):
         preview = self.client.get(f"/prospects/player-card/{row.id}")
         self.assertEqual(preview.status_code, 200)
         self.assertIn("text/html", preview.content_type)
-        self.assertIn(b"Ahead of the Curve", preview.data)
-        self.assertIn(b"current skills and MiLB production", preview.data)
+        edition = app.extensions.get("public_scout") if app_module.SCOUT_MANIFEST else None
+        clean = edition.by_id.get(int(row.mlbam_id)) if edition and row.mlbam_id else None
+        if clean is not None:
+            doc = BeautifulSoup(preview.data, "html.parser")
+            description = doc.select_one('meta[property="og:description"]')["content"]
+            if clean["clean_rank"] is not None:
+                self.assertIn(f"VC Scout rank #{clean['clean_rank']:,}", description)
+                self.assertIn(f"VC Scout grade {clean['grade']:.2f}/100", description)
+            else:
+                self.assertIn("Unranked", description)
+            self.assertNotIn(b"current skills and MiLB production", preview.data)
+        else:
+            self.assertIn(b"Ahead of the Curve", preview.data)
+            self.assertIn(b"current skills and MiLB production", preview.data)
         self.assertIn(b'property="og:image"', preview.data)
         self.assertIn(f"/prospects/player-card/{row.id}.png".encode(), preview.data)
 
@@ -1339,6 +1383,11 @@ class TestConfidenceIntegration(unittest.TestCase):
         if not dd_store.is_available:
             self.skipTest("DD feed not available")
         response = self.client.get("/?mode=prospects")
+        if app_module.SCOUT_MANIFEST is not None:
+            self.assertIn(b"Scout rank", response.data)
+            self.assertIn(b"Grade", response.data)
+            self.assertNotIn(b'class="col-confidence"', response.data)
+            return
         if dd_store.schema_version == "1.1":
             self.assertIn(b'class="col-confidence"', response.data)
         else:
@@ -1387,6 +1436,11 @@ class TestConfidenceIntegration(unittest.TestCase):
         text = response.data.decode("utf-8")
         reader = csv.reader(io.StringIO(text))
         header = next(reader)
+        if app_module.SCOUT_MANIFEST is not None:
+            self.assertTrue({"grade", "p_established", "p_regular", "p_star", "ETA"}.issubset(header))
+            self.assertNotIn("Confidence Level", header)
+            self.assertTrue(any(row[header.index("ETA")] for row in reader))
+            return
         self.assertIn("Confidence Level", header)
         self.assertNotIn("Value Low", header)
         self.assertNotIn("Value High", header)
@@ -1959,6 +2013,15 @@ def test_prospects_board_flags_rookie_eligible_players_with_prior_mlb_taste():
     instead of a name that ages out (the #52 deterministic-fixture pattern)."""
     from werkzeug.datastructures import ImmutableMultiDict
 
+    if app_module.SCOUT_MANIFEST:
+        page = BeautifulSoup(app.test_client().get("/prospects").data, "html.parser")
+        debuted = app_module._debuted_prospect_ids()
+        qualifying = [r for r in page.select("tr[data-mlbam-id]") if r["data-mlbam-id"] in debuted]
+        assert qualifying
+        for tr in qualifying:
+            assert tr.select_one(".callup-chip"), tr["data-mlbam-id"]
+        return
+
     args = ImmutableMultiDict([("mode", "prospects")])
     ctx = app_module._build_dynasty_context(args)
     app_module._apply_prospect_board_context(ctx, args)
@@ -2132,7 +2195,11 @@ def test_preliminary_public_surfaces(preliminary_surface, gate, url):
         assert rows[1].name in html
         assert "top-ranked: " + rows[1].name not in html
     elif url == "/prospects":
-        assert rows[1].name in html
+        if app_module.SCOUT_MANIFEST is None:
+            assert rows[1].name in html
+        else:
+            first = next(p for p in app.extensions["public_scout"].by_id.values() if p["clean_rank"] == 1)
+            assert f'data-mlbam-id="{first["mlbam_id"]}"' in html
 
 
 def test_preliminary_dynasty_rows_preserve_order_and_values(preliminary_surface):
@@ -3018,7 +3085,8 @@ class TestProspectsRoute(unittest.TestCase):
     def test_prospects_is_a_full_board(self):
         response = self.client.get("/prospects")
         self.assertEqual(response.status_code, 200)
-        self.assertIn(b'<title>Prospect Rankings | ValuCast</title>', response.data)
+        title = "VC Scout · ValuCast" if app_module.SCOUT_MANIFEST else "Prospect Rankings | ValuCast"
+        self.assertEqual(BeautifulSoup(response.data, "html.parser").title.get_text(strip=True), title)
         self.assertIn(b'name="mode" value="prospects"', response.data)
 
 
@@ -3427,14 +3495,15 @@ class TestAttributionPanel(unittest.TestCase):
         )
         self.assertEqual(resp.status_code, 200)
         body = resp.data.decode()
-        self.assertIn("How ValuCast graded him", body)
+        grading_section = "VC Scout grade" if app_module.SCOUT_MANIFEST else "How ValuCast graded him"
+        self.assertIn(grading_section, body)
         self.assertNotIn("attribution-mix", body)
         self.assertNotIn("Four-year MLB outlook", body)
         self.assertNotIn("not a career verdict", body)
         self.assertNotIn("Bust risk", body)
         # Placed HIGH: before the deep stat sections (e.g. MiLB Stats details).
         if "MiLB Stats" in body:
-            self.assertLess(body.index("How ValuCast graded him"), body.index("MiLB Stats"))
+            self.assertLess(body.index(grading_section), body.index("MiLB Stats"))
 
     def test_panel_has_no_per_feature_weight_percent(self):
         import re
@@ -3482,7 +3551,12 @@ class TestAttributionPanel(unittest.TestCase):
         body = self.client.get(
             "/player/" + target.id + "?mode=prospects", headers={"HX-Request": "true"}
         ).data.decode()
-        self.assertIn("Confidence adjustment", body)
+        if app_module.SCOUT_MANIFEST is None:
+            self.assertIn("Confidence adjustment", body)
+        else:
+            record = app.extensions["public_scout"].by_id[int(target.mlbam_id)]
+            self.assertIn(f'{record["grade"]:.2f}/100', body)
+            self.assertNotIn("Confidence adjustment", body)
         self.assertNotIn(">Model Context<", body)
 
 

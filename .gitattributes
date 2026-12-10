@@ -5,3 +5,13 @@ plans/034-post-2026-prospect-challenger-epoch.md text eol=lf
 data/projections/current.json -text
 data/projections/ros.json -text
 data/actuals/current.json -text
+web/signed_pick_pitcher_evidence.json text eol=lf
+
+# The release receipt hashes the native and companion files as bytes.
+data/public/public_dynasty_snapshot.json -text
+data/scout_release/*.json -text
+data/models/valucast_scout_comps.json -text
+
+# Preserve the approved icon master fingerprints across checkouts.
+static/favicon.svg text eol=lf
+static/brand/app-icons/*.svg text eol=lf

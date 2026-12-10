@@ -1069,7 +1069,8 @@ class TestCardIntelligenceUI(unittest.TestCase):
         from unittest.mock import patch
 
         fake_strip = [{"id": "dd_prospect_top", "name": "Test Mover", "change": 4}]
-        with patch.object(
+        # This store contains synthetic prospects for the legacy board.
+        with patch.object(app_module, "SCOUT_MANIFEST", None), patch.object(
             app_module, "_native_prospect_movers_strip", return_value=fake_strip
         ):
             response = self.client.get("/?mode=prospects&teams=4&pslots=1")

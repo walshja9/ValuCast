@@ -24,6 +24,10 @@ def prospect(mlbam_id, name, fantasy_rank, **context):
 
 @pytest.fixture
 def board(monkeypatch, tmp_path):
+    # This fixture supplies a legacy snapshot with deliberately conflicting fantasy,
+    # draft and Scout ranks; the clean edition has its own independently published rows.
+    monkeypatch.setattr(site, "SCOUT_MANIFEST", None)
+    monkeypatch.delitem(site.app.extensions, "public_scout", raising=False)
     snapshot = PublicSnapshotStore(tmp_path / "empty.json")
     snapshot._rows = [
         prospect(11, "North Unrated", 1),

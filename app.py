@@ -23,7 +23,7 @@ from types import SimpleNamespace
 import secrets
 from urllib.parse import quote, urlencode, urlparse
 
-from flask import Flask, abort, render_template, request, make_response, jsonify, redirect, url_for
+from flask import Flask, abort, render_template, request, make_response, jsonify, redirect, url_for, has_request_context
 from jinja2 import pass_context
 
 from dataclasses import replace as dc_replace
@@ -76,6 +76,7 @@ from web.aaa_statcast_store import AaaStatcastStore
 from web.rank_history_store import RankHistoryStore
 from web.player_links import build_player_links
 from web.search_fold import fold as fold_search
+from web.prospect_context import prospect_fantasy_tier
 from web.prospect_league_ranks import format_ranks_for
 from web.value_spark import build_spark, chart_value_history, movement_value_history
 from web.mlb_images import TEAM_ALIASES as _TEAM_BOARD_ORG_ALIASES, TEAM_NAMES as _TEAM_BOARD_ORG_NAMES
@@ -108,7 +109,7 @@ AHEAD_OF_THE_CURVE_HOLD = False
 # times. Flip back to True (and redeploy) to re-hold the page/nav/share-card;
 # the daily build computes the artifact either way.
 RECEIPTS_HOLD = False
-_WATCH_KEY_RE = re.compile(r"^[1-9]\d{0,9}_(?:hitter|pitcher)$")
+_WATCH_KEY_RE = re.compile(r"^[1-9]\d{0,9}_(?:hitter|pitcher|scout)$")
 
 
 def _identity_key(mlbam_id, role) -> str | None:
@@ -937,7 +938,14 @@ def _native_prospect_movers_strip(limit: int = 8, path: Path = VALUCAST_MOVERS_P
     return strip[:limit]
 
 
-public_snapshot_store = PublicSnapshotStore(PUBLIC_SNAPSHOT_PATH)
+from web import scout_release, scout_rehearsal_views as scout_views
+
+SCOUT_MANIFEST = scout_release.selected_manifest(
+    scout_release.SELECTOR, scout_release.RELEASE_DIR, legacy_path=PUBLIC_SNAPSHOT_PATH)
+public_snapshot_store = PublicSnapshotStore(
+    scout_release.RELEASE_DIR / "public_dynasty_snapshot.json" if SCOUT_MANIFEST else PUBLIC_SNAPSHOT_PATH)
+if SCOUT_MANIFEST and not public_snapshot_store.ready_for_live_consumers:
+    raise ValueError("The selected Scout dynasty snapshot has not passed publication checks")
 valucast_buy_store = ValuCastBuyStore(VALUCAST_BUYS_PATH)
 
 # Universal prospect profiles for the live settings-aware re-ranking adapter —
@@ -1098,6 +1106,29 @@ rank_history_store = RankHistoryStore(withheld_ids=(
     row.mlbam_id for row in dd_store.get_all()
     if (getattr(row, "context", None) or {}).get("stale_scout_sample_season")
 ))
+
+
+def _scout_card_measurements(pid, role):
+    group_label = {"hitter": "Batting", "pitcher": "Pitching"}.get(role)
+    groups = statcast.display_groups(pid) if group_label else ()
+    return {
+        "statcast_groups": [group for group in groups if group["label"] == group_label],
+        "statcast_asof": statcast.as_of,
+        "plate_discipline": pitch_discipline_store.groups_for(pid) if role == "hitter" else [],
+        "aaa_pitch_shape": aaa_statcast_store.pitch_shape_for(pid) if role == "pitcher" else {},
+        "aaa_contact_quality": aaa_statcast_store.contact_quality_for(pid) if role == "hitter" else {},
+    }
+
+
+if SCOUT_MANIFEST:
+    app.config["SCOUT_DEBUTED_IDS"] = lambda: _debuted_prospect_ids()
+    app.config["SCOUT_PUBLICATION"] = lambda: (_prospect_publication_status(), _prospect_gate_notice())
+    app.config["SCOUT_FACT_SOURCES"] = lambda: (
+        _dynasty_snapshot_identity_index(),
+        (_load_artifact(_ACTIVE_ROSTER_PULSE_PATH) or {}).get("by_identity") or {},
+    )
+    app.config["SCOUT_CARD_MEASUREMENTS"] = _scout_card_measurements
+    rank_history_store = scout_release.register(app, SCOUT_MANIFEST, scout_release.RELEASE_DIR)
 
 _DYNASTY_SNAPSHOT_IDENTITY_INDEX_CACHE = {}
 
@@ -1586,14 +1617,11 @@ def _prospect_tiers():
     gap hunting collapses the board into a tiny number of tiers. Rank bands keep
     the badge language stable without feeding public ranks into the model.
     """
-    bands = ((10, 1), (25, 2), (50, 3), (100, 4), (200, 5))
-    rows = _prospect_rows()
     tiers = {}
-    for row in rows:
-        for max_rank, tier in bands:
-            if row.prospect_rank is not None and 0 < row.prospect_rank <= max_rank:
-                tiers[row.id] = tier
-                break
+    for row in _prospect_rows():
+        tier = prospect_fantasy_tier(row.prospect_rank)
+        if tier is not None:
+            tiers[row.id] = tier
     return tiers
 
 
@@ -1708,6 +1736,10 @@ def _prospect_valuation(args):
 
 def _prospect_uses_fantasy_order(args, valuation):
     return args.get("rank_by") == "fantasy" and valuation["has_fantasy_ranks"]
+
+
+def _show_release_scout(mode):
+    return SCOUT_MANIFEST is not None and mode == "prospects"
 
 
 def _prospect_rows(position=None, search=None, row_filter=None, limit=200, *, scouting=None, pool=None,
@@ -2182,6 +2214,8 @@ def _prospect_adapter_key(row):
 
 
 def _share_list_rank(row, index):
+    if hasattr(row, "share_rank"):
+        return f"#{row.share_rank:,}" if row.share_rank is not None else "—"
     mark = "*" if getattr(row, "is_draft_slot_only", False) else ""
     return f"#{index}{mark}"
 
@@ -2205,7 +2239,7 @@ def _prospect_graphic_svg(rows, *, limit, position=None, search=None, noun="Pros
     if search:
         title += f" | {search}"
     updated = dd_store.generated_at[:10] if dd_store.generated_at else "current feed"
-    rank_kind = f"{position.upper()} RANK" if position else "LIST RANK"
+    rank_kind = (getattr(rows[0], "share_rank_name", None) if rows else None) or (f"{position.upper()} RANK" if position else "LIST RANK")
 
     def svg_value_label(row):
         try:
@@ -2336,8 +2370,10 @@ def _prospect_graphic_svg(rows, *, limit, position=None, search=None, noun="Pros
             'font-size="20" '
             'font-weight="600">Preliminary</text>'
         )
+    rank_note = ("Ranks shown are from the full board." if rows and hasattr(rows[0], "share_rank")
+                 else "Rank numbers are local to this graphic.")
     parts.extend([
-        f'<text x="64" y="{height - 44}" fill="#8c9ab3" font-size="16" font-weight="500">{legend}Generated from the Prospects tab filters. Rank numbers are local to this graphic.</text>',
+        f'<text x="64" y="{height - 44}" fill="#8c9ab3" font-size="16" font-weight="500">{legend}Generated from the Prospects tab filters. {rank_note}</text>',
         f'<text x="64" y="{height - 20}" fill="#eef1f7" font-size="14" font-weight="600">valucast.app</text>',
         "</svg>",
     ])
@@ -2408,7 +2444,8 @@ def _prospect_graphic_png(
         return " - ".join(pieces)
 
     def hero_rank_heading(row):
-        return f"{'position' if position else 'list'} rank {_share_list_rank(row, 1)}"
+        label = getattr(row, "share_rank_name", None) or ("position rank" if position else "list rank")
+        return f"{label} {_share_list_rank(row, 1)}"
 
     def value_label(row):
         try:
@@ -2421,7 +2458,7 @@ def _prospect_graphic_png(
     def overall_label(row):
         rank = valuation["rows"].get(row.id, {}).get("rank") if valuation is not None else getattr(row, "fantasy_prospect_rank", None)
         if rank is not None:
-            return f"Dynasty Prospect Rank ({valuation['label'] if valuation is not None else '5×5'}) #{rank}"
+            return f"{prospect_rank_label} ({valuation['label'] if valuation is not None else '5×5'}) #{rank}"
         return None
 
     def draw_chip(x, y, label, *, fill=None, fg=None, outline=None, fnt=None):
@@ -2457,6 +2494,7 @@ def _prospect_graphic_png(
         return points, spark["direction"]
 
     # 200-deep boards get a taller canvas: 5-col dense grid = 40 rows x 52px.
+    prospect_rank_label = (valuation or {}).get("prospect_rank_label", "Dynasty Prospect Rank")
     width, height = 1080, (2400 if limit >= 200 else 1350)
     bg = _GRAPHIC_PALETTE["bg"]
     card = _GRAPHIC_PALETTE["card"]
@@ -2690,7 +2728,7 @@ def _prospect_graphic_png(
             rest_val_font = font(20, bold=True, mono=True)
             draw.text((x + cell_w - 14 - text_width(draw, rest_val, rest_val_font), y + 82), rest_val, fill=green, font=rest_val_font)
 
-    footer = footer_note or "VC Scout evaluates MLB potential. Dynasty Prospect Rank reflects long-term fantasy value."
+    footer = footer_note or f"VC Scout evaluates MLB potential. {prospect_rank_label} reflects long-term fantasy value."
     if any(getattr(row, "is_draft_slot_only", False) for row in rows):
         footer = "* Draft estimate. " + footer
     _graphic_footer(
@@ -3673,6 +3711,39 @@ def _draft_estimate_png(row, info):
     return output.getvalue()
 
 
+def _discipline_panel_height(rows):
+    if not rows:
+        return 0
+    return 50 + sum(52 + 64 * len(row["metrics"]) for row in rows) + (30 if any(row["any_est"] for row in rows) else 0)
+
+
+def _draw_prospect_discipline(img, draw, top, bottom, discipline_rows):
+    muted = _GRAPHIC_PALETTE["muted"]
+    _graphic_glass_panel(img, draw, (48, top, 1032, bottom), radius=12)
+    draw.text((74, top + 12), "PLATE DISCIPLINE", fill=muted, font=_graphic_font(20, bold=True))
+    prov_font = _graphic_font(13, bold=True, mono=True)
+    prov = "FROM MLB PLAY-BY-PLAY"
+    draw.text((1006 - _graphic_text_width(draw, prov, prov_font), top + 18), prov, fill=muted, font=prov_font)
+    pd_row_y = top + 60
+    for pd_row in discipline_rows:
+        heading = f"{pd_row['level']} cohort"
+        if pd_row.get("pitches"):
+            heading += f" · {pd_row['pitches']} pitches"
+        draw.text((74, pd_row_y), heading, anchor="lm", fill=muted, font=_graphic_font(24, bold=True))
+        pd_row_y += 52
+        for metric in pd_row["metrics"]:
+            value = metric["value"] + (" est." if metric["est"] else "")
+            _share_bubble_row(draw, pd_row_y, metric["label"], metric["pct"], value,
+                              positional=metric["positional"], sample=metric["sample"])
+            pd_row_y += 64
+    if any(r["any_est"] for r in discipline_rows):
+        draw.text(
+            (74, pd_row_y - 16),
+            "zone metrics estimated from pixel calibration - see valucast.app/methodology",
+            fill=muted, font=_graphic_font(13),
+        )
+
+
 def _prospect_player_card_png(row, *, valuation=None, card_position_rank=None):
     """Render a single-prospect share card from ValuCast-owned current context."""
     from PIL import Image, ImageDraw
@@ -3696,7 +3767,6 @@ def _prospect_player_card_png(row, *, valuation=None, card_position_rank=None):
     discipline_rows = _prospect_discipline_card_rows(
         pitch_discipline_store.groups_for(getattr(row, "mlbam_id", None))
     )
-    discipline_est = any(r["any_est"] for r in discipline_rows)
     context = getattr(row, "context", None)
     if not isinstance(context, dict):
         context = row.metadata.get("context") if isinstance(row.metadata, dict) else {}
@@ -3807,8 +3877,7 @@ def _prospect_player_card_png(row, *, valuation=None, card_position_rank=None):
 
     skill_bottom = 556 + max(0, min(7, len(profile_bars)) - 1) * 64 + 36
     pd_top = skill_bottom + 12
-    pd_body_h = sum(52 + 64 * len(group["metrics"]) for group in discipline_rows)
-    pd_bottom = pd_top + 50 + pd_body_h + (30 if discipline_est else 0)
+    pd_bottom = pd_top + _discipline_panel_height(discipline_rows)
     stats_top = pd_bottom + 12 if discipline_rows else pd_top
     row_gap = 24 if len(season_table_rows) >= 5 else 27
     stats_bottom = stats_top + 76 + row_gap * len(season_table_rows)
@@ -3961,29 +4030,7 @@ def _prospect_player_card_png(row, *, valuation=None, card_position_rank=None):
         draw.text((74, 560), "Current sample does not meet the percentile-pool threshold.", fill=muted, font=_graphic_font(22))
 
     if discipline_rows:
-        _graphic_glass_panel(img, draw, (48, pd_top, 1032, pd_bottom), radius=12)
-        draw.text((74, pd_top + 12), "PLATE DISCIPLINE", fill=muted, font=_graphic_font(20, bold=True))
-        prov_font = _graphic_font(13, bold=True, mono=True)
-        prov = "FROM MLB PLAY-BY-PLAY"
-        draw.text((1006 - _graphic_text_width(draw, prov, prov_font), pd_top + 18), prov, fill=muted, font=prov_font)
-        pd_row_y = pd_top + 60
-        for pd_row in discipline_rows:
-            heading = f"{pd_row['level']} cohort"
-            if pd_row.get("pitches"):
-                heading += f" · {pd_row['pitches']} pitches"
-            draw.text((74, pd_row_y), heading, anchor="lm", fill=muted, font=_graphic_font(24, bold=True))
-            pd_row_y += 52
-            for metric in pd_row["metrics"]:
-                value = metric["value"] + (" est." if metric["est"] else "")
-                _share_bubble_row(draw, pd_row_y, metric["label"], metric["pct"], value,
-                                  positional=metric["positional"], sample=metric["sample"])
-                pd_row_y += 64
-        if discipline_est:
-            draw.text(
-                (74, pd_row_y - 16),
-                "zone metrics estimated from pixel calibration - see valucast.app/methodology",
-                fill=muted, font=_graphic_font(13),
-            )
+        _draw_prospect_discipline(img, draw, pd_top, pd_bottom, discipline_rows)
 
     # 2026 season production by MiLB level
     if season_table_rows:
@@ -5434,7 +5481,11 @@ def _my_players_context(args, watch_keys) -> dict:
     display_rows: dict[str, tuple[int, dict]] = {}
     wanted = set(watch_keys)
 
-    if mode in ("dd_dynasty", "prospects") and dd_store.is_available:
+    if _show_release_scout(mode):
+        from web.scout_list_actions import watched
+        display_rows = watched(watch_keys)
+        active_store = store
+    elif mode in ("dd_dynasty", "prospects") and dd_store.is_available:
         ctx = _build_dynasty_context(clean_args, full_export=True)
         if mode == "prospects":
             _apply_prospect_board_context(ctx, clean_args)
@@ -5490,7 +5541,12 @@ def _my_players_context(args, watch_keys) -> dict:
                 "alternate_url": None,
             })
 
-    fallbacks = _my_players_fallbacks(active_store)
+    missing = wanted - display_rows.keys()
+    fallbacks = _my_players_fallbacks(active_store) if missing else {}
+    if missing and SCOUT_MANIFEST and mode != "prospects" and has_request_context():
+        from web.scout_list_actions import watched
+        for key, (_, item) in watched(missing - fallbacks.keys()).items():
+            fallbacks[key] = dict(name=item["name"], is_prospect=True, alternate_url=item["detail_url"])
     rows = []
     for stored_index, key in enumerate(watch_keys):
         if key in display_rows:
@@ -5564,6 +5620,8 @@ def index():
     if mode in ("dd_dynasty", "prospects"):
         if not dd_store.is_available:
             abort(503, description="The requested rankings are unavailable. Please try again later.")
+        if _show_release_scout(mode):
+            return scout_release.scout_page("scout_list")
         ctx = _build_dynasty_context(args)
         if mode == "prospects":
             _apply_prospect_board_context(ctx, args)
@@ -5581,6 +5639,8 @@ def rankings():
     if mode in ("dd_dynasty", "prospects"):
         if not dd_store.is_available:
             abort(503, description="The requested rankings are unavailable. Please try again later.")
+        elif _show_release_scout(mode):
+            return scout_release.scout_page("scout_list")
         else:
             ctx = _build_dynasty_context(request.args)
             if mode == "prospects":
@@ -5733,6 +5793,7 @@ def methodology():
     except (OSError, ValueError):
         forward_gate = None
     glossary_registry = _load_artifact(GLOSSARY_PATH) or {}
+    scout_edition = app.extensions.get("public_scout")
     hp, pp = MarcelParams(), PitcherMarcelParams()
 
     # Worked example computed from the REAL params (drift-proof): an age-29 hitter
@@ -5754,6 +5815,8 @@ def methodology():
     }
     return render_template(
         "methodology.html", methodology_page=True, scorecard=scorecard,
+        scout_pricing_date=app.config.get("SCOUT_PRICING_DATE"),
+        scout_forecast_window=scout_edition.board["forecast_window"] if scout_edition is not None else None,
         sensitivity=sensitivity, forward_gate=forward_gate,
         methodology_changelog=glossary_registry.get("changelog") or [],
         hit_weights=",".join(str(w) for w in hp.season_weights),
@@ -7362,12 +7425,13 @@ _POSITION_SHARE_GROUPS = {
 
 
 def _positional_prospect_rows(position, limit):
-    """Top-`limit` prospects eligible at `position`, in board (prospect_rank) order."""
+    """Rank eligible players by the prospect board currently served."""
     _, role, codes = _POSITION_SHARE_GROUPS[position]
-    rows = sorted(
-        dd_store.filter(pool="prospect"),
-        key=lambda r: (r.prospect_rank is None, r.prospect_rank or r.dynasty_rank or 99999),
-    )
+    rows = dd_store.filter(pool="prospect")
+    if SCOUT_MANIFEST:
+        rows = sorted((r for r in rows if r.scouting_rank is not None), key=lambda r: r.scouting_rank)
+    else:
+        rows = sorted(rows, key=lambda r: (r.prospect_rank is None, r.prospect_rank or r.dynasty_rank or 99999))
     out = []
     for row in rows:
         if getattr(row, "role", None) != role:
@@ -7414,11 +7478,15 @@ def _positional_share_card_png(rows, *, position, limit):
 
     draw.text((48, 226), f"TOP {len(rows)} {label.upper()}", fill=amber, font=label_font)
     draw.text((48, 256), f"{label} Prospects", fill=text, font=title_font)
-    deck = "ValuCast board" + (f" · {date_label}" if date_label else "") + " · + = places ahead of consensus"
+    deck = "VC Scout" if SCOUT_MANIFEST else "ValuCast board"
+    if date_label:
+        deck += f" · {date_label}"
+    if not SCOUT_MANIFEST:
+        deck += " · + = places ahead of consensus"
     draw.text((48, 314), _graphic_fit_text(draw, deck, meta_font, 900), fill=muted, font=meta_font)
 
     # Divergence map (mlbam_role -> +N) so the brand marker rides on the card.
-    divergence = (
+    divergence = {} if SCOUT_MANIFEST else (
         _load_artifact(Path(__file__).parent / "data" / "models" / "valucast_ahead_of_consensus.json")
         or {}
     ).get("divergence_by_identity") or {}
@@ -7432,8 +7500,9 @@ def _positional_share_card_png(rows, *, position, limit):
     )
     draw.text((64, header_y), "#", fill=slate, font=label_font)
     draw.text((118, header_y), "PLAYER", fill=slate, font=label_font)
-    draw.text((648, header_y), "OVERALL", fill=slate, font=label_font)
-    draw.text((772, header_y), "AHEAD", fill=slate, font=label_font)
+    draw.text((648, header_y), "VC SCOUT" if SCOUT_MANIFEST else "OVERALL", fill=slate, font=label_font)
+    if not SCOUT_MANIFEST:
+        draw.text((772, header_y), "AHEAD", fill=slate, font=label_font)
     draw.text((906, header_y), "VALUE", fill=slate, font=label_font)
     draw.line((table_x1, header_y + 28, table_x2, header_y + 28), fill=warm_border, width=1)
 
@@ -7450,10 +7519,12 @@ def _positional_share_card_png(rows, *, position, limit):
         draw.text((118, y + 6), _graphic_fit_text(draw, row.name, name_font, 500), fill=name_color, font=name_font)
         if name_meta:
             draw.text((118, y + 26), name_meta, fill=muted, font=_graphic_font(13, mono=True))
-        overall = f"#{row.prospect_rank}" if row.prospect_rank else "-"
+        rank = row.scouting_rank if SCOUT_MANIFEST else row.prospect_rank
+        overall = f"#{rank:,}" if rank else "-"
         draw.text((648, y + 15), overall, fill=muted, font=meta_font)
-        ahead_text = f"+{ahead['divergence']}" if ahead else "-"
-        draw.text((772, y + 15), ahead_text, fill=teal if ahead else muted, font=small_font)
+        if not SCOUT_MANIFEST:
+            ahead_text = f"+{ahead['divergence']}" if ahead else "-"
+            draw.text((772, y + 15), ahead_text, fill=teal if ahead else muted, font=small_font)
         val = f"{row.dynasty_value:.1f}" if row.dynasty_value is not None else "-"
         draw.text((table_x2 - 20 - _graphic_text_width(draw, val, value_font), y + 8), val, fill=teal, font=value_font)
         y += row_h
@@ -8987,6 +9058,7 @@ def health_ready():
     ready = all(stores.values())
     body = {
         "ready": ready,
+        "scout_active": "clean" if SCOUT_MANIFEST else "legacy",
         "stores": stores,
         "public_snapshot": {
             "available": public_snapshot_store.is_available,
@@ -9302,6 +9374,10 @@ def _card_board_metadata(board, player_id):
 @app.route("/player/<player_id>")
 def player_detail(player_id):
     mode = request.args.get("mode")
+    if SCOUT_MANIFEST and mode in (None, "prospects", "dd_dynasty"):
+        match = re.fullmatch(r"(?:vc_prospect_)?(\d+)(?:_(hitter|pitcher|scout))?", player_id)
+        if match and int(match[1]) in app.extensions["public_scout"].by_id:
+            return scout_release.scout_page("card", pid=int(match[1]), view_role=match[2])
     if mode is None:
         mode = ("dd_dynasty" if _home_board_mode(request.args) == "dd_dynasty" and dd_store.is_available
                 and dd_store.get_by_id(player_id) else "categories")
@@ -9406,11 +9482,33 @@ def _render_player_detail(card_template, mode, name, context):
     return render_template("player_page.html", **context)
 
 
+def _prospect_compare_cells(row, cats, pcats):
+    from prospects.adapters import project_categories
+    profile = _universal_prospect_profiles_cached()[0].get(_prospect_adapter_key(row))
+    projected = project_categories(profile) if profile else {}
+    stats = {_to_board_category(key): value for key, value in projected.items()}
+    return _dynasty_board_cells(cats if has_hitter_position(row) else pcats, stats, {})
+
+
+def _scout_compare_projections(players, args):
+    cats, pcats = _prospect_production_cats(args)
+    cells = []
+    for player in players:
+        identity = player["facts"]["player_id"]
+        native = dd_store.get_by_id(identity) if identity else None
+        cells.append(_prospect_compare_cells(native, cats, pcats) if native else [])
+    return _compare_category_rows(*cells)
+
+
 @app.route("/compare")
 def compare():
     mode = request.args.get("mode", "categories")
     p1_id = request.args.get("p1", "")
     p2_id = request.args.get("p2", "")
+
+    if _show_release_scout(mode):
+        from web.scout_list_actions import compare as compare_scout
+        return compare_scout((p1_id, p2_id), _scout_compare_projections)
 
     if mode in ("dd_dynasty", "prospects"):
         # The tray keeps selections when a search or position filter changes.
@@ -9437,17 +9535,13 @@ def compare():
         rows = {row.id: row for row in selected if row and str(row.mlbam_id) not in excluded}
         projections = {}
         for row in rows.values():
-            categories = cats if has_hitter_position(row) else pcats
             if mode == "prospects":
-                from prospects.adapters import project_categories
-                profile = _universal_prospect_profiles_cached()[0].get(_prospect_adapter_key(row))
-                projected = project_categories(profile) if profile else {}
-                stats = {_to_board_category(key): value for key, value in projected.items()}
-                stat_z = {}
+                projections[row.id] = _prospect_compare_cells(row, cats, pcats)
             else:
+                categories = cats if has_hitter_position(row) else pcats
                 stats = _dynasty_stats_map().get(row.id, {})
                 stat_z = _dynasty_z_map().get(row.id) or row.z_scores or {}
-            projections[row.id] = _dynasty_board_cells(categories, stats, stat_z)
+                projections[row.id] = _dynasty_board_cells(categories, stats, stat_z)
         return render_template(
             "partials/compare_modal_dynasty.html",
             r1=rows.get(p1_id),
@@ -9522,6 +9616,8 @@ def export_csv():
     if mode in ("dd_dynasty", "prospects"):
         if not dd_store.is_available:
             abort(503, description="Rankings export is unavailable. Please try again later.")
+        if _show_release_scout(mode):
+            return scout_release.scout_page("download")
         ctx = _build_dynasty_context(request.args, full_export=True)
         if mode == "prospects":
             _apply_prospect_board_context(ctx, request.args)
@@ -9553,6 +9649,10 @@ def export_csv():
             overall = published.get("overall") if mode == "prospects" else ctx["preset_rank_by_id"].get(row.id, row.dynasty_rank)
             prospect_rank = (published.get("rank") if mode == "prospects" and valuation["preset"] != "5x5"
                              else row.prospect_rank)
+            if mode == "dd_dynasty" and active_preset and row.is_prospect:
+                rank_by_preset = (getattr(row, "context", None) or {}).get("fantasy_prospect_rank_by_preset")
+                if rank_by_preset is not None:
+                    prospect_rank = rank_by_preset.get(active_preset)
             csv_row = [
                 overall,
                 _csv_safe(row.name), row.player_type.upper(),
@@ -9679,33 +9779,57 @@ _DEBUT_VIEW_NOUN = {
 
 
 def _prospect_share_rows(args, limit, position, search, row_filter):
+    if SCOUT_MANIFEST:
+        edition = app.extensions["public_scout"]
+        fmt = scout_views.selected_format(edition)
+        filters = scout_views.list_filters(edition)
+        fantasy = filters["rank_by"] == "fantasy"
+        label = scout_views.format_label(fmt)
+        order = f"Fantasy prospect rank ({label})" if fantasy else "VC Scout rank"
+        rows, prices = [], {}
+        for row in scout_views.filtered(edition, filters)[:limit]:
+            pid = row["mlbam_id"]
+            facts = scout_views.player_facts(edition, row)
+            price = scout_views.price_pair(edition, row, fmt).get("repriced") or {}
+            prices[pid] = {"rank": price.get("prospect_rank"), "value": price.get("value")}
+            rows.append(SimpleNamespace(
+                id=pid, name=scout_views.display_name(row), positions=facts["positions"] or ("—",),
+                level=facts["level"] or "—", age=facts["age"], team=facts["team"] or "—", eta=facts["eta"],
+                is_prospect=True, value=price.get("value"), share_rank_name=order,
+                share_rank=price.get("prospect_rank") if fantasy else row["clean_rank"]))
+        return rows, order, {"preset": fmt if scout_views.priced_format(fmt) else None, "label": label, "rows": prices,
+                             "prospect_rank_label": "Fantasy prospect rank"}
+    valuation = _prospect_valuation(args)
     if args.get("rank_by") == "league":
         ctx = {"position": position, "search": search, "pool": args.get("pool"), "row_limit": limit}
         _apply_prospect_board_context(ctx, args)
-        return ctx["dd_rows"], "League fit" if ctx["custom_cats_active"] else "VC Scout rank"
-    valuation = _prospect_valuation(args)
+        return ctx["dd_rows"], "League fit" if ctx["custom_cats_active"] else "VC Scout rank", valuation
     scouting = not _prospect_uses_fantasy_order(args, valuation)
     rows = _prospect_rows(position, search, row_filter, limit, scouting=scouting, pool=args.get("pool"), valuation=valuation)
-    return rows, "VC Scout rank" if scouting else f"Dynasty Prospect Rank ({valuation['label']})"
+    return rows, "VC Scout rank" if scouting else f"Dynasty Prospect Rank ({valuation['label']})", valuation
 
 
 def _prospect_share_heading(debut_view, order_label, valuation):
     title = f"{_DEBUT_VIEW_NOUN.get(debut_view, 'Prospects')} · {order_label}"
-    if valuation["preset"] and not order_label.startswith("Dynasty Prospect Rank"):
+    if valuation["preset"] and not order_label.startswith(valuation.get("prospect_rank_label", "Dynasty Prospect Rank")):
         title += f" · {valuation['label']} value"
     return title
 
 
+def _prospect_share_position():
+    token = request.args.get("position")
+    return (scout_views.position_filter(token) if SCOUT_MANIFEST else token) or None
+
+
 def _prospect_graphic_payload():
     limit = _prospect_share_limit(request.args)
-    position = request.args.get("position") or None
+    position = _prospect_share_position()
     search = request.args.get("search") or None
     row_filter, debut_view = _prospect_share_debut_view(request.args)
-    rows, order_label = _prospect_share_rows(request.args, limit, position, search, row_filter)
-    valuation = _prospect_valuation(request.args)
+    rows, order_label, valuation = _prospect_share_rows(request.args, limit, position, search, row_filter)
     noun = _prospect_share_heading(debut_view, order_label, valuation)
     svg = _prospect_graphic_svg(rows, limit=limit, position=position, search=search, noun=noun, valuation=valuation)
-    scope = (position or "all").lower()
+    scope = (request.args.get("position") or "all").lower()
     view_slug = f"-{debut_view}" if debut_view else ""
     filename = f"valucast-top-{limit}-{scope}{view_slug}-prospects.svg"
     return svg, filename, limit, position, search
@@ -9717,7 +9841,7 @@ def prospects_share_card():
         return "<!doctype html><title>Prospect graphic unavailable</title>", 503
 
     limit = _prospect_share_limit(request.args)
-    position = request.args.get("position") or None
+    position = _prospect_share_position()
     search = request.args.get("search") or None
     row_filter, debut_view = _prospect_share_debut_view(request.args)
     params = {"limit": limit}
@@ -9727,16 +9851,16 @@ def prospects_share_card():
         params["search"] = search
     if debut_view:
         params["callups"] = debut_view
-    for key in ("rank_by", "format", "preset", "cats", "pcats", "pool"):
+    for key in ("rank_by", "format", "preset", "cats", "pcats", "pool", "role", "state", "q"):
         if key in request.args:
             params[key] = request.args.getlist(key)
     query = urlencode(params, doseq=True)
     png_url = "/prospects/share-card.png?" + query
-    scope = (position or "all").lower()
+    scope = (request.args.get("position") or "all").lower()
     view_slug = f"-{debut_view}" if debut_view else ""
     filename = f"valucast-top-{limit}-{scope}{view_slug}-prospects.png"
-    _, order_label = _prospect_share_rows(request.args, 1, position, search, row_filter)
-    noun = _prospect_share_heading(debut_view, order_label, _prospect_valuation(request.args))
+    _, order_label, valuation = _prospect_share_rows(request.args, 1, position, search, row_filter)
+    noun = _prospect_share_heading(debut_view, order_label, valuation)
     title = f"Top {limit} {position + ' ' if position else ''}{noun}"
     if search:
         title = f"{title} | {search}"
@@ -9764,16 +9888,15 @@ def prospects_share_card_png():
         return "", 503
 
     limit = _prospect_share_limit(request.args)
-    position = request.args.get("position") or None
+    position = _prospect_share_position()
     search = request.args.get("search") or None
     row_filter, debut_view = _prospect_share_debut_view(request.args)
-    rows, order_label = _prospect_share_rows(request.args, limit, position, search, row_filter)
-    valuation = _prospect_valuation(request.args)
+    rows, order_label, valuation = _prospect_share_rows(request.args, limit, position, search, row_filter)
     noun = _prospect_share_heading(debut_view, order_label, valuation)
     png = _prospect_graphic_png(
         rows, limit=limit, position=position, search=search, noun=noun, valuation=valuation,
     )
-    scope = (position or "all").lower()
+    scope = (request.args.get("position") or "all").lower()
     view_slug = f"-{debut_view}" if debut_view else ""
     response = make_response(png)
     response.headers["Content-Type"] = "image/png"
@@ -9783,8 +9906,104 @@ def prospects_share_card_png():
     return response
 
 
+def _scout_share_summary(player_id):
+    if not SCOUT_MANIFEST:
+        return None
+    match = re.fullmatch(r"(?:vc_prospect_)?(\d+)(?:_(hitter|pitcher|scout))?", player_id)
+    if not match:
+        return None
+    edition = app.extensions["public_scout"]
+    row = edition.by_id.get(int(match[1]))
+    if row is None:
+        return None
+    role = scout_views.display_role(edition, row)
+    selected = role if match[2] in (None, "scout") else match[2]
+    fmt = scout_views.selected_format(edition)
+    prices = scout_views.prices_for_card(edition, row, role, fmt)
+    entry = next((item for item in prices if item["role"] == selected), None)
+    if entry is None:
+        abort(404)
+    price = entry["price"]
+    name = scout_views.display_name(row)
+    facts = scout_views.player_facts(edition, row, selected)
+    meta = [selected.title() if selected else "", " / ".join(facts["positions"]),
+            facts["team"], facts["level"], f"Age {facts['age']}" if facts["age"] is not None else ""]
+    rank = row["clean_rank"]
+    rank_label = f"VC Scout rank #{rank:,}" if rank is not None else "Unranked"
+    if len(prices) > 1 and role:
+        rank_label += f" as a {role}"
+    grade = (f"VC Scout grade {row['grade']:.2f}/100" if row["grade"] is not None
+             else scout_views.STATES[row["listing_state"]])
+    notes = []
+    if row.get("forecast_source") == "clean":
+        summary = scout_views.record_summary(scout_views.stint_records(row.get("counted_stints")))
+        if summary and not summary.startswith("See the playing record"):
+            notes.append(f"Graded on: {summary}")
+    elif row.get("forecast_source"):
+        notes.append("Graded on: draft pick, age and school type")
+        if row.get("draft_picks"):
+            notes.append(f"Draft record · {scout_views.draft_record(row['draft_picks'])}")
+    if row.get("games_since_draft"):
+        notes.append(scout_views.draft_progress(row["games_since_draft"]))
+    if price:
+        fmt_label = scout_views.format_label(fmt)
+        price_role = f" {selected}" if len(prices) > 1 else ""
+        notes.append(f"{fmt_label}{price_role} dynasty value {price['value']:.2f}")
+        for label, key in (("Fantasy prospect rank", "prospect_rank"), ("Overall dynasty rank", "dynasty_rank")):
+            if price.get(key) is not None:
+                notes.append(f"{label} #{price[key]:,}")
+        notes.append(f"Why this price: {entry['source']}")
+    else:
+        notes.append("No published price")
+    return SimpleNamespace(pid=row["mlbam_id"], name=name, rank=rank_label, grade=grade, fmt=fmt,
+                           role=selected, meta=" · ".join(x for x in meta if x), notes=notes,
+                           year=edition.board["grading_season"])
+
+
+def _scout_summary_png(summary):
+    from PIL import Image, ImageDraw
+
+    rows = _prospect_discipline_card_rows(pitch_discipline_store.groups_for(summary.pid)) if summary.role == "hitter" else ()
+    lines = [summary.rank, summary.grade, *summary.notes]
+    panel_top = 380 + len(lines) * 48
+    panel_bottom = panel_top + _discipline_panel_height(rows)
+    height = panel_bottom + 90
+    img = Image.new("RGB", (1080, height), _GRAPHIC_PALETTE["bg"])
+    _graphic_fill_background(img)
+    draw = ImageDraw.Draw(img)
+    _graphic_header(img, draw, headline=summary.name, subtitle=f"VC Scout · Through the {summary.year} season",
+                    decorative_curve=False)
+    def write_line(y, size, line, *, bold=False):
+        font = _graphic_font(size, bold=bold)
+        draw.text((60, y), _graphic_fit_text(draw, line, font, 960), font=font, fill=_GRAPHIC_PALETTE["text"])
+
+    write_line(215, 48, summary.name, bold=True)
+    if summary.meta:
+        write_line(280, 22, summary.meta)
+    for index, line in enumerate(lines):
+        write_line(337 + index * 48, 32 if index < 2 else 24, line, bold=index < 2)
+    if rows:
+        _draw_prospect_discipline(img, draw, panel_top, panel_bottom, rows)
+    _graphic_footer(draw, card_height=height, prospects=True)
+    output = io.BytesIO()
+    img.save(output, format="PNG")
+    return output.getvalue()
+
+
 @app.route("/prospects/player-card/<player_id>")
 def prospect_player_card_preview(player_id):
+    summary = _scout_share_summary(player_id)
+    if summary:
+        png_url = url_for("prospect_player_card_png", player_id=player_id, format=summary.fmt, v="scout-edition")
+        description = " · ".join(item for item in (summary.name, summary.meta, summary.rank, summary.grade,
+                                                    *summary.notes) if item)
+        return build_share_preview_html(
+            title=summary.name, subtitle=description, image_alt=description,
+            png_url=png_url, public_png_url=_public_url(png_url),
+            public_page_url=_public_url(url_for("prospect_player_card_preview", player_id=player_id, format=summary.fmt)),
+            description=description, filename=f"valucast-{player_id}.png",
+            back_url=url_for("player_detail", player_id=player_id, mode="prospects", format=summary.fmt),
+            back_label="Back to player", preliminary=_prospect_publication_status() == "preliminary")
     if not dd_store.is_available:
         return "<!doctype html><title>Player card unavailable</title>", 503
     row = dd_store.get_by_id(player_id)
@@ -9828,6 +10047,12 @@ def prospect_player_card_preview(player_id):
 
 @app.route("/prospects/player-card/<player_id>.png")
 def prospect_player_card_png(player_id):
+    summary = _scout_share_summary(player_id)
+    if summary:
+        response = make_response(_scout_summary_png(summary))
+        response.headers["Content-Type"] = "image/png"
+        response.headers["Content-Disposition"] = f'inline; filename="valucast-{player_id}.png"'
+        return response
     if not dd_store.is_available:
         return "", 503
     row = dd_store.get_by_id(player_id)

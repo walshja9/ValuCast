@@ -1,0 +1,40 @@
+.scout-detail .scout-player-facts,
+.scout-detail .scout-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .6rem 1.25rem;
+    align-items: baseline;
+    margin: .75rem 0;
+}
+.scout-detail .scout-player-facts dt,
+.scout-detail .rank-definition {
+    display: block;
+    font-size: .8rem;
+    font-weight: normal;
+}
+.scout-detail .scout-player-facts dd { margin: 0; font-weight: 650; }
+.scout-detail .scout-evidence .detail-section { padding-block: .75rem; }
+.scout-detail .scout-evidence .stat-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem 1.25rem;
+}
+.scout-detail .scout-evidence .stat-item { display: grid; }
+.scout-detail :is(.aaa-statcast-pitch-metrics, .aaa-statcast-outcomes) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .35rem 1rem;
+    margin-block: .35rem .75rem;
+}
+.scout-detail .aaa-statcast-value { white-space: nowrap; }
+.scout-detail .scout-evidence .stat-label,
+.scout-detail .scout-evidence .statcast-asof,
+.scout-detail .scout-evidence .translated-from { font-size: .8rem; font-weight: normal; }
+.detail-row .scout-detail { max-width: 72rem; margin: auto; padding: 1rem; white-space: normal; text-align: left; }
+.detail-row .scout-detail :is(.rank-history, meter) { max-width: 100%; }
+.detail-row .scout-detail .odds { list-style: none; padding-left: 0; }
+.detail-row .scout-detail .odds li > div { display: flex; justify-content: space-between; gap: .5rem; }
+.detail-row .scout-detail .odds meter { display: block; width: 100%; }
+.detail-row .scout-detail :is(.card-section, .metrics, .scout-evidence) { margin-block: 1.2rem; }
+.detail-row .scout-detail .active-price { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; }
+.detail-row .scout-detail .active-price dd { margin: 0; }

@@ -4,6 +4,16 @@ from __future__ import annotations
 from typing import Any
 
 
+def prospect_fantasy_tier(rank):
+    """Five fixed 5×5 prospect tiers, based on a player's full-board fantasy rank."""
+    if rank is None or rank < 1:
+        return None
+    for tier, cutoff in enumerate((10, 25, 50, 100, 200), start=1):
+        if rank <= cutoff:
+            return tier
+    return None
+
+
 _SKILL_LABELS = {
     ("hitter", "impact"): "Impact bat",
     ("hitter", "balanced"): "Balanced bat",
