@@ -1,8 +1,9 @@
 {% from "scout_ui.html" import daily_move %}
 <div class="value-history" data-value-observations="{{item.points|length}}">
 <h3>Dynasty value history</h3>
-{% if item.points|length == 1 %}<p>First price from VC Scout pricing: <time datetime="{{item.points[0][0]}}">{{item.points[0][0]|scout_history_date}}</time>.</p>
-{% else %}<p>Latest change {{daily_move(item.points) if item.points[-1][1] != item.points[-2][1] else '0.00'}}</p>
+{% if item.points|length == 1 %}<p>Tracking started <time datetime="{{item.points[0][0]}}">{{item.points[0][0]|scout_history_date}}</time>. A chart appears after the next daily update.</p>
+{% else %}{% set day, value = item.points[-2] %}
+<p>Latest change {{daily_move([(day|scout_history_date, value), item.points[-1]]) if item.points[-1][1] != value else '0.00'}}</p>
 {% if item.spark %}<svg class="rank-history" viewBox="0 0 {{item.spark.width}} {{item.spark.height}}" role="img" aria-label="Dynasty value history for {{format_label(fmt)}}"><polyline points="{{item.spark.points}}" stroke="currentColor" fill="none"/></svg>{% endif %}
 <details><summary>Dated values</summary><ul>{% for day,value in item.points %}<li><time datetime="{{day}}">{{day|scout_history_date}}</time> · {{'%.2f'|format(value)}}</li>{% endfor %}</ul></details>
 {% endif %}</div>

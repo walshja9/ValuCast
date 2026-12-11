@@ -1,7 +1,13 @@
 {% extends "base.html" %}
 {% block title %}{% if horizon == 'dynasty' %}Dynasty Rankings | ValuCast{% elif horizon == 'prospects' %}Prospect Rankings | ValuCast{% else %}Redraft Rankings | ValuCast{% endif %}{% endblock %}
 
-{% block page_styles %}<link rel="stylesheet" href="{{ url_for('static', filename='board.css') }}">{% endblock %}
+{% block page_styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='board.css') }}">
+<style>
+.game-board.client-sorted > tbody > tr > .col-tier { visibility: hidden; }
+{% if horizon == 'dynasty' and dynasty_vc_season %}#rankings-container .board-legend { display: none; }{% endif %}
+</style>
+{% endblock %}
 {% block content %}
 {% from "partials/_editorial_date.html" import editorial_date %}
 {% set dynasty_editor = horizon == 'dynasty' and preset_value_enabled and dd_schema_version == '1.1' %}
@@ -37,8 +43,9 @@
         {% if horizon != 'prospects' %}<h1>{{ {'dynasty':'Dynasty', 'redraft':'Redraft'}[horizon] }}</h1>{% endif %}
         <button type="button" class="board-league"{% if dynasty_editor %} data-open-league="scoring" aria-haspopup="dialog" aria-controls="dynasty-league-editor"{% else %} aria-expanded="false" aria-controls="setup-panel" onclick="toggleSetup(this)"{% endif %}>{% include "partials/_board_league.html" %}</button>
         <fieldset class="board-positions" aria-label="Position">
+            {% if horizon != 'prospects' %}<legend class="board-filter-caption" hidden>Position</legend>{% endif %}
             {% for pos in ['', 'C', '1B', '2B', '3B', 'SS', 'OF', 'DH', 'SP', 'RP'] %}
-            <label class="pool-btn"><input type="radio" name="position" value="{{ pos }}" {{ 'checked' if (position or '') == pos else '' }}><span>{{ pos or 'All' }}</span></label>
+            <label class="pool-btn"><input type="radio" name="position" value="{{ pos }}" {{ 'checked' if (position or '') == pos else '' }}><span>{{ pos or 'All' }}{% if not pos and horizon != 'prospects' %}<small class="vc-wide-label"> positions</small>{% endif %}</span></label>
             {% endfor %}
         </fieldset>
         <fieldset class="board-pools" aria-label="Player pool">
@@ -52,7 +59,7 @@
     {% if horizon == 'redraft' %}
     <div class="board-filter-panel">
         <div id="toolbar-secondary" class="toolbar-secondary">
-            <label class="board-option">Sort <select id="board-sort" onchange="event.stopPropagation(); sortTable(this)"></select></label>
+            <label class="board-option"><span>Sort</span> <select id="board-sort" onchange="event.stopPropagation(); sortTable(this)"></select></label>
             <label class="board-option"><span>Scoring</span>
                 <select name="mode" aria-label="Scoring format">
                     {% for key, label in [('categories', 'H2H Categories'), ('roto', 'Roto (player-pool gaps)'), ('points', 'Points')] %}
@@ -102,10 +109,11 @@
     {% if request.args.get('limit') == 'all' %}<input type="hidden" name="limit" value="all">{% endif %}
     <div class="board-filter-panel">
         <div id="toolbar-secondary" class="toolbar-secondary">
-            <label class="board-option">Sort <select id="board-sort" onchange="event.stopPropagation(); sortTable(this)"></select></label>
-            <fieldset class="pool-toggle" aria-label="Additional player pools">
-                {% for key, label in [('mlb','MLB'), ('prospect','Prospects')] %}
-                <label class="pool-btn"><input type="radio" name="pool" value="{{ key }}" {{ 'checked' if pool == key }}><span>{{ label }}</span></label>
+            <label class="board-option"><span>Sort</span> <select id="board-sort" onchange="event.stopPropagation(); sortTable(this)"></select></label>
+            <fieldset class="pool-toggle" aria-label="Player universe">
+                <legend class="board-filter-caption" hidden>Players</legend>
+                {% for key, label in [('', 'MLB + prospects'), ('mlb', 'MLB'), ('prospect', 'Prospects')] %}
+                <label class="pool-btn"><input type="radio" name="universe" value="{{ key }}" {{ 'checked' if universe == key }}><span>{{ label }}</span></label>
                 {% endfor %}
             </fieldset>
             {% if custom_cats_active %}
@@ -114,13 +122,13 @@
                 <label><input type="radio" name="rank_by" value="now" {{ 'checked' if rank_by == 'now' else '' }}><span>Now $</span></label>
             </fieldset>
             {% endif %}
-            <a id="export-btn" download class="export-btn" href="/export" onclick="exportCsv(event)">Export CSV</a>
+            <a id="export-btn" download class="export-btn" href="/export?{{ player_link_query }}" onclick="exportCsv(event)">Export CSV</a>
             <details class="graphic-menu" aria-label="Dynasty graphic actions">
                 <summary class="export-btn graphic-btn">Share graphic</summary>
                 <div class="graphic-menu-list">
-                    <a href="/dynasty/share-card?limit=20" target="_blank" onclick="openDynastyGraphic(event, 20); this.closest('details').removeAttribute('open')">Top 20</a>
-                    <a href="/dynasty/share-card?limit=50" target="_blank" onclick="openDynastyGraphic(event, 50); this.closest('details').removeAttribute('open')">Top 50</a>
-                    <a href="/dynasty/share-card?limit=100" target="_blank" onclick="openDynastyGraphic(event, 100); this.closest('details').removeAttribute('open')">Top 100</a>
+                    {% for limit in (20, 50, 100) %}
+                    <a href="{{ url_for('dynasty_share_card', limit=limit, pool=pool, universe=universe, position=position, search=search) }}" data-dynasty-limit="{{ limit }}" target="_blank" rel="noopener" onclick="this.closest('details').removeAttribute('open')">Top {{ limit }}</a>
+                    {% endfor %}
                 </div>
             </details>
             <button type="button" class="customize-toggle primary-action" onclick="toggleSetup(this)">Customize</button>
@@ -215,7 +223,11 @@
 <section id="my-players" class="my-players" aria-live="polite" hidden></section>
 {% if horizon == 'redraft' %}{% include "partials/_welcome_strip.html" %}{% endif %}
 </form>
-{% if dynasty_editor %}{% include "partials/dynasty_mobile_settings.html" %}{% endif %}
+{% if dynasty_editor %}
+{% include "partials/dynasty_mobile_settings.html" %}
+<input type="hidden" form="dynasty-league-manual" name="universe" value="{{ universe }}">
+<input type="hidden" form="dynasty-league-manual" name="pool" value=""{% if pool %} disabled{% endif %}>
+{% endif %}
 
 {% include "partials/_compare_tray.html" %}
 
@@ -332,7 +344,7 @@ function syncBoardSort() {
     document.documentElement.style.setProperty('--non-name-width', table?.style.getPropertyValue('--non-name-width') || '');
     const select = document.getElementById('board-sort');
     if (!table || !select) return;
-    select.replaceChildren(new Option(table.classList.contains('prospect-board') ? 'List order' : 'Choose order', ''));
+    select.replaceChildren(new Option(table.classList.contains('prospect-board') ? 'List order' : 'Default order', ''));
     const fields = new Map();
     table.querySelectorAll('th[data-sort-field]').forEach(th => fields.set(th.dataset.sortField, th.querySelector('button').textContent.trim()));
     table.querySelectorAll('.player-row [data-stat]').forEach(cell => fields.set('stat-' + cell.dataset.stat, cell.querySelector('small').textContent.trim()));
@@ -345,10 +357,11 @@ function syncBoardSort() {
 
 function refreshTierLabels(tbody) {
     tbody.querySelectorAll('.col-tier').forEach(cell => cell.remove());
+    const sorted = tbody.closest('table').classList.contains('client-sorted');
     let current, tier;
     tbody.querySelectorAll('tr.player-row').forEach(row => {
         row.classList.remove('tier-start');
-        if (!current || tier !== row.dataset.tier) {
+        if (!current || (!sorted && (tier !== row.dataset.tier || row.previousElementSibling?.classList.contains('cutoff-row')))) {
             tier = row.dataset.tier;
             current = row.insertCell(0);
             current.className = 'col-tier';
@@ -356,11 +369,23 @@ function refreshTierLabels(tbody) {
             label.textContent = tier ? 'Tier ' + tier : '';
             current.append(label);
             current.rowSpan = 2;
-            row.classList.add('tier-start');
+            if (!sorted) row.classList.add('tier-start');
         } else {
             current.rowSpan += 2;
         }
     });
+}
+
+function applyBoardOrder(tbody, rows, defaultOrder = false) {
+    const table = tbody.closest('table');
+    table.classList.toggle('client-sorted', !defaultOrder && !table.classList.contains('prospect-board'));
+    const cutoff = tbody.querySelector('.cutoff-row');
+    if (cutoff) cutoff.style.display = defaultOrder ? '' : 'none';
+    rows.forEach(row => {
+        if (defaultOrder && cutoff && row.dataset.originalIndex === cutoff.dataset.beforeIndex) tbody.appendChild(cutoff);
+        pairedAppend(tbody, row);
+    });
+    refreshTierLabels(tbody);
 }
 
 function sortTable(control) {
@@ -370,8 +395,8 @@ function sortTable(control) {
     const select = document.getElementById('board-sort');
     const th = control.closest('th');
     const field = th ? th.dataset.sortField : control.value.split(':')[1];
-    if (!field) {
-        if (table.classList.contains('prospect-board')) control.form.dispatchEvent(new Event('change', {bubbles: true}));
+    if (!field && table.classList.contains('prospect-board')) {
+        control.form.dispatchEvent(new Event('change', {bubbles: true}));
         return;
     }
     const nextAsc = th ? th.dataset.sort !== 'asc' : control.value.startsWith('asc:');
@@ -379,6 +404,13 @@ function sortTable(control) {
         delete h.dataset.sort;
         h.setAttribute('aria-sort', 'none');
     });
+    const players = [...tbody.querySelectorAll('tr.player-row')];
+    if (!field) {
+        players.sort((a, b) => Number(a.dataset.originalIndex) - Number(b.dataset.originalIndex));
+        if (document.getElementById('category-fit-panel')) clearCategoryFit(players);
+        applyBoardOrder(tbody, players, true);
+        return;
+    }
     const heading = table.querySelector('th[data-sort-field="' + CSS.escape(field) + '"]');
     if (heading) {
         heading.dataset.sort = nextAsc ? 'asc' : 'desc';
@@ -391,16 +423,14 @@ function sortTable(control) {
             row.querySelector('.col-' + CSS.escape(field));
         return (cell?.dataset.sortValue ?? cell?.textContent ?? '').trim().replace('$', '').replace('—', '');
     };
-    const rows = [...tbody.querySelectorAll('tr.player-row')].map(row => ({row, key:sortText(row)}));
+    const rows = players.map(row => ({row, key:sortText(row)}));
     rows.sort((a, b) => {
         if (!a.key || !b.key) return Number(!a.key) - Number(!b.key);
         const aNum = parseFloat(a.key), bNum = parseFloat(b.key);
         const order = Number.isFinite(aNum) && Number.isFinite(bNum) ? aNum - bNum : a.key.localeCompare(b.key);
         return nextAsc ? order : -order;
     });
-    tbody.querySelector('.cutoff-row')?.remove();
-    rows.forEach(item => pairedAppend(tbody, item.row));
-    refreshTierLabels(tbody);
+    applyBoardOrder(tbody, rows.map(item => item.row));
 }
 
 function exportCsv(e) {
@@ -426,17 +456,29 @@ function openProspectGraphic(e, limit, callups) {
     window.open('/prospects/share-card?' + params.toString(), '_blank', 'noopener');
 }
 
-function openDynastyGraphic(e, limit) {
-    e.preventDefault();
-    // Carry the current pool/position/search filters from the dynasty board URL.
-    const cur = new URLSearchParams(window.location.search);
-    const params = new URLSearchParams();
-    params.set('limit', String(limit));
-    ['pool', 'position', 'search'].forEach(function (k) {
-        if (cur.get(k)) params.set(k, cur.get(k));
-    });
-    window.open('/dynasty/share-card?' + params.toString(), '_blank', 'noopener');
+{% if horizon == 'dynasty' %}
+const dynastyBoard = document.getElementById('league-setup');
+function updateDynastyLinks() {
+    const fields = new FormData(dynastyBoard);
+    const filters = new URLSearchParams();
+    for (const key of ['pool', 'universe', 'position', 'search']) filters.set(key, fields.get(key) || '');
+    for (const link of dynastyBoard.querySelectorAll('[data-dynasty-limit]')) {
+        link.href = '/dynasty/share-card?limit=' + link.dataset.dynastyLimit + '&' + filters;
+    }
+    dynastyBoard.querySelector('#export-btn').href = '/export?' + new URLSearchParams(fields);
+    const manual = document.getElementById('dynasty-league-manual');
+    if (manual) {
+        manual.elements.universe.value = fields.get('universe');
+        // The editor already appends nonempty roles from the board on submit.
+        manual.elements.pool.disabled = Boolean(fields.get('pool'));
+    }
 }
+dynastyBoard.addEventListener('change', updateDynastyLinks);
+document.getElementById('search-input').addEventListener('input', updateDynastyLinks);
+document.body.addEventListener('htmx:afterSwap', event => {
+    if (event.detail.target.id === 'rankings-container') updateDynastyLinks();
+});
+{% endif %}
 
 function openRedraftGraphic(e, limit) {
     e.preventDefault();
@@ -616,10 +658,6 @@ function updateCategoryFit() {
     }
     const min = Math.min(...values);
     const max = Math.max(...values);
-    // A client re-rank invalidates dynasty-order furniture: drop the cutoff
-    // divider (same treatment as sortTable) and snapshot tier breaks so
-    // resetDynastyOrder can restore them.
-    table.querySelectorAll('tbody > tr.cutoff-row').forEach(row => row.remove());
     scored.forEach(item => {
         item.fit = item.matched ? (max === min ? 50 : ((item.raw - min) / (max - min)) * 100) : null;
         const score = item.row.querySelector('.fit-score');
@@ -634,28 +672,26 @@ function updateCategoryFit() {
         return b.fit - a.fit;
     });
     const tbody = table.querySelector('tbody');
-    scored.forEach(item => pairedAppend(tbody, item.row));
-    refreshTierLabels(tbody);
+    applyBoardOrder(tbody, scored.map(item => item.row));
     if (status) status.textContent = presetLabel + ' · normalized 0–100';
 }
 
-function resetDynastyOrder() {
+function clearCategoryFit(rows) {
     activeFitPreset = 'dynasty';
     document.querySelectorAll('[data-fit-preset]').forEach(button => button.classList.remove('active'));
-    const table = document.querySelector('.dynasty-rankings');
-    if (!table) return;
-    const tbody = table.querySelector('tbody');
-    const rows = Array.from(table.querySelectorAll('tbody > tr.player-row'))
-        .sort((a, b) => Number(a.dataset.originalIndex) - Number(b.dataset.originalIndex));
     rows.forEach(row => {
         const score = row.querySelector('.fit-score');
         if (score) score.textContent = '—';
         if (row.dataset.tierBreak === '1') row.classList.add('tier-break');
-        pairedAppend(tbody, row);
     });
-    refreshTierLabels(tbody);
     const status = document.getElementById('fit-status');
     if (status) status.textContent = 'Dynasty order';
+}
+
+function resetDynastyOrder() {
+    const select = document.getElementById('board-sort');
+    select.value = '';
+    sortTable(select);
 }
 
 function pickCardForCompare(id, trigger) {

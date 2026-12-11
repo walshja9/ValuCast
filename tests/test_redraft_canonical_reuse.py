@@ -70,7 +70,7 @@ def test_canonical_consumer_values_once_cold_and_reuses_filtered_full_board(
 
     assert valuation.call_count == 1
     ctx = app_module._build_context(args)
-    assert len(ctx["results"]) == 200
+    assert len(ctx["results"]) == ctx["total_rows"] == 200
     assert len(ctx["canonical_results"]) == 201
     assert target.id not in {row.player.id for row in ctx["results"]}
     assert ctx["canonical_results"][-1].player.id == target.id
@@ -112,6 +112,20 @@ def test_search_extra_stays_below_floor_for_canonical_consumers(
     assert all(row.player.id != below_floor.id for row in ctx["canonical_results"])
 
 
+def test_redraft_counts_distinguish_capped_and_exactly_200_matches(synthetic_board, monkeypatch):
+    from flask import render_template
+
+    monkeypatch.setattr(app_module, "render_template", render_template)
+    client = app_module.app.test_client()
+    for position, count in (("", "Top 200 of 201 players"), ("SS", "200 players")):
+        response = client.get("/rankings", query_string={"cats": "HR", "pcats": "K", "position": position})
+        page = BeautifulSoup(response.data, "html.parser")
+        assert page.select_one(".results-meta span").get_text(strip=True) == count
+        footer = page.find("p", string="Showing the top 200 of 201 players. Search or filter to find the rest.")
+        assert (footer is not None) == (position == "")
+        assert (page.select_one("table + p.results-meta") is not None) == (position == "")
+
+
 def test_filtered_board_and_both_cards_keep_raw_value_in_the_card_explanation(synthetic_board, monkeypatch):
     from flask import render_template
 
@@ -128,15 +142,19 @@ def test_filtered_board_and_both_cards_keep_raw_value_in_the_card_explanation(sy
         response = client.get(path, query_string=args, headers=headers)
         assert response.status_code == 200
         page = BeautifulSoup(response.data, "html.parser")
-        score = f"{expected:.1f}/100"
+        score = f"{expected:.1f}"
         if path == "/redraft":
             cell = page.select_one("tr.player-row td.col-value")
             assert cell.strong.get_text(strip=True) == score
+            assert page.select_one(".results-meta").get_text(" ", strip=True).endswith("1 player")
             assert cell["data-sort-value"] == str(result.total_value)
             assert "raw season value" not in page.get_text(" ", strip=True).lower()
         else:
             detail = page.select_one(".player-detail")
-            assert detail.select_one(".card-kpis strong").get_text(strip=True) == score
+            assert detail.select_one(".card-kpis strong").get_text(strip=True) == f"{score}/100"
+            assert detail.select_one(".card-rank-note").get_text(" ", strip=True) == (
+                "Overall is his rank on this Redraft board. Ranks follow your league's scoring settings."
+            )
             explanation = detail.find("summary", string="How we got this").parent.extract()
             assert "open" not in explanation.attrs
             assert f"raw season value of {result.total_value:.2f}" in explanation.get_text(" ", strip=True)

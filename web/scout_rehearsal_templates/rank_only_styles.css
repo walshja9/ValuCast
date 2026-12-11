@@ -3,6 +3,20 @@
 #scout-main .rank-title h1{font:650 clamp(1.8rem,4vw,2.45rem)/1.08 var(--font-display);letter-spacing:-.035em}
 #scout-main .rank-title p{color:var(--muted);font-size:.88rem;margin:.2rem 0 0}
 #scout-main form.scout-list-controls{margin:0;padding:.25rem 0 .65rem;background:transparent;border:0}
+.site-header .board-search.search>span{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+.site-header .board-search.search #search-input,#scout-main .scout-list-controls :is(input,select){font-weight:400}
+#scout-main .rank-by{display:flex;gap:4px;min-width:0;margin:0;padding:0;border:0}
+#scout-main .rank-by label{position:relative;margin:0}
+#scout-main .rank-by input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+#scout-main .rank-by span{display:inline-flex;align-items:center;justify-content:center;height:44px;padding:0 10px;border:1px solid var(--c-border-strong);border-radius:4px;background:var(--bg);color:var(--muted);font:600 13px/1 var(--font-body);white-space:nowrap}
+#scout-main .rank-by input:checked+span{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+#scout-main .rank-by input:focus-visible+span{outline:2px solid var(--focus);outline-offset:2px}
+#scout-main .rank-by input:disabled{cursor:default}
+#scout-main .rank-by input:disabled+span{border-style:dashed}
+#scout-main .rank-format{display:none}
+#scout-main .scout-list-controls:has([name=rank_by][value=fantasy]:checked) .rank-format{display:block}
+#scout-main .scout-list-controls .rank-format select{height:44px}
+#scout-main #fantasy-unavailable{color:var(--muted);font-size:.85rem}
 #scout-main .rank-topline{display:flex;align-items:center;gap:.8rem}
 #scout-main .rank-topline .pager{flex:1;min-width:0;gap:.3rem;margin:0}
 #scout-main .pager nav{align-items:center;gap:.35rem}
@@ -11,44 +25,45 @@
 #scout-main .rank-tools summary{cursor:pointer;justify-content:flex-end}
 #scout-main .rank-tools summary::after{content:'';width:.35em;height:.35em;margin:0 .15em .2em .45em;border:solid currentColor;border-width:0 1px 1px 0;transform:rotate(45deg)}
 #scout-main .rank-tools[open]>summary::after,#scout-main .scout-rank-guide[open]>summary::after{transform:rotate(225deg);margin-bottom:-.2em}
-#scout-main .rank-tools>div{z-index:5;position:absolute;right:0;min-width:10rem;background:var(--surface);border:1px solid var(--line-strong);border-radius:.4rem;padding:.25rem}
-#scout-main .rank-tools :is(a,button){display:flex;align-items:center;min-height:44px;width:100%;background:none;border:0;color:var(--accent-green);padding:0 .65rem;text-decoration:none;font:600 .85rem var(--font-body)}
-#scout-main .rank-tools .scout-order{display:block}
-#scout-main .rank-tools .scout-order a[aria-current]{background:var(--accent-soft)}
-#scout-main .rank-tools .scout-rank-guide{padding-inline:.65rem;margin:.25rem 0}
+#scout-main .rank-tools>div{z-index:5;position:absolute;right:0;min-width:13rem;background:var(--surface);border:1px solid var(--line-strong);border-radius:4px;padding:.25rem}
+#scout-main .rank-tools>div :is(a,button,summary){display:flex;align-items:center;justify-content:flex-start;white-space:nowrap;text-align:start;min-height:44px;width:100%;background:none;border:0;color:var(--accent-green);padding:0 .65rem;text-decoration:none;font:600 .85rem var(--font-body)}
+#scout-main .rank-tools .scout-rank-guide{margin:0}
 #scout-main .rank-tools .scout-rank-guide[open]{width:min(19rem,calc(100vw - 4rem))}
+#scout-main .rank-tools .scout-rank-guide p{padding-inline:.65rem}
 #scout-main .fantasy-order-title{font-size:1rem;margin:.5rem 0}
 #scout-main .rank-names .cutoff-row{padding:.45rem .8rem;border-top:1px solid var(--line-strong);color:var(--muted);font-size:.85rem}
 #scout-main .row-facts .scout-tier{grid-column:3;grid-row:2;font-size:.75rem}
 #scout-main .rank-chips{display:flex;gap:.4rem;flex-wrap:wrap}
 #scout-main .rank-chips a{display:inline-flex;align-items:center;gap:.4rem;min-height:44px;color:var(--accent-green);font-size:.85rem}
-#scout-main .rank-directory{--rank-width:5.25rem}
-#scout-main .rank-head,#scout-main a[data-player-card]{display:grid;grid-template-columns:var(--rank-width) 44px minmax(0,1fr) 6rem 4rem 5.2rem;grid-template-areas:"rank watch player pos team grade";align-items:center;gap:0 .5rem;padding-inline:.8rem}
+#scout-main .rank-directory{--rank-width:5.25rem;--row-inset:.8rem}
+#scout-main .rank-head,#scout-main a[data-player-card]{display:grid;grid-template-columns:var(--rank-width) 44px minmax(0,1fr) 6rem 4rem 5.2rem;grid-template-areas:"rank watch player pos team grade";align-items:center;gap:0 .5rem;padding-inline:var(--row-inset)}
 #scout-main :is(.rank-text,.rank-label){grid-area:rank}
 #scout-main :is(.player-text,.player-label){grid-area:player}
 #scout-main :is(.row-position,.position-label){grid-area:pos}
 #scout-main :is(.row-team,.team-label){grid-area:team}
 #scout-main .grade-text{grid-area:grade}
 #scout-main .row-facts{display:contents;color:var(--muted);font-size:.85rem}
-#scout-main .rank-names .row-watch:not([hidden]){position:absolute;inset-block:0;inset-inline-start:calc(.8rem + var(--rank-width) + .5rem);display:grid;place-items:center;width:44px;min-height:44px;padding:0;border:0;background:transparent;color:var(--muted);font-size:1.15rem;cursor:pointer}
+#scout-main .rank-names .row-watch:not([hidden]){position:absolute;inset-block:0;inset-inline-start:calc(var(--row-inset) + var(--rank-width) + .5rem);display:grid;place-items:center;width:44px;min-height:44px;padding:0;border:0;background:transparent;color:var(--muted);font-size:1.15rem;cursor:pointer}
 #scout-main .rank-names .row-watch:not([hidden]):is([aria-pressed=true],:hover){color:var(--accent-green)}
 #scout-main .row-watch:focus-visible{outline:2px solid var(--accent-green);outline-offset:-2px}
 #scout-main .grade-text{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
-#scout-main .rank-head{min-height:2rem;background:var(--raise);color:var(--muted);font-size:.76rem;font-weight:650;border-block:1px solid var(--line)}
+#scout-main .rank-head .grade-text{justify-self:end}
+#scout-main .rank-head{white-space:nowrap;min-height:2rem;background:var(--raise);color:var(--muted);font-size:.76rem;font-weight:650;border-block:1px solid var(--line)}
 #scout-main .rank-names{margin:0;padding:0;list-style:none}
 #scout-main .rank-names>li[data-mlbam-id]{display:flex;position:relative;align-items:stretch;border-bottom:1px solid var(--line);background:var(--surface)}
 #scout-main a[data-player-card]{color:var(--ink);font-size:1rem;line-height:1.3;min-height:48px;min-width:0;flex:1;text-decoration:none}
 #scout-main a[data-player-card]:is(:hover,:focus-visible){background:var(--accent-soft)}
 #scout-main a[data-player-card]:focus-visible{outline:2px solid var(--accent-green);outline-offset:-2px}
-#scout-main .rank-text{color:var(--accent-green);font-variant-numeric:tabular-nums;font-weight:650}
+#scout-main .rank-text{color:var(--muted);font-variant-numeric:tabular-nums;font-weight:650}
+#scout-main .grade-number{font-weight:650}
 #scout-main .rank-text.is-unranked{font-size:.76rem;color:var(--muted);font-weight:550}
 #scout-main .player-text{justify-self:start;font-weight:620;overflow-wrap:anywhere}
 #scout-main .rank-names .compare-cb{display:none}
-#scout-main:has(#league-setup.discover-comparing) .rank-head{padding-inline-end:calc(.8rem + 44px)}
+#scout-main:has(#league-setup.discover-comparing) .rank-head{padding-inline-end:calc(var(--row-inset) + 44px)}
 #scout-main:has(#league-setup.discover-comparing) .rank-names .compare-cb{display:block;width:44px;flex:none;min-height:44px;align-self:center}
 #scout-main .rank-empty{padding:.75rem}
 #scout-main .rank-detail-toggle{display:none}
-#scout-main[data-expand-rows] .rank-detail-toggle{position:absolute;inset:0 auto 0 0;display:flex;align-items:center;justify-content:flex-end;width:calc(.8rem + var(--rank-width) + .2rem);min-height:100%;padding:0 .15rem 0 0;border:0;border-radius:0;background:transparent;color:var(--muted);font-size:.86rem}
+#scout-main[data-expand-rows] .rank-detail-toggle{position:absolute;inset:0 auto 0 0;display:flex;align-items:center;justify-content:flex-end;width:calc(var(--row-inset) + var(--rank-width) + .2rem);min-height:100%;padding:0 .15rem 0 0;border:0;border-radius:0;background:transparent;color:var(--muted);font-size:.86rem}
 #scout-main .rank-detail-toggle:focus-visible{outline-offset:-2px}
 #scout-main .rank-detail-toggle[aria-expanded=true] span{transform:rotate(90deg)}
 #scout-main .rank-inline-card{min-width:0;background:var(--surface)}
@@ -64,53 +79,69 @@
   #scout-main .scout-list-controls label.search{min-width:10rem}
   #scout-main .scout-list-controls #toolbar-secondary:not([hidden]){flex-wrap:wrap}
   #scout-main .scout-list-controls :is(select,button),#scout-main .scout-list-controls #board-filter{min-height:30px;height:30px;font-size:.8rem;padding-block:.15rem}
-  .site-header .board-search.search>span{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
-  #scout-main .rank-topline a,#scout-main .rank-topline .rank-tools summary{min-height:30px}
+  #scout-main .rank-topline a,#scout-main .rank-topline .rank-tools :is(a,summary){min-height:30px}
   #scout-main .rank-head{min-height:32px;font-weight:650;font-size:.75rem}
   #scout-main .rank-names>li[data-mlbam-id]{background:var(--bg)}
   #scout-main .rank-names>li[data-mlbam-id]:has([aria-expanded=true]){background:var(--active-fill)}
   #scout-main a[data-player-card]{min-height:44px;font-size:.95rem}
-  #scout-main .rank-text{color:var(--muted)}
-  #scout-main .grade-number{font-weight:650}
+  #scout-main .rank-outlook{display:none}
   /* The readable list keeps its place when a wider player card opens beneath it. */
   #scout-main .rank-inline-card{width:100cqw;margin-inline-start:calc((100% - 100cqw) / 2)}
+}
+@media(width < 960px){
+  #scout-main .rank-title{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);padding:0}
+  .site-header .board-search.search #search-input,#scout-main .scout-list-controls :is(input,select,button){height:44px;border-radius:4px}
+  .site-header .board-search.search #search-input:focus-visible,#scout-main .scout-list-controls :is(input,select,button):focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+  #scout-main form.scout-list-controls{display:grid;grid-template-columns:minmax(0,1fr) auto}
+  #scout-main .rank-by{grid-area:1 / 1;justify-self:start}
+  #scout-main #board-filter{grid-area:1 / 2}
+  #scout-main .scout-list-controls :is(.rank-format,#fantasy-unavailable,.search,#toolbar-secondary){grid-column:1 / -1}
+  #scout-main .scout-list-controls #toolbar-secondary:not([hidden]){display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:.5rem}
+  #scout-main #toolbar-secondary .status-filter{grid-column:1 / -1}
+  #scout-main .scout-list-controls select{width:100%;min-width:0;max-width:none;min-height:44px}
+  #scout-main .scout-list-controls label{min-width:0;gap:4px}
+  html[data-vc-shell] main:has(> #scout-main .rank-directory){padding-inline:0}
+  #scout-main.wrap:has(.rank-directory){max-width:none;padding-inline:16px}
+  #scout-main .rank-directory{margin-inline:-16px;--row-inset:16px}
+  #scout-main .rank-directory:has(.rank-text.is-unranked){--rank-width:5.6rem}
+  #scout-main .rank-empty{padding-inline:16px}
+  #scout-main .rank-empty a{display:inline-flex;align-items:center;min-height:44px}
+  #scout-main .rank-chips a{justify-content:center;min-width:44px;max-width:100%;padding-inline:.5rem;border:1px solid var(--line-strong);border-radius:4px;background:var(--accent);color:var(--accent-ink);font-weight:600;overflow-wrap:anywhere}
 }
 @media(max-width:799px){
   #scout-main .rank-directory{--rank-width:4.5rem;--grade-width:4rem;--row-columns:var(--rank-width) minmax(0,1fr) var(--grade-width) 44px;--row-inset:.5rem;--name-size:1rem;--primary-line:calc(1.3 * var(--name-size))}
   #scout-main:has(#league-setup.discover-comparing) .rank-directory{--row-columns:var(--rank-width) minmax(0,1fr) var(--grade-width) 44px 44px}
-  #scout-main .rank-head,#scout-main .rank-names>li[data-mlbam-id]{display:grid;grid-template-columns:var(--row-columns);column-gap:.2rem;padding-inline:var(--row-inset)}
+  #scout-main .rank-head,#scout-main .rank-names>li[data-mlbam-id]{display:grid;grid-template-columns:var(--row-columns);column-gap:.2rem;padding-inline:0 var(--row-inset)}
   #scout-main .rank-head{grid-template-areas:"rank player grade watch";font-size:.71rem}
+  #scout-main [data-scout-order=fantasy]+.rank-directory{--rank-width:5.5rem}
   #scout-main:has(#league-setup.discover-comparing) .rank-head{padding-inline-end:var(--row-inset)}
   #scout-main .rank-names>li[data-mlbam-id]{grid-template-rows:minmax(.3rem,1fr) auto auto minmax(.3rem,1fr);min-height:48px}
   /* Outer tracks center the contents. Every control starts on the first line of the name. */
   #scout-main .rank-names a[data-player-card]{grid-area:1 / 1 / -1 / -1;grid-template:subgrid / subgrid;gap:inherit;align-items:start;padding:0;font-size:var(--name-size)}
   #scout-main .rank-text{grid-area:2 / 1;line-height:var(--primary-line)}
-  #scout-main :is(.rank-text,.rank-label){padding-inline-start:.6rem}
+  #scout-main :is(.rank-text,.rank-label){padding-inline-start:16px}
   #scout-main .player-text{grid-area:2 / 2;text-wrap:balance}
   #scout-main .rank-names .grade-text{grid-area:2 / 3;line-height:var(--primary-line)}
   #scout-main .rank-head :is(.position-label,.team-label),#scout-main .row-facts .is-missing,#scout-main .row-facts.is-empty{display:none}
   #scout-main .row-facts{grid-area:3 / 2 / 4 / 4;display:flex;align-items:baseline;flex-wrap:wrap;font-size:.75rem;line-height:1rem}
-  #scout-main .row-facts .scout-tier{margin-inline-start:.35rem}
-  #scout-main .row-position:not(.is-missing)+.row-team:not(.is-missing)::before{content:"·";margin-inline:.35rem;speak:never}
+  #scout-main .row-position:not(.is-missing)+.row-team:not(.is-missing)::before,
+  #scout-main .row-facts :is(.row-position,.row-team):not(.is-missing)~.scout-tier::before{content:"·";margin-inline:.35rem;speak:never}
   #scout-main .rank-names .row-watch:not([hidden]),#scout-main[data-expand-rows] .rank-detail-toggle,#scout-main:has(#league-setup.discover-comparing) .rank-names .compare-cb{position:relative;inset:auto;grid-row:1 / -1;display:grid;grid-template-rows:subgrid;align-items:start;justify-items:center;align-self:stretch;align-content:normal;padding:0;min-height:44px;line-height:var(--primary-line)}
   #scout-main .rank-names :is(.row-watch,.compare-cb)::before{content:"";grid-row:1}
-  #scout-main .rank-detail-toggle span{grid-row:2}
+  #scout-main .rank-detail-toggle span{grid-row:2;width:14px;line-height:14px;margin-top:calc((var(--primary-line) - 14px) / 2);text-align:center}
   #scout-main .rank-names .row-watch{grid-column:4}
-  #scout-main[data-expand-rows] .rank-detail-toggle{grid-column:1;width:100%;justify-items:start;justify-content:normal}
+  #scout-main[data-expand-rows] .rank-detail-toggle{grid-column:1;font-size:1.1rem;width:100%;justify-items:start;justify-content:normal}
   #scout-main .rank-names .compare-cb{grid-column:5}
 }
 @media(max-width:520px){
-  #scout-main .rank-directory{margin-inline:-1rem;--row-inset:.125rem;--rank-width:4.1rem;--grade-width:2.95rem;--name-size:.94rem}
+  #scout-main .rank-directory{--row-inset:.125rem;--rank-width:4.1rem;--grade-width:2.95rem;--name-size:.94rem}
   #scout-main .rank-head,#scout-main .rank-names>li[data-mlbam-id]{column-gap:.125rem}
   #scout-main .rank-text:not(.is-unranked){font-size:.86rem}
-  #scout-main .rank-head .compact-omit{display:none}
-  #scout-main .rank-head .rank-label{text-transform:capitalize}
 }
 @media(max-width:480px){
-  #scout-main .rank-title{padding:.65rem 0 .55rem}
-  #scout-main .rank-title h1{font-size:1.85rem}
-  #scout-main .scout-list-controls #toolbar-secondary:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
-  #scout-main .scout-list-controls #toolbar-secondary label{grid-column:auto;min-width:0}
-  #scout-main .scout-list-controls #toolbar-secondary select{width:100%;min-width:0}
+  .site-header .board-search.search #search-input,#scout-main .scout-list-controls :is(input,select){font-size:16px}
+  #scout-main .scout-list-controls #toolbar-secondary:not([hidden]){display:flex;flex-wrap:wrap}
+  #scout-main #toolbar-secondary label{flex:1 0 max-content;max-width:100%}
+  #scout-main #toolbar-secondary .status-filter{flex-basis:100%}
   #scout-main .rank-topline .pager{flex-wrap:wrap}
 }

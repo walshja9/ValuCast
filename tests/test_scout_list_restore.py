@@ -24,10 +24,11 @@ def list_client(monkeypatch):
               "snapshot_generated_at": "2026-12-08"}
     def role_prices(key, pid, role, standard, obp):
         return {"id": key, "mlbam_id": pid, "role": role, "prices": {fmt: {"repriced": dict(prospect_rank=rank, dynasty_rank=rank+10,
-                                                               value=10, source="Clean Scout rank", source_rank=rank)}
-                                         for fmt, rank in (("5x5", standard), ("obp", obp))}}
+                                                               value=value, source="Clean Scout rank", source_rank=rank)}
+                                         for fmt, (rank, value) in (("5x5", standard), ("obp", obp))}}
     board = dict(grading_season=2026, forecast_window=[2027, 2032], counts={"ranked": 2}, players=players)
-    prices["dynasty"] = [role_prices("a", 11, "hitter", 2, 1), role_prices("b", 12, "pitcher", 1, 2)]
+    prices["dynasty"] = [role_prices("a", 11, "hitter", (2, 10), (1, 23.45)),
+                        role_prices("b", 12, "pitcher", (1, 15.75), (2, 0))]
     ed = SimpleNamespace(board=board, prices=prices, details={}, by_id={r["mlbam_id"]: r for r in players},
                          dynasty_by_id={item["id"]: item for item in prices["dynasty"]})
     app = views.create_app(SimpleNamespace(get=lambda: ed))
@@ -137,13 +138,13 @@ def test_ranked_filter_order_and_download(list_client, args, expected):
         assert row["Publication Note"] == "Preliminary — test blocker"
 
 
-@pytest.mark.parametrize("query,label,order,ranks", [
-    ("", "VC Scout rank", [11, 12, 13], ["#44", "#76", None]),
-    ("rank_by=fantasy&format=5x5", "Fantasy prospect rank", [12, 11, 13], ["#1", "#2", None]),
-    ("rank_by=fantasy&format=obp", "Fantasy prospect rank", [11, 12, 13], ["#1", "#2", None]),
-    ("rank_by=fantasy&format=custom", "VC Scout rank", [11, 12, 13], ["#44", "#76", None]),
+@pytest.mark.parametrize("query,active,heading,order,ranks,values", [
+    ("", "default", "Grade / 100", [11, 12, 13], ["#44", "#76", None], ["0.00", "60.00", "—"]),
+    ("rank_by=fantasy&format=5x5", "fantasy", "5×5 value", [12, 11, 13], ["#1", "#2", None], ["15.75", "10.00", "—"]),
+    ("rank_by=fantasy&format=obp", "fantasy", "OBP value", [11, 12, 13], ["#1", "#2", None], ["23.45", "0.00", "—"]),
+    ("rank_by=fantasy&format=custom", "default", "Grade / 100", [11, 12, 13], ["#44", "#76", None], ["0.00", "60.00", "—"]),
 ])
-def test_visible_order_and_grade_match_download(list_client, query, label, order, ranks):
+def test_visible_rank_and_value_match_order_and_download(list_client, query, active, heading, order, ranks, values):
     edition = list_client.application.extensions["scout_rehearsal"].get()
     edition.by_id[11]["grade"] = 0
     for headers in ({}, {"HX-Request": "true", "HX-Target": "rankings-container"}):
@@ -152,42 +153,120 @@ def test_visible_order_and_grade_match_download(list_client, query, label, order
         doc = BeautifulSoup(response.data, "html.parser")
         assert bool(doc.find("html")) == (not headers)
         assert addresses(doc) == order
-        assert doc.select_one(".scout-order [aria-current]").get_text(strip=True) == label
-        column = doc.select_one(".rank-label").get_text(" ", strip=True).lower()
-        assert ("scout" if label == "VC Scout rank" else "fantasy") in column and "rank" in column
-        for row, rank in zip(doc.select("li[data-mlbam-id]"), ranks, strict=True):
+        fantasy = active == "fantasy"
+        if not headers:
+            assert [r["value"] for r in doc.select('#league-setup input[name=rank_by][checked]')] == [active]
+            chip = doc.select_one('input[type=radio][name=rank_by][value=fantasy]')
+            assert chip.has_attr("disabled") == ("format=custom" in query)
+            if chip.has_attr("disabled"):
+                assert doc.select_one("#league-setup #" + chip["aria-describedby"]).text == "Fantasy ranks are unavailable for this scoring format."
+        assert doc.select_one(".rank-topline")["data-scout-order"] == active
+        assert doc.select_one(".rank-label").text == ("Fantasy rank" if fantasy else "Rank")
+        assert doc.select_one(".rank-head .player-label").text == "Player"
+        assert doc.select_one(".rank-head .grade-text").text == heading
+        for row, rank, value in zip(doc.select("li[data-mlbam-id]"), ranks, values, strict=True):
             displayed = row.select_one(".rank-text").get_text(" ", strip=True)
             if rank is None:
                 assert not any(c.isdigit() for c in displayed)
             else:
                 assert displayed.endswith(rank)
-        assert doc.select_one('[data-mlbam-id="11"] .grade-number').get_text(strip=True) == "0.00"
-        assert doc.select_one('[data-mlbam-id="13"] .grade-number').get_text(strip=True) == "—"
+            number = row.select_one(".grade-text")
+            assert number.select_one(".grade-number").get_text(strip=True) == value
+            spoken = number.get_text(" ", strip=True)
+            if fantasy:
+                assert "Fantasy value" in spoken and "Scout grade" not in row.get_text()
+            elif rank is None:
+                assert "No Scout grade" in spoken
+            else:
+                assert spoken == f"Scout grade {value} out of 100"
         download = doc.find("a", string="Download CSV")
         response = list_client.get(download["href"])
         assert response.status_code == 200
         rows = list(csv.DictReader(io.StringIO(response.get_data(as_text=True))))
         assert [int(r["mlbam_id"]) for r in rows] == order
-        field = "scout_rank" if label == "VC Scout rank" else "fantasy_prospect_rank"
+        field = "fantasy_prospect_rank" if fantasy else "scout_rank"
         assert [r[field] for r in rows] == [r.lstrip("#") if r else "" for r in ranks]
         assert {r["mlbam_id"]: r["grade"] for r in rows} == {"11": "0", "12": "60", "13": ""}
+
+
+def test_pager_counts_filtered_scout_ranks_before_paging(list_client, monkeypatch):
+    monkeypatch.setattr(views, "PAGE_SIZE", 1)
+    # The second player still has a fantasy rank.
+    list_client.application.extensions["scout_rehearsal"].get().by_id[12]["clean_rank"] = None
+    for query, count in [
+        ("rank_by=fantasy&page=2", "2–2 of 3 players · 1 ranked"),
+        ("role=pitcher", "1–1 of 1 player · 0 ranked"),
+        ("role=hitter", "1–1 of 1 player"),
+        ("limit=all", "1–3 of 3 players · 1 ranked"),
+        ("q=missing", "0 players"),
+    ]:
+        doc = BeautifulSoup(list_client.get("/?" + query).data, "html.parser")
+        counts = doc.select(".pager > span")
+        assert counts and all(node.get_text() == "2027–2032 outlook · " + count for node in counts)
+
+
+def test_empty_list_clear_filters_retains_order_format_and_league(list_client):
+    from urllib.parse import parse_qs, urlsplit
+
+    query = ("q=nobody&search=missing&role=hitter&pool=pitcher&position=SS&callups=milb"
+             "&state=ranked&limit=all&page=8&rank_by=fantasy&preset=obp&teams=12&pslots=5")
+    doc = BeautifulSoup(list_client.get("/?" + query, headers={"HX-Request": "true",
+                        "HX-Target": "rankings-container"}).data, "html.parser")
+    clear = doc.select_one(".rank-empty a")
+    assert clear.get_text(strip=True) == "Clear filters"
+    assert parse_qs(urlsplit(clear["href"]).query) == {
+        "rank_by": ["fantasy"], "format": ["obp"], "teams": ["12"], "pslots": ["5"],
+    }
+    reset = BeautifulSoup(list_client.get(clear["href"]).data, "html.parser")
+    assert not reset.select(".rank-chips a")
+    assert addresses(reset) == [11, 12, 13]
+    assert reset.select_one('input[name=rank_by][value=fantasy][checked]')
+    assert reset.select_one('select[name=format] option[selected]')["value"] == "obp"
+
+
+def test_scout_rank_directory_only_changes_card_format(list_client):
+    directories = []
+    for fmt in ("5x5", "obp"):
+        response = list_client.get("/?format=" + fmt, headers={"HX-Request": "true", "HX-Target": "rankings-container"})
+        assert response.status_code == 200
+        markup = response.get_data(as_text=True).split('<div class="rank-directory">', 1)[1]
+        directory = BeautifulSoup(markup, "html.parser")
+        assert addresses(directory) == [11, 12, 13]
+        for link in directory.select("a[data-player-card]"):
+            href = link["href"]
+            path, query = href.split("?")
+            assert query == "format=" + fmt
+            markup = markup.replace(f'href="{href}"', f'href="{path}"')
+        directories.append(markup)
+    assert directories[0] == directories[1]
 
 
 def test_list_facts_and_actions(list_client):
     response = list_client.get("/")
     body = BeautifulSoup(response.data, "html.parser")
-    assert body.select_one('select[name="callups"]')
-    assert not body.select_one('#toolbar-secondary select[name="callups"]')
+    form = body.select_one("#league-setup")
+    group = form.find("fieldset")
+    assert group.legend.get_text(strip=True) == "Rank by"
+    assert [(r["value"], r.parent.get_text(strip=True)) for r in group.select('input[type=radio][name=rank_by]')] == [
+        ("default", "VC Scout"), ("fantasy", "Fantasy")]
+    assert not form.select_one('input[type=hidden][name=rank_by]')
+    assert form.select_one('select[name=format]') and not form.select_one('#toolbar-secondary select[name=format]')
+    panel = form.select_one("#toolbar-secondary")
+    assert [(label.select_one("select")["name"], label.contents[0].strip()) for label in panel.select("label")] == [
+        ("position", "Position"), ("role", "Role"), ("state", "Status"), ("callups", "MLB debut"), ("limit", "Per page")]
     assert body.select_one('button[aria-controls="toolbar-secondary"][aria-expanded="false"]')
     assert body.select_one('#search-input')
     guide = body.select_one("details.scout-rank-guide")
     assert guide and not guide.has_attr("open") and guide.summary.get_text(strip=True) == "What these ranks mean"
     assert "your league" not in guide.get_text().lower()
+    assert "VC Scout grade · Our 0-100 grade for how likely he is to become a big-league regular over the next six seasons. It is not a ceiling grade." in guide.get_text(" ", strip=True)
     choices = {option["value"]: option.get_text(strip=True) for option in body.select("select[name=position] option")}
     assert choices["P"] == "Pitcher" and not {"SP", "RP"} & choices.keys()
     assert "Preliminary" in body.get_text()
-    assert body.select_one("a[href*='rank_by=fantasy']")
-    assert body.select_one("a[href*='/prospects/share-card']")
+    tool_links = {a.get_text(strip=True) for a in body.select(".rank-tools a")}
+    assert not {"VC Scout rank", "Fantasy prospect rank"} & tool_links
+    shares = body.select(".rank-tools a[href^='/prospects/share-card?']")
+    assert [a.get_text(strip=True) for a in shares] == [f"Share top {n} as image" for n in (10, 20, 50, 100)]
     first, second, third = body.select("li[data-mlbam-id]")
     assert [(r["data-role"], r.select_one(".player-text").get_text(strip=True))
             for r in (first, second, third)] == [
@@ -217,6 +296,7 @@ def test_list_facts_and_actions(list_client):
         assert first_card.select_one("[data-active-value]").get_text(strip=True) == "10.00"
         for label, rank in (("Fantasy prospect rank", "#2"), ("Overall dynasty rank", "#12")):
             assert first_card.find("dt", string=label).find_next_sibling("dd").contents[0].strip() == rank
+        assert second_card.find("dt", string="Position") is None
         assert "Age 22 (listed)" in second_card.get_text(" ", strip=True)
         assert second_card.select_one(".callup-chip").get_text(strip=True) == "In MLB"
         assert "On the MLB roster." in second_card.get_text(" ", strip=True)
@@ -259,7 +339,7 @@ def test_unpriced_format_and_stale_page_use_available_scout_order(list_client, m
     doc = BeautifulSoup(response.data, "html.parser")
     assert addresses(doc) == [13]
     assert doc.select_one('[data-scout-order="default"]')
-    assert not doc.select_one('.scout-order a[href*="rank_by=fantasy"]')
+    assert doc.select_one('.rank-head .grade-text').text == "Grade / 100"
     assert "rank_by=fantasy" not in response.headers["HX-Replace-Url"] and "page=3" in response.headers["HX-Replace-Url"]
     assert addresses(BeautifulSoup(list_client.get("/?page=-1").data, "html.parser")) == [11]
     assert addresses(BeautifulSoup(list_client.get("/?search=nobody&page=99").data, "html.parser")) == []

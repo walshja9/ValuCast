@@ -9,17 +9,23 @@
       hx-get="{{ url_for('scout_release.scout_list') }}" hx-target="#rankings-container" hx-push-url="true"
       hx-trigger="submit, change, input changed delay:300ms from:#search-input" hx-sync="this:replace">
     <input type="hidden" name="mode" value="prospects">
-    <input type="hidden" name="rank_by" value="{{ filters.rank_by }}">
     {% for field in ('teams','budget','roster','pslots') %}<input type="hidden" name="{{ field }}" value="{{ settings[field] }}">{% endfor %}
+    <fieldset class="rank-by">
+        <legend class="sr">Rank by</legend>
+        {% for order,label in [('default','VC Scout'),('fantasy','Fantasy')] %}
+        <label><input type="radio" name="rank_by" value="{{ order }}"{% if filters.rank_by==order %} checked{% endif %}{% if order=='fantasy' and not format_priced %} disabled aria-describedby="fantasy-unavailable"{% endif %}><span>{{ label }}</span></label>
+        {% endfor %}
+    </fieldset>
+    <div class="rank-format">{{ format_select(formats, fmt) }}</div>
+    {% if not format_priced %}<p id="fantasy-unavailable">Fantasy ranks are unavailable for this scoring format.</p>{% endif %}
     <label class="search"><span>Find a player</span><input id="search-input" form="league-setup" type="search" name="search" value="{{ filters.search }}" placeholder="Name or ID"></label>
-    <label>MLB debut<select name="callups"><option value="">All</option><option value="debuted"{% if filters.callups=='debuted' %} selected{% endif %}>Debuted</option><option value="undebuted"{% if filters.callups=='undebuted' %} selected{% endif %}>No MLB debut</option></select></label>
     <button type="button" id="board-filter" class="secondary" aria-controls="toolbar-secondary" aria-expanded="false">Filters</button>
     <div id="toolbar-secondary" class="scout-extra-filters">
         <label>Position<select name="position"><option value="">All positions</option>{% for pos in positions %}<option value="{{ pos }}"{% if filters.position==pos %} selected{% endif %}>{{ 'Pitcher' if pos=='P' else pos }}</option>{% endfor %}</select></label>
         <label>Role<select name="role"><option value="">All roles</option>{% for role in ('hitter','pitcher') %}<option value="{{ role }}"{% if filters.role==role %} selected{% endif %}>{{ role|title }}</option>{% endfor %}</select></label>
-        <label>Listing<select name="state"><option value="">All listings</option>{% for key,label in states.items() %}<option value="{{ key }}"{% if filters.state==key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
-        {{ format_select(formats, fmt) }}
-        <label>Results<select name="limit"><option value="200">200 per page</option><option value="all"{% if request.args.get('limit')=='all' %} selected{% endif %}>Show all prospects</option></select></label>
+        <label class="status-filter">Status<select name="state"><option value="">All listings</option>{% for key,label in states.items() %}<option value="{{ key }}"{% if filters.state==key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+        <label>MLB debut<select name="callups"><option value="">All</option><option value="debuted"{% if filters.callups=='debuted' %} selected{% endif %}>Debuted</option><option value="undebuted"{% if filters.callups=='undebuted' %} selected{% endif %}>No MLB debut</option></select></label>
+        <label>Per page<select name="limit"><option value="200">200 per page</option><option value="all"{% if request.args.get('limit')=='all' %} selected{% endif %}>Show all prospects</option></select></label>
     </div>
     <noscript><button type="submit">Apply filters</button></noscript>
 </form>

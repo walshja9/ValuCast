@@ -239,6 +239,9 @@ def test_prospect_card_renders_vc_rank_trend_block():
         assert [(item["data-history-observation"], item["data-history-rank"])
                 for item in panel.select("[data-history-observation]")] == expected
         if len(expected) == 1:
+            day = date.fromisoformat(expected[0][0])
+            assert panel.select_one("[data-history-observation]").get_text() == (
+                f"Tracking started {day:%b} {day.day}, {day.year}. A chart appears after the next daily update.")
             assert not panel.select("svg,polyline")
         return
 

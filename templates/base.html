@@ -128,7 +128,7 @@
     }
     {% include "partials/_board_request_feedback.js" %}
     document.addEventListener('click', function (e) {
-        document.querySelectorAll('details.graphic-menu[open], details.site-nav-research[open]').forEach(function (d) {
+        document.querySelectorAll('details.graphic-menu[open], details.site-nav-research[open], details.rank-tools[open]').forEach(function (d) {
             if (!d.contains(e.target)) d.removeAttribute('open');
         });
     });
@@ -137,7 +137,7 @@
     // but had no keyboard way to close (7/17 mobile/a11y audit P2).
     document.addEventListener('keydown', function (e) {
         if (e.key !== 'Escape') return;
-        document.querySelectorAll('details.graphic-menu[open], details.site-nav-research[open]').forEach(function (d) {
+        document.querySelectorAll('details.graphic-menu[open], details.site-nav-research[open], details.rank-tools[open]').forEach(function (d) {
             d.removeAttribute('open');
             const toggle = d.querySelector('summary');
             if (toggle) toggle.focus();

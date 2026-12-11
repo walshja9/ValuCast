@@ -90,6 +90,7 @@ class AaaStatcastStore:
         self._pitchers: dict[str, dict] = {}
         self._hitters: dict[str, dict] = {}
         self._as_of: str | None = None
+        self._season: int | None = None
 
     def _ensure_loaded(self) -> None:
         if self._loaded:
@@ -104,6 +105,7 @@ class AaaStatcastStore:
             self._pitchers = pitchers if isinstance(pitchers, dict) else {}
             self._hitters = hitters if isinstance(hitters, dict) else {}
             self._as_of = raw.get("as_of")
+            self._season = raw.get("season")
         except (OSError, ValueError):
             # Missing/unreadable/malformed -> empty store; the card renders without
             # an AAA-Statcast section.
@@ -120,7 +122,7 @@ class AaaStatcastStore:
     def pitch_shape_for(self, mlbam_id: str | int | None) -> dict:
         """Card-ready pitch-shape section for a pitcher, {} when unavailable.
 
-        {"as_of","n_pitches","pitch_types":[{key,label,usage,rows:[{label,value}]}],
+        {"season","as_of","n_pitches","pitch_types":[{key,label,usage,rows:[{label,value}]}],
          "outcomes":[{key,label,value}]} -- all values pre-formatted strings.
         """
         record = self._lookup("pitchers", mlbam_id)
@@ -132,6 +134,7 @@ class AaaStatcastStore:
             return {}
         return {
             "as_of": self._as_of,
+            "season": self._season,
             "n_pitches": record.get("n_pitches"),
             "pitch_types": pitch_types,
             "outcomes": outcomes,
@@ -140,7 +143,7 @@ class AaaStatcastStore:
     def contact_quality_for(self, mlbam_id: str | int | None) -> dict:
         """Card-ready contact-quality section for a hitter, {} when unavailable.
 
-        {"as_of","n_pitches","n_bip","ev_n","rows":[{key,label,value}]} --
+        {"season","as_of","n_pitches","n_bip","ev_n","rows":[{key,label,value}]} --
         pre-formatted. n_bip counts ALL balls in play; ev_n counts only the BBE
         with a tracked launch_speed (the real avg-EV / Hard-Hit% denominator).
         """
@@ -152,6 +155,7 @@ class AaaStatcastStore:
             return {}
         return {
             "as_of": self._as_of,
+            "season": self._season,
             "n_pitches": record.get("n_pitches"),
             "n_bip": record.get("n_bip"),
             # Fail-soft: artifacts built before 2026-07-30 lack ev_n (it arrives

@@ -16,7 +16,8 @@
         </div>
         <div class="card-kpis">
             {% if redraft_score is number %}<div class="redraft-headline">{{ redraft_score_line(redraft_score) }}</div>{% endif %}
-            {{ tiles(headline_rank, player.positions|first if player.positions else '', card_position_rank, card_dollars) }}
+            {% set rank_note %}<strong>Overall</strong> is his rank on this Redraft board. Ranks follow your league's scoring settings.{% endset %}
+            {{ tiles(headline_rank, player.positions|first if player.positions else '', card_position_rank, card_dollars, note=rank_note) }}
         </div>
         <div class="profile-card-badges">
             {{ actions(player.id, player.name, card_watch_key, board_return_url, inline_card) }}

@@ -3,9 +3,14 @@
 {% elif ros_retained %}
 <div class="notice" role="status"><strong>{{ served_season }} season final.</strong> These values show {{ served_season }} results, not a {{ served_season + 1 }} forecast. {{ served_season + 1 }} projections aren't available yet.</div>
 {% endif %}
+{% set shown = results|length %}
+{% set total = total_rows|default(shown) %}
 <div class="results-meta">
     <a class="my-players-jump" href="#my-players">My Players</a>
-    <span>{{ results | length }} players{% if results | length == 200 %} (showing top 200){% endif %}</span>
+    <span>{% if shown < total %}Top {{ shown }} of {% endif %}{{ '{:,}'.format(total) }} {{ 'player' if total == 1 else 'players' }}</span>
 </div>
 
+{% if shown %}
+<div class="board-column-labels" aria-hidden="true" hidden><span>Rank</span><span>Player</span><span>Score / 100 · Auction $</span></div>
+{% endif %}
 {% include "partials/_board_table.html" %}

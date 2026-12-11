@@ -123,6 +123,7 @@ def test_watch_context_args_keep_settings_and_remove_only_display_narrowing():
         ("cats", "SB"),
         ("teams", "16"),
         ("pool", "hitter"),
+        ("universe", "prospect"),
         ("position", "SS"),
         ("search", "Made"),
         ("callups", "undebuted"),
@@ -135,7 +136,7 @@ def test_watch_context_args_keep_settings_and_remove_only_display_narrowing():
     assert clean.get("mode") == "prospects"
     assert clean.getlist("cats") == ["OPS", "SB"]
     assert clean.get("teams") == "16"
-    assert set(clean.keys()).isdisjoint({"pool", "position", "search", "callups", "display", "watch"})
+    assert set(clean.keys()).isdisjoint({"pool", "universe", "position", "search", "callups", "display", "watch"})
 
 
 def test_same_prospect_identity_resolves_on_dynasty_and_prospect_boards():

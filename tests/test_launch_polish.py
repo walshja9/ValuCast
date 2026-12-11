@@ -36,8 +36,8 @@ class TestLaunchPolish(unittest.TestCase):
             self.assertEqual([h.get_text(strip=True) for h in page.find_all("h1")], ["VC Scout"])
             self.assertTrue(page.select_one('.scout-rank-guide'))
             self.assertEqual(
-                [a.get_text(strip=True) for a in page.select('nav[aria-label="Sort prospects"] a')],
-                ["VC Scout rank", "Fantasy prospect rank"],
+                [r.parent.get_text(strip=True) for r in page.select('#league-setup input[type=radio][name=rank_by]')],
+                ["VC Scout", "Fantasy"],
             )
         else:
             heading = re.search(r'<header id="prospect-list-heading"[^>]*>(.*?)</header>', html, re.S).group(1)
@@ -182,7 +182,8 @@ class TestLaunchPolish(unittest.TestCase):
             "/rankings?mode=dd_dynasty&pool=mlb&teams=14&budget=320"
         )
         url = response.headers.get("HX-Replace-Url", "")
-        self.assertIn("pool=mlb", url)
+        self.assertIn("universe=mlb", url)
+        self.assertNotIn("pool=mlb", url)
         self.assertIn("teams=14", url)
         self.assertIn("budget=320", url)
 

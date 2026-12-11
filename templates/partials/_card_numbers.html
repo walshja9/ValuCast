@@ -1,6 +1,6 @@
 {% from 'partials/_baseball.html' import baseball %}
-{% macro redraft_score_line(score) -%}
-<span class="redraft-score-line"><small>Redraft score</small> <strong>{{ '%.1f'|format(score) }}/100</strong></span>
+{% macro redraft_score_line(score, show_scale=true) -%}
+<span class="redraft-score-line"><small>Redraft score</small> <strong>{{ '%.1f'|format(score) }}{% if show_scale %}/100{% endif %}</strong></span>
 {%- endmacro %}
 
 {% macro projection_table(rows, pitching, heading='') %}

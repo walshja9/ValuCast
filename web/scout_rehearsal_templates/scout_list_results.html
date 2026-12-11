@@ -1,4 +1,4 @@
-{% from "scout_ui.html" import pager with context %}
+{% from "scout_ui.html" import pager, price_cell with context %}
 {% import "partials/_prospect_rank_definitions.html" as rank_guide %}
 {% set fantasy = filters.rank_by == 'fantasy' %}
 {% with prospect_preliminary=publication_status=='preliminary' %}{% include "partials/_prospect_notice.html" %}{% endwith %}
@@ -15,22 +15,22 @@
     {{ pager(page,pages,total,page_size,'scout_list') }}
     <details class="rank-tools"><summary>Tools</summary><div>
         <button type="button" id="board-compare-action" onclick="this.closest('details').open=false;beginCompare(this)" aria-controls="compare-bar">Compare players</button>
-        <nav class="scout-order" aria-label="Sort prospects" hx-boost="true" hx-target="#rankings-container" hx-push-url="true">
-            {% for order,label in [('default','VC Scout rank'),('fantasy','Fantasy prospect rank')] if order=='default' or format_priced %}
-            <a href="{{ query_link('scout_list',rank_by=order,page=none) }}"{% if order==filters.rank_by %} aria-current="true"{% endif %}>{{ label }}</a>
-            {% endfor %}
-        </nav>
-        {% for size in (10,20,50,100) %}<a href="/prospects/share-card?limit={{ size }}&amp;{{ share_query }}">Share top {{ size }}</a>{% endfor %}
+        {% for size in (10,20,50,100) %}<a href="/prospects/share-card?limit={{ size }}&amp;{{ share_query }}">Share top {{ size }} as image</a>{% endfor %}
         <a href="{{ query_link('download', page=none,rank_by=filters.rank_by) }}">Download CSV</a>
         <details class="scout-rank-guide"><summary>What these ranks mean</summary>
             <p><strong>VC Scout rank</strong> · {{ rank_guide.vc_scout }}</p>
+            <p><strong>VC Scout grade</strong> · {{ rank_guide.vc_scout_grade }}</p>
             <p><strong>Fantasy prospect rank</strong> · {{ rank_guide.dynasty_prospect }} {% if format_priced %}Ranks use {{ format_label(fmt) }} scoring.{% else %}Fantasy ranks are unavailable for this scoring format.{% endif %}</p>
         </details>
     </div></details>
 </div>
 <div class="rank-directory">
 {% if rows %}
-    <div class="rank-head" aria-hidden="true"><span class="rank-label"><span class="compact-omit">{{ 'Fantasy' if fantasy else 'Scout' }} </span>rank</span><span class="player-label">Player</span><span class="position-label">Pos</span><span class="team-label">Team</span><span class="grade-text">Grade<span class="compact-omit"> / 100</span></span></div>
+    <div class="rank-head" aria-hidden="true">
+        <span class="rank-label">{{ 'Fantasy rank' if fantasy else 'Rank' }}</span>
+        <span class="player-label">Player</span><span class="position-label">Pos</span><span class="team-label">Team</span>
+        <span class="grade-text">{{ format_label(fmt) ~ ' value' if fantasy else 'Grade / 100' }}</span>
+    </div>
     <ul aria-label="{{ 'Fantasy prospect rankings' if fantasy else 'Scout rankings' }}" class="rank-names">
     {% for row,role,price,facts in rows %}
         {% set rank = (price.get('prospect_rank') if price else none) if fantasy else row.clean_rank %}
@@ -45,7 +45,15 @@
                     <span class="row-team{% if not facts.team %} is-missing{% endif %}"><span class="sr">Team </span>{{ facts.team or '—' }}</span>
                     {% if tier %}<small class="scout-tier" data-fantasy-tier="{{ tier }}">Tier {{ tier }}</small>{% endif %}
                 </span>
-                <span class="grade-text">{% if row.grade is not none %}<span class="sr">Scout grade </span><span class="grade-number">{{ "%.2f"|format(row.grade) }}</span><span class="sr"> out of 100</span>{% else %}<span class="sr">No Scout grade</span><span class="grade-number" aria-hidden="true">—</span>{% endif %}</span>
+                <span class="grade-text">
+                    {% if fantasy %}
+                    <span class="sr">Fantasy value </span><span class="grade-number">{{ price_cell(price,'value') }}</span>
+                    {% elif row.grade is not none %}
+                    <span class="sr">Scout grade </span><span class="grade-number">{{ "%.2f"|format(row.grade) }}</span><span class="sr"> out of 100</span>
+                    {% else %}
+                    <span class="sr">No Scout grade</span><span class="grade-number" aria-hidden="true">—</span>
+                    {% endif %}
+                </span>
             </a>
             <button type="button" class="rank-detail-toggle" aria-expanded="false" aria-label="Player details for {{ display_name(row) }}"><span aria-hidden="true">▸</span></button>
             <button type="button" class="row-watch watch-toggle" data-watch-key="{{ row.mlbam_id }}_{{ role or 'scout' }}" data-watch-person-key="{{ row.mlbam_id }}_scout" data-watch-name="{{ display_name(row) }}" data-metric="watch_player" aria-pressed="false" aria-label="Follow {{ display_name(row) }} in My Players" hidden>☆</button>
@@ -54,7 +62,11 @@
     {% endfor %}
     </ul>
 {% else %}
-    <p class="rank-empty">No players match these filters.</p>
+    <p class="rank-empty">No players match these filters.
+        <a href="{{ url_for('scout_release.scout_list', rank_by=filters.rank_by, format=fmt,
+                            teams=request.args.get('teams'), budget=request.args.get('budget'),
+                            roster=request.args.get('roster'), pslots=request.args.get('pslots')) }}">Clear filters</a>
+    </p>
 {% endif %}
 </div>
 {% if pages>1 %}{{ pager(page,pages,total,page_size,'scout_list') }}{% endif %}

@@ -42,7 +42,12 @@ class TestToolbar(unittest.TestCase):
         html = self.client.get("/?mode=dd_dynasty").data.decode("utf-8")
         self.assertNotIn('name="source"', html)
         self.assertNotIn('name="display"', html)
-        self.assertIn('value="prospect"', html)          # dynasty-specific pool option
+        page = BeautifulSoup(html, "html.parser")
+        group = page.select_one('fieldset[aria-label="Player universe"]')
+        self.assertEqual([label.get_text(strip=True) for label in group.select("label")],
+                         ["MLB + prospects", "MLB", "Prospects"])
+        self.assertEqual(group.select_one('input[name="universe"][checked]')["value"], "")
+        self.assertEqual(page.select_one('input[name="pool"][checked]')["value"], "")
 
     def test_prospects_toolbar_minimal(self):
         html = self.client.get("/?mode=prospects").data.decode("utf-8")

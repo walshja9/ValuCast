@@ -14,5 +14,9 @@ Current MLB organization unavailable.{% if facts.pending_team_level %} Level app
 {%- endmacro %}
 {% macro format_select(formats, fmt) -%}<label>Scoring format<select name="format">{% if fmt=='custom' %}<option value="custom" selected>Custom (no published price)</option>{% endif %}{% for f in formats %}<option value="{{f}}"{% if f==fmt %} selected{% endif %}>{{format_label(f)}}</option>{% endfor %}</select></label>{%- endmacro %}
 {% macro pager(page,pages,total,size,endpoint) -%}
-<div class="pager"><span>{% if total %}{{"{:,}".format(1+(page-1)*size)}}–{{"{:,}".format([total,page*size]|min)}} of {{ "{:,}".format(total) }} players{% else %}0 players{% endif %}</span>
+<div class="pager"><span>
+    {%- if endpoint == 'scout_list' %}<span class="rank-outlook">{{ board.forecast_window[0] }}–{{ board.forecast_window[-1] }} outlook · </span>{% endif -%}
+    {% if total %}{{"{:,}".format(1+(page-1)*size)}}–{{"{:,}".format([total,page*size]|min)}} of {{ "{:,}".format(total) }} {{ 'player' if endpoint == 'scout_list' and total == 1 else 'players' }}{% else %}0 players{% endif %}
+    {%- if endpoint == 'scout_list' and ranked_count != total %} · {{ "{:,}".format(ranked_count) }} ranked{% endif -%}
+</span>
 <nav aria-label="Results pages"{% if endpoint == 'scout_list' %} hx-boost="true" hx-target="#rankings-container" hx-push-url="true"{% endif %}>{% if page>1 %}<a href="{{query_link(endpoint,page=page-1)}}">← Previous</a>{% endif %}{% if page<pages %}<a href="{{query_link(endpoint,page=page+1)}}">Next →</a>{% endif %}</nav></div>{%- endmacro %}

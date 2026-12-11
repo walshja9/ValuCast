@@ -223,6 +223,8 @@ class TestDynastyCategories(_RealAppCase):
         self.assertNotIn("col-now-dollar", html)
         self.assertRegex(html, r'id="board-league-summary"[^>]*>[^<]*Standard 5×5</span>')
         self.assertIn('<option value="5x5" selected>', html)
+        for caption in ("Standard 5×5", "6×6 (OBP/QS)", "7×7", "DD 7×7"):
+            self.assertRegex(html, rf">\s*{re.escape(caption)}\s*</button>")
 
     def test_default_dynasty_categories_are_not_redraft_5x5(self):
         ctx = app_module._build_dynasty_context(MultiDict())
@@ -236,7 +238,7 @@ class TestDynastyCategories(_RealAppCase):
         )
         self.assertFalse(ctx["custom_cats_active"])
         self.assertIn("Standard 5×5", ctx["config_summary"])
-        self.assertNotIn("DD 7x7", ctx["config_summary"])
+        self.assertNotIn("DD 7×7", ctx["config_summary"])
 
     def test_dd_7x7_remains_selectable_but_is_not_default(self):
         ctx = app_module._build_dynasty_context(MultiDict([
@@ -244,7 +246,7 @@ class TestDynastyCategories(_RealAppCase):
             ("pcats", "L,K,QS,SV_HLD,ERA,WHIP,K_BB"),
         ]))
         self.assertTrue(ctx["custom_cats_active"])
-        self.assertIn("DD 7x7", ctx["config_summary"])
+        self.assertIn("DD 7×7", ctx["config_summary"])
 
     def test_standard_5x5_is_recognized_regardless_of_canonical_order(self):
         ctx = app_module._build_dynasty_context(MultiDict([
@@ -252,15 +254,15 @@ class TestDynastyCategories(_RealAppCase):
             ("pcats", "W,SV,K,ERA,WHIP"),
         ]))
         self.assertTrue(ctx["custom_cats_active"])
-        self.assertIn("5x5", ctx["config_summary"])
-        self.assertNotIn("Custom 5x5", ctx["config_summary"])
+        self.assertIn("5×5", ctx["config_summary"])
+        self.assertNotIn("Custom 5×5", ctx["config_summary"])
 
     def test_custom_cats_add_now_column_and_summary(self):
         html = self.client.get(
             f"/?mode=dd_dynasty&{self.CUSTOM}").data.decode("utf-8")
         self.assertIn("col-now-dollar", html)
         self.assertIn("Now $", html)
-        self.assertIn("Custom 5x5 (OBP, W)", html)
+        self.assertIn("Custom 5×5 (OBP, W)", html)
         # prospects can't have a this-season value -> em-dash cell
         self.assertIn('<td class="col-now-dollar">—</td>', html)
 
@@ -268,7 +270,7 @@ class TestDynastyCategories(_RealAppCase):
         html = self.client.get(
             "/?mode=dd_dynasty&cats=R,HR,RBI,SB,AVG,OBP&pcats=W,QS,SV,K,ERA,WHIP"
         ).data.decode("utf-8")
-        self.assertIn("6x6 (OBP, QS)", html)
+        self.assertIn("6×6 (OBP, QS)", html)
 
     def test_now_values_cached_and_mapped(self):
         args = (("R", "HR", "RBI", "SB", "OBP"), ("W", "SV", "K", "ERA", "WHIP"))
