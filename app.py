@@ -2357,7 +2357,7 @@ def _scout_share_caption(text):
 
 def _scout_grade_share_svg(rows, valuation, position, search):
     title, subtitle, footer = _scout_grade_share_labels(valuation, position, search)
-    rank_note = _scout_share_png_labels(valuation, 10, len(rows), False)[3]
+    rank_note = _scout_share_png_labels(valuation, 10, len(rows), False)[3] if _any_share_rank(rows) else ""
     lift = 16 if rank_note else 0  # room for the rank note under the footer
     body = "Public Sans, sans-serif"
     display = "Bricolage Grotesque, sans-serif"
@@ -2569,7 +2569,8 @@ def _prospect_graphic_svg(rows, *, limit, position=None, search=None, noun="Pros
             'font-weight="600">Preliminary</text>'
         )
     scout_filters = (valuation or {}).get("scout_share_filters") or {}
-    rank_note = ("Rank numbers are local to this graphic." if not (rows and hasattr(rows[0], "share_rank"))
+    rank_note = ("Rank numbers are local to this graphic." if rows and not hasattr(rows[0], "share_rank")
+                 else "" if not _any_share_rank(rows)
                  else "Ranks count within this filtered list."
                  if any(scout_filters.get(key) for key in scout_views.NARROWING_FILTERS)
                  else "Ranks shown are from the full board.")
@@ -2725,6 +2726,8 @@ def _scout_grade_share_png(rows, valuation, limit):
     draw = ImageDraw.Draw(image)
     fantasy = valuation["scout_share_filters"]["rank_by"] == "fantasy"
     title, caption_parts, descriptor, rank_note = _scout_share_png_labels(valuation, limit, len(rows), fantasy)
+    if not _any_share_rank(rows):
+        rank_note = ""
     metric = "Value" if fantasy else "Grade"
     values = [row.value if fantasy else row.scout_grade for row in rows]
     numbers = [_scout_share_number(value, fantasy) for value in values]
@@ -10385,6 +10388,11 @@ def _prospect_share_rows(args, limit, position, search, row_filter):
 
 
 _SCOUT_GRADE_FOOTER = "The grade averages the odds of three MLB milestones over six seasons."
+
+
+def _any_share_rank(rows):
+    """A share image says how ranks are counted only when it shows at least one rank."""
+    return any(getattr(row, "share_rank", None) is not None for row in rows)
 
 
 def _scout_share_png_labels(valuation, limit, count, fantasy):

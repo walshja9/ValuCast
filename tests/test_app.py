@@ -907,8 +907,9 @@ class TestDynastyMode(unittest.TestCase):
             self.assertIn("VC Scout grade out of 100", "".join(graphic.itertext()))
             rows = graphic.findall(".//{*}g[@class='scout-row']")
             self.assertEqual(len(rows), len(shortstops))
-            for row, expected in zip(rows, shortstops):
-                self.assertEqual(row.find("{*}text[@class='rank']").text, f"#{int(expected['scout_rank']):,}")
+            # A position image counts within the position, as the filtered board does.
+            for place, (row, expected) in enumerate(zip(rows, shortstops), 1):
+                self.assertEqual(row.find("{*}text[@class='rank']").text, f"#{place}")
                 self.assertIn(expected["name"], [item.text for item in row.findall("{*}text")])
                 self.assertEqual(row.find("{*}text[@class='grade']").text, f"{float(expected['grade']):.2f}")
         else:
