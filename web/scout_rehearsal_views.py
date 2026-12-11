@@ -265,7 +265,8 @@ def query_link(endpoint, **overrides):
 @blueprint.app_context_processor
 def template_tools():
     return dict(display_name=display_name, states=STATES, format_label=format_label, query_link=query_link,
-                named_sample_levels=named_sample_levels, prospect_fantasy_tier=prospect_fantasy_tier)
+                named_sample_levels=named_sample_levels, prospect_fantasy_tier=prospect_fantasy_tier,
+                board_odds=board_odds)
 
 
 @blueprint.app_template_filter("scout_history_date")
@@ -274,12 +275,71 @@ def scout_history_date(iso_day):
     return f"{day:%b} {day.day}, {day.year}"
 
 
+NARROWING_FILTERS = ("callups", "position", "role", "state")
+
+
+def filtered_list_positions(data, filters, rows, fmt):
+    """Each ranked player's place in the filtered list, or None when no filter narrows the board.
+
+    A name search finds players; it does not make a new list. So places are counted
+    before the search is applied, and a searched player keeps his place.
+    """
+    if not any(filters[key] for key in NARROWING_FILTERS):
+        return None
+    if filters["search"]:
+        rows = filtered(data, {**filters, "search": ""})
+    list_positions = {}
+    fantasy = filters["rank_by"] == "fantasy"
+    for row in rows:
+        rank = ((price_pair(data, row, fmt).get("repriced") or {}).get("prospect_rank")
+                if fantasy else row["clean_rank"])
+        if rank is not None:
+            list_positions[row["mlbam_id"]] = len(list_positions) + 1
+    return list_positions
+
+
+def card_list_place(data, row, fmt):
+    """The player's place in the filtered Scout list his card was opened from, and that list's name.
+
+    The row shows his place in the list; the card shows his overall rank. Naming both on the
+    card keeps the two numbers from reading as a mistake.
+    """
+    filters = {**list_filters(data), "search": "", "rank_by": "default"}
+    active = [key for key in NARROWING_FILTERS if filters[key]]
+    if not active or row["clean_rank"] is None:
+        return None
+    place = filtered_list_positions(data, filters, filtered(data, filters), fmt).get(row["mlbam_id"])
+    if place is None:
+        return None
+    name = (f"among {'non-debuted' if filters['callups'] == 'undebuted' else 'debuted'} prospects"
+            if active == ["callups"] else "in this filtered list")
+    return place, name
+
+
+def odds_label(probability, whole):
+    """A whole percentage that never calls a real chance 0%. The top end matches the card, which rounds."""
+    if whole == 0 and probability > 0:
+        return "<1%"
+    return f"{whole}%"
+
+
+def board_odds(row):
+    """Full-time and impact odds as (label, bar width) pairs, in the Scout card's own figures."""
+    if row.get("grade") is None:
+        return None
+    full, impact = row["p_regular"], row["p_star"]
+    # The card states full-time odds as f"{p:.0%}" and impact odds as its first outcome row.
+    whole = (int(f"{full:.0%}"[:-1]), outcome_percentages(row["p_established"], full, impact)[0])
+    return [(odds_label(p, w), max(w, 1) if p > 0 else 0) for p, w in zip((full, impact), whole)]
+
+
 @blueprint.get("/")
 def scout_list():
     data = snapshot()
     fmt = selected_format(data)
     filters = list_filters(data)
     filtered_rows = filtered(data, filters)
+    list_positions = filtered_list_positions(data, filters, filtered_rows, fmt) or {}
     show_all = request.args.get("limit") == "all"
     rows, page, pages = (filtered_rows, 1, 1) if show_all else page_of(filtered_rows)
     settings = parse_league_settings(request.args)
@@ -290,6 +350,7 @@ def scout_list():
     publication_status, publication_note = publication()
     markup = render_template("scout_list_results.html" if partial else "scout_list.html",
                            board=data.board, price_date=price_date(data), filters=filters, positions=SCOUT_POSITIONS,
+                           list_positions=list_positions,
                            settings=settings, cutoff=cutoff, divider_id=replacement_row(filtered_rows, data, fmt, cutoff),
                            publication_status=publication_status, publication_note=publication_note,
                            share_query=urlencode({k: v for k, v in share_args.items() if v}),
@@ -503,7 +564,7 @@ def card(pid, view_role=None):
     template = "scout_card_body.html" if request.headers.get("HX-Request") == "true" else "scout_card.html"
     return render_template(template, board=data.board, row=row, role_prices=role_prices,
                            facts=facts, native=native_row(pid, view_role), view_role=view_role,
-                           outside=outside,
+                           outside=outside, list_place=card_list_place(data, row, fmt),
                            public_scout_actions="prospect_player_card_preview" in current_app.view_functions,
                            **evidence,
                            two_way=two_way, trend=history(pid) if history else None,

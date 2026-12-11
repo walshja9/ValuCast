@@ -4,7 +4,11 @@
 <style>{% include 'rank_only_styles.css' %}</style>
 {% endblock %}
 {% block scout_content %}
-<header class="rank-title"><h1>VC Scout</h1><p>{{ board.forecast_window[0] }}–{{ board.forecast_window[-1] }} prospect rankings</p></header>
+<header class="rank-title">
+    <p class="rank-eyebrow">VC Scout · {{ board.forecast_window[0] }}–{{ board.forecast_window[-1] }}</p>
+    <h1>VC Scout Prospect Rankings</h1>
+    <p>Prospects ranked by their chances of a part-time, full-time or impact season in the majors from {{ board.forecast_window[0] }} through {{ board.forecast_window[-1] }}.<span class="rank-title-more"> An impact season is a full-time season with above-average hitting or pitching, so it counts in both odds columns.</span></p>
+</header>
 <form id="league-setup" class="controls scout-list-controls" action="{{ url_for('scout_release.scout_list') }}" aria-label="Scout filters"
       hx-get="{{ url_for('scout_release.scout_list') }}" hx-target="#rankings-container" hx-push-url="true"
       hx-trigger="submit, change, input changed delay:300ms from:#search-input" hx-sync="this:replace">
@@ -20,6 +24,7 @@
     {% if not format_priced %}<p id="fantasy-unavailable">Fantasy ranks are unavailable for this scoring format.</p>{% endif %}
     <label class="search"><span>Find a player</span><input id="search-input" form="league-setup" type="search" name="search" value="{{ filters.search }}" placeholder="Name or ID"></label>
     <button type="button" id="board-filter" class="secondary" aria-controls="toolbar-secondary" aria-expanded="false">Filters</button>
+    {% include 'scout_tools.html' %}
     <div id="toolbar-secondary" class="scout-extra-filters">
         <label>Position<select name="position"><option value="">All positions</option>{% for pos in positions %}<option value="{{ pos }}"{% if filters.position==pos %} selected{% endif %}>{{ 'Pitcher' if pos=='P' else pos }}</option>{% endfor %}</select></label>
         <label>Role<select name="role"><option value="">All roles</option>{% for role in ('hitter','pitcher') %}<option value="{{ role }}"{% if filters.role==role %} selected{% endif %}>{{ role|title }}</option>{% endfor %}</select></label>

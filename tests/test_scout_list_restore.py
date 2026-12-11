@@ -229,7 +229,7 @@ def test_scout_rank_directory_only_changes_card_format(list_client):
     for fmt in ("5x5", "obp"):
         response = list_client.get("/?format=" + fmt, headers={"HX-Request": "true", "HX-Target": "rankings-container"})
         assert response.status_code == 200
-        markup = response.get_data(as_text=True).split('<div class="rank-directory">', 1)[1]
+        markup = response.get_data(as_text=True).split('<div class="rank-directory', 1)[1]
         directory = BeautifulSoup(markup, "html.parser")
         assert addresses(directory) == [11, 12, 13]
         for link in directory.select("a[data-player-card]"):
@@ -266,9 +266,9 @@ def test_list_facts_and_actions(list_client):
     assert "three MLB milestones" in definitions
     assert "a part-time season, a full-time season and an impact season" in definitions
     note = body.select_one("details.scout-list-note")
-    assert note.summary.get_text(strip=True) == "Why this list may look different"
+    assert note.summary.get_text(strip=True) == "Why these lists may look different"
     assert note.a["href"] == "/methodology#prospect-rank"
-    assert [tag.get_text() for tag in note.select("strong")] == ["Non-debuted", "Debuted"]
+    assert [tag.get_text() for tag in note.select("strong")] == ["Non-Debuted", "All Prospects"]
     assert "rookie-eligible" not in note.get_text()
     assert not BeautifulSoup(list_client.get("/?rank_by=fantasy").data, "html.parser").select(".scout-list-note")
     choices = {option["value"]: option.get_text(strip=True) for option in body.select("select[name=position] option")}

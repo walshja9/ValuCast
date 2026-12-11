@@ -1,7 +1,13 @@
 .scout-surface:has(.rank-title){max-width:54rem}
 #scout-main .rank-title{padding:1rem 0 .85rem}
 #scout-main .rank-title h1{font:650 clamp(1.8rem,4vw,2.45rem)/1.08 var(--font-display);letter-spacing:-.035em}
-#scout-main .rank-title p{color:var(--muted);font-size:.88rem;margin:.2rem 0 0}
+#scout-main .rank-title p{color:var(--muted);font-size:.88rem;line-height:1.5;max-width:76ch;margin:.45rem 0 0}
+#scout-main .rank-title .rank-eyebrow{margin:0 0 .3rem;color:var(--accent-green);font-size:.72rem;font-weight:650;letter-spacing:.08em;text-transform:uppercase}
+/* The tabs choose the list, so the matching select stays in the form only to carry the value. */
+#scout-main .scout-list-controls label:has([name=callups]){display:none}
+#scout-main .debut-tabs{display:flex;gap:1.1rem;border-bottom:1px solid var(--line)}
+#scout-main .debut-tabs a{display:inline-flex;align-items:center;min-height:44px;margin-bottom:-1px;border-bottom:2px solid transparent;color:var(--muted);font-size:.85rem;font-weight:600;text-decoration:none}
+#scout-main .debut-tabs a[aria-current]{color:var(--ink);border-bottom-color:var(--accent-green)}
 #scout-main form.scout-list-controls{margin:0;padding:.25rem 0 .65rem;background:transparent;border:0}
 .site-header .board-search.search>span{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
 .site-header .board-search.search #search-input,#scout-main .scout-list-controls :is(input,select){font-weight:400}
@@ -22,9 +28,11 @@
 #scout-main .pager nav{align-items:center;gap:.35rem}
 #scout-main .pager a,#scout-main .rank-tools summary{display:inline-flex;align-items:center;min-height:44px;min-width:44px}
 #scout-main .rank-tools{position:relative;font-size:.82rem;color:var(--muted)}
-#scout-main .rank-tools summary{cursor:pointer;justify-content:flex-end}
-#scout-main .rank-tools summary::after{content:'';width:.35em;height:.35em;margin:0 .15em .2em .45em;border:solid currentColor;border-width:0 1px 1px 0;transform:rotate(45deg)}
-#scout-main .rank-tools[open]>summary::after,#scout-main .scout-rank-guide[open]>summary::after{transform:rotate(225deg);margin-bottom:-.2em}
+#scout-main .rank-tools>summary{cursor:pointer;justify-content:center;list-style:none;padding:0 .9rem;border:1px solid var(--c-border-strong);border-radius:4px;background:var(--surface);color:var(--accent-green);font:600 13px/1 var(--font-body)}
+#scout-main .rank-tools>summary::-webkit-details-marker{display:none}
+#scout-main .rank-tools .scout-rank-guide summary{cursor:pointer}
+#scout-main .rank-tools .scout-rank-guide summary::after{content:'';width:.35em;height:.35em;margin:0 .15em .2em .45em;border:solid currentColor;border-width:0 1px 1px 0;transform:rotate(45deg)}
+#scout-main .scout-rank-guide[open]>summary::after{transform:rotate(225deg);margin-bottom:-.2em}
 #scout-main .rank-tools>div{z-index:5;position:absolute;right:0;min-width:13rem;background:var(--surface);border:1px solid var(--line-strong);border-radius:4px;padding:.25rem}
 #scout-main .rank-tools>div :is(a,button,summary){display:flex;align-items:center;justify-content:flex-start;white-space:nowrap;text-align:start;min-height:44px;width:100%;background:none;border:0;color:var(--accent-green);padding:0 .65rem;text-decoration:none;font:600 .85rem var(--font-body)}
 #scout-main .rank-tools .scout-rank-guide{margin:0}
@@ -72,33 +80,63 @@
 #scout-main .rank-detail-toggle[aria-expanded=true] span{transform:rotate(90deg)}
 #scout-main .rank-inline-card{min-width:0;background:var(--surface)}
 #scout-main .rank-inline-card>.scout-report{margin:0}
+#scout-main .rank-head{text-transform:uppercase;letter-spacing:.06em}
+#scout-main .odds-full{grid-area:full}
+#scout-main .odds-impact{grid-area:impact}
+#scout-main .row-odds{display:contents;font-variant-numeric:tabular-nums}
+#scout-main .row-odds>span{display:grid;grid-template-columns:2.9rem minmax(0,1fr);align-items:center;gap:.9rem}
+#scout-main .row-odds b{font-weight:650}
+#scout-main .meter{display:block;position:relative;height:4px;border-radius:4px;background:var(--bar-track)}
+#scout-main .meter::before{content:"";display:block;width:var(--odds);height:100%;border-radius:inherit;background:var(--accent-green)}
+#scout-main .meter::after{content:"";position:absolute;top:50%;left:var(--odds);width:8px;height:8px;border-radius:50%;background:var(--ink);transform:translate(-50%,-50%)}
+/* Mixed with the text colour so the fill stands off the track in the light and dark themes alike. */
+#scout-main .odds-impact .meter::before{background:color-mix(in srgb,#4f86b8 65%,var(--ink))}
+#scout-main .rank-outlook{display:none}
+@media(min-width:800px){
+  /* Scout order reads as rank, player, odds: position and team follow the name, the grade sits quietly before the odds. */
+  #scout-main .has-odds{--rank-width:3.6rem}
+  #scout-main .has-odds :is(.rank-head,a[data-player-card]){grid-template-columns:var(--rank-width) 44px minmax(0,max-content) max-content max-content minmax(0,1fr) 4.6rem 10.5rem 10.5rem;grid-template-areas:"rank watch player pos team . grade full impact";column-gap:.6rem}
+  #scout-main .has-odds .rank-head :is(.position-label,.team-label){visibility:hidden}
+  #scout-main .has-odds .row-position:not(.is-missing)+.row-team:not(.is-missing)::before{content:"· ";speak:never}
+  #scout-main .has-odds .row-facts .is-missing{display:none}
+  #scout-main .has-odds .grade-number{font-weight:400;color:var(--muted)}
+  #scout-main .has-odds :is(.rank-head,.row-odds)>:is(.odds-full,.odds-impact){padding-inline-start:1.25rem}
+}
+@media(min-width:800px) and (max-width:1023px){
+  /* Narrow desktop: numbers only, so the name keeps its room. */
+  #scout-main .has-odds :is(.rank-head,a[data-player-card]){grid-template-columns:var(--rank-width) 44px minmax(0,max-content) max-content max-content minmax(0,1fr) 4.6rem 4.8rem 4.8rem}
+  #scout-main .rank-head :is(.odds-full,.odds-impact){white-space:normal;line-height:1.1}
+  #scout-main .has-odds .meter{display:none}
+}
 @media(min-width:960px){
   html[data-vc-shell] main:has(#scout-main .rank-directory){max-width:none;width:100%;padding:.8rem clamp(16px,1vw,28px) 2rem;container-type:inline-size}
   #scout-main.wrap:has(.rank-directory){max-width:68rem;width:100%;margin-inline:auto;padding:0}
-  #scout-main .rank-title{display:inline-flex;align-items:baseline;gap:.75rem;padding:.3rem 0}
-  #scout-main .rank-title h1{font-size:1.63rem;font-weight:750;text-transform:uppercase}
-  #scout-main .rank-title p{font-size:.82rem;margin:0}
-  #scout-main form.scout-list-controls{display:inline-flex;vertical-align:baseline;align-items:center;gap:.65rem;margin-left:1rem;padding:0}
+  #scout-main form.scout-list-controls{display:flex;align-items:center;gap:.65rem;padding:0 0 .5rem}
   #scout-main .scout-list-controls label{flex-direction:row;align-items:center;gap:.35rem}
   #scout-main .scout-list-controls label.search{min-width:10rem}
   #scout-main .scout-list-controls #toolbar-secondary:not([hidden]){flex-wrap:wrap}
   #scout-main .scout-list-controls :is(select,button),#scout-main .scout-list-controls #board-filter{min-height:30px;height:30px;font-size:.8rem;padding-block:.15rem}
-  #scout-main .rank-topline a,#scout-main .rank-topline .rank-tools :is(a,summary){min-height:30px}
+  #scout-main .rank-topline a,#scout-main .rank-tools>summary{min-height:30px}
   #scout-main .rank-head{min-height:32px;font-weight:650;font-size:.75rem}
   #scout-main .rank-names>li[data-mlbam-id]{background:var(--bg)}
   #scout-main .rank-names>li[data-mlbam-id]:has([aria-expanded=true]){background:var(--active-fill)}
   #scout-main a[data-player-card]{min-height:44px;font-size:.95rem}
-  #scout-main .rank-outlook{display:none}
   /* The readable list keeps its place when a wider player card opens beneath it. */
   #scout-main .rank-inline-card{width:100cqw;margin-inline-start:calc((100% - 100cqw) / 2)}
 }
 @media(width < 960px){
-  #scout-main .rank-title{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);padding:0}
+  #scout-main .rank-title{padding:.6rem 0 .5rem}
+  #scout-main .rank-title h1{font-size:1.45rem}
+  /* Phones keep the first sentence; the rest is in the note below the tabs. */
+  #scout-main .rank-title-more{display:none}
+  #scout-main .rank-title p:not(.rank-eyebrow){font-size:.8rem}
   .site-header .board-search.search #search-input,#scout-main .scout-list-controls :is(input,select,button){height:44px;border-radius:4px}
   .site-header .board-search.search #search-input:focus-visible,#scout-main .scout-list-controls :is(input,select,button):focus-visible{outline:2px solid var(--focus);outline-offset:2px}
-  #scout-main form.scout-list-controls{display:grid;grid-template-columns:minmax(0,1fr) auto}
+  #scout-main form.scout-list-controls{display:grid;grid-template-columns:minmax(0,1fr) auto auto;column-gap:.5rem}
   #scout-main .rank-by{grid-area:1 / 1;justify-self:start}
   #scout-main #board-filter{grid-area:1 / 2}
+  #scout-main .rank-tools{grid-area:1 / 3}
+  #scout-main .rank-tools>summary{min-height:44px}
   #scout-main .scout-list-controls :is(.rank-format,#fantasy-unavailable,.search,#toolbar-secondary){grid-column:1 / -1}
   #scout-main .scout-list-controls #toolbar-secondary:not([hidden]){display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:.5rem}
   #scout-main #toolbar-secondary .status-filter{grid-column:1 / -1}
@@ -136,6 +174,9 @@
   #scout-main .rank-names .row-watch{grid-column:4}
   #scout-main[data-expand-rows] .rank-detail-toggle{grid-column:1;font-size:1.1rem;width:100%;justify-items:start;justify-content:normal}
   #scout-main .rank-names .compare-cb{grid-column:5}
+  /* Phones keep the list to rank, player and grade; the odds are on each player's card. */
+  #scout-main :is(.row-odds,.rank-head :is(.odds-full,.odds-impact)){display:none}
+}
 }
 @media(max-width:520px){
   #scout-main .rank-directory{--row-inset:.125rem;--rank-width:4.1rem;--grade-width:2.95rem;--name-size:.94rem}

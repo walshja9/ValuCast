@@ -1,0 +1,12 @@
+{# The Tools menu. Its links follow the current filters, so every list refresh replaces it. #}
+{% import "partials/_prospect_rank_definitions.html" as rank_guide %}
+<details class="rank-tools" id="rank-tools"{% if oob %} hx-swap-oob="true"{% endif %}><summary>Tools</summary><div>
+        <button type="button" id="board-compare-action" onclick="this.closest('details').open=false;beginCompare(this)" aria-controls="compare-bar">Compare players</button>
+        {% for size in (10,20,50,100) %}<a href="/prospects/share-card?limit={{ size }}&amp;{{ share_query }}">Share top {{ size }} as image</a>{% endfor %}
+        <a href="{{ query_link('download', page=none,rank_by=filters.rank_by) }}">Download CSV</a>
+        <details class="scout-rank-guide"><summary>What these ranks mean</summary>
+            <p><strong>VC Scout rank</strong> · {{ rank_guide.vc_scout }}</p>
+            <p><strong>VC Scout grade</strong> · {{ rank_guide.vc_scout_grade }}</p>
+            <p><strong>Fantasy prospect rank</strong> · {{ rank_guide.dynasty_prospect }} {% if format_priced %}Ranks use {{ format_label(fmt) }} scoring.{% else %}Fantasy ranks are unavailable for this scoring format.{% endif %}</p>
+        </details>
+</div></details>

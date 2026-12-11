@@ -87,7 +87,7 @@ def test_public_scout_methodology_uses_its_recorded_launch_date_and_keeps_the_fu
     ]
     assert "Impact seasons count toward full-time odds." in forecast
     assert "Starting and relief innings both count toward the workload thresholds." in " ".join(forecast.split())
-    assert "Why this list may look different" in forecast
+    assert "Why these lists may look different" in forecast
     assert "Reaches the majors" not in forecast
     assert not re.search(r"\bstar\b", clean.get_text(" ", strip=True), re.I)
     assert "prespecified tolerance" not in clean.get_text()
