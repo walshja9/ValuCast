@@ -408,7 +408,8 @@ def card_explanation(board, row, role, counted, line):
     if row.get("forecast_source") == "pick, age and school type":
         pick = draft_pick_for_card(row, require_signed=True)
         subject = f"the {pick[0]} No. {pick[1][1:]} pick" if pick else "him"
-        return f"Scout grades {subject} on draft position, age and school type and {chance}."
+        return (f"Scout grades {subject} on draft position, age, and whether he was drafted out of high school or college. "
+                f"It {chance}.")
     fact = season_evidence(row, role, counted, line) if role in {"hitter", "pitcher"} else ""
     return f"{fact} Scout {chance}.".lstrip()
 

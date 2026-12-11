@@ -76,7 +76,7 @@
 <p class="fine">{% if explanation %}The Scout grade averages his chances of reaching three MLB milestones over six seasons.{% else %}{{rank_defs.vc_scout}}{% endif %}</p>
 {% if row.grade is not none %}
 {% if explanation %}<p data-scout-explanation>{{explanation}}</p>{% endif %}
-<p class="grade-source"><b>Graded on:</b> {{summary if row.forecast_source=='clean' else 'draft pick, age and school type'}}</p>
+<p class="grade-source"><b>Graded on:</b> {{summary if row.forecast_source=='clean' else 'draft pick, age, and whether he was drafted out of high school or college.'}}</p>
 <h3>Best MLB season within six years</h3>
 {% if role == 'hitter' %}
     {% set impact = 'Impact season (450 or more PA with an OPS at least 10% above the MLB average)' %}

@@ -64,4 +64,7 @@ def test_draft_record_uses_signed_year_and_does_not_assume_a_role():
     row = dict(grade=24, p_regular=.25, forecast_source="pick, age and school type",
                draft_picks="2025 #88 3; 2028 #17 1", games_since_draft="rookie ball only since the 2028 draft")
     words = card_explanation(board, row, None, [], None)
-    assert "2028 No. 17 pick" in words and "450 PA or 120 innings" in words
+    assert words == (
+        "Scout grades the 2028 No. 17 pick on draft position, age, and whether he was drafted out of high school or college. "
+        "It gives him a 25% chance of reaching 450 PA or 120 innings in an MLB season during 2029–34."
+    )
