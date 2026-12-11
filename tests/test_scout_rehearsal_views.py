@@ -129,7 +129,9 @@ def test_card_shows_one_active_price_per_role_and_unpriced_stays_blank():
     assert "120 or more innings" in draft_card.select_one(".odds").get_text()
     assert "ERA at least 10% below" in draft_card.select_one(".odds").get_text()
     assert "Starting and relief innings both count" in draft_card.get_text()
-    assert "pick, age and school type" in draft_card.get_text()
+    assert draft_card.select_one(".grade-source").get_text(" ", strip=True) == (
+        "Graded on: draft pick, age, and whether he was drafted out of high school or college."
+    )
     row.update(forecast_role=None, listed_role=None)
     edition.prices["players"].clear()
     check_outcome_copy(doc(), "300 PA as a hitter or 50 innings as a pitcher", "full-time", "a full-time season")

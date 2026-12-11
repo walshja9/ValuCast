@@ -1168,6 +1168,28 @@ rank_history_store = RankHistoryStore(withheld_ids=(
 ))
 
 
+def _scout_outside_median(pid, role):
+    """Use only ranks on the player-role row in the dated public snapshot."""
+    native = _dynasty_snapshot_identity_index(public_snapshot_store).get((str(pid), role))
+    rank, count = _card_consensus(native, None) if native is not None and native.role == role else (None, None)
+    day = (public_snapshot_store.generated_at or "")[:10]
+    try:
+        snapshot_date = date.fromisoformat(day).isoformat()
+    except ValueError:
+        snapshot_date = None
+    return {"rank": rank, "count": count, "date": snapshot_date}
+
+
+def _scout_pitching_line(pid, season):
+    """Use the existing single-level record when there is no combined pitching line."""
+    rows = [r for r in MILB_SEASON_STATS_BY_MLBAM.get(str(pid), ())
+            if r.get("role") == "pitcher" and str(r.get("season")) == str(season)]
+    if len(rows) == 1:
+        row = rows[0]
+        return {**row, "levels": [row.get("level")], "ip": row.get("innings_pitched")}
+    return None
+
+
 def _scout_card_measurements(pid, role):
     group_label = {"hitter": "Batting", "pitcher": "Pitching"}.get(role)
     groups = statcast.display_groups(pid) if group_label else ()
@@ -1189,6 +1211,8 @@ if SCOUT_MANIFEST:
         (_load_artifact(_ACTIVE_ROSTER_PULSE_PATH) or {}).get("by_identity") or {},
     )
     app.config["SCOUT_CARD_MEASUREMENTS"] = _scout_card_measurements
+    app.config["SCOUT_OUTSIDE_MEDIAN"] = _scout_outside_median
+    app.config["SCOUT_PITCHING_LINE"] = _scout_pitching_line
     rank_history_store = scout_release.register(app, SCOUT_MANIFEST, scout_release.RELEASE_DIR)
 
 _DYNASTY_SNAPSHOT_IDENTITY_INDEX_CACHE = {}
