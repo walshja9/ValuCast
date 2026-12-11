@@ -136,7 +136,7 @@ def test_prospect_player_detail_surfaces_scouting_and_role_context(monkeypatch):
         bands = [impact, regular - impact, established - regular, 1 - established]
         assert len(percentages) == 4 and sum(percentages) == 100
         assert all(abs(percent - 100 * band) < 1 for percent, band in zip(percentages, bands))
-        assert 'Everyday player (450 PA in a season)' in html
+        assert 'Full-time, no impact (450 or more PA)' in html
         assert 'Graded on:' in html
         assert 'Through the 2026 season' in html
         return

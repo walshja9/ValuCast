@@ -71,36 +71,32 @@
 <div class="card-columns report-columns">
 <div class="card-column report-scouting">
 <div class="report-forecast">
+{% if row.grade is not none %}
 <section class="metrics" aria-label="Scout forecast">
 <div class="scout-outlook">
-<p class="fine">{% if explanation %}The Scout grade averages his chances of reaching three MLB milestones over six seasons.{% else %}{{rank_defs.vc_scout}}{% endif %}</p>
-{% if row.grade is not none %}
+<p class="fine"><strong>VC Scout grade</strong> · {{ rank_defs.vc_scout_grade }}</p>
 {% if explanation %}<p data-scout-explanation>{{explanation}}</p>{% endif %}
 <p class="grade-source"><b>Graded on:</b> {{summary if row.forecast_source=='clean' else 'draft pick, age, and whether he was drafted out of high school or college.'}}</p>
 <h3>Best MLB season within six years</h3>
+<p>Every player falls into exactly one of these four outcomes. The percentages add to 100%.</p>
 {% if role == 'hitter' %}
     {% set impact = 'Impact season (450 or more PA with an OPS at least 10% above the MLB average)' %}
-    {% set regular = 'Everyday player (450 PA in a season), but no impact season' %}
+    {% set workload = '450 or more PA' %}
     {% set threshold = '300 PA' %}
-    {% set full_time = 'an everyday player' %}
-    {% set season_label = "an everyday player's season" %}
 {% elif role == 'pitcher' %}
     {% set impact = 'Impact season (120 or more innings with an ERA at least 10% below the MLB average)' %}
-    {% set regular = 'Rotation starter (120 or more innings in a season), but no impact season' %}
+    {% set workload = '120 or more innings' %}
     {% set threshold = '50 innings' %}
-    {% set full_time = 'a rotation starter' %}
-    {% set season_label = "a rotation starter's season" %}
 {% else %}
-    {% set impact = 'Impact season (450 PA with an OPS at least 10% above the MLB average, or 120 innings with an ERA at least 10% below it)' %}
-    {% set regular = 'Full-time season (450 PA or 120 innings in a season), but no impact season' %}
-    {% set threshold = '300 PA as a hitter or 50 innings as a pitcher' %}
-    {% set full_time = 'full-time' %}
-    {% set season_label = "a full-time season" %}
+    {% set impact = 'Impact season (450 or more PA with an OPS at least 10% above the MLB average, or 120 or more innings with an ERA at least 10% below it)' %}
+    {% set workload = 'at least 450 PA or 120 innings' %}
+    {% set threshold = '300 PA or 50 innings' %}
 {% endif %}
 <ul class="odds">
-{% set bottom = "Doesn't stick (never plays in MLB, or plays but never reaches " ~ threshold ~ " in a season)" %}
-{% set reaches = "Reaches the majors (" ~ threshold ~ " in a season), never " ~ full_time %}
-{% for title in [impact, regular, reaches, bottom] %}
+{% set regular = "Full-time, no impact (" ~ workload ~ ")" %}
+{% set part_time = "Part-time only (reaches " ~ threshold ~ " in a season but never reaches the full-time mark)" %}
+{% set bottom = "No part-time season (never reaches " ~ threshold ~ " in an MLB season)" %}
+{% for title in [impact, regular, part_time, bottom] %}
     {% set percent = percentages[loop.index0] %}
     <li><div><span>{{title}}</span><b>{{percent}}%</b></div>
     <div class="outcome-line" style="--probability: {{percent}}%">
@@ -109,11 +105,11 @@
     </div></li>
 {% endfor %}
 </ul>
-<p>The three milestones are reaching the majors, {{ season_label }} and an impact season. From top to bottom, the outcomes include 3, 2, 1 and 0 of them. Multiply each percentage by its number, add them up and divide by 3: that is the grade.</p>
-<p class="fine">Percentages are rounded, so the result can differ slightly from the grade shown.</p>
+<p>Full-time odds include the first two outcomes. Rounding can make their sum differ from the full-time forecast by one percentage point.</p>
+<p class="fine">From top to bottom, the outcomes count as 3, 2, 1 and 0 milestones. Multiply each unrounded percentage by its milestone count, add the results and divide by 3 to get the grade.</p>
 {% if role=='pitcher' or not role %}<p class="fine">Starting and relief innings both count toward the workload thresholds.</p>{% endif %}
-{% endif %}
 </div></section>
+{% endif %}
 {% include "scout_comps.html" %}
 </div>
 {% if native or plate_discipline or statcast_groups or aaa_pitch_shape or aaa_contact_quality %}

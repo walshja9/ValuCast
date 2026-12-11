@@ -76,12 +76,19 @@ def test_public_scout_methodology_uses_its_recorded_launch_date_and_keeps_the_fu
     assert clean.get_text(" ", strip=True).count(exact) == 1
     forecast = " ".join(clean.select_one("#prospect-rank").stripped_strings)
     assert "an impact season" in forecast and "four outcomes that add up to 100%" in forecast
-    grade_paragraph = " ".join(clean.select_one("#prospect-rank p").get_text(" ", strip=True).split())
-    assert grade_paragraph.endswith(
-        "Starting and relief innings both count toward the workload thresholds. "
-        'The innings bars are set by starters, so a pitcher who becomes a closer or setup man usually tops out at '
-        '"Reaches the majors" here, however good he is.'
-    )
+    table = clean.select_one("#prospect-rank table")
+    assert "in a single MLB season" in table.caption.get_text()
+    assert [[cell.get_text(strip=True) for cell in row.select("th, td")] for row in table.select("tr")] == [
+        ["Milestone", "Hitter", "Pitcher"],
+        ["Part-time season", "300+ plate appearances", "50+ innings"],
+        ["Full-time season", "450+ plate appearances", "120+ innings"],
+        ["Impact season", "450+ plate appearances and an OPS at least 10% above that season’s MLB average",
+         "120+ innings and an ERA at least 10% below that season’s MLB average"],
+    ]
+    assert "Impact seasons count toward full-time odds." in forecast
+    assert "Starting and relief innings both count toward the workload thresholds." in " ".join(forecast.split())
+    assert "Why this list may look different" in forecast
+    assert "Reaches the majors" not in forecast
     assert not re.search(r"\bstar\b", clean.get_text(" ", strip=True), re.I)
     assert "prespecified tolerance" not in clean.get_text()
     assert "switch-day" not in clean.get_text() and "draft-estimate" in page
@@ -122,17 +129,9 @@ def test_grade_uses_all_four_outcomes_and_the_unrounded_chances(page):
         "Calculating from those rounded percentages can give a slightly different grade."
     ) in paragraphs[2]
     assert "74/100" not in page
-    assert paragraphs[3] == (
-        "Why these numbers. The milestone cutoffs, the 10% impact margin, the six-season window and the "
-        "equal weight on the three milestones are plain definitions we chose, not numbers fitted to the data, "
-        "and we wrote them down before this model was tested. Reaching the majors is 300 plate appearances "
-        "or 50 innings in a season: a real MLB job rather than a short call-up, about half a full year for "
-        "a hitter or a solid season of bullpen work. A full-time season is 450 plate appearances or 120 "
-        "innings: an everyday player's or rotation starter's year, even after several weeks lost to injury "
-        "or rest. An impact season is a full-time season at least 10% better than the MLB average of that "
-        "same season, so it adjusts for high-scoring and low-scoring years; a fixed line such as an .800 "
-        "OPS would not."
-    )
+    assert "Before testing the model, we chose the workload cutoffs" in paragraphs[3]
+    assert "the 10% impact margin, the six-season window and equal weight for each milestone" in paragraphs[3]
+    assert "Comparing OPS and ERA with the league average each season" in paragraphs[3]
     assert paragraphs[4] == (
         "Six seasons (2027–2032 on the current cards) leaves room for a slow developer: a 19-year-old in "
         "Single-A who becomes an everyday player at 24 still counts, where a four-season window would miss "
@@ -237,7 +236,7 @@ def test_forecast_years_use_the_board_and_changelog_uses_the_actual_launch_date(
     from bs4 import BeautifulSoup
     clean = BeautifulSoup(render_article(scout_pricing_date="January 5, 2027", scout_forecast_window=(2028, 2033)), "html.parser")
     definition = " ".join(clean.select_one("#valucast-rank + dd").get_text(" ", strip=True).split())
-    assert "within the next six calendar seasons (2028–2033 on the current cards)" in definition
+    assert "The current forecast covers 2028–2033." in definition
     assert "Six seasons (2028–2033 on the current cards)" in clean.select_one("#prospect-rank").get_text(" ", strip=True)
     log = clean.select("#methodology-changelog li")
     assert " ".join(log[0].get_text(" ", strip=True).split()) == (
@@ -254,7 +253,7 @@ def test_draft_year_grading_does_not_end_with_a_single_a_appearance():
     clean = BeautifulSoup(render_article(scout_pricing_date="December 9, 2026"), "html.parser")
     def words(selector):
         return " ".join(clean.select_one(selector).get_text(" ", strip=True).split())
-    assert "even if he has already played at Single-A or above" in words("#valucast-rank + dd")
+    assert "even if he has already played at Single-A or above" in words("#vc-scout-grade + dd")
     assert "During their draft year, signed first-round picks (including Prospect Promotion Incentive picks) with a known age and school type can receive a grade before reaching Single-A." in words("#draft-estimate + dd")
     assert "Their pro stats first count toward a grade the following season if they qualify." in words("#draft-estimate + dd")
     ranked = next(" ".join(p.get_text(" ", strip=True).split()) for p in clean.select("#prospect-rank p") if "Who is ranked." in p.get_text())

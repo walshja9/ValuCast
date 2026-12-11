@@ -341,7 +341,9 @@ main { max-width: 1600px; margin: 0 auto; padding: 1rem 1.5rem; }
 .methodology .rate-definitions { table-layout: fixed; }
 .methodology .rate-definitions :is(th, td) { vertical-align: top; overflow-wrap: anywhere; }
 .methodology .rate-definitions th:first-child { width: 24%; }
-.methodology .rate-definitions tbody th { color: var(--c-text); }
+.methodology :is(.rate-definitions, .scout-milestones) tbody th { color: var(--c-text); }
+.methodology .scout-milestones caption { text-align: left; margin-bottom: .4rem; }
+.methodology .scout-milestones :is(th, td) { vertical-align: top; padding-inline: clamp(.2rem, 1vw, .7rem); }
 .methodology-sections :is(ul, ol) { padding-inline-start: 1.4rem; }
 .methodology-sections li + li { margin-top: .6rem; }
 .methodology-sections a { color: var(--c-blue); text-decoration: underline; text-underline-offset: .18em; }

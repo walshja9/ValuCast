@@ -4,12 +4,20 @@
 {% with prospect_preliminary=publication_status=='preliminary' %}{% include "partials/_prospect_notice.html" %}{% endwith %}
 {% if filters.search or filters.position or filters.role or filters.callups or filters.state %}
 <nav aria-label="Active filters" class="rank-chips">
-    {% for key,label in [('search',filters.search),('position','Pitcher' if filters.position=='P' else filters.position),('role',filters.role|title),('callups','No MLB debut' if filters.callups=='undebuted' else 'Debuted'),('state',states.get(filters.state,''))] if filters[key] %}
+    {% for key,label in [('search',filters.search),('position','Pitcher' if filters.position=='P' else filters.position),('role',filters.role|title),('callups','Non-debuted' if filters.callups=='undebuted' else 'Debuted'),('state',states.get(filters.state,''))] if filters[key] %}
     <a href="{{ query_link('scout_list',**{key:none,'page':none,'q':none if key=='search' else request.args.get('q'),'pool':none if key=='role' else request.args.get('pool')}) }}" aria-label="Remove {{ key }} filter {{ label }}">{{ label }} <span aria-hidden="true">×</span></a>
     {% endfor %}
 </nav>
 {% endif %}
-{% if fantasy %}<h2 class="fantasy-order-title">Fantasy prospect rank · {{ format_label(fmt) }}</h2>{% endif %}
+{% if fantasy %}
+<h2 class="fantasy-order-title">Fantasy prospect rank · {{ format_label(fmt) }}</h2>
+{% else %}
+<details class="scout-list-note">
+    <summary>{{ rank_guide.scout_list_heading }}</summary>
+    {{ rank_guide.scout_list_note() }}
+    <p><a href="/methodology#prospect-rank">How VC Scout defines the three milestones</a></p>
+</details>
+{% endif %}
 <div class="rank-topline" data-scout-order="{{ filters.rank_by }}">
     {% with prospect_preliminary=publication_status=='preliminary' %}{% include "partials/_prospect_tag.html" %}{% endwith %}
     {{ pager(page,pages,total,page_size,'scout_list') }}

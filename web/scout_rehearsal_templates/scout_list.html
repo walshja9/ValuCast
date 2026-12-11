@@ -24,7 +24,7 @@
         <label>Position<select name="position"><option value="">All positions</option>{% for pos in positions %}<option value="{{ pos }}"{% if filters.position==pos %} selected{% endif %}>{{ 'Pitcher' if pos=='P' else pos }}</option>{% endfor %}</select></label>
         <label>Role<select name="role"><option value="">All roles</option>{% for role in ('hitter','pitcher') %}<option value="{{ role }}"{% if filters.role==role %} selected{% endif %}>{{ role|title }}</option>{% endfor %}</select></label>
         <label class="status-filter">Status<select name="state"><option value="">All listings</option>{% for key,label in states.items() %}<option value="{{ key }}"{% if filters.state==key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
-        <label>MLB debut<select name="callups"><option value="">All</option><option value="debuted"{% if filters.callups=='debuted' %} selected{% endif %}>Debuted</option><option value="undebuted"{% if filters.callups=='undebuted' %} selected{% endif %}>No MLB debut</option></select></label>
+        <label>MLB debut<select name="callups"><option value="">All</option><option value="debuted"{% if filters.callups=='debuted' %} selected{% endif %}>Debuted</option><option value="undebuted"{% if filters.callups=='undebuted' %} selected{% endif %}>Non-debuted</option></select></label>
         <label>Per page<select name="limit"><option value="200">200 per page</option><option value="all"{% if request.args.get('limit')=='all' %} selected{% endif %}>Show all prospects</option></select></label>
     </div>
     <noscript><button type="submit">Apply filters</button></noscript>

@@ -31,6 +31,10 @@
 #scout-main .rank-tools .scout-rank-guide[open]{width:min(19rem,calc(100vw - 4rem))}
 #scout-main .rank-tools .scout-rank-guide p{padding-inline:.65rem}
 #scout-main .fantasy-order-title{font-size:1rem;margin:.5rem 0}
+#scout-main .scout-list-note{font-size:.88rem;line-height:1.5;color:var(--muted)}
+#scout-main .scout-list-note summary{cursor:pointer;color:var(--accent-green);font-weight:600;padding:.7rem 0}
+#scout-main .scout-list-note p{max-width:72ch;margin:0 0 .65rem}
+#scout-main .scout-list-note strong{color:var(--c-text)}
 #scout-main .rank-names .cutoff-row{padding:.45rem .8rem;border-top:1px solid var(--line-strong);color:var(--muted);font-size:.85rem}
 #scout-main .row-facts .scout-tier{grid-column:3;grid-row:2;font-size:.75rem}
 #scout-main .rank-chips{display:flex;gap:.4rem;flex-wrap:wrap}

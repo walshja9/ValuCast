@@ -259,7 +259,18 @@ def test_list_facts_and_actions(list_client):
     guide = body.select_one("details.scout-rank-guide")
     assert guide and not guide.has_attr("open") and guide.summary.get_text(strip=True) == "What these ranks mean"
     assert "your league" not in guide.get_text().lower()
-    assert "VC Scout grade · Our 0-100 grade for how likely he is to become a big-league regular over the next six seasons. It is not a ceiling grade." in guide.get_text(" ", strip=True)
+    definitions = guide.get_text(" ", strip=True)
+    assert "VC Scout rank · Prospects ranked by VC Scout grade, highest first." in definitions
+    assert "Fantasy scoring and outside rankings play no part." in definitions
+    assert "VC Scout grade · A score from 0 to 100." in definitions
+    assert "three MLB milestones" in definitions
+    assert "a part-time season, a full-time season and an impact season" in definitions
+    note = body.select_one("details.scout-list-note")
+    assert note.summary.get_text(strip=True) == "Why this list may look different"
+    assert note.a["href"] == "/methodology#prospect-rank"
+    assert [tag.get_text() for tag in note.select("strong")] == ["Non-debuted", "Debuted"]
+    assert "rookie-eligible" not in note.get_text()
+    assert not BeautifulSoup(list_client.get("/?rank_by=fantasy").data, "html.parser").select(".scout-list-note")
     choices = {option["value"]: option.get_text(strip=True) for option in body.select("select[name=position] option")}
     assert choices["P"] == "Pitcher" and not {"SP", "RP"} & choices.keys()
     assert "Preliminary" in body.get_text()

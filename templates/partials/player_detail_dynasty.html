@@ -234,7 +234,7 @@
             {% if draft_estimate_rank %}<div class="stat-item"><span class="stat-label">Draft estimate</span><span class="stat-value">#{{ draft_estimate_rank }}</span><span class="profile-note">His draft position supplies a provisional rank.</span></div>{% endif %}
             {% if card_position_rank %}<div class="stat-item"><span class="stat-label">{{ row.positions|first|default('Position', true) }} rank</span><span class="stat-value">#{{ card_position_rank }}</span></div>{% endif %}
             {% if card_dollars is number %}<div class="stat-item"><span class="stat-label"><a href="/methodology#auction-value">Auction</a></span><span class="stat-value">${{ card_dollars|round|int }}</span></div>{% endif %}
-            {% if scouting_score is number %}<div class="stat-item"><span class="stat-label">VC Scout grade</span><span class="stat-value">{{ "%.1f"|format(scouting_score) }}/100</span><span class="profile-note">A higher grade means stronger MLB potential.</span></div>{% endif %}
+            {% if scouting_score is number %}<div class="stat-item"><span class="stat-label">VC Scout grade</span><span class="stat-value">{{ "%.1f"|format(scouting_score) }}/100</span><span class="profile-note">{{ rank_defs.vc_scout_grade if row.context and row.context.clean_scout_forecast else 'A higher grade means stronger MLB potential.' }}</span></div>{% endif %}
             {% if row.attribution_components or row.uncertainty_note %}
             <section class="attribution-under-hood compact-context-details">
                 {% if not row.why_rank_chips %}<span class="profile-card-kicker">How ValuCast graded him</span>{% endif %}
