@@ -26,9 +26,19 @@
 {% if facts.call_up_label %}<span class="callup-chip">{{facts.call_up_label}}</span>{% if not availability %}<p class="fine">{{facts.call_up_note}}</p>{% endif %}{% endif %}</div>
 <div class="report-headlines card-kpis">
 <div class="rank-tile" data-scout-rank="{{row.clean_rank if row.clean_rank is not none else ''}}">
+    <div class="rank-summary">
     <h2>VC Scout rank</h2>
     {% if row.clean_rank is not none %}<strong>{{row.clean_rank|rank_label}}</strong><span>of {{"{:,}".format(board.counts.ranked)}} ranked prospects</span>
     {% else %}<strong aria-label="Unranked">—</strong><span>Unranked</span>{% endif %}
+    </div>
+    <div class="outside-median">
+        {% if outside and outside.rank is not none %}<div>Outside median #{{outside.rank}} · {{outside.count}} lists</div>
+        {% elif outside and outside.count == 1 %}<div>On 1 list · too few for a median</div>
+        {% else %}<div>Outside comparison unavailable in this snapshot</div>{% endif %}
+        {% if outside and outside.date %}<div>ValuCast snapshot · <time datetime="{{outside.date}}">{{outside.date|scout_history_date}}</time></div>{% endif %}
+        {% if outside and outside.rank is not none %}<div>Scout ranks players independently of these lists.</div>{% endif %}
+        <a href="{{url_for('scout_release.methodology', _anchor='public-consensus')}}">How the outside median works</a>
+    </div>
 </div>
 <div class="forecast">
 {% if row.grade is not none %}
@@ -63,8 +73,9 @@
 <div class="report-forecast">
 <section class="metrics" aria-label="Scout forecast">
 <div class="scout-outlook">
-<p class="fine">{{rank_defs.vc_scout}}</p>
+<p class="fine">{% if explanation %}The Scout grade averages his chances of reaching three MLB milestones over six seasons.{% else %}{{rank_defs.vc_scout}}{% endif %}</p>
 {% if row.grade is not none %}
+{% if explanation %}<p data-scout-explanation>{{explanation}}</p>{% endif %}
 <p class="grade-source"><b>Graded on:</b> {{summary if row.forecast_source=='clean' else 'draft pick, age and school type'}}</p>
 <h3>Best MLB season within six years</h3>
 {% if role == 'hitter' %}

@@ -39,14 +39,22 @@ def snapshot():
     return current_app.extensions["scout_rehearsal"].get()
 
 
-def display_name(row):
-    if row["name"]:
-        return row["name"]
+def draft_pick_for_card(row, *, require_signed=False):
     signed = re.search(r"since the (\d{4}) draft", row.get("games_since_draft") or "")
     picks = re.findall(r"(\d{4}) (#\d+) (\S+)", row.get("draft_picks") or "")
     for year, pick, code in reversed(picks):
-        if not signed or signed[1] == year:
-            return f"{year} draft pick, {draft_round(code)} ({pick})"
+        if (signed and signed[1] == year) or (not signed and not require_signed):
+            return year, pick, code
+    return None
+
+
+def display_name(row):
+    if row["name"]:
+        return row["name"]
+    selected = draft_pick_for_card(row)
+    if selected:
+        year, pick, code = selected
+        return f"{year} draft pick, {draft_round(code)} ({pick})"
     return "Unnamed prospect"
 
 
@@ -339,6 +347,72 @@ def record_summary(records):
     return f"{years} · {level} · {volume}"
 
 
+def season_evidence(row, role, counted, line):
+    """Keep each counting stat with the levels and workload that produced it."""
+    levels = ("A", "A+", "AA", "AAA", "MLB")
+    unit = "BF" if role == "pitcher" else "PA"
+    records = [s for s in counted if structured_stint(s) and s[-1] == unit]
+    if not records:
+        return ""
+    season = max(s[0] for s in records)
+    current = [s for s in records if s[0] == season]
+    subject = row.get("name") or "He"
+
+    def location(codes):
+        names = named_sample_levels([level for level in levels if level in codes])
+        if len(names) == 1:
+            return "in the majors" if names[0] == "the majors" else f"at {names[0]}"
+        return "across " + ", ".join(names[:-1]) + " and " + names[-1]
+
+    if any(s[1] not in levels for s in current):
+        return ""
+    if line and line.get("role") == role and str(line.get("season")) == season:
+        places = line.get("levels") or []
+        played = {s[1] for s in current}
+        if isinstance(places, (list, tuple)) and places and all(p in levels[:-1] and p in played for p in places):
+            volume = sum(int(s[-2]) for s in current if s[1] in places)
+            if role == "hitter" and volume > 0 and line.get("pa") == volume:
+                homers = line.get("home_runs")
+                if isinstance(homers, int) and 0 <= homers <= volume:
+                    sample = " (a short sample)" if volume < 100 else ""
+                    return (f"{subject} hit {homers} home run{'s' if homers != 1 else ''} in "
+                            f"{volume} plate appearance{'s' if volume != 1 else ''} {location(places)} in {season}{sample}.")
+            if role == "pitcher" and volume > 0 and line.get("batters_faced") == volume:
+                strikeouts, ip = line.get("strikeouts"), line.get("ip")
+                if isinstance(strikeouts, int) and 0 <= strikeouts <= volume:
+                    sample = " (a short sample)" if isinstance(ip, (int, float)) and ip < 30 else ""
+                    return (f"{subject} struck out {strikeouts} of {volume} batter{'s' if volume != 1 else ''} "
+                            f"{location(places)} in {season}{sample}.")
+
+    volume = sum(int(s[-2]) for s in current)
+    if not volume:
+        return ""
+    sample = " (a short sample)" if role == "hitter" and volume < 100 else ""
+    workload = (f"faced {volume} batter{'s' if volume != 1 else ''}" if role == "pitcher" else
+                f"made {volume} plate appearance{'s' if volume != 1 else ''}")
+    return f"{subject} {workload} {location({s[1] for s in current})} in {season}{sample}."
+
+
+def card_explanation(board, row, role, counted, line):
+    probability = row.get("p_regular")
+    if row.get("grade") is None or probability is None:
+        return None
+    start, end = board["forecast_window"][0], board["forecast_window"][-1]
+    window_end = str(end)[-2:] if str(start)[:2] == str(end)[:2] else str(end)
+    workload = {"hitter": "450 PA", "pitcher": "120 innings"}.get(role, "450 PA or 120 innings")
+    target = f"reaching {workload} in an MLB season during {start}–{window_end}"
+    percent = f"{probability:.0%}"
+    article = "an" if percent.startswith("8") or percent in {"11%", "18%"} else "a"
+    chance = (f"puts his chance of {target} at under 5%" if probability < .05 else
+              f"gives him {article} {percent} chance of {target}")
+    if row.get("forecast_source") == "pick, age and school type":
+        pick = draft_pick_for_card(row, require_signed=True)
+        subject = f"the {pick[0]} No. {pick[1][1:]} pick" if pick else "him"
+        return f"Scout grades {subject} on draft position, age and school type and {chance}."
+    fact = season_evidence(row, role, counted, line) if role in {"hitter", "pitcher"} else ""
+    return f"{fact} Scout {chance}.".lstrip()
+
+
 def draft_progress(note):
     if not note:
         return ""
@@ -408,6 +482,12 @@ def card(pid, view_role=None):
     comps = current_app.config.get("SCOUT_COMPS", {}).get(pid)
     counted = stint_records(row["counted_stints"])
     role = display_role(data, row)
+    outside_lookup = current_app.config.get("SCOUT_OUTSIDE_MEDIAN")
+    outside = outside_lookup(pid, role) if outside_lookup else None
+    season_line = getattr(native_row(pid, role), "combined_season_stat_line", None)
+    pitching_lookup = current_app.config.get("SCOUT_PITCHING_LINE")
+    if not season_line and role == "pitcher" and row.get("forecast_source") == "clean" and pitching_lookup:
+        season_line = pitching_lookup(pid, data.board["grading_season"])
     role_prices = prices_for_card(data, row, role, fmt)
     requested_role = view_role or request.args.get("view_role")
     view_role = requested_role if requested_role in {entry["role"] for entry in role_prices} else role
@@ -422,10 +502,12 @@ def card(pid, view_role=None):
     template = "scout_card_body.html" if request.headers.get("HX-Request") == "true" else "scout_card.html"
     return render_template(template, board=data.board, row=row, role_prices=role_prices,
                            facts=facts, native=native_row(pid, view_role), view_role=view_role,
+                           outside=outside,
                            public_scout_actions="prospect_player_card_preview" in current_app.view_functions,
                            **evidence,
                            two_way=two_way, trend=history(pid) if history else None,
                            role=role, summary=record_summary(counted),
+                           explanation=card_explanation(data.board, row, role, counted, season_line),
                            percentages=(outcome_percentages(row["p_established"], row["p_regular"], row["p_star"])
                                         if row["grade"] is not None else None),
                            counted_lines=stint_lines(counted),
