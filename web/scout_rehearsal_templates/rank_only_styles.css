@@ -104,8 +104,8 @@
 }
 @media(min-width:800px) and (max-width:1023px){
   /* Narrow desktop: numbers only, so the name keeps its room. */
-  #scout-main .has-odds :is(.rank-head,a[data-player-card]){grid-template-columns:var(--rank-width) 44px minmax(0,max-content) max-content max-content minmax(0,1fr) 4.6rem 4.8rem 4.8rem}
-  #scout-main .rank-head :is(.odds-full,.odds-impact){white-space:normal;line-height:1.1}
+  #scout-main .has-odds :is(.rank-head,a[data-player-card]){grid-template-columns:var(--rank-width) 44px minmax(0,max-content) max-content max-content minmax(0,1fr) 4.6rem 7.6rem 6.4rem}
+  #scout-main .has-odds :is(.rank-head,.row-odds)>:is(.odds-full,.odds-impact){padding-inline-start:.5rem}
   #scout-main .has-odds .meter{display:none}
 }
 @media(min-width:960px){

@@ -693,3 +693,14 @@ def test_share_facts_omits_all_missing_parts():
 def test_svg_share_footer_says_how_its_ranks_are_counted(client, query, note):
     svg = client.get("/prospects/share-card.svg?limit=20&" + query).get_data(as_text=True)
     assert note in svg
+
+
+@pytest.mark.parametrize(("query", "note"), [
+    ("pool=hitter", "Ranked among hitters."),
+    ("state=ranked", "Ranks are overall ranks."),
+    ("", None),
+])
+def test_top_ten_svg_says_how_filtered_ranks_are_counted(client, query, note):
+    svg = client.get("/prospects/share-card.svg?limit=10&" + query).get_data(as_text=True)
+    assert "Ranked within this listing" not in svg
+    assert (note in svg) if note else ("Ranked among" not in svg and "overall ranks" not in svg)

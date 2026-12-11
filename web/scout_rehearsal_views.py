@@ -275,7 +275,8 @@ def scout_history_date(iso_day):
     return f"{day:%b} {day.day}, {day.year}"
 
 
-NARROWING_FILTERS = ("callups", "position", "role", "state")
+# A listing state never renumbers: "Ranked" keeps every ranked player, and the other states hold none.
+NARROWING_FILTERS = ("callups", "position", "role")
 
 
 def filtered_list_positions(data, filters, rows, fmt):

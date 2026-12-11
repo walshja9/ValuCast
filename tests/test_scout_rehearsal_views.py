@@ -276,6 +276,8 @@ def test_board_odds_match_the_card_and_fantasy_order_has_none(list_client):
         assert shown == [f"{row['p_regular']:.0%}", f"{impact}%"]
         card = list_client.get(f"/players/{row['mlbam_id']}").get_data(as_text=True)
         assert f"<b>{impact}%</b>" in card
+        explanation = BeautifulSoup(card, "html.parser").select_one("[data-scout-explanation]")
+        assert f"{shown[0]} chance" in explanation.text
     assert graded
     assert [label.text for label in doc.select(".rank-head :is(.odds-full, .odds-impact)")] == ["Full-time odds", "Impact odds"]
     fantasy = BeautifulSoup(list_client.get("/?rank_by=fantasy").data, "html.parser")
@@ -295,3 +297,9 @@ def test_card_opened_from_a_filtered_list_names_the_place_in_that_list(list_clie
     assert f"#{edition.by_id[12]['clean_rank']}" in card.select_one(".rank-tile strong").text
     plain = BeautifulSoup(list_client.get("/").data, "html.parser").select_one("a[data-player-card]")["href"]
     assert "callups" not in plain and not BeautifulSoup(list_client.get(plain).data, "html.parser").select("[data-list-place]")
+
+
+def test_listing_state_alone_keeps_overall_ranks(list_client):
+    list_client.application.config["SCOUT_DEBUTED_IDS"] = lambda: set()
+    assert b"List position" not in list_client.get("/?state=ranked").data
+    assert b"List position" in list_client.get("/?state=ranked&callups=undebuted").data

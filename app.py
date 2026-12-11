@@ -2357,6 +2357,8 @@ def _scout_share_caption(text):
 
 def _scout_grade_share_svg(rows, valuation, position, search):
     title, subtitle, footer = _scout_grade_share_labels(valuation, position, search)
+    rank_note = _scout_share_png_labels(valuation, 10, len(rows), False)[3]
+    lift = 16 if rank_note else 0  # room for the rank note under the footer
     body = "Public Sans, sans-serif"
     display = "Bricolage Grotesque, sans-serif"
     title_size = _scout_share_font_size(title, 72, 685)
@@ -2407,8 +2409,9 @@ def _scout_grade_share_svg(rows, valuation, position, search):
         parts.append('</g>')
     parts.extend([
         '<path d="M56 1209H1024" fill="none" stroke="#E2DFD3" stroke-width="2"/>',
-        '<text x="56" y="1266" font-size="32" font-weight="700" fill="#1E6B4A">valucast.app</text>',
-        f'<text x="56" y="1305" font-size="28" fill="#546064">{escape(footer)}</text>',
+        f'<text x="56" y="{1266 - lift}" font-size="32" font-weight="700" fill="#1E6B4A">valucast.app</text>',
+        f'<text x="56" y="{1305 - lift}" font-size="28" fill="#546064">{escape(footer)}</text>',
+        f'<text x="56" y="1322" font-size="22" fill="#546064">{escape(rank_note)}</text>' if rank_note else "",
         '</svg>',
     ])
     return "".join(parts)
@@ -10407,18 +10410,16 @@ def _scout_share_png_labels(valuation, limit, count, fantasy):
     if filters["callups"]:
         qualifiers.append("Debuted in MLB" if filters["callups"] == "debuted" else "No MLB debut yet")
     rank_note = ""
-    if len(qualifiers) + bool(position) > 1:
+    if sum(bool(filters[key]) for key in scout_views.NARROWING_FILTERS) > 1:
         rank_note = "Ranked within this filtered list."
     elif filters["callups"]:
         rank_note = ("Ranked among players with no MLB debut." if filters["callups"] == "undebuted"
                      else "Ranked among players who have debuted in MLB.")
     elif filters["role"]:
-        rank_note = f"Ranked among {qualifiers[0].lower()}."
+        rank_note = f"Ranked among {'hitters' if filters['role'] == 'hitter' else 'pitchers'}."
     elif position:
         rank_note = f"Ranked among {subject} prospects."
-    elif filters["state"]:
-        rank_note = f"Ranked within this listing: {scout_views.STATES[filters['state']]}."
-    elif filters["search"]:
+    elif filters["state"] == "ranked" or (filters["search"] and not filters["state"]):
         rank_note = "Ranks are overall ranks."
     if filters["search"]:
         qualifiers.append("search: " + " ".join(filters["search"].split()))
