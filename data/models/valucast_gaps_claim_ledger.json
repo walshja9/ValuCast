@@ -3705,13 +3705,28 @@
       "claim_date": "2026-12-10",
       "claim_divergence": 137,
       "claim_valucast_rank": 156,
+      "consensus_move_spots": -93,
       "identity_key": "800624_pitcher",
       "mlbam_id": "800624",
       "name": "Ben Jacobs",
-      "outcome": "open",
+      "outcome": "resolved_by_consensus_move",
+      "resolved_date": "2026-12-11",
       "role": "pitcher",
       "side": "higher",
       "team": "DET"
+    },
+    {
+      "claim_consensus_rank": 300,
+      "claim_date": "2026-12-11",
+      "claim_divergence": 266,
+      "claim_valucast_rank": 34,
+      "identity_key": "702261_hitter",
+      "mlbam_id": "702261",
+      "name": "Termarr Johnson",
+      "outcome": "open",
+      "role": "hitter",
+      "side": "higher",
+      "team": "PIT"
     },
     {
       "age_days": 60,
@@ -7961,7 +7976,7 @@
     "launch_date": "2026-06-16",
     "model_move_floor_spots": 10
   },
-  "generated_at": "2026-12-10T19:30:07.209479+00:00",
+  "generated_at": "2026-12-11T12:26:13.240829+00:00",
   "generated_by": "valucast",
   "signal_name": "ValuCast Gaps Claim Ledger",
   "signal_version": "0.1.0",
@@ -7984,9 +7999,9 @@
       "expired_unresolved": 50,
       "open": 4,
       "resolved_by_callup": 10,
-      "resolved_by_consensus_move": 50,
+      "resolved_by_consensus_move": 51,
       "retracted_by_model_move": 134,
-      "total": 248
+      "total": 249
     },
     "lower": {
       "expired_unresolved": 70,

@@ -2,25 +2,38 @@
  "artifact": "valucast_consensus_gap",
  "board_min_date": "2026-08-03",
  "board_source_dates": {
-  "hkb": "2026-12-10",
+  "hkb": "2026-12-11",
   "pipeline": "2026-08-03",
-  "pl": "2026-12-10",
-  "sts": "2026-12-10"
+  "pl": "2026-12-11",
+  "sts": "2026-12-11"
  },
- "generated_at": "2026-12-10T00:00:00+00:00",
+ "generated_at": "2026-12-11T00:00:00+00:00",
  "higher": [
   {
    "board_count": 5,
    "board_max": 301,
    "board_min": 42,
-   "consensus_rank": 79,
-   "divergence": 74,
+   "consensus_rank": 78,
+   "divergence": 73,
    "identity_key": "803285_pitcher",
    "mlbam_id": "803285",
    "name": "Tyler Bremner",
    "role": "pitcher",
    "team": "LAA",
    "valucast_rank": 5
+  },
+  {
+   "board_count": 3,
+   "board_max": 522,
+   "board_min": 247,
+   "consensus_rank": 300,
+   "divergence": 266,
+   "identity_key": "702261_hitter",
+   "mlbam_id": "702261",
+   "name": "Termarr Johnson",
+   "role": "hitter",
+   "team": "PIT",
+   "valucast_rank": 34
   },
   {
    "board_count": 5,
@@ -101,19 +114,6 @@
    "valucast_rank": 37
   },
   {
-   "board_count": 3,
-   "board_max": 560,
-   "board_min": 209,
-   "consensus_rank": 242,
-   "divergence": 169,
-   "identity_key": "806046_pitcher",
-   "mlbam_id": "806046",
-   "name": "Alex Clemmey",
-   "role": "pitcher",
-   "team": "WSN",
-   "valucast_rank": 73
-  },
-  {
    "board_count": 4,
    "board_max": 363,
    "board_min": 72,
@@ -125,6 +125,19 @@
    "role": "pitcher",
    "team": "STL",
    "valucast_rank": 43
+  },
+  {
+   "board_count": 3,
+   "board_max": 560,
+   "board_min": 209,
+   "consensus_rank": 240,
+   "divergence": 167,
+   "identity_key": "806046_pitcher",
+   "mlbam_id": "806046",
+   "name": "Alex Clemmey",
+   "role": "pitcher",
+   "team": "WSN",
+   "valucast_rank": 73
   },
   {
    "board_count": 5,
@@ -180,7 +193,7 @@
   },
   {
    "board_count": 4,
-   "board_max": 491,
+   "board_max": 589,
    "board_min": 89,
    "consensus_rank": 238,
    "divergence": 135,
@@ -190,19 +203,6 @@
    "role": "pitcher",
    "team": "MIL",
    "valucast_rank": 103
-  },
-  {
-   "board_count": 3,
-   "board_max": 338,
-   "board_min": 181,
-   "consensus_rank": 250,
-   "divergence": 130,
-   "identity_key": "800724_hitter",
-   "mlbam_id": "800724",
-   "name": "Eric Bitonti",
-   "role": "hitter",
-   "team": "MIL",
-   "valucast_rank": 120
   }
  ],
  "higher_all": [
@@ -210,14 +210,27 @@
    "board_count": 5,
    "board_max": 301,
    "board_min": 42,
-   "consensus_rank": 79,
-   "divergence": 74,
+   "consensus_rank": 78,
+   "divergence": 73,
    "identity_key": "803285_pitcher",
    "mlbam_id": "803285",
    "name": "Tyler Bremner",
    "role": "pitcher",
    "team": "LAA",
    "valucast_rank": 5
+  },
+  {
+   "board_count": 3,
+   "board_max": 522,
+   "board_min": 247,
+   "consensus_rank": 300,
+   "divergence": 266,
+   "identity_key": "702261_hitter",
+   "mlbam_id": "702261",
+   "name": "Termarr Johnson",
+   "role": "hitter",
+   "team": "PIT",
+   "valucast_rank": 34
   },
   {
    "board_count": 5,
@@ -298,19 +311,6 @@
    "valucast_rank": 37
   },
   {
-   "board_count": 3,
-   "board_max": 560,
-   "board_min": 209,
-   "consensus_rank": 242,
-   "divergence": 169,
-   "identity_key": "806046_pitcher",
-   "mlbam_id": "806046",
-   "name": "Alex Clemmey",
-   "role": "pitcher",
-   "team": "WSN",
-   "valucast_rank": 73
-  },
-  {
    "board_count": 4,
    "board_max": 363,
    "board_min": 72,
@@ -322,6 +322,19 @@
    "role": "pitcher",
    "team": "STL",
    "valucast_rank": 43
+  },
+  {
+   "board_count": 3,
+   "board_max": 560,
+   "board_min": 209,
+   "consensus_rank": 240,
+   "divergence": 167,
+   "identity_key": "806046_pitcher",
+   "mlbam_id": "806046",
+   "name": "Alex Clemmey",
+   "role": "pitcher",
+   "team": "WSN",
+   "valucast_rank": 73
   },
   {
    "board_count": 5,
@@ -377,7 +390,7 @@
   },
   {
    "board_count": 4,
-   "board_max": 491,
+   "board_max": 589,
    "board_min": 89,
    "consensus_rank": 238,
    "divergence": 135,
@@ -390,7 +403,7 @@
   },
   {
    "board_count": 3,
-   "board_max": 338,
+   "board_max": 339,
    "board_min": 181,
    "consensus_rank": 250,
    "divergence": 130,
@@ -426,19 +439,6 @@
    "role": "hitter",
    "team": "PIT",
    "valucast_rank": 90
-  },
-  {
-   "board_count": 3,
-   "board_max": 417,
-   "board_min": 106,
-   "consensus_rank": 293,
-   "divergence": 137,
-   "identity_key": "800624_pitcher",
-   "mlbam_id": "800624",
-   "name": "Ben Jacobs",
-   "role": "pitcher",
-   "team": "DET",
-   "valucast_rank": 156
   },
   {
    "board_count": 3,
@@ -508,7 +508,7 @@
   {
    "board_count": 3,
    "board_max": 297,
-   "board_min": 183,
+   "board_min": 185,
    "consensus_rank": 211,
    "divergence": 74,
    "identity_key": "806191_hitter",
@@ -520,7 +520,7 @@
   },
   {
    "board_count": 4,
-   "board_max": 325,
+   "board_max": 326,
    "board_min": 62,
    "consensus_rank": 175,
    "divergence": 53,
@@ -535,8 +535,8 @@
    "board_count": 3,
    "board_max": 460,
    "board_min": 207,
-   "consensus_rank": 250,
-   "divergence": 75,
+   "consensus_rank": 249,
+   "divergence": 74,
    "identity_key": "828148_hitter",
    "mlbam_id": "828148",
    "name": "Conor Essenburg",
@@ -574,8 +574,8 @@
    "board_count": 3,
    "board_max": 300,
    "board_min": 132,
-   "consensus_rank": 295,
-   "divergence": 59,
+   "consensus_rank": 298,
+   "divergence": 62,
    "identity_key": "800571_pitcher",
    "mlbam_id": "800571",
    "name": "Santiago Suarez",
@@ -1033,8 +1033,8 @@
    "board_count": 4,
    "board_max": 166,
    "board_min": 88,
-   "consensus_rank": 121,
-   "divergence": -144,
+   "consensus_rank": 122,
+   "divergence": -143,
    "identity_key": "815617_hitter",
    "mlbam_id": "815617",
    "name": "Kayson Cunningham",
@@ -1109,7 +1109,7 @@
   },
   {
    "board_count": 4,
-   "board_max": 258,
+   "board_max": 259,
    "board_min": 55,
    "consensus_rank": 118,
    "divergence": -70,
@@ -1135,7 +1135,7 @@
   },
   {
    "board_count": 5,
-   "board_max": 123,
+   "board_max": 121,
    "board_min": 20,
    "consensus_rank": 80,
    "divergence": -43,
@@ -1161,7 +1161,7 @@
   },
   {
    "board_count": 3,
-   "board_max": 259,
+   "board_max": 256,
    "board_min": 137,
    "consensus_rank": 145,
    "divergence": -55,
@@ -1176,8 +1176,8 @@
    "board_count": 3,
    "board_max": 330,
    "board_min": 122,
-   "consensus_rank": 172,
-   "divergence": -65,
+   "consensus_rank": 173,
+   "divergence": -64,
    "identity_key": "805127_hitter",
    "mlbam_id": "805127",
    "name": "Devin Taylor",
