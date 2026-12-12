@@ -147,7 +147,7 @@ def test_methodology_and_player_help_links_resolve(monkeypatch):
     player = response.get_data(as_text=True)
     assert 'href="/glossary' not in player
     anchors = set(re.findall(r'href="/methodology#([a-z0-9-]+)"', player))
-    assert {"dynasty-value", "skill", "opportunity", "confidence"} <= anchors
+    assert {"dynasty-value", "skill", "opportunity", "vc-scout-rank"} <= anchors
     for anchor in anchors:
         assert methodology.count(f'id="{anchor}"') == 1, anchor
 
