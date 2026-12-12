@@ -8,6 +8,9 @@ from PIL import Image, ImageDraw
 import app as site
 
 
+GRADE_FOOTER = "The grade averages the odds of three MLB milestones over six seasons."
+
+
 @pytest.fixture
 def client(monkeypatch):
     def player(pid, name, rank):
@@ -45,6 +48,7 @@ def test_scout_top_ten_svg_shows_the_actual_grade_and_omits_ungraded_bars(client
     canvas = ElementTree.fromstring(response.data)
     assert (canvas.get("width"), canvas.get("height")) == ("1080", "1350")
     assert "VC Scout grade out of 100" in "".join(canvas.itertext())
+    assert GRADE_FOOTER in "".join(canvas.itertext())
     row = canvas.find(".//{*}g[@class='scout-row']")
     assert row.find("{*}text[@class='rank']").text == rank
     assert row.find("{*}text[@class='grade']").text == grade
@@ -120,7 +124,8 @@ def test_scout_top_ten_png_shows_the_grade_and_keeps_filtered_global_ranks(clien
     assert "58.50" in labels and "#44" in labels and "Example Hitter" in labels
     assert _png_caption(drawn_text) == "VC Scout grade out of 100 · search: Example Hitter · Updated Dec 8, 2026"
     assert "1 prospect" in labels
-    assert "His chance to become an MLB regular in six seasons. Not a ceiling grade." in labels
+    assert GRADE_FOOTER in labels
+    assert drawn_text[labels.index(GRADE_FOOTER)][2].getlength(GRADE_FOOTER) <= 968
     assert "Ranks are overall ranks." in labels
     assert all("5×5 value" not in label for label in labels)
 
@@ -243,7 +248,7 @@ def test_scout_grids_show_grades_and_fill_each_column_in_rank_order(priced_clien
     labels = [label for _, label, _ in drawn_text]
     assert f"Top {limit} prospects" in labels
     assert _png_caption(drawn_text) == "VC Scout grade out of 100 · Updated Dec 8, 2026"
-    assert "His chance to become an MLB regular in six seasons. Not a ceiling grade." in labels
+    assert GRADE_FOOTER in labels
     numbers = [label for label in labels if label.replace(".", "", 1).isdigit()]
     assert numbers == [f"{90 - rank / 100:.2f}" for rank in range(1, limit + 1)]
     assert labels.count("Grade") == labels.count("Rank") == labels.count("Player") == columns
@@ -431,7 +436,8 @@ def test_scout_top_ten_preview_names_the_quantity_it_displays(priced_client, que
     assert [h.get_text() for h in doc.select("h1")] == [title]
     assert doc.title.get_text() == doc.select_one('meta[property="og:title"]')["content"] == title
     assert doc.select_one(".caption").get_text() == f"{metric} · Updated Dec 8, 2026"
-    assert doc.select_one(".card-wrap img")["alt"] == f"{title} ranked by {order}, Dec 8, 2026: {leaders}."
+    footer = "" if query else f" {GRADE_FOOTER}"
+    assert doc.select_one(".card-wrap img")["alt"] == f"{title} ranked by {order}, Dec 8, 2026: {leaders}.{footer}"
     if query:
         assert "VC Scout grade out of 100" not in response.text
 
@@ -448,7 +454,9 @@ def test_filtered_preview_describes_only_the_available_rows(client, query, title
     assert response.status_code == 200
     doc = BeautifulSoup(response.data, "html.parser")
     assert doc.h1.get_text() == title
-    assert doc.select_one(".card-wrap img")["alt"] == f"{title} ranked by VC Scout grade, Dec 8, 2026: {summary}."
+    assert doc.select_one(".card-wrap img")["alt"] == (
+        f"{title} ranked by VC Scout grade, Dec 8, 2026: {summary}. {GRADE_FOOTER}"
+    )
 
 
 @pytest.mark.parametrize("limit,role,callups,wording", [
@@ -560,7 +568,7 @@ def test_png_share_surfaces_use_day_colors():
     assert palette["green"] == (30, 107, 74)
 
 
-def test_player_share_download_preview_and_forecast_use_the_same_edition(client, monkeypatch):
+def test_player_share_download_preview_and_forecast_use_the_same_edition(client, monkeypatch, drawn_text):
     from bs4 import BeautifulSoup
     from urllib.parse import urlsplit
 
@@ -575,13 +583,18 @@ def test_player_share_download_preview_and_forecast_use_the_same_edition(client,
     assert "format=custom" in nav.select_one("a:not([download])")["href"]
     assert "Example Hitter" in preview.h1.get_text()
     assert image["alt"] == preview.select_one("meta[property='og:image:alt']")["content"]
-    for token in ("#44", "33.33/100", "2027–2032", "Impact season 0%", "Everyday player 0%",
-                  "Reaches the majors 100%", "Doesn’t stick 0%", "No published price"):
+    labels = ("Impact season", "Full-time, no impact", "Part-time only", "No part-time season")
+    for token in ("#44", "33.33/100", "Best MLB season within six years (2027–2032 forecast)",
+                  "Impact season 0%", "Full-time, no impact 0%", "Part-time only 100%", "No part-time season 0%",
+                  "No published price"):
         assert token in image["alt"]
     shared = urlsplit(preview.select_one("meta[property='og:image']")["content"])
     assert shared.path + "?" + shared.query == image["src"]
     downloaded = client.get(image["src"])
     assert downloaded.status_code == 200 and downloaded.mimetype == "image/png"
+    rendered = [(text, font) for _, text, font in drawn_text if text in labels]
+    assert tuple(text for text, _ in rendered) == labels
+    assert all(font.getlength(text) <= 246 for text, font in rendered)
     assert nav.select_one("a[download]")["download"] in downloaded.headers["Content-Disposition"]
     with Image.open(BytesIO(downloaded.data)) as png:
         assert png.width == 1080

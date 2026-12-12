@@ -10375,6 +10375,9 @@ def _prospect_share_rows(args, limit, position, search, row_filter):
     return rows, "VC Scout rank" if scouting else f"Dynasty Prospect Rank ({valuation['label']})", valuation
 
 
+_SCOUT_GRADE_FOOTER = "The grade averages the odds of three MLB milestones over six seasons."
+
+
 def _scout_share_png_labels(valuation, limit, count, fantasy):
     filters = valuation["scout_share_filters"]
     position = filters["position"]
@@ -10387,7 +10390,7 @@ def _scout_share_png_labels(valuation, limit, count, fantasy):
         descriptor = f"Fantasy rank among prospects in {label} scoring. It shifts with league settings."
     else:
         metric = "VC Scout grade out of 100"
-        descriptor = "His chance to become an MLB regular in six seasons. Not a ceiling grade."
+        descriptor = _SCOUT_GRADE_FOOTER
     if _prospect_publication_status() == "preliminary":
         metric = f"Preliminary · {metric}"
     qualifiers = []
@@ -10417,7 +10420,7 @@ def _scout_grade_share_labels(valuation, position, search):
     query = filters.get("search") or search
     if query:
         caption.append(query)
-    return title, " · ".join(caption), "Fantasy baseball values, projections and prospect grades."
+    return title, " · ".join(caption), _SCOUT_GRADE_FOOTER
 
 
 def _prospect_share_heading(debut_view, order_label, valuation):
@@ -10499,6 +10502,8 @@ def prospects_share_card():
             entries.append(f"{rank} {row.name} {number}")
         leaders = ", ".join(entries) or "no prospects found for this filter"
         image_alt = f"{title} ranked by {order}, {date}: {leaders}."
+        if not fantasy:
+            image_alt += f" {_SCOUT_GRADE_FOOTER}"
         page_title = title
     else:
         title = f"ValuCast Prospects Top {limit}"
@@ -10596,9 +10601,9 @@ def _scout_share_summary(player_id):
     years = "–".join(map(str, edition.board["forecast_window"]))
     outcomes = ()
     if grade is not None:
-        regular = "Rotation starter" if role == "pitcher" else "Everyday player"
+        labels = ("Impact season", "Full-time, no impact", "Part-time only", "No part-time season")
         probabilities = scout_views.outcome_percentages(row["p_established"], row["p_regular"], row["p_star"])
-        outcomes = tuple(zip(("Impact season", regular, "Reaches the majors", "Doesn’t stick"), probabilities))
+        outcomes = tuple(zip(labels, probabilities))
     notes = []
     if two_way and role:
         notes.append(f"VC Scout grades him as a {role}." if grade is not None
@@ -10631,7 +10636,8 @@ def _scout_share_summary(player_id):
             price_notes.append(f"Price held{when} until he gets a VC Scout grade for this role.")
     grade_label = f"VC Scout grade {grade:.2f}/100" if grade is not None else state
     description = ". ".join(part.rstrip(".") for part in (
-        name, meta_text, status_text, rank_label, grade_label, f"{years} forecast" if outcomes else "",
+        name, meta_text, status_text, rank_label, grade_label,
+        f"Best MLB season within six years ({years} forecast)" if outcomes else "",
         *(f"{label} {chance}%" for label, chance in outcomes), *notes, price_title,
         *(f"{label} {number}" for label, number in values), "No published price" if not price else "", *price_notes,
     ) if part) + "."

@@ -72,10 +72,11 @@
             {% import "partials/_prospect_rank_definitions.html" as rank_defs %}
             <dt id="valucast-rank"><span id="vc-scout-rank">VC Scout rank</span></dt>
             {% if scout_pricing_date %}
-            <dd>{{ rank_defs.vc_scout }} The Prospects board opens in VC Scout rank order. Each grade is the average
-            of his chances of reaching the majors, having a full-time season and having an impact season
-            within the next six calendar seasons ({{ scout_forecast_window|join('–') }} on the current cards).
-            The rank orders the grades from highest to lowest. “Graded on” shows which records counted.
+            <dd>{{ rank_defs.vc_scout }} The Prospects board opens in VC Scout rank order.
+            The current forecast covers {{ scout_forecast_window|join('–') }}.
+            <a href="#prospect-rank">How the three milestones determine the grade</a>.</dd>
+            <dt id="vc-scout-grade">VC Scout grade</dt>
+            <dd>{{ rank_defs.vc_scout_grade }} “Graded on” shows which records counted.
             A first-round pick, including a Prospect Promotion Incentive pick, is graded on draft pick, age
             and school type in his draft year, even if he has already played at Single-A or above.</dd>
             <dt id="draft-estimate">Drafted, not yet graded</dt>
@@ -246,12 +247,27 @@
     <section id="prospect-rank">
         <h2>How VC Scout grades prospects</h2>
         {% if scout_pricing_date %}
-        <p>The VC Scout grade, out of 100, averages a prospect's chances of three MLB milestones within six seasons:
-        reaching the majors (a season of 300 plate appearances or 50 innings), a full-time season (450 plate appearances,
-        or 120 innings for a pitcher), and an impact season (that workload with an OPS at least 10% above the MLB average
-        that season, or an ERA at least 10% below it). Starting and relief innings both count toward the workload thresholds.
-        The innings bars are set by starters, so a pitcher who becomes a closer or setup man usually tops out at
-        "Reaches the majors" here, however good he is.</p>
+        <p><strong>VC Scout grade</strong> · {{ rank_defs.vc_scout_grade }}</p>
+        <div class="methodology-measures">
+            <table class="provenance-table scout-milestones">
+                <caption>Each milestone must be reached in a single MLB season.</caption>
+                <thead>
+                    <tr><th scope="col">Milestone</th><th scope="col">Hitter</th><th scope="col">Pitcher</th></tr>
+                </thead>
+                <tbody>
+                    <tr><th scope="row">Part-time season</th><td>300+ plate appearances</td><td>50+ innings</td></tr>
+                    <tr><th scope="row">Full-time season</th><td>450+ plate appearances</td><td>120+ innings</td></tr>
+                    <tr>
+                        <th scope="row">Impact season</th>
+                        <td>450+ plate appearances and an OPS at least 10% above that season’s MLB average</td>
+                        <td>120+ innings and an ERA at least 10% below that season’s MLB average</td>
+                    </tr>
+                </tbody>
+            </table>
+            <p><strong>Impact seasons count toward full-time odds.</strong> Starting and relief innings both count
+            toward the workload thresholds. Even an excellent closer can fall short of 120 innings and finish
+            in the “Part-time only” group.</p>
+        </div>
         <p>The card breaks those chances into four outcomes that add up to 100%. From top to bottom, an impact season
         counts as 3 milestones, a full-time season without impact counts as 2, reaching only the first milestone counts
         as 1, and falling short of it counts as 0. Zero includes players who never make MLB and those who play there but
@@ -262,18 +278,18 @@
         2.22 out of 3 gives a grade of 74/100, the same as averaging the three milestone chances. The grade uses the
         unrounded chances. The card shows whole percentages that add up to 100. Calculating from those rounded
         percentages can give a slightly different grade.</p>
-        <p><strong>Why these numbers.</strong> The milestone cutoffs, the 10% impact margin, the six-season
-        window and the equal weight on the three milestones are plain definitions we chose, not numbers fitted
-        to the data, and we wrote them down before this model was tested. Reaching the majors is 300 plate
-        appearances or 50 innings in a season: a real MLB job rather than a short call-up, about half a full
-        year for a hitter or a solid season of bullpen work. A full-time season is 450 plate appearances or
-        120 innings: an everyday player's or rotation starter's year, even after several weeks lost to injury
-        or rest. An impact season is a full-time season at least 10% better than the MLB average of that same
-        season, so it adjusts for high-scoring and low-scoring years; a fixed line such as an .800 OPS would
-        not.</p>
+        <p><strong>Why these numbers.</strong> Before testing the model, we chose the workload cutoffs,
+        the 10% impact margin, the six-season window and equal weight for each milestone.
+        The part-time mark represents about half a year for a hitter or a solid season of bullpen work.
+        The full-time mark allows for several weeks lost to injury or rest. Comparing OPS and ERA with
+        the league average each season accounts for changes in scoring from year to year.</p>
         <p>Six seasons ({{ scout_forecast_window|join('–') }} on the current cards) leaves room for a slow developer: a 19-year-old in Single-A
         who becomes an everyday player at 24 still counts, where a four-season window would miss that season.
         The cost is that fewer past classes have a finished window.</p>
+        <details>
+            <summary>{{ rank_defs.scout_list_heading }}</summary>
+            {{ rank_defs.scout_list_note() }}
+        </details>
         <p><strong>Statistically, he profiles like.</strong> A Scout card can name up to three past prospects whose stat line in one season was
         closest to his: same role (hitter or pitcher), same main level (where he played most that season) and within
         a year of his age. If his main level is the majors, Triple-A and major-league seasons both count.

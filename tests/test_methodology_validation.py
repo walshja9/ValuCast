@@ -50,7 +50,7 @@ class TestMethodologyValidation(unittest.TestCase):
             self.assertIn("Dynasty Prospect Rank (5×5)", flat)
         else:
             self.assertIn("The Prospects board opens in VC Scout rank order", flat)
-            self.assertIn("The rank orders the grades from highest to lowest", flat)
+            self.assertIn("Prospects ranked by VC Scout grade, highest first.", flat)
             self.assertIn('id="fantasy-pricing-rank"', flat)
             self.assertIn("Fantasy prospect rank (5×5)", flat)
         self.assertIn("His fantasy rank among all players, majors and minors.", flat)

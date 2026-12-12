@@ -76,26 +76,33 @@ def test_card_shows_one_active_price_per_role_and_unpriced_stays_blank():
     assert page.select_one(".forecast .eyebrow").text == "2027–2032 forecast"
     assert [b.text for b in page.select(".odds li b")] == ["13%", "17%", "20%", "50%"]
     assert not re.search(r"\bstar\b", page.get_text(" ", strip=True), re.IGNORECASE)
-    assert page.select(".odds li span")[1].text == "Everyday player (450 PA in a season), but no impact season"
     assert "Starting and relief" not in page.get_text()
     assert page.select(".odds li span")[0].text == "Impact season (450 or more PA with an OPS at least 10% above the MLB average)"
     assert "Best MLB season within six years" in page.get_text() and "31.00/100" in page.get_text()
-    rounding_note = "Percentages are rounded, so the result can differ slightly from the grade shown."
-    def check_outcome_copy(card, threshold, next_milestone, season_label):
-        third = f"Reaches the majors ({threshold} in a season), never {next_milestone}"
-        assert card.select_one(".odds li:nth-child(3) span").text == third
-        assert card.select_one(".odds li:nth-child(3) meter")["aria-label"] == third
-        bottom = f"Doesn't stick (never plays in MLB, or plays but never reaches {threshold} in a season)"
-        assert card.select_one(".odds li:last-child span").text == bottom
-        assert card.select_one(".odds li:last-child meter")["aria-label"] == bottom
-        assert card.select_one(".odds + p").text == (
-            f"The three milestones are reaching the majors, {season_label} and an impact season. "
-            "From top to bottom, the outcomes include 3, 2, 1 and 0 of them. "
-            "Multiply each percentage by its number, add them up and divide by 3: that is the grade."
-        )
-        assert card.select_one(".odds + p + p.fine").text == rounding_note
+    intro = "Every player falls into exactly one of these four outcomes. The percentages add to 100%."
+    rounding_note = (
+        "Full-time odds include the first two outcomes. Rounding can make their sum differ from the "
+        "full-time forecast by one percentage point."
+    )
 
-    check_outcome_copy(page, "300 PA", "an everyday player", "an everyday player's season")
+    def check_outcome_copy(card, threshold, workload):
+        assert "three MLB milestones" in card.select_one(".scout-outlook").get_text()
+        assert card.select_one(".odds").find_previous_sibling("p").text == intro
+        labels = [span.text for span in card.select(".odds li span")]
+        assert labels[0].startswith("Impact season (")
+        assert labels[1:] == [
+            f"Full-time, no impact ({workload})",
+            f"Part-time only (reaches {threshold} in a season but never reaches the full-time mark)",
+            f"No part-time season (never reaches {threshold} in an MLB season)",
+        ]
+        assert [meter["aria-label"] for meter in card.select(".odds meter")] == labels
+        assert card.select_one(".odds + p").text == rounding_note
+        assert card.select_one(".odds + p + p.fine").text == (
+            "From top to bottom, the outcomes count as 3, 2, 1 and 0 milestones. "
+            "Multiply each unrounded percentage by its milestone count, add the results and divide by 3 to get the grade."
+        )
+
+    check_outcome_copy(page, "300 PA", "450 or more PA")
     assert [p.text.strip() for p in page.select('[data-active-value]')] == ["222.22", "5.56"]
     assert "111.11" not in page.get_text() and "Repriced" not in page.get_text()
     assert "Private preview" not in page.get_text() and "Current prices" not in page.get_text()
@@ -124,8 +131,7 @@ def test_card_shows_one_active_price_per_role_and_unpriced_stays_blank():
     board["forecast_window"] = [2027, 2032]
     assert [m["value"] for m in draft_card.select(".odds meter")] == ["13", "17", "20", "50"]
     assert not re.search(r"\bstar\b", draft_card.get_text(" ", strip=True), re.IGNORECASE)
-    assert draft_card.select(".odds li span")[1].text == "Rotation starter (120 or more innings in a season), but no impact season"
-    check_outcome_copy(draft_card, "50 innings", "a rotation starter", "a rotation starter's season")
+    check_outcome_copy(draft_card, "50 innings", "120 or more innings")
     assert "120 or more innings" in draft_card.select_one(".odds").get_text()
     assert "ERA at least 10% below" in draft_card.select_one(".odds").get_text()
     assert "Starting and relief innings both count" in draft_card.get_text()
@@ -134,7 +140,7 @@ def test_card_shows_one_active_price_per_role_and_unpriced_stays_blank():
     )
     row.update(forecast_role=None, listed_role=None)
     edition.prices["players"].clear()
-    check_outcome_copy(doc(), "300 PA as a hitter or 50 innings as a pitcher", "full-time", "a full-time season")
+    check_outcome_copy(doc(), "300 PA or 50 innings", "at least 450 PA or 120 innings")
     edition.prices["players"]["101"] = "a"
     row.update(forecast_source="clean", forecast_role="hitter", listed_role="hitter", counted_stints="2026 AA TEX 200 PA")
     history["observations"] += [dict(date="2027-01-06", rank=None), dict(date="2027-01-07", rank=43)]
@@ -150,7 +156,9 @@ def test_card_shows_one_active_price_per_role_and_unpriced_stays_blank():
     page = doc()
     assert page.select_one("[data-scout-rank]")["data-scout-rank"] == ""
     assert not page.select(".odds")
-    assert "Multiply each percentage" not in page.get_text()
+    assert "Multiply each unrounded percentage" not in page.get_text()
+    assert intro not in page.get_text()
+    assert not page.select('[aria-label="Scout forecast"]')
     assert rounding_note not in page.get_text()
     assert "once he plays at Single‑A or above again" in page.get_text()
     assert not page.select("[data-active-value]")

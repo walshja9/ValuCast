@@ -370,7 +370,7 @@ def test_two_way_card_can_show_other_roles_evidence_without_changing_the_scout_g
     assert other.select_one(".scout-evidence")["data-evidence-role"] == "hitter"
     assert "0.941" in other.select_one(".milb-stats").stripped_strings
     assert "1.58" not in other.select_one(".milb-stats").stripped_strings
-    assert "Rotation starter" in other.select_one(".odds").get_text()
+    assert "Full-time, no impact (120 or more innings)" in other.select_one(".odds").get_text()
     assert other.select_one("[data-scout-rank]")["data-scout-rank"] == "17"
 
 
