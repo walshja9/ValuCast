@@ -1,0 +1,79 @@
+.hp-tag { display:inline-block; color:var(--accent); font-size:11px; font-weight:600; line-height:1.2; max-width:100% }
+.forecast-pair { min-width:0; max-width:100%; margin-block:.65rem .45rem }
+html[data-forecast-switch] .forecast-pair[data-projection-source="steamer"] [data-feed="valucast"],
+html[data-forecast-switch] .forecast-pair[data-projection-source="valucast"] [data-feed="steamer"] {display:none!important}
+.forecast-pair .pair-switch {display:inline-flex; padding:3px; gap:2px; max-width:100%; border:1px solid var(--line-strong); border-radius:9px; margin:1px 0 .35rem}
+html:not([data-forecast-switch]) .forecast-pair .pair-switch {display:none}
+.forecast-pair .pair-switch button { appearance:none; border:0; background:transparent; color:inherit; font:inherit; font-weight:650; font-size:13px; padding:6px 13px; min-height:34px; line-height:1.25; border-radius:6px; cursor:pointer; margin:0; width:auto; white-space:nowrap }
+.forecast-pair .pair-switch button[aria-pressed="true"] { background:var(--accent); color:var(--accent-ink); box-shadow:0 1px 3px var(--shadow-ink) }
+.forecast-pair .pair-switch button:focus-visible { outline:2px solid var(--focus); outline-offset:2px }
+.forecast-pair .pair-switch button:hover { text-decoration: underline; text-underline-offset:3px }
+.forecast-pair .pair-caption {font-size:13px; line-height:1.45; color:var(--ink); margin:.3rem 0 .6rem; max-width:72ch; text-wrap:pretty}
+.forecast-pair .projection-scroll { overflow:auto; max-width:100%; min-width:0 }
+.forecast-pair .projection-comparison {width:100%; font-variant-numeric:tabular-nums}
+.forecast-pair tr th:first-child {white-space:nowrap}
+.forecast-pair {container-type:inline-size}
+.forecast-pair .pair-grid {display:none}
+@container (max-width: 520px) {
+ .forecast-pair .projection-scroll {display:none}
+ .forecast-pair .pair-grid {display:table; border-collapse:collapse;table-layout:fixed; width:100%; font-variant-numeric:tabular-nums; margin:.45rem 0 .6rem}
+ .forecast-pair .pair-grid-row {display:table-row}
+ .forecast-pair .pair-grid-row > span {display:table-cell;text-align:right;padding:6px 3px;border-bottom:1px solid var(--line);line-height:1.25;font-size:14px;vertical-align:bottom}
+ .forecast-pair .pair-grid-row > span:first-child {width:22%;text-align:left;font-weight:600;color:var(--muted);font-size:12px}
+ .forecast-pair .pair-grid-row > span[data-feed] {font-weight:700}
+ .forecast-pair .pair-grid-row > span[data-feed=valucast] {background:var(--accent-soft);color:var(--accent)}
+ .forecast-pair .pair-grid-row > span[role=columnheader] {font-size:11.5px;white-space:normal}
+}
+.forecast-pair .projection-comparison tr[data-feed="valucast"] {background:var(--accent-soft)}
+@media(max-width:500px){
+ .forecast-pair .pair-switch {display:flex}
+ .forecast-pair .pair-switch button {flex:auto;min-height:40px;font-size:12px;padding:6px 4px}
+ .forecast-pair .projection-comparison {font-size:12px}
+}
+
+/* Keep each definition attached to its number, including on inline board cards. */
+.night-game-card .explained-kpis {
+    flex: 1 1 39rem;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+    align-items: stretch;
+    min-width: 0;
+}
+.night-game-card .explained-kpis:not(:has(.primary-metric)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.explained-kpis .card-rank-tiles { display: contents; }
+.explained-kpis .card-rank-tiles > div, .explained-kpis .primary-metric {
+    min-width: 0;
+    padding: 10px;
+    overflow-wrap: anywhere;
+}
+.explained-kpis .primary-metric { padding-inline-start: 0; }
+.primary-metric .headline-value > span,
+.primary-metric .redraft-score-line small, .explained-kpis dt {
+    display: block;
+    font: 700 11px/1.25 var(--font-body);
+    letter-spacing: .055em;
+    text-transform: uppercase;
+    margin-bottom: 5px;
+}
+.primary-metric a, .explained-kpis dt a { color: inherit; text-underline-offset: 3px; }
+.primary-metric .headline-value, .primary-metric .redraft-score-line strong {
+    display: block;
+    font-size: 32px;
+    font-stretch: 75%;
+    line-height: 1;
+}
+.explained-kpis .card-rank-tiles dd:not(.rank-definition) { font-size: 28px; line-height: 32px; }
+.night-game-card .metric-meaning, .explained-kpis .card-rank-tiles dd.rank-definition {
+    display: block;
+    margin: 6px 0 0;
+    color: var(--muted);
+    font: 400 13px/1.35 var(--font-body);
+}
+.explained-kpis .card-rank-tiles .headline-rank dd.rank-definition { color: var(--rank-tile-sub); }
+.explained-kpis .card-rank-note { grid-column: 1 / -1; margin-top: 0; }
+@media (max-width: 760px) {
+    .night-game-card .explained-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .primary-metric .redraft-score-line strong, .explained-kpis .primary-metric .headline-value { font-size: 26px; }
+    .explained-kpis .card-rank-tiles dd:not(.rank-definition) { font-size: 24px; line-height: 26px; }
+}

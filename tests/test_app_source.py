@@ -189,9 +189,9 @@ class TestSourceSelection(unittest.TestCase):
         r = self.client.get("/methodology")
         self.assertEqual(r.status_code, 200)
         body = r.data
-        self.assertIn(b'no third-party projection', body)        # pitching provenance
-        self.assertIn(b'Public MLB statistics', body)            # provenance table row
-        self.assertIn(b'Savant xBA/xSLG', body)
+        self.assertIn(b'public MLB statistics and no third-party projections', body)
+        self.assertIn(b'H+P pitching inputs</td><td>MLB and translated minor league results, expected role and innings', body)
+        self.assertIn(b'H+P hitting inputs</td><td>Past performance, age, contact outcomes and expected playing time.', body)
         self.assertIn(b'ValuCast H+P v1', body)
         self.assertIn(b'Scorecard generated ', body)
         self.assertIn(b'Measuring accuracy requires comparing each forecast with what the player actually did.',
@@ -226,7 +226,7 @@ class TestSourceSelection(unittest.TestCase):
                 self.assertIn(f'<dt id="dynasty-age">Age</dt> <dd>{self.age_basis(year)}</dd>', body)
                 if year != context_season():
                     self.assertNotIn(self.age_basis(context_season()), body)
-                self.assertIn("The H+P pitching forecast has no age adjustment.", body)
+                self.assertIn("typical rates for the hitter’s age or the pitcher’s role", body)
 
     def test_methodology_footer_has_no_steamer_redraft_claim(self):
         r = self.client.get("/methodology")

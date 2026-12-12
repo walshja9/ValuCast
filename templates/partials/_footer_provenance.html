@@ -14,7 +14,9 @@
         Player values, rankings and auction prices are all built in-house by ValuCast.
     {% endif %}
     {% if mode == 'dd_dynasty' and dynasty_vc_season %}
-        Dynasty shows {{ dynasty_vc_season }} VC projections. MLB Dynasty Value uses Steamer projections. Actual statistics come from the MLB Stats API.
+        Compare {{ dynasty_vc_season }} projections from Steamer and ValuCast H+P. MLB Dynasty Value uses Steamer projections. Actual statistics come from the MLB Stats API.
+    {% elif mode in ('categories', 'roto', 'points') and dynasty_vc_season and source != 'valucast' %}
+        ValuCast H+P is our own forecast for {{ dynasty_vc_season }}. Switching the projected stats leaves Redraft rankings and auction prices unchanged. Actual statistics come from the MLB Stats API.
     {% elif scout_shell and (scout_pricing_date or (config is defined and config.SCOUT_PRICING_DATE)) %}Prospect grades come from VC Scout. Player records come from the MLB Stats API.{% else %}Data: {% if mode in ('dd_dynasty', 'prospects') %}Dynasty model + prospect feed - MLB stats from {% endif %}{% if source == 'valucast' %}ValuCast projections{% elif preseason %}FanGraphs Steamer {{ target_season }} full-season projections{% elif ros_retained %}Final {{ served_season }} MLB season totals{% else %}FanGraphs Steamer rest-of-season{% endif %} + MLB Stats API.{% endif %}
     {% if as_of %}Updated {{ editorial_date(as_of) }}{% endif %}
     <a href="/methodology">How ValuCast works</a>

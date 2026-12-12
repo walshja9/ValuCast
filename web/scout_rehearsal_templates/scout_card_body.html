@@ -118,6 +118,24 @@
 </div>{% endif %}
 </div>
 <div class="card-column report-fantasy">
+{% if season_forecasts is defined and board.forecast_window and board.forecast_window[0] == 2027 %}
+{% if season_forecasts %}
+<section aria-labelledby="scout-projections{{id_suffix}}" class="card-section season-comparison">
+    <h2 id="scout-projections{{id_suffix}}" tabindex="-1">MLB projections</h2>
+    {% with projection_format={'pcats': ['K','W','QS','SV','HLD','ERA','WHIP']} %}
+    {% from "partials/_card_numbers.html" import dynasty_forecasts with context %}
+    {{ dynasty_forecasts(board.forecast_window[0], 'two_way' if two_way else view_role,
+                         season_forecasts.valucast, season_forecasts.steamer, {}, none, scout=true, mlbam_id=row.mlbam_id) }}
+    {% endwith %}
+    <p class="fine">These single-season projections play no part in the six-year Scout grade.</p>
+</section>
+{% else %}
+<section class="card-section">
+    <h2>MLB projections</h2>
+    <p class="fine">No matching {{ board.forecast_window[0] }} MLB projection from Steamer or ValuCast H+P. Scout estimates his chances over six seasons.</p>
+</section>
+{% endif %}
+{% endif %}
 <section aria-labelledby="price-title{{id_suffix}}" class="card-section"><div class="tools"><h2 id="price-title{{id_suffix}}">{{format_label(fmt)}} fantasy value</h2>{% if not inline %}<form class="inline" action="{{url_for('scout_release.card',pid=row.mlbam_id)}}">{% if two_way %}<input type="hidden" name="view_role" value="{{view_role}}">{% endif %}{{format_select(formats,fmt)}}<button>Apply</button></form>{% endif %}</div>
 {% for item in role_prices %}<div class="role-price" data-price-role="{{item.role or ''}}">
 {% if role_prices|length > 1 %}<h3>{{item.role|title}}</h3>

@@ -199,7 +199,7 @@ def test_prospect_profile_badges_only_hold_share_graphic_link():
 
 
 def test_dynasty_header_keeps_context_chips_and_rank_tiles_separate_from_value():
-    identity, following = DYNASTY_TEMPLATE.split('<div class="card-identity">', 1)[1].split('<div class="card-kpis">', 1)
+    identity, following = DYNASTY_TEMPLATE.split('<div class="card-identity">', 1)[1].split('<div class="card-kpis', 1)
     kpis = following.split('<div class="profile-card-badges">', 1)[0]
     assert kpis.index('class="headline-value"') < kpis.index('class="card-rank-tiles prospect-rank-tiles"')
     assert kpis.index("'VC Scout'") < kpis.index("'Dynasty Prospect ('") < kpis.index("'Overall Dynasty'")

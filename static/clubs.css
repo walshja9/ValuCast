@@ -1,0 +1,137 @@
+/* The shell owns the theme and navigation. Keep the club tables self-contained. */
+#clubs {
+    --club-quiet: var(--muted);
+    --club-green: var(--accent-green);
+    --club-warn: var(--hot);
+    --club-top: 80px;
+    margin: 0 auto;
+    width: min(1160px, 100%);
+    min-width: 0;
+    padding: 10px 0 34px;
+    line-height: 1.46;
+    font-size: 15px;
+}
+#clubs :is(.line, .team, .tools, .edit) { display: flex; gap: 10px; align-items: center; }
+#clubs .line { justify-content: space-between; }
+#clubs h1 { font-size: clamp(25px, 3.6vw, 38px); letter-spacing: -.035em; line-height: 1.14; }
+#clubs h2 { font-size: 21px; letter-spacing: -.025em; line-height: 1.25; }
+#clubs h3 { font-size: 16px; line-height: 1.35; }
+#clubs :is(p, small, label) { color: var(--club-quiet); }
+#clubs p { margin: 7px 0; font-size: 14px; }
+#clubs :is(small, label, .thin) { font-size: 13px; }
+#clubs a { color: var(--club-green); font-weight: 650; text-decoration: underline; text-underline-offset: 3px; font-size: 14px; }
+#clubs .eyebrow { font-size: 11px; color: var(--club-green); text-transform: uppercase; letter-spacing: .1em; font-weight: 750; margin-bottom: 5px; }
+#clubs :is(.team label, .rate) { font-weight: 650; }
+#clubs :is(select, button) {
+    color: inherit;
+    background: var(--surface);
+    border: 1px solid var(--line-strong);
+    border-radius: 8px;
+    min-height: 42px;
+    padding: 6px 10px;
+    cursor: pointer;
+    max-width: 100%;
+    white-space: normal;
+}
+#clubs button { font-size: 13px; font-weight: 650; }
+#clubs :is(button, select):not(:disabled):hover { background: var(--accent-soft); color: var(--accent-green-hover); }
+#clubs button:disabled { opacity: .45; cursor: default; }
+#clubs :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+#clubs .team select { max-width: 250px; }
+#clubs .tools { justify-content: space-between; border-bottom: 1px solid var(--line); margin-top: 20px; align-items: flex-end; flex-wrap: wrap; scroll-margin-top: var(--club-top); }
+#clubs :is(nav, .source) { display: flex; align-items: center; gap: 3px; }
+#clubs nav button { background: none; border: 0; border-radius: 8px 8px 0 0; padding: 0 16px; border-bottom: 3px solid transparent; font-size: 14px; min-height: 46px; }
+#clubs nav button[aria-pressed=true] { color: var(--club-green); background: var(--accent-soft); border-color: var(--club-green); }
+#clubs .source { margin-bottom: 6px; background: var(--surface); border: 1px solid var(--line); padding: 3px; border-radius: 9px; }
+#clubs .source button { border: none; min-height: 35px; padding: 5px 18px; border-radius: 6px; }
+#clubs .source button[aria-pressed=true] { background: var(--club-green); color: var(--accent-ink); }
+#clubs .grid { display: grid; grid-template-columns: minmax(0, 1.42fr) minmax(0, 1fr); gap: 17px; margin-top: 16px; align-items: start; }
+#clubs .box { background: var(--surface); border: 1px solid var(--line); border-radius: 13px; padding: 20px; min-width: 0; overflow-wrap: anywhere; }
+#clubs table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 12px 0; }
+#clubs :is(td, th) { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: right; }
+#clubs thead th { text-transform: uppercase; color: var(--club-quiet); font-size: 11.5px; letter-spacing: .035em; }
+#clubs tr > :first-child { text-align: left; }
+#clubs #list tbody td { padding-block: 3px; }
+#clubs #list td:not(:first-child) { white-space: nowrap; }
+#clubs #list .depth td { white-space: normal; }
+#clubs tr.active { background: var(--accent-soft); color: var(--club-green); font-weight: 700; }
+#clubs td button { display: block; text-align: left; padding: 6px 4px; width: 100%; background: none; border: none; color: inherit; min-height: 44px; font-size: 14px; }
+#clubs td button:hover { text-decoration: underline; }
+#clubs .tag { color: var(--club-quiet); font-size: 11px; display: block; font-weight: 500; }
+#clubs .tag em { font-style: normal; color: var(--club-warn); font-weight: 700; }
+#clubs .depth :is(th, td) { text-align: left; vertical-align: top; }
+#clubs .depth tbody th { padding-top: 14px; width: 52px; }
+#clubs .depth td button { display: inline-block; width: auto; font-size: 13px; font-weight: 550; padding: 7px 8px; min-height: 42px; }
+#clubs .depth td button[aria-pressed=true] { background: var(--accent-soft); color: var(--club-green); font-weight: 700; }
+#clubs .depth td span { font-size: 11px; color: var(--club-quiet); margin-right: 5px; }
+#clubs #panel { scroll-margin-top: var(--club-top); border-top: 4px solid var(--club-green); }
+#clubs #panel h2 { font-size: 25px; }
+#clubs .name { display: flex; justify-content: space-between; align-items: baseline; gap: 5px 14px; flex-wrap: wrap; }
+#clubs .name a { white-space: nowrap; }
+#clubs .compare { table-layout: fixed; margin: 14px 0; }
+#clubs .compare :is(th, td) { padding: 6px 8px; }
+#clubs .compare th:first-child { width: 35%; }
+#clubs .compare tbody th { font-size: 13px; color: var(--club-quiet); font-weight: 600; }
+#clubs .compare th[data-feed] { font-size: 12px; text-transform: none; letter-spacing: 0; }
+#clubs[data-source=steamer] .compare [data-feed=steamer],
+#clubs[data-source=hp] .compare [data-feed=hp] { background: var(--accent-soft); color: var(--club-green); font-weight: 700; }
+#clubs .note { padding: 9px 12px; background: color-mix(in srgb, var(--hot) 8%, var(--surface)); border-left: 3px solid var(--club-warn); border-radius: 3px; font-size: 13px; margin: 12px 0; color: var(--club-warn); }
+#clubs .edit { gap: 6px; margin: 14px 0; }
+#clubs .edit select { flex: 1; min-width: 0; width: 100%; }
+#clubs .edit button { min-width: 42px; }
+#clubs .wide { width: 100%; margin-top: 6px; }
+#clubs .scenario { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 12px; }
+#clubs .scenario button, #clubs #resetOrder { min-height: 36px; }
+#clubs .group { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; margin: 12px 0; }
+#clubs .group > div { background: var(--accent-soft); color: var(--club-green); padding: 8px 11px; border-radius: 8px; }
+#clubs .group small { font-size: 11px; text-transform: uppercase; font-weight: 650; }
+#clubs .group b { font-size: clamp(20px, 2.6vw, 26px); display: block; letter-spacing: -.6px; }
+#clubs .rate { display: block; margin-top: 9px; }
+#clubs .rate output { float: right; color: var(--club-green); }
+#clubs input[type=range] { display: block; margin: 0; width: 100%; accent-color: var(--club-green); height: 34px; cursor: pointer; }
+#clubs summary { font-weight: 700; cursor: pointer; padding: 9px 0; }
+#clubs details { margin-top: 14px; max-width: 85ch; }
+#clubs .foot { font-size: 12px; margin: 12px 0; }
+#clubs #back { display: none; }
+@media (max-width: 905px) {
+    #clubs .grid { grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: 14px; }
+    #clubs .box { padding: 16px; }
+    #clubs .heading { flex-wrap: wrap; }
+    #clubs .heading select { max-width: 240px; }
+    #clubs #back { display: inline-block; margin-top: 13px; }
+}
+@media (max-width: 670px) {
+    #clubs .tools { display: grid; grid-template-columns: minmax(0, 1fr); margin-top: 14px; }
+    #clubs .source { justify-self: start; grid-row: 1; margin-bottom: 0; }
+    #clubs .source button { min-height: 38px; }
+    #clubs .tools nav { display: grid; grid-template-columns: 1fr .89fr .98fr 1.25fr; gap: 1px; width: 100%; }
+    #clubs nav button { padding: 0 2px; font-size: 13px; }
+    #clubs .team { width: 100%; }
+    #clubs .team select { flex: 1; min-width: 0; max-width: none; }
+}
+@media (max-width: 500px) {
+    #clubs .thin { font-size: 12px; }
+    #clubs .box { padding: 13px; }
+    #clubs .box h2 { font-size: 19px; }
+    #clubs #panel h2 { font-size: 23px; }
+    #clubs #list :is(td, th) { padding-inline: 3px; }
+    #clubs #list table { font-size: 12.5px; }
+    #clubs #list td button { font-size: 12.5px; padding-inline: 2px; }
+    #clubs #list th { font-size: 11px; }
+    #clubs .tag { font-size: 10px; }
+    #clubs #list .depth td button { padding-inline: 6px; }
+    #clubs .depth tbody th { width: 34px; }
+    #clubs .group > div { padding: 7px; }
+    #clubs .compare :is(th, td) { padding: 6px 4px; }
+    #clubs select { font-size: 16px; }
+    #clubs #pick { font-size: 13px; }
+}
+@media (max-width: 375px) {
+    #clubs #list :is(td, th) { padding-inline: 2px; }
+    #clubs #list td button, #clubs #list table, #clubs nav button { font-size: 11.5px; }
+    #clubs .compare th[data-feed] { font-size: 11px; }
+}
+@media (scripting: none) {
+    #clubs .tools, #clubs #panel { display: none; }
+    #clubs .grid { display: block; }
+}

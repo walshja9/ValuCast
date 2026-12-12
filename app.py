@@ -53,6 +53,7 @@ from web.category_registry import (
     DEFAULT_PCATS,
 )
 from web.config_builder import POINT_ABS_MAX, build_config, build_url_params, clamp_weight, parse_list
+from web import club_projections
 from web.public_snapshot_models import sort_dynasty_preset_rows
 from web.public_snapshot_store import PublicSnapshotStore
 from web.trade_dollars import dollar_trade_totals, player_contribution
@@ -295,6 +296,8 @@ def _png_cache_key():
     ]
     if request.args.get("league") == "1":
         params.append(("league", "1"))
+    if request.endpoint in {"dynasty_player_card_png", "redraft_player_card_png"}:
+        params.append(("forecast", _card_forecast_choice(request.args)))
     if request.endpoint == "prospect_player_card_png":
         params.append(("card_version", _PROSPECT_CARD_VERSION))
     if request.endpoint == "receipts_share_card_png":
@@ -578,7 +581,7 @@ def _redirect_home(args) -> object:
 _BOARD_PATHS = {"dd_dynasty": "/dynasty", "prospects": "/prospects"}
 _REDRAFT_LINK_FIELDS = {"cats", "pcats", "rules", "source", "display", "split_rp", "hit_slots",
                        "pit_slots", "teams", "budget", "pool", "position", "search"}
-_BOARD_LINK_FIELDS = _REDRAFT_LINK_FIELDS | {"roster", "pslots", "rank_by", "preset", "format", "limit",
+_BOARD_LINK_FIELDS = _REDRAFT_LINK_FIELDS | {"forecast", "roster", "pslots", "rank_by", "preset", "format", "limit",
                                             "callups", "fit_cats"}
 
 
@@ -725,13 +728,95 @@ def _dynasty_vc_season():
 @lru_cache(maxsize=1)
 def _dynasty_vc_by_id():
     with DYNASTY_VC_PATH.open(encoding="utf-8") as forecast:
-        return {entry["id"]: PlayerProjection.from_dict(entry) for entry in json.load(forecast)}
+        lines = {entry["id"]: PlayerProjection.from_dict(entry) for entry in json.load(forecast)}
+    # Layer the club forecasts over the previous display file, never over the pricing store.
+    lines.update(club_projections.snapshot()[1])
+    return lines
+
+def _forecast_choice(args):
+    return "hp" if args.get("forecast") == "hp" and _dynasty_vc_season() else "steamer"
+
+
+def _card_forecast_choice(args):
+    # Both is a card comparison, never a board sort or a valuation source.
+    if args.get("forecast") == "both" and _dynasty_vc_season():
+        return "both"
+    return _forecast_choice(args)
+
+
+def _hp_line(mlbam, role):
+    suffix = "P" if role in ("pitcher", "pitching") else "H"
+    return _dynasty_vc_by_id().get(f"mlbam_{mlbam}_{suffix}") if mlbam else None
+
+
+@app.template_global()
+def hp_tag(mlbam, role):
+    return club_projections.display_note(_hp_line(mlbam, role))[0]
+
+
+@app.template_global()
+def forecast_note(mlbam, role):
+    return club_projections.display_note(_hp_line(mlbam, role))[1]
+
+
+@lru_cache(maxsize=1)
+def _steamer_index(provider):
+    """Do not guess by name or use one side of a two-way player for the other."""
+    index = {}
+    for player in provider.get_all():
+        pid = _mlbam_id(player)
+        if pid:
+            key = pid, _watch_role_for_pool(player.pool)
+            index[key] = player if key not in index else None
+    return index
+
+
+def _steamer_match(pid, role):
+    if pid and _dynasty_vc_season():
+        return _steamer_index(store).get((str(pid), role))
+    return None
+
+
+def _season_forecasts(pid, roles, season, *, active_split=None):
+    """The pricing source and both display choices have independent lifetimes."""
+    if season != 2027 or season != _dynasty_vc_season():
+        return None
+    pair = {"steamer": {}, "valucast": {}}
+    for role in roles:
+        side = {"hitter": "hitting", "pitcher": "pitching"}[role]
+        if active_split is not None:
+            # Use the selected Steamer player's own ID even when the crosswalk is ambiguous.
+            if active_split.get(side):
+                pair["steamer"][side] = active_split[side]
+        elif match := _steamer_match(pid, role):
+            pair["steamer"][side] = match.stats
+        if hp := _hp_line(pid, role):
+            pair["valucast"][side] = hp.stats
+    return pair if any(pair.values()) else None
+
+
+app.config["SCOUT_SEASON_FORECASTS"] = _season_forecasts
+
+
+@app.get("/clubs")
+def clubs():
+    teams = club_projections.snapshot()[0]
+    code = request.args.get("club", "SEA").upper()
+    if code not in teams:
+        abort(404)
+    club = club_projections.club_view(
+        code, _steamer_match, lambda pid: url_for("player_detail", player_id=pid, mode="categories"),
+    )
+    return render_template("clubs.html", clubs_data={code: club}, mode="clubs", horizon="clubs",
+                           club_names={k: v["name"] for k, v in teams.items()}, methodology_page=True)
+
+
 
 
 def _dynasty_vc_projections(row):
     if not row.mlbam_id or _dynasty_vc_season() is None:
         return []
-    suffixes = {"two_way": ("H", "P"), "hitter": ("H",), "pitcher": ("P",)}.get(row.role, ())
+    suffixes = {"two_way": ("H", "P"), "hitter": ("H",), "pitcher": ("P",)}.get(getattr(row, "role", None), ())
     forecasts = _dynasty_vc_by_id()
     keys = [f"mlbam_{row.mlbam_id}_{suffix}" for suffix in suffixes]
     return [forecasts[key] for key in keys if key in forecasts]
@@ -1558,17 +1643,20 @@ def _dynasty_vc_reference(hit, pit):
 
 def _dynasty_display_projection(row, role, vc_season, stats, stat_z, reference=None):
     """Only apply category tints when they measure the projection being displayed."""
-    if not vc_season or (row.is_prospect and not reference):
+    if not vc_season:
         return stats, stat_z, None
-    vc_stats, group = _dynasty_vc_stats(row, role)
-    if not row.is_prospect:
-        stats = vc_stats
+    stats, group = _dynasty_vc_stats(row, role)
+    return stats, _projection_tints(stats, group, reference), group
+
+
+def _projection_tints(stats, group, reference):
+    """Use the displayed line for colour without changing the player's valuation."""
     scores = {}
     for cat, (mean, sd) in (reference or {}).get(group, {}).items():
         value = stats.get(cat)
         if isinstance(value, (int, float)) and math.isfinite(value) and abs(z := (value - mean) / sd) >= _TINT_DEAD_ZONE:
             scores[cat] = z
-    return stats, scores, group
+    return scores
 
 
 def _dynasty_board_cells(cats, stats, stat_z, group=None):
@@ -1634,7 +1722,8 @@ def board_table(ctx):
     reordered = not prospect and (preset or ctx.get("rank_by") == "now")
     previous_rank = 0
     vc_season = ctx.get("board_vc_season") if mode == "dd_dynasty" else None
-    reference = _dynasty_vc_reference(hit, pit) if vc_season else None
+    show_hp = not dd and ctx.get("forecast") == "hp" and ctx.get("display") != "values"
+    reference = _dynasty_vc_reference(hit, pit) if vc_season or show_hp else None
     for index, item in enumerate(source, 1):
         player = item if dd else item.player
         pid = player.id
@@ -1675,9 +1764,16 @@ def board_table(ctx):
             eligible = pid in ctx.get("canonical_ids", {pid})
             value = item.total_value if eligible else None
             dollars = (ctx.get("dollar_values") or {}).get(pid)
-            cells = _redraft_board_cells(item, cats, columns, ctx.get("display"))
-            headline = [(cat, item.raw_values.get(cat, player.stats.get(cat))) for cat in headline_ids]
-            stats, z = player.stats, {}
+            if show_hp:
+                line = _hp_line(mlbam_id, role)
+                stats, z = (line.stats if line else {}), {}
+                group = line.pool.value if line else None
+                cells = _dynasty_board_cells(cats, stats, _projection_tints(stats, group, reference), group)
+                headline = [(cat, stats.get(cat)) for cat in headline_ids]
+            else:
+                cells = _redraft_board_cells(item, cats, columns, ctx.get("display"))
+                headline = [(cat, item.raw_values.get(cat, player.stats.get(cat))) for cat in headline_ids]
+                stats, z = player.stats, {}
             team = player.metadata.get("team")
         confidence = getattr(snapshot, "confidence", None)
         if isinstance(confidence, dict):
@@ -1691,7 +1787,8 @@ def board_table(ctx):
                    headshot_id=mlbam_id or (pid if pid.startswith("vc_mlb_") else None),
                    confidence=confidence, role=role, headline=headline,
                    no_projection=dd and player.is_prospect and not stats,
-                   missing_vc=bool(vc_season and not player.is_prospect and not stats))
+                   hp_tag=hp_tag(mlbam_id, role) if vc_season or show_hp else "",
+                   missing_vc=bool((vc_season or show_hp) and not stats))
         if prospect:
             row["overall"] = published.get("overall")
             if value is None:
@@ -5072,6 +5169,47 @@ def _card_value_fields(mode, row, context):
     raise ValueError(f"Unknown player value card mode: {mode}")
 
 
+def _share_forecast_rows(pair, feed):
+    """Use the same role-specific inputs as the HTML card, including missing lines."""
+    if not pair:
+        return []
+    rows = []
+    feeds = {"steamer": "Steamer", "valucast": "H+P"}
+    selected = {"hp": "valucast", "steamer": "steamer"}.get(feed)
+    for side, keys in (("hitting", ("PA", "HR", "R", "RBI", "SB", "AVG", "OPS")),
+                       ("pitching", ("IP", "W", "K", "QS", "SV", "ERA", "WHIP"))):
+        if not any(lines.get(side) for lines in pair.values()):
+            continue
+        for key, label in feeds.items():
+            if selected and key != selected:
+                continue
+            stats = pair[key].get(side)
+            cells = []
+            if stats:
+                for cat in keys:
+                    value = stats.get(cat)
+                    text = f"{value:.1f}" if cat == "PA" and value is not None else format_stat(value, cat)
+                    cells.append((cat, text))
+            rows.append((label, side, cells))
+    return rows
+
+
+def _draw_share_forecasts(draw, rows, top):
+    colors = _GRAPHIC_PALETTE
+    for index, (label, side, cells) in enumerate(rows):
+        y = top + index * 90
+        draw.rounded_rectangle((54, y, 1026, y + 80), radius=8, fill=colors["card_2"])
+        draw.text((70, y + 13), f"2027 {side}", fill=colors["muted"], font=_graphic_font(19))
+        draw.text((70, y + 37), label, fill=colors["text"], font=_graphic_font(26, bold=True))
+        if not cells:
+            draw.text((270, y + 40), "Projection unavailable", anchor="lm",
+                      fill=colors["muted"], font=_graphic_font(24))
+        for i, (cat, value) in enumerate(cells):
+            x = 283 + 112 * i
+            draw.text((x, y + 22), cat, anchor="mm", fill=colors["muted"], font=_graphic_font(18, bold=True))
+            draw.text((x, y + 54), value, anchor="mm", fill=colors["text"], font=_graphic_font(28, bold=True))
+
+
 def _player_value_card_png(row, context, mode):
     """Render a single player value card from a dynasty or redraft context."""
     from PIL import Image, ImageDraw
@@ -5083,6 +5221,12 @@ def _player_value_card_png(row, context, mode):
 
     category_items = _dynasty_category_card_items(context)
     fields = _card_value_fields(mode, row, context)
+    feed = _card_forecast_choice(request.args) if has_request_context() else "steamer"
+    forecast_rows = _share_forecast_rows(context.get("share_forecasts"), feed)
+    if forecast_rows:
+        fields["read_label"] = "STEAMER PROJECTION" if feed == "steamer" else "REDRAFT VALUE"
+        if feed != "steamer":
+            fields["read_text"] = "Steamer sets the Redraft score, ranking and category values. Switching projections changes only the stats below."
     items = _dynasty_statcast_card_items(context)[:12]
     stat_rows = len(items) if len(items) <= 6 else (len(items) + 1) // 2
     stat_bottom = 542 + max(0, stat_rows - 1) * 43 + 42
@@ -5091,9 +5235,10 @@ def _player_value_card_png(row, context, mode):
     measure = ImageDraw.Draw(Image.new("RGB", (1, 1)))
     read_lines = _graphic_wrap_read_text(measure, fields["read_text"], read_font, 890, max_lines=5)
     read_y1 = read_y0 + 86 + len(read_lines) * 32
-    category_y0 = read_y1 + 26
+    forecast_bottom = read_y1 + 90 * len(forecast_rows)
+    category_y0 = forecast_bottom + 26
     category_y1 = category_y0 + 46 + ((len(category_items) + 3) // 4) * 54
-    width, height = 1080, (category_y1 if category_items else read_y1) + 24 + 68
+    width, height = 1080, (category_y1 if category_items else forecast_bottom) + 24 + 68
     bg = _GRAPHIC_PALETTE["bg"]
     card = _GRAPHIC_PALETTE["card"]
     card_2 = _GRAPHIC_PALETTE["card_2"]
@@ -5191,10 +5336,11 @@ def _player_value_card_png(row, context, mode):
     for idx, line in enumerate(read_lines):
         draw.text((74, read_y0 + 72 + idx * 32), line, fill=text, font=read_font)
 
+    _draw_share_forecasts(draw, forecast_rows, read_y1 + 16)
     if category_items:
         _graphic_glass_panel(img, draw, (48, category_y0, 1032, category_y1), radius=12)
         summary = fields["category_summary"]
-        title = "CATEGORY BREAKDOWN (z-SCORE)"
+        title = ("STEAMER · " if forecast_rows else "") + "CATEGORY BREAKDOWN (z-SCORE)"
         if summary:
             title = f"{title} - {summary}"
         draw.text((74, category_y0 + 16), _graphic_fit_text(draw, title, _graphic_font(16, bold=True), 890), fill=muted, font=_graphic_font(16, bold=True))
@@ -5266,7 +5412,12 @@ def _dynasty_player_card_png(row, context):
     pool = PlayerPool.HITTER if has_hitter_position(row) else PlayerPool.PITCHER
     role = _watch_role_for_pool(pool)
     preferred = BOARD_HITTER_CATS if role == "hitter" else BOARD_PITCHER_CATS
-    vc_season = context.get("vc_forecast_season")
+    feed = _card_forecast_choice(request.args) if has_request_context() else "steamer"
+    vc_season = context.get("vc_forecast_season") if feed == "hp" else None
+    comparison = _share_forecast_rows({
+        "steamer": context.get("mlb_stats_split") or {},
+        "valucast": context.get("vc_forecast_split") or {},
+    }, feed) if feed == "both" else []
     stats, tints, _ = _dynasty_display_projection(
         row, role, vc_season, result.raw_values if result else {}, result.z_scores if result else {},
     )
@@ -5284,7 +5435,7 @@ def _dynasty_player_card_png(row, context):
     read = fields["read_text"]
     if vc_season:
         # The saved editorial read can quote the valuation source's projections.
-        read = f"{vc_season} VC projections" if stats else f"No {vc_season} VC projection"
+        read = f"{vc_season} H+P projections" if stats else f"No {vc_season} H+P projection"
     if prospect_detail:
         level = getattr(row, "card_level_label", None) or row.level
         if level:
@@ -5314,6 +5465,9 @@ def _dynasty_player_card_png(row, context):
                 for m in context["profile_bars"]
             ]))
 
+    if comparison:
+        read = "Switching projections leaves Dynasty ranks and prices unchanged."
+        ids = []
     measure = ImageDraw.Draw(Image.new("RGB", (1, 1)))
     meta_font = _graphic_font(27)
     prospect_lines = _graphic_wrap_text(measure, " · ".join(prospect_meta), meta_font, 972)
@@ -5327,6 +5481,8 @@ def _dynasty_player_card_png(row, context):
     read_bottom = read_start + 40 * len(lines) + 38 * len(note_lines)
     category_top = read_bottom + 40
     content_bottom = category_top + 84 if ids else read_bottom
+    if comparison:
+        content_bottom = category_top + 90 * len(comparison)
     # Keep the 4:5 design where content fits, and keep the footer close on sparse cards.
     footer_y = max(content_bottom + 32, min(1266, content_bottom + (112 if ids else 88)))
     image = Image.new("RGB", (1080, footer_y + 84), colors["bg"])
@@ -5334,7 +5490,10 @@ def _dynasty_player_card_png(row, context):
     team = team_info(row.team)
     draw.rectangle((0, 0, 1079, 16), fill=team["color"])
     _draw_share_lockup(image, draw, 54, 46)
-    draw.text((1026, 74), fields["subtitle"], anchor="rm", fill=muted, font=_graphic_font(26))
+    subtitle = fields["subtitle"]
+    if ids and context.get("vc_forecast_season"):
+        subtitle = ("2027 H+P" if vc_season else "2027 Steamer") + " · " + subtitle
+    draw.text((1026, 74), subtitle, anchor="rm", fill=muted, font=_graphic_font(26))
 
     name_lines = row.name.upper().split(maxsplit=1) or ["—"]
     name_font = _graphic_font(112, bold=True, width=66, family="display")
@@ -5383,6 +5542,7 @@ def _dynasty_player_card_png(row, context):
         draw.text((54, y + 13), line, anchor="lt", fill=muted, font=meta_font)
         y += 38
 
+    _draw_share_forecasts(draw, comparison, category_top)
     for index, cat in enumerate(ids):
         left = 54 + index * 140
         z = tints.get(cat, 0)
@@ -5475,7 +5635,8 @@ def _build_dynasty_context(args, *, full_export=False):
         "row_limit": row_limit,
         "dyn_z_map": {} if args.get("mode") == "prospects" else _dynasty_z_map(),
         "dyn_stats_map": {} if args.get("mode") == "prospects" else _dynasty_stats_map(),
-        "board_vc_season": _dynasty_vc_season() if mode != "prospects" and universe != "prospect" else None,
+        "forecast": _forecast_choice(args),
+        "board_vc_season": _dynasty_vc_season() if mode != "prospects" and _forecast_choice(args) == "hp" else None,
         # Stat columns follow the active category selection (7/2: they were
         # pinned to the classic 10, so preset swaps never changed the board).
         "dyn_stat_cats": tuple(cats) + tuple(pcats),
@@ -5953,6 +6114,7 @@ def _build_context(args, *, full_export=False):
         "config_summary": _config_summary(mode, cats, pcats, split_rp, redraft_settings),
         "as_of": active.as_of,
         "source": source or "steamer",
+        "forecast": _forecast_choice(args),
         "source_paused": source != requested_source,  # asked for the paused in-house source
         "display": display,
         "horizon": _horizon_of(mode),
@@ -6216,6 +6378,8 @@ def rankings():
         value = getattr(ctx["redraft_settings"], name)
         if value != getattr(DEFAULT_REDRAFT_SETTINGS, name):
             extra.append(f"{name}={value}")
+    if ctx.get("forecast") == "hp":
+        extra.append("forecast=hp")
     if ctx.get("source") and ctx["source"] != "steamer":
         extra.append(f"source={ctx['source']}")
     if ctx.get("display") and ctx["display"] != "projections":
@@ -6669,7 +6833,7 @@ def _card_opportunity(row, matches, tracker, *, target, full_season, source="Ste
         from mlb.playing_time_role import _role_profile
 
         for side, pools, unit in (("hitter", (PlayerPool.HITTER,), "PA"), ("pitcher", _PITCHER_POOLS, "IP")):
-            if row.role not in (side, "two_way"):
+            if getattr(row, "role", None) not in (side, "two_way"):
                 continue
             candidates = [
                 p for p in matches
@@ -9840,12 +10004,14 @@ def _build_dynasty_player_detail_context(player_id, args, *, prospect_score_mode
                 if category.id in requested
             ]
 
-    vc_season = _dynasty_vc_season() if not dd_row.is_prospect else None
-    workload_matches = _dynasty_vc_projections(dd_row) if vc_season else matches
+    vc_season = _dynasty_vc_season()
+    hp_lines = _dynasty_vc_projections(dd_row) if vc_season else []
+    if vc_season and dd_row.is_prospect and matches:
+        mlb_stats_split, mlb_stats_actual_split, _ = split_outlook(matches)
     artifact_context["role_profile"] = _card_opportunity(
-        dd_row, workload_matches, artifact_context.get("role_profile"), target=store.target_season,
+        dd_row, matches, artifact_context.get("role_profile"), target=store.target_season,
         full_season=store.projection_phase == "preseason_full_season",
-        source="VC" if vc_season else "Steamer",
+        source="Steamer",
     )
     prospect_score_mode = prospect_score_mode and dd_row.is_prospect
     has_preset_values = hasattr(dd_row, "value_for")
@@ -9855,6 +10021,8 @@ def _build_dynasty_player_detail_context(player_id, args, *, prospect_score_mode
     )
     consensus_rank, board_count = _card_consensus(dd_row, artifact_context.get("ahead_of_consensus"))
     share_params = {key: args.getlist(key) for key in ("cats", "pcats", "fit_cats") if args.getlist(key)}
+    if not prospect_score_mode and _card_forecast_choice(args) != "steamer":
+        share_params["forecast"] = _card_forecast_choice(args)
     if active_preset:
         share_params["preset"] = active_preset
     if not prospect_score_mode and (args.get("pool") or args.get("universe")):
@@ -9889,7 +10057,7 @@ def _build_dynasty_player_detail_context(player_id, args, *, prospect_score_mode
         "mlb_stats_actual_split": mlb_stats_actual_split,
         "mlb_stats_ros_split": mlb_stats_ros_split,
         "vc_forecast_season": vc_season,
-        "vc_forecast_split": split_outlook(workload_matches)[0] if vc_season else None,
+        "vc_forecast_split": split_outlook(hp_lines)[0] if hp_lines else None,
         "card_consensus_rank": consensus_rank,
         "card_consensus_count": board_count,
         "format_ranks": (
@@ -10044,12 +10212,7 @@ def player_detail(player_id):
     # and the template shows the projection without a (non-canonical) value.
     detail_results = ctx["canonical_results"]
     result = next((r for r in detail_results if r.player.id == player_id), None)
-    base_id = player_proj.metadata.get("base_id") or player_proj.id
-    siblings = [
-        projection for projection in active.get_all()
-        if (projection.metadata.get("base_id") or projection.id) == base_id
-    ]
-    projection_split, actual_split, ros_split = split_outlook(siblings)
+    projection_split, actual_split, ros_split, forecasts = _redraft_card_forecasts(ctx, player_proj)
     row = _dynasty_snapshot_row_for(_mlbam_id(player_proj), _watch_role_for_pool(player_proj.pool))
     extras = _card_extras(player_proj.name, player_proj.pool, player_proj.metadata)
 
@@ -10058,6 +10221,7 @@ def player_detail(player_id):
         "redraft_value_scale": ctx["redraft_value_scale"],
         "redraft_score": _redraft_scaled_value(result.total_value, ctx["redraft_value_scale"]) if result else None,
         "projection_format": {"cats": ctx["cats"], "pcats": ctx["pcats"]} if mode != "points" else None,
+        "redraft_forecasts": forecasts, "source": ctx["source"],
         "projection_split": projection_split, "actual_split": actual_split, "ros_split": ros_split,
         "card_age": player_proj.metadata.get("age") or getattr(row, "age", None),
         "card_watch_key": _watch_identity_for_player(player_proj),
@@ -10128,7 +10292,7 @@ def compare():
         excluded = _ineligible_mlbam_ids()
         rows = {row.id: row for row in selected if row and str(row.mlbam_id) not in excluded}
         projections = {}
-        vc_season = _dynasty_vc_season() if mode == "dd_dynasty" else None
+        vc_season = _dynasty_vc_season() if mode == "dd_dynasty" and _forecast_choice(request.args) == "hp" else None
         for row in rows.values():
             if mode == "prospects":
                 projections[row.id] = _prospect_compare_cells(row, cats, pcats)
@@ -10166,6 +10330,10 @@ def compare():
         if result is None:
             projections.append([])
             continue
+        use_hp = ctx.get("forecast") == "hp"
+        display_player = (_hp_line(_mlbam_id(result.player), _watch_role_for_pool(result.player.pool))
+                          if use_hp else result.player)
+        stats = display_player.stats if display_player else {}
         if mode == "points":
             role = "Pitching" if result.player.pool in _PITCHER_POOLS else "Batting"
             weights = {}
@@ -10173,19 +10341,21 @@ def compare():
                 if rule.applies_to(result.player.pool):
                     weights[rule.stat] = weights.get(rule.stat, 0) + rule.points
             projections.append([
-                dict(id=stat, label=f"{role} {stat}", raw=result.player.stats.get(stat), z=None,
+                dict(id=stat, label=f"{role} {stat}", raw=stats.get(stat), z=None,
                      lower=weight < 0)
                 for stat, weight in weights.items() if weight
             ])
             continue
         cats = ctx["pcats"] if result.player.pool in _PITCHER_POOLS else ctx["cats"]
-        projections.append(_redraft_board_cells(result, cats, columns, "projections"))
+        projections.append(_dynasty_board_cells(cats, stats, {}) if use_hp else
+                           _redraft_board_cells(result, cats, columns, "projections"))
     return render_template(
         "partials/compare_modal.html",
         r1=r1,
         r2=r2,
         active_categories=ctx["active_categories"],
         listed_position_ranks=ctx["listed_position_ranks"],
+        board_vc_season=_dynasty_vc_season() if ctx.get("forecast") == "hp" else None,
         category_rows=_compare_category_rows(*projections),
     )
 
@@ -10300,6 +10470,9 @@ def export_csv():
     suffix = " value" if export_display == "values" else ""
     for col in display_columns:
         header.append(col["label"] + suffix)
+    export_hp = ctx.get("forecast") == "hp" and export_display != "values"
+    if export_hp:
+        header.extend(["Stats source", "H+P context", "Pricing source"])
     writer.writerow(header)
 
     # Data rows
@@ -10321,6 +10494,8 @@ def export_csv():
             dollar_values.get(result.player.id, 0),
             "" if below_floor else round(result.total_value, 2),
         ]
+        if export_hp:
+            line = _hp_line(_mlbam_id(result.player), _watch_role_for_pool(result.player.pool))
         for col in display_columns:
             if col.get("split"):
                 sp_raw = result.raw_values.get(col["sp_id"])
@@ -10330,6 +10505,8 @@ def export_csv():
             else:
                 raw = result.raw_values.get(col["id"])
                 val = result.category_values.get(col["id"], 0)
+            if export_hp:
+                raw = line.stats.get(col["id"]) if line else None
             if not _category_applies(result, col["categories"]):
                 row.append("")
             elif export_display == "values":
@@ -10338,6 +10515,8 @@ def export_csv():
                 row.append("")
             else:
                 row.append(format_stat(raw, col["id"]))
+        if export_hp:
+            row.extend(["ValuCast H+P" if line else "Unavailable", club_projections.display_note(line)[0], "Steamer"])
         writer.writerow(row)
 
     response = make_response(output.getvalue())
@@ -10882,6 +11061,23 @@ def _share_player_slug(name, fallback="player"):
     ) or fallback
 
 
+def _redraft_card_forecasts(ctx, player_proj):
+    active = ctx["active_store"]
+    base_id = player_proj.metadata.get("base_id") or player_proj.id
+    siblings = [
+        projection for projection in active.get_all()
+        if (projection.metadata.get("base_id") or projection.id) == base_id
+    ]
+    projection_split, actual_split, ros_split = split_outlook(siblings)
+    forecasts = None
+    if ctx["source"] == "steamer":
+        forecasts = _season_forecasts(
+            _mlbam_id(player_proj), {_watch_role_for_pool(p.pool) for p in siblings},
+            getattr(active, "target_season", None), active_split=projection_split,
+        )
+    return projection_split, actual_split, ros_split, forecasts
+
+
 def _build_redraft_player_card_context(player_id, args):
     ctx = _build_context(args)
     active = ctx["active_store"]
@@ -10911,6 +11107,7 @@ def _build_redraft_player_card_context(player_id, args):
         "as_of": active.as_of,
         "redraft_value_scale": ctx["redraft_value_scale"],
         "redraft_dynasty_row": dynasty_row,
+        "share_forecasts": _redraft_card_forecasts(ctx, player)[3],
     })
     return card_ctx, 200
 

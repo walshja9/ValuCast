@@ -384,6 +384,22 @@ def test_desktop_grid_with_a_card_open():
                     const box = child.getBoundingClientRect();
                     return box.left >= 0 && box.right <= innerWidth + 1;
                 })""")
+        # At tablet widths hidden cells must still align with the detail-row colspans.
+        # Check the actual name and header geometry, not just page overflow.
+        for horizon in ("dynasty", "redraft"):
+            phone.set_viewport_size({"width": 800, "height": 880})
+            phone.goto(f"http://valucast.test/{horizon}")
+            phone.evaluate("document.fonts.ready")
+            for width in (800, 768, 1024):
+                phone.set_viewport_size({"width": width, "height": 880})
+                assert phone.evaluate("""() => {
+                    const table = document.querySelector('.game-board');
+                    const names = [...table.querySelectorAll('tr.player-row td.col-name')].slice(0, 10);
+                    const header = table.tHead.getBoundingClientRect();
+                    return names.length === 10 && document.documentElement.scrollWidth <= innerWidth
+                        && header.bottom <= names[0].getBoundingClientRect().top + 1
+                        && names.every(c => c.offsetWidth >= 140 && c.offsetHeight <= 90);
+                }"""), (horizon, width)
         phone.set_viewport_size({"width": 2000, "height": 1050})
         if scout_active:
             phone.goto("http://valucast.test/prospects")
@@ -428,8 +444,8 @@ def test_one_filtered_player_has_a_singular_result_count():
 
 
 @pytest.mark.parametrize("query,visible", [
-    ("pool=hitter", True), ("universe=mlb&pool=pitcher", True),
-    ("universe=prospect&pool=hitter", False), ("pool=prospect", False),
+    ("pool=hitter", False), ("universe=mlb&pool=pitcher&forecast=hp", True),
+    ("universe=prospect&pool=hitter&forecast=hp", True), ("pool=prospect", False),
 ])
 def test_dynasty_mlb_projection_caption_follows_the_selected_universe(monkeypatch, query, visible):
     import app as site
@@ -437,7 +453,7 @@ def test_dynasty_mlb_projection_caption_follows_the_selected_universe(monkeypatc
     monkeypatch.setattr(site, "_dynasty_vc_season", lambda: 2027)
     response = site.app.test_client().get("/rankings?mode=dd_dynasty&" + query)
     assert response.status_code == 200
-    assert ("MLB stats · 2027 VC projections" in response.get_data(as_text=True)) == visible
+    assert ("2027 ValuCast H+P projections" in response.get_data(as_text=True)) == visible
 
 
 def test_dynasty_cap_explains_the_filtered_total():

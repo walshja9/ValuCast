@@ -28,37 +28,34 @@ def card(monkeypatch, player, matches, inline=True):
 
 
 @pytest.mark.parametrize("inline", [True, False])
-def test_vc_is_the_default_and_steamer_expands_separately(monkeypatch, inline):
+def test_steamer_is_default_and_hp_is_separate(monkeypatch, inline):
     page = card(monkeypatch, "vc_mlb_665742_hitter",
                 [projection(665742, "hitter", {"PA": 512.5, "HR": 30})], inline)
     section = page.select_one(".season-comparison")
-    first = section.select_one("tbody tr")
-    assert first.th.get_text(strip=True) == "2027 VC projection"
-    assert first.select_one('[data-stat="PA"]').get_text(strip=True) == "512.5"
+    assert section.select_one(".forecast-pair")["data-projection-source"] == "steamer"
+    assert section.select_one('tr[data-feed="steamer"] [data-stat="PA"]').text.strip() == "625.7"
+    assert section.select_one('tr[data-feed="valucast"] [data-stat="PA"]').text.strip() == "512.5"
     actual = section.find("th", string="2026 actual").parent
     assert actual.select_one('[data-stat="PA"]').get_text(strip=True) == "482"
-    comparison = section.select_one("details")
-    assert not comparison.has_attr("open") and "Steamer" in comparison.summary.get_text()
-    assert comparison.select_one('td[data-stat="PA"]').get_text(strip=True) == "625.7"
     opportunity = next(h.parent for h in page.select("h4") if h.get_text(strip=True).startswith("Opportunity"))
-    assert "512.5 PA" in opportunity.get_text(" ", strip=True) and "VC" in opportunity.get_text()
-    assert "147 PA" not in opportunity.get_text() and "Steamer" not in opportunity.get_text()
+    assert "Steamer" in opportunity.get_text()
+    assert "512.5 PA" not in opportunity.get_text()
 
 
 def test_missing_vc_hitter_uses_no_substitute(monkeypatch):
     page = card(monkeypatch, "vc_mlb_665742_hitter", [])
     section = page.select_one(".season-comparison")
-    assert "No 2027 VC projection" in section.get_text(" ", strip=True)
-    assert section.select_one("details").select_one('td[data-stat="PA"]').get_text(strip=True) == "625.7"
+    assert "No matching 2027 ValuCast H+P projection for hitting." in section.get_text(" ", strip=True)
+    assert section.select_one('tr[data-feed="steamer"] td[data-stat="PA"]').get_text(strip=True) == "625.7"
     assert section.find("th", string="2026 actual")
-    assert not section.find("th", string="2027 VC projection")
+    assert not section.select_one('tr[data-feed="valucast"]')
 
 
 def test_two_way_card_preserves_missing_vc_side_and_comparison(monkeypatch):
     page = card(monkeypatch, "vc_mlb_660271_two_way",
                 [projection(660271, "starter", {"IP": 107, "K": 123, "GS": 20})])
     section = page.select_one(".season-comparison")
-    assert "No 2027 VC projection" in section.get_text(" ", strip=True)
-    assert section.select('td[data-stat="IP"]')[0].get_text(strip=True) == "107.0"
-    comparison = section.select_one("details")
-    assert comparison.select_one('td[data-stat="PA"]') and comparison.select_one('td[data-stat="IP"]')
+    assert "No matching 2027 ValuCast H+P projection for hitting." in section.get_text(" ", strip=True)
+    assert section.select_one('tr[data-feed="valucast"] td[data-stat="IP"]').text.strip() == "107.0"
+    assert section.select_one('tr[data-feed="steamer"] td[data-stat="PA"]')
+    assert section.select_one('tr[data-feed="steamer"] td[data-stat="IP"]')

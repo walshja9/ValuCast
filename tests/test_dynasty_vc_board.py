@@ -23,7 +23,7 @@ def test_desktop_and_phone_share_vc_stats_without_steamer_tint(monkeypatch):
     prospect = player("prospect", ["OF"], prospect=True)
     arm = SimpleNamespace(pool=PlayerPool.STARTER, stats={"K": 180, "BB": 40})
     bat = SimpleNamespace(pool=PlayerPool.HITTER, stats={"HR": 30, "SB": 0})
-    forecasts = {soto.id: [bat], two_way.id: [arm, bat], starter.id: [arm], missing.id: []}
+    forecasts = {soto.id: [bat], two_way.id: [arm, bat], starter.id: [arm], prospect.id: [bat], missing.id: []}
     monkeypatch.setattr(site, "_dynasty_vc_projections", lambda row: forecasts[row.id], raising=False)
     monkeypatch.setattr(site.dd_store, "get_all", lambda: [soto, two_way, starter, missing, prospect])
     ctx = dict(mode="dd_dynasty", board_vc_season=2027, pcats=["K_BB", "K"], cats=["HR", "SB"],
@@ -37,7 +37,7 @@ def test_desktop_and_phone_share_vc_stats_without_steamer_tint(monkeypatch):
     assert rows[0]["z"]["HR"] == 2  # existing league fit still uses the pricing source
     assert rows[1]["cells"][0]["raw"] == 30  # hitter side of a two-way row
     assert rows[2]["missing_vc"] and all(c["raw"] is None for c in rows[2]["cells"])
-    assert rows[3]["cells"][0]["raw"] == 34 and rows[3]["cells"][0]["z"] == 1
+    assert rows[3]["cells"][0]["raw"] == 30 and rows[3]["cells"][0]["z"] is None
     assert [cell["raw"] for cell in rows[4]["cells"]] == [None, 180]
     assert not rows[4]["missing_vc"]
 
@@ -45,21 +45,21 @@ def test_desktop_and_phone_share_vc_stats_without_steamer_tint(monkeypatch):
 def test_served_dynasty_list_and_compare_name_vc_source():
     client = site.app.test_client()
     player_id = "vc_mlb_665742_hitter"
-    page = client.get("/dynasty", query_string={"search": "Soto"})
+    page = client.get("/dynasty", query_string={"search": "Soto", "forecast": "hp"})
     assert page.status_code == 200
     text = page.get_data(as_text=True)
-    assert "2027 VC projections" in text
+    assert "2027 ValuCast H+P projections" in text
     soto = text.split(f'data-player-id="{player_id}"', 1)[1].split("</tr>", 1)[0]
-    assert 'data-stat="HR" data-sort-value="30.124"' in soto
+    assert 'data-stat="HR" data-sort-value="35.0"' in soto
     assert "than the average MLB hitter" in soto
-    assert "<b>30</b> HR" in soto
-    comparison = client.get("/compare", query_string={"mode": "dd_dynasty", "p1": player_id,
+    assert "<b>35</b> HR" in soto
+    comparison = client.get("/compare", query_string={"mode": "dd_dynasty", "p1": player_id, "forecast": "hp",
                                                        "p2": "vc_mlb_691406_hitter"})
     assert comparison.status_code == 200
     text = comparison.get_data(as_text=True)
-    assert "2027 VC projections" in text
+    assert "2027 ValuCast H+P projections" in text
     hr = text.split('<th scope="row">HR</th>')[1].split("</tr>")[0]
-    assert ">30</span>" in hr and "--stat-tone" not in hr
+    assert ">35</span>" in hr and "--stat-tone" not in hr
 
 
 @pytest.mark.parametrize("coverage", ["current", "partial", "missing"])
@@ -83,14 +83,14 @@ def test_soto_share_png_uses_the_board_forecast(monkeypatch, coverage):
 
     monkeypatch.setattr(ImageDraw.ImageDraw, "text", record_text)
     monkeypatch.setattr(ImageDraw.ImageDraw, "rounded_rectangle", record_rect)
-    response = site.app.test_client().get("/dynasty/player-card/vc_mlb_665742_hitter.png")
+    response = site.app.test_client().get("/dynasty/player-card/vc_mlb_665742_hitter.png?forecast=hp")
     assert response.status_code == 200 and response.data.startswith(b"\x89PNG")
     if coverage == "missing":
-        assert "No 2027 VC projection" in text and "HR" not in text
+        assert "No 2027 H+P projection" in text and "HR" not in text
         assert not tiles
     else:
-        assert "2027 VC projections" in text
-        assert text[text.index("HR") + 1] == ("30" if coverage == "current" else "0")
+        assert "2027 H+P projections" in text
+        assert text[text.index("HR") + 1] == ("35" if coverage == "current" else "0")
         assert len(tiles) > 1 and len(set(tiles)) == 1
         if coverage == "partial":
             assert text[text.index("RBI") + 1] == "—"

@@ -29,7 +29,7 @@
                 </td>
             </tr>
             {{ position(r1.player, r2.player, listed_position_ranks) }}
-            {{ projections(category_rows) }}
+            {{ projections(category_rows, heading=board_vc_season ~ ' ValuCast H+P projections' if board_vc_season else none) }}
             {% if active_categories %}<tr><th scope="colgroup" colspan="3">Category value contributions</th></tr>{% endif %}
             {% for cat in active_categories %}
             {% set v1 = r1.category_values.get(cat.id, 0) %}

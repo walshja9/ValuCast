@@ -55,6 +55,20 @@
         <button type="button" id="board-filter" class="toolbar-filters-btn" aria-expanded="false" aria-controls="toolbar-secondary" onclick="toggleToolbarFilters(this)">Filter</button>
         {% include "partials/secondary_board_date.html" %}
     </div>
+    {% if horizon in ('dynasty', 'redraft') and dynasty_vc_season %}
+    <div class="board-forecast">
+        <fieldset aria-labelledby="forecast-label" aria-describedby="forecast-note">
+            <span id="forecast-label">{{ dynasty_vc_season }} stats</span>
+            {% for key, label in [('steamer', 'Steamer'), ('hp', 'ValuCast H+P')] %}
+            <label>
+                <input type="radio" name="forecast" value="{{ key }}"{% if (forecast|default('steamer', true)) == key %} checked{% endif %}>
+                <span>{{ label }}</span>
+            </label>
+            {% endfor %}
+        </fieldset>
+        <span id="forecast-note" role="status">{% if display == 'values' %}Category values use Steamer. Switch to projected stats to compare forecasts.{% else %}Only projected stats change. Rankings and prices stay fixed.{% endif %}</span>
+    </div>
+    {% endif %}
     {% if horizon == 'redraft' %}
     <div class="board-filter-panel">
         <div id="toolbar-secondary" class="toolbar-secondary">

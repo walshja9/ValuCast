@@ -3,6 +3,8 @@
 <span class="redraft-score-line"><small>Redraft score</small> <strong>{{ '%.1f'|format(score) }}{% if show_scale %}/100{% endif %}</strong></span>
 {%- endmacro %}
 
+{% macro season_value(key, value, decimal_pa) -%}{% if value is none %}—{% elif key in ['AVG','OBP','SLG','OPS','ISO'] %}{{ ('%.3f'|format(value)).lstrip('0') }}{% elif key in ['ERA','WHIP','K_BB','K_9','BB_9'] %}{{ '%.2f'|format(value) }}{% elif value is number %}{{ '%.1f'|format(value) if key == 'IP' or (key == 'PA' and decimal_pa) else value|round|int }}{% else %}{{ value }}{% endif %}{%- endmacro %}
+
 {% macro projection_table(rows, pitching, heading='') %}
 {% set volume = 'IP' if pitching else 'PA' %}
 {% set defaults = ['K','QS','SV','HLD','ERA','WHIP','K_BB'] if pitching else ['HR','R','RBI','SB','AVG','OBP','SLG','OPS'] %}
@@ -22,37 +24,72 @@
     <tbody>{% for row in rows if row[1] %}
         {% set label, stats = row[:2] %}
         {% set decimal_pa = row[2]|default(false) %}
-        <tr><th scope="row">{{ label }}</th>
+        <tr{% if decimal_pa %} class="forecast-line"{% endif %}{% if row|length > 3 %} data-feed="{{ row[3] }}"{% endif %}><th scope="row">{{ label }}</th>
             {% for key in keys.all %}
-            {% set value = strikeout_walk_ratio(stats) if key == 'K_BB' else stats.get(key) %}
-            <td data-stat="{{ key }}">{% if value is none %}—{% elif key in ['AVG','OBP','SLG','OPS','ISO'] %}{{ ('%.3f'|format(value)).lstrip('0') }}{% elif key in ['ERA','WHIP','K_BB','K_9','BB_9'] %}{{ '%.2f'|format(value) }}{% elif value is number %}{{ '%.1f'|format(value) if key == 'IP' or (key == 'PA' and decimal_pa) else value|round|int }}{% else %}{{ value }}{% endif %}</td>
+            {# H+P publishes a rate rounded separately from its count totals. #}
+            {% set value = strikeout_walk_ratio(stats) if key == 'K_BB' and not (row[3]|default('') == 'valucast' and 'K_BB' in stats) else stats.get(key) %}
+            <td data-stat="{{ key }}">{{ season_value(key, value, decimal_pa) }}</td>
             {% endfor %}
         </tr>
     {% endfor %}</tbody>
 </table>
 </div>
+{% if rows and rows[0]|length > 3 %}
+<div class="pair-grid" role="table" aria-label="{{ 'Pitching' if pitching else 'Hitting' }} projections and actual statistics">
+    <div class="pair-grid-row" role="row">
+        <span role="columnheader">Stat</span>
+        {% for entry in rows if entry[1] %}
+        <span role="columnheader"{% if entry|length > 3 %} data-feed="{{ entry[3] }}"{% endif %}>{{ entry[0]|replace("ValuCast ", "")|replace("Rest-of-Season Projection (Steamer)", "Steamer ROS") }}</span>
+        {% endfor %}
+    </div>
+    {% for key in keys.all %}
+    <div class="pair-grid-row" role="row">
+        <span role="rowheader">{{ 'SV+HLD' if key == 'SV_HLD' else key|replace('_','/') }}</span>
+        {% for entry in rows if entry[1] %}
+        {% set value = strikeout_walk_ratio(entry[1]) if key == 'K_BB' and not (entry[3]|default('') == 'valucast' and 'K_BB' in entry[1]) else entry[1].get(key) %}
+        <span role="cell"{% if entry|length > 3 %} data-feed="{{ entry[3] }}"{% endif %}>{{ season_value(key, value, entry[2]|default(false)) }}</span>
+        {% endfor %}
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
 {% endif %}
 {% endmacro %}
 
-{% macro dynasty_forecasts(target, role, vc, steamer, actual, actual_season) %}
+{% macro dynasty_forecasts(target, role, vc, steamer, actual, actual_season, scout=false, redraft=false, mlbam_id=none, rest=none) %}
 {% set sides = ['hitting', 'pitching'] if role == 'two_way' else ['pitching' if role == 'pitcher' else 'hitting'] %}
+{% set picked = {'hp': 'valucast', 'both': 'both'}.get(request.args.get('forecast'), 'steamer') %}
+{% if not scout %}
 <section class="detail-section season-comparison">
-    <h4>Projection and last season</h4>
-    {% for side in sides %}
-        {% if sides|length > 1 %}<h5>{{ side|title }}</h5>{% endif %}
-        {% if not vc.get(side) %}<p class="sample-context-note">No {{ target }} VC projection for {{ side }}.</p>{% endif %}
-        {{ projection_table([(target ~ ' VC projection', vc.get(side), true), ((actual_season ~ ' actual') if actual_season else 'Actual', actual.get(side))], side == 'pitching') }}
-    {% endfor %}
-    {% if steamer.values()|select|list %}
-    <details class="card-section">
-        <summary>Compare with Steamer</summary>
-        {% for side in sides if steamer.get(side) %}
-            {{ projection_table([(target ~ ' Steamer projection', steamer[side], true), (target ~ ' VC projection', vc.get(side), true)], side == 'pitching', side|title if sides|length > 1 else '') }}
+    <h4>{{ target }} projections{% if actual %} and last season{% endif %}</h4>
+{% endif %}
+<div class="forecast-pair" data-projection-source="{{ picked }}">
+    <div class="pair-switch" role="group" aria-label="{{ target }} MLB projections">
+        {% for key, text in [('steamer','Steamer'), ('valucast','ValuCast H+P'), ('both','Both')] %}
+        <button type="button" data-pick-feed="{{ key }}" aria-pressed="{{ 'true' if picked == key else 'false' }}">{{ text }}</button>
         {% endfor %}
-    </details>
-    {% endif %}
+    </div>
+    <div aria-live="polite">
+    {% for side in sides %}
+        {% if not steamer.get(side) %}<p data-feed="steamer" class="pair-caption">No matching {{ target }} Steamer projection for {{ side }}.</p>{% endif %}
+        {% if not vc.get(side) %}<p data-feed="valucast" class="pair-caption">No matching {{ target }} ValuCast H+P projection for {{ side }}.</p>{% endif %}
+        {% set model_tag = hp_tag(mlbam_id, side) if vc.get(side) else '' %}
+        {{ projection_table([(target ~ ' Steamer', steamer.get(side), true, 'steamer'),
+                             (target ~ (' H+P baseline' if 'Model baseline' in model_tag else ' ValuCast H+P'), vc.get(side), true, 'valucast'),
+                             ((actual_season ~ ' actual') if actual_season else 'Actual', actual.get(side)),
+                             ('Rest-of-Season Projection (Steamer)', rest.get(side) if rest else none, false, 'steamer')], side == 'pitching', side|title if sides|length > 1 else '') }}
+        {% if vc.get(side) %}
+        {% set origin = forecast_note(mlbam_id, side) %}
+        {% if origin %}<p class="pair-caption" data-feed="valucast">{{ origin }}</p>{% endif %}
+        {% endif %}
+    {% endfor %}
+    </div>
+    {% if not scout %}<p class="pair-caption">{% if redraft %}Steamer projections set Redraft ranks and bids. Switching projections changes only the stats shown here.{% else %}Switching projections leaves Dynasty values, ranks and bids unchanged.{% endif %}</p>{% endif %}
+</div>
+{% if not scout %}
     <p class="profile-note"><strong>Opportunity:</strong> PA/IP show projected playing time. If role or availability is absent, ValuCast has not rated it.</p>
 </section>
+{% endif %}
 {% endmacro %}
 
 {% macro projections(projected, actual, ros, split, actual_split, ros_split, target, season, pitching) %}

@@ -406,8 +406,22 @@ class TestPlayerCardDecisionHierarchy(unittest.TestCase):
         self.assertEqual(public["display_report"], "Observed performance read.")
         self.assertNotIn("peak_summary", public)
 
+    def assert_projection_panel(self, body):
+        season = app_module._dynasty_vc_season()
+        if not season:
+            self.assertIn("<h4>Projection and last season</h4>", body)
+            self.assertIn(projection_heading(), body)
+            return
+        self.assertIn(f"<h4>{season} projections and last season</h4>", body)
+        panel = BeautifulSoup(body, "html.parser").select_one(".forecast-pair")
+        self.assertEqual(panel["data-projection-source"], "steamer")
+        for feed, label in (("steamer", "Steamer"), ("valucast", "ValuCast H+P")):
+            heading = panel.select_one(f'tr[data-feed="{feed}"] th[scope="row"]')
+            self.assertIsNotNone(heading)
+            self.assertEqual(heading.get_text(strip=True), f"{season} {label}")
+
     def test_mlb_dynasty_card_explains_the_decision_hierarchy(self):
-        from app import dd_store, _dynasty_vc_season
+        from app import dd_store
         if not dd_store.is_available:
             self.skipTest("DD feed not available")
         row = next((r for r in dd_store.get_all() if not r.is_prospect), None)
@@ -424,9 +438,7 @@ class TestPlayerCardDecisionHierarchy(unittest.TestCase):
             body,
         )
         self.assertNotIn('<span class="headline-context">Dynasty</span>', body)
-        self.assertIn("<h4>Projection and last season</h4>", body)
-        vc_season = _dynasty_vc_season()
-        self.assertIn(f'<th scope="row">{vc_season} VC projection</th>' if vc_season else projection_heading(), body)
+        self.assert_projection_panel(body)
         self.assertIn(
             "<strong>Opportunity:</strong> PA/IP show projected playing time. "
             "If role or availability is absent, ValuCast has not rated it.",
@@ -465,8 +477,7 @@ class TestPlayerCardDecisionHierarchy(unittest.TestCase):
         self.assertIn('Redraft score', body)
         self.assertIn('raw season value of ', body.partition('<summary>How we got this</summary>')[2])
         self.assertIn("<h4>What this means in your league</h4>", body)
-        self.assertIn("<h4>Projection and last season</h4>", body)
-        self.assertIn(projection_heading(), body)
+        self.assert_projection_panel(body)
         self.assertIn(
             "<strong>Opportunity:</strong> PA/IP show projected playing time. "
             "If role or availability is absent, ValuCast has not rated it.",
@@ -493,7 +504,7 @@ class TestPlayerCardDecisionHierarchy(unittest.TestCase):
         self.assertIn(f'<th scope="row">{app_module.context_season()} actual</th>', body)
         self.assertIn('Redraft score', body)
         self.assertIn('raw season value of ', body.partition('<summary>How we got this</summary>')[2])
-        self.assertIn(projection_heading(), body)
+        self.assert_projection_panel(body)
         self.assert_reading_guide(body, "redraft")
 
 

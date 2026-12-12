@@ -52,8 +52,11 @@
                 {% if confidence.get('level') %}<span class="card-chip">{{ confidence.level|replace('_', ' ')|title }} confidence</span>{% endif %}
             </div>
         </div>
-        <div class="card-kpis">
-            <span class="headline-value"><span>{% if row.is_prospect %}{{ format_label }} dynasty value{% else %}ValuCast Value <a href="/methodology#dynasty-value" class="value-explainer-link" title="The format-specific 0-100 fantasy decision score.">(?)</a>{% endif %}</span>{{ "%.1f"|format(card_value) if card_value is number else '—' }}</span>
+        <div class="card-kpis{% if not row.is_prospect %} explained-kpis{% endif %}">
+            <div class="primary-metric">
+                <span class="headline-value"><span>{% if row.is_prospect %}{{ format_label }} dynasty value{% else %}ValuCast Value <a href="/methodology#dynasty-value" class="value-explainer-link" title="The format-specific 0-100 fantasy decision score.">(?)</a>{% endif %}</span>{{ "%.1f"|format(card_value) if card_value is number else '—' }}</span>
+                <small class="metric-meaning">Long-term fantasy value out of 100</small>
+            </div>
             {% if row.is_prospect %}
             {% set rank_tiles = [
                 ('VC Scout', 'VC Scout rank', scouting_rank, card_scout_pool_size, card_scout_pool_label, 'vc-scout-rank', rank_defs.vc_scout),
@@ -104,6 +107,9 @@
         {% endif %}
         {% endif %}
         {% if row.is_prospect %}
+        {% if vc_forecast_season and (vc_forecast_split or mlb_stats_split) %}
+            {{ dynasty_forecasts(vc_forecast_season, row.role, vc_forecast_split or {}, mlb_stats_split or {}, mlb_stats_actual_split or {}, served_season, mlbam_id=row.mlbam_id, rest=mlb_stats_ros_split) }}
+        {% endif %}
         {% set has_skill_card = profile_bars is defined and profile_bars %}
         {% if row.availability_status_label and row.availability_context is mapping and row.availability_context.get('status') in ('injured', 'rehab', 'stale_or_inactive') %}
         <p class="sample-context-note"><strong>Availability:</strong> {{ row.availability_status_label }}</p>
@@ -473,7 +479,7 @@
         </div>
         {% endif %}
         {% if vc_forecast_season %}
-            {{ dynasty_forecasts(vc_forecast_season, row.role, vc_forecast_split, mlb_stats_split or {}, mlb_stats_actual_split or {}, served_season) }}
+            {{ dynasty_forecasts(vc_forecast_season, row.role, vc_forecast_split or {}, mlb_stats_split or {}, mlb_stats_actual_split or {}, served_season, mlbam_id=row.mlbam_id, rest=mlb_stats_ros_split) }}
         {% else %}
             {{ projections(mlb_stats, mlb_stats_actual, mlb_stats_ros, mlb_stats_split, mlb_stats_actual_split, mlb_stats_ros_split, target_season, served_season, row.positions|first in ['SP', 'RP', 'P']) }}
         {% endif %}

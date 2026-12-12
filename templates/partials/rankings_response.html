@@ -1,4 +1,7 @@
 {% with replace_league_summary=true %}{% include "partials/_board_league.html" %}{% endwith %}
+{% if dynasty_vc_season and mode in ('dd_dynasty', 'categories', 'roto', 'points') %}
+<span id="forecast-note" hx-swap-oob="innerHTML:#forecast-note">{% if display == 'values' %}Category values use Steamer. Switch to projected stats to compare forecasts.{% else %}Only projected stats change. Rankings and prices stay fixed.{% endif %}</span>
+{% endif %}
 <div id="source-caption" class="source-caption" hx-swap-oob="innerHTML:#source-caption">{% if (source == 'valucast' or source_paused) and mode not in ['dd_dynasty', 'prospects'] %}{% include "partials/_source_caption.html" %}{% endif %}</div>
 <div id="footer-provenance" hx-swap-oob="innerHTML:#footer-provenance">{% include "partials/_footer_provenance.html" %}</div>
 {% if mode == 'dd_dynasty' or mode == 'prospects' %}
