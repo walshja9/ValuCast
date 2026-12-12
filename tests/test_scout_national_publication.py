@@ -1,7 +1,12 @@
-"""National comparison receipts require the complete export and an exact graded role."""
+"""National comparison receipts require the complete export and an exact prospect role."""
+import json
 from copy import deepcopy
 
-from scripts.scout_national_comparisons import _fg_slots, attach_national_comparison, national_inputs
+import pytest
+
+from scripts.scout_national_comparisons import (
+    FARM_SYSTEMS, NATIONAL_INPUTS, _fg_slots, attach_national_comparison, national_inputs,
+)
 
 
 def test_partial_organization_board_with_consecutive_slots_is_ineligible():
@@ -25,3 +30,35 @@ def test_card_note_uses_only_verified_national_slots_for_this_role():
 
 def test_old_snapshot_without_national_inputs_preserves_its_own_ranks(tmp_path):
     assert national_inputs(tmp_path, "2026-08-02") is None
+
+
+def test_national_publication_validates_the_two_complete_editions(tmp_path):
+    pipe, resolved, hitters, pitchers, fg = (tmp_path / name for name in NATIONAL_INPUTS)
+    pipe.parent.mkdir()
+    fg.parent.mkdir()
+    day = "2026-12-11"
+    players = [{"rank": i, "mlbam_id": 1000+i, "role": "pitcher"} for i in range(1,101)]
+    edition = {"observed_on": day, "as_of": day, "players": players}
+    pipe.write_text(json.dumps(edition))
+    resolved.write_text(json.dumps({"as_of": day, "players_by_mlbam": {"1001": {"pipeline_rank": 1}}}))
+    export = "PlayerId,Top 100,Pos,Org\n" + "".join(
+        f"id{i},{i},SP,{team}\n" for i, team in enumerate(sorted(FARM_SYSTEMS), 1)
+    )
+    for path in hitters, pitchers:
+        path.write_text(export)
+    match = {"fg_player_id": "id2", "mlbam_id": 1001, "fg_top100": 2, "pos": "SP"}
+    matches = {"1001": match}
+    fg.write_text(json.dumps({"players_by_mlbam": matches}))
+    assert national_inputs(tmp_path, "2026-12-10") is None
+    ranks, receipts = national_inputs(tmp_path, day)
+    assert ranks == {("1001", "pitcher"): {"pipeline": 1, "fg_ord": 2}}
+    assert set(receipts) == set(NATIONAL_INPUTS)
+
+    matches["1002"] = dict(match, mlbam_id=1002)
+    fg.write_text(json.dumps({"players_by_mlbam": matches}))
+    with pytest.raises(ValueError, match="FanGraphs match"):
+        national_inputs(tmp_path, day)
+    players[4]["mlbam_id"] = "0015"
+    pipe.write_text(json.dumps(edition))
+    with pytest.raises(ValueError, match="Pipeline national edition"):
+        national_inputs(tmp_path, day)

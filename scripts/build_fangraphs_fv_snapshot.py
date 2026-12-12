@@ -26,9 +26,14 @@ import os
 import re
 import sys
 import unicodedata
+from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from scripts.draft_slot_comparisons import source_is_hitter, verified_draft_orgs  # noqa: E402
+
 HIT_CSV = ROOT / "data" / "fangraphs" / "fg_board_hitters.csv"
 PIT_CSV = ROOT / "data" / "fangraphs" / "fg_board_pitchers.csv"
 ROS_PATH = ROOT / "data" / "projections" / "ros.json"
@@ -89,31 +94,32 @@ def _load_crosswalk() -> dict:
     return xwalk
 
 
-def _load_board_name_index() -> dict:
-    """normalized_name -> (mlbam_id, team) for unambiguous fallback joins.
+def _load_board_name_index(captured_at) -> dict:
+    """Index unambiguous board names by MLBAM ID, team and any verified draft org.
     Team rides along so the fallback can be corroborated — an unguarded
     name-only join can hang the wrong player's scouting grades on a card."""
     try:
         board = json.loads(RANK_PATH.read_text(encoding="utf-8")).get("board", [])
     except Exception:  # noqa: BLE001
         return {}
-    idx: dict[str, list[tuple[str, str]]] = {}
+    draft_orgs = verified_draft_orgs(board, captured_at)
+    idx: dict[str, list[tuple[str, str, str]]] = {}
     for row in board:
         mid = row.get("mlbam_id")
         if mid is None:
             continue
         key = _norm(row.get("normalized_name") or row.get("name", ""))
         team = str(row.get("mlb_team") or row.get("team") or "").strip().upper()
-        idx.setdefault(key, []).append((str(mid), team))
+        idx.setdefault(key, []).append((str(mid), team, draft_orgs.get(str(mid), "")))
     # keep only unambiguous names
     return {k: v[0] for k, v in idx.items() if len(v) == 1}
 
 
-def build_snapshot() -> dict:
+def build_snapshot(*, identity_as_of=None) -> dict:
     hitters = _load_csv(HIT_CSV)
     pitchers = _load_csv(PIT_CSV)
     xwalk = _load_crosswalk()
-    name_idx = _load_board_name_index()
+    name_idx = _load_board_name_index(identity_as_of or datetime.now(timezone.utc).isoformat())
 
     players: dict[str, dict] = {}
 
@@ -146,6 +152,7 @@ def build_snapshot() -> dict:
 
     by_mlbam: dict[str, dict] = {}
     unmatched: list[dict] = []
+    draft_matches: dict[str, list[dict]] = {}
     for pid, rec in players.items():
         mid = xwalk.get(pid)
         if not mid:
@@ -153,17 +160,29 @@ def build_snapshot() -> dict:
             # name AND same org, or no match at all — never a blind name join.
             candidate = name_idx.get(_norm(rec["name"]))
             if candidate:
-                cand_mid, cand_team = candidate
+                cand_mid, cand_team, draft_org = candidate
                 rec_org = str(rec.get("org") or "").strip().upper()
                 if rec_org and cand_team and rec_org == cand_team:
                     mid = cand_mid
+                elif draft_org and rec_org == draft_org and source_is_hitter(rec["pos"]):
+                    draft_matches.setdefault(cand_mid, []).append(rec)
+                    continue
         if mid:
             rec["mlbam_id"] = mid
             # last write wins is fine (FV identical across files for a pid)
             by_mlbam[mid] = rec
         else:
-            unmatched.append({"name": rec["name"], "fg_player_id": pid,
-                              "fv": rec["fv"], "fg_top100": rec["fg_top100"]})
+            unmatched.append(rec)
+
+    # Distinct FanGraphs IDs can share a name and club. A new draft fallback
+    # cannot replace an existing match or select a winner by CSV order.
+    for mid, records in draft_matches.items():
+        if mid in by_mlbam or len(records) != 1:
+            unmatched.extend(records)
+        else:
+            records[0]["mlbam_id"] = mid
+            by_mlbam[mid] = records[0]
+    diagnostics = [{k: rec[k] for k in ("name", "fg_player_id", "fv", "fg_top100")} for rec in unmatched]
 
     return {
         "artifact": "fangraphs_fv_snapshot",
@@ -182,7 +201,7 @@ def build_snapshot() -> dict:
             "unmatched": len(unmatched),
         },
         "players_by_mlbam": by_mlbam,
-        "unmatched": sorted(unmatched, key=lambda r: (r["fg_top100"] or 9999)),
+        "unmatched": sorted(diagnostics, key=lambda r: (r["fg_top100"] or 9999)),
     }
 
 

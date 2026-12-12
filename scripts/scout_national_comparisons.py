@@ -1,4 +1,4 @@
-"""Attach independent national comparisons to the exact graded role at publication."""
+"""Attach national comparisons to the matching prospect role at publication."""
 import csv
 import hashlib
 import io
@@ -50,7 +50,9 @@ def national_inputs(data_root, edition_day):
         raise ValueError("Pipeline comparison and editorial editions disagree")
     entries = pipeline["players"]
     by_id = {str(p["mlbam_id"]): p for p in entries}
-    if len(entries) != 100 or len(by_id) != 100 or {p["rank"] for p in entries} != set(range(1, 101)):
+    if (len(entries) != 100 or len(by_id) != 100
+            or not all(pid.isascii() and pid.isdecimal() and not pid.startswith("0") for pid in by_id)
+            or {p["rank"] for p in entries} != set(range(1, 101))):
         raise ValueError("Pipeline national edition must cover each of its 100 slots")
     slots = _fg_slots(raw[2])
     pitching_slots = _fg_slots(raw[3])
@@ -65,13 +67,16 @@ def national_inputs(data_root, edition_day):
         if not p or p["rank"] != match["pipeline_rank"] or p["role"] not in {"hitter", "pitcher"}:
             raise ValueError("Pipeline match disagrees with the publisher ID, role or slot")
         ranks[(pid, p["role"])] = {"pipeline": p["rank"]}
+    matched_fg_ids = set()
     for pid, match in json.loads(raw[4])["players_by_mlbam"].items():
         n = match.get("fg_top100")
         if not n:
             continue
         pos = match["pos"]
-        if pid != str(match["mlbam_id"]) or slots.get(match["fg_player_id"]) != (n, pos):
+        fg_id = match["fg_player_id"]
+        if pid != str(match["mlbam_id"]) or slots.get(fg_id) != (n, pos) or fg_id in matched_fg_ids:
             raise ValueError("FanGraphs match disagrees with the national export")
+        matched_fg_ids.add(fg_id)
         if pos in PITCHER_POSITIONS:
             role = "pitcher"
         elif pos in HITTER_POSITIONS:
@@ -95,7 +100,7 @@ def attach_national_comparison(row, sources):
     ranks.update(fresh)
     if ranks:
         ctx["source_ranks"] = ranks
-    elif "source_ranks" in ctx:
+    elif ctx.get("source_ranks"):
         ctx["source_ranks"] = {}
     if fresh.keys() == {"pipeline", "fg_ord"}:
         ctx["national_baseball_lists_verified"] = True

@@ -105,3 +105,19 @@ def test_two_way_card_shows_the_mixed_comparison_only_with_the_graded_role(monke
     assert "Outside median #60" in page.select_one('.role-price[data-price-role="hitter"] .outside-median').get_text()
     assert page.select_one('.role-price[data-price-role="pitcher"] .outside-median') is None
     assert page.select_one(".national-list-note") is None
+
+
+def test_carried_price_keeps_comparison_without_conferring_a_scout_grade(monkeypatch):
+    edition = site.app.extensions["public_scout"]
+    ungraded = {r["mlbam_id"] for r in edition.board["players"] if r["clean_rank"] is None}
+    player = next(r for r in edition.prices["dynasty"]
+                  if r["mlbam_id"] in ungraded and r["role"] == "pitcher"
+                  and r["player_type"] == "prospect" and r["prices"]["5x5"]["repriced"])
+    pid = player["mlbam_id"]
+    stub_snapshot_rows(monkeypatch, {
+        (str(pid), "pitcher"): published_row("pitcher", {"pipeline": 12, "fg_ord": 18})
+    })
+    page = BeautifulSoup(site.app.test_client().get(f"/scout/players/{pid}").data, "html.parser")
+    assert "Outside median #15" in page.select_one(".role-price .outside-median").get_text()
+    assert page.select_one(".rank-tile")["data-scout-rank"] == ""
+    assert not page.select(".national-list-note, .scout-grade-number")

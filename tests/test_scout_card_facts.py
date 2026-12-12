@@ -462,6 +462,22 @@ def test_role_scoped_aaa_statcast_reaches_the_card(private_site, monkeypatch):
         assert not measurement["aaa_pitch_shape"] and not measurement["aaa_contact_quality"]
 
 
+def test_triple_a_chase_note_in_full_and_inline_scout_cards(private_site):
+    app, edition, _, _ = private_site
+    edition.by_id[101].update(listed_role="hitter", forecast_role="hitter", counted_stints="2026 AAA TEX 300 PA")
+    app.config["SCOUT_CARD_MEASUREMENTS"] = lambda pid, role: {
+        "plate_discipline": [dict(level="AAA", metrics=[dict(key="chase_pct", label="Chase%", display="27.2%")])],
+        "aaa_contact_quality": dict(rows=[dict(key="chase_pct", label="Chase%", value="28.4%")]),
+    }
+    client = app.test_client()
+    for url, headers in (("/players/101", {}), ("/player/101", {"HX-Request": "true"})):
+        card = BeautifulSoup(client.get(url, headers=headers).data, "html.parser")
+        assert "27.2%" in card.select_one(".plate-discipline-card").get_text()
+        contact = card.select_one(".aaa-statcast-card").get_text()
+        assert "28.4%" in contact and "Chase% may differ." in contact
+        assert "Whiff%" not in contact
+
+
 def test_stale_stats_show_dated_sample_and_formatted_rates(private_site):
     app, _, native, _ = private_site
     native.context = {"stat_line_sample_season": 2025, "stat_line_level": "AA"}

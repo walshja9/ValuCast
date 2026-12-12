@@ -15,6 +15,7 @@ from prospects import (
 )
 from quality import valucast_governor as governor
 from scripts import build_public_dynasty_snapshot as publisher
+from scripts.draft_slot_comparisons import draft_comparisons
 from scripts.scout_national_comparisons import attach_national_comparison, national_inputs
 from web.public_snapshot_store import (
     CLEAN_SIGNED_PICK_SOURCE,
@@ -89,6 +90,9 @@ def native_candidate(
     national = national_inputs(data_root, payload["generated_at"][:10])
     if national is not None:
         payload["input_artifacts"]["scout_national_source_sha256"] = national[1]
+    draft_ranks, draft_digest = draft_comparisons(data_root, payload["generated_at"])
+    if draft_digest:
+        payload["input_artifacts"]["scout_draft_comparison_sha256"] = draft_digest
     existing = {r["id"]: r for r in payload["players"]}
     mapped = {
         price_board["players"].get(str(s["mlbam_id"])): s
@@ -113,8 +117,13 @@ def native_candidate(
             rank = scout["clean_rank"] if scout else None
             ctx = row["context"]
             ctx.update(scout_list_rank=rank, clean_scout_rank=rank)
+            # Carried fantasy prices still have an outside comparison, even without a new grade.
+            attach_national_comparison(row, national)
+            if row.get("score_source") == "draft_slot_only" and row["role"] == "hitter":
+                matched = draft_ranks.get(str(row["mlbam_id"]))
+                if matched is not None:
+                    ctx["source_ranks"] = {**(ctx.get("source_ranks") or {}), "hkb": matched}
             if rank is not None:
-                attach_national_comparison(row, national)
                 ctx["clean_scout_forecast"] = {
                     k: scout[k]
                     for k in (

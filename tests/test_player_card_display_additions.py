@@ -240,3 +240,23 @@ def test_aaa_chase_counts_render_beside_the_rate_for_each_role():
     page = _render_detail(_prospect_row(), aaa_pitch_shape=pitcher, aaa_contact_quality=hitter)
     assert "3 swings / 12 out-of-zone pitches" in page
     assert "6 swings / 20 out-of-zone pitches" in page
+
+
+def test_aaa_sample_note_only_compares_rates_shown_in_both_triple_a_feeds():
+    chase = dict(key="chase_pct", label="Chase%", display="27.2%", sample="184/677 out-of-zone pitches")
+    whiff = dict(key="whiff_pct", label="Whiff%", display="17.9%")
+    discipline = dict(level="AAA", pitches=1158, metrics=[chase, whiff])
+    contact = _contact_quality(n_pitches=1066, rows=[
+        dict(key="whiff_pct", label="Whiff%", value="17.2%"),
+        dict(key="chase_pct", label="Chase%", value="28.4%", opportunities="178 swings / 627 out-of-zone pitches"),
+    ])
+    page = _render_detail(_prospect_row(), plate_discipline=[discipline], aaa_contact_quality=contact)
+    assert "27.2%" in page and "184/677 out-of-zone pitches" in page
+    assert "28.4%" in page and "178 swings / 627 out-of-zone pitches" in page
+    assert "Plate Discipline uses MLB play-by-play. Statcast can cover a different set" in page
+    assert "Whiff% and Chase% may differ." in page
+
+    for groups, quality in (([], contact), ([dict(discipline, level="AA")], contact),
+                            ([discipline], _contact_quality())):
+        page = _render_detail(_prospect_row(), plate_discipline=groups, aaa_contact_quality=quality)
+        assert "Plate Discipline uses MLB play-by-play." not in page
