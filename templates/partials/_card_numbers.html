@@ -58,7 +58,7 @@
 
 {% macro dynasty_forecasts(target, role, vc, steamer, actual, actual_season, scout=false, redraft=false, mlbam_id=none) %}
 {% set sides = ['hitting', 'pitching'] if role == 'two_way' else ['pitching' if role == 'pitcher' else 'hitting'] %}
-{% set picked = 'valucast' if request.args.get('forecast') == 'hp' else 'steamer' %}
+{% set picked = {'hp': 'valucast', 'both': 'both'}.get(request.args.get('forecast'), 'steamer') %}
 {% if not scout %}
 <section class="detail-section season-comparison">
     <h4>{{ target }} projections{% if actual %} and last season{% endif %}</h4>

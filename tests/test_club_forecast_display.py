@@ -117,3 +117,44 @@ def test_no_cross_role_or_ambiguous_match():
     index = site._steamer_index(Provider())
     assert index["123", "hitter"] is None
     assert index["123", "pitcher"] is arm
+
+
+@pytest.mark.parametrize("board,mlbam,role,stat", [
+    ("redraft", "665742", "hitter", "HR"),
+    ("redraft", "807739", "pitcher", "K"),
+    ("dynasty", "665742", "hitter", "HR"),
+])
+def test_share_graphic_tracks_the_selected_feed_and_caches_it_separately(board, mlbam, role, stat, monkeypatch):
+    player = site._steamer_match(mlbam, role)
+    pid = player.id if board == "redraft" else f"vc_mlb_{mlbam}_{role}"
+    path = f"/{board}/player-card/{pid}.png"
+    client = site.app.test_client()
+    from PIL import ImageDraw
+    labels = []
+    draw_text = ImageDraw.ImageDraw.text
+
+    def record(draw, xy, text, *args, **kwargs):
+        labels.append(str(text))
+        return draw_text(draw, xy, text, *args, **kwargs)
+
+    monkeypatch.setattr(ImageDraw.ImageDraw, "text", record)
+    monkeypatch.setattr(site, "_PNG_CACHE", site.OrderedDict())
+    results = {}
+    for feed in ("steamer", "hp", "both"):
+        labels.clear()
+        response = client.get(path + "?forecast=" + feed)
+        assert response.status_code == 200
+        assert response.mimetype == "image/png"
+        results[feed] = response.data
+        if feed != "steamer":
+            assert any("H+P" in label for label in labels)
+        observed = [labels[i + 1] for i, text in enumerate(labels) if text == stat]
+        expected = []
+        if feed != "hp":
+            expected.append(str(round(player.stats[stat])))
+        if feed != "steamer":
+            expected.append(str(round(site._hp_line(mlbam, role).stats[stat])))
+        assert observed == expected
+    assert len(set(results.values())) == 3
+    for feed, expected in results.items():
+        assert client.get(path + "?forecast=" + feed).data == expected
