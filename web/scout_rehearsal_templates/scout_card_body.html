@@ -30,14 +30,7 @@
     <h2>VC Scout rank</h2>
     {% if row.clean_rank is not none %}<strong>{{row.clean_rank|rank_label}}</strong><span>of {{"{:,}".format(board.counts.ranked)}} ranked prospects</span>{% if list_place %}<span data-list-place>{{ list_place[0]|rank_label }} {{ list_place[1] }}</span>{% endif %}
     {% else %}<strong aria-label="Unranked">—</strong><span>Unranked</span>{% endif %}
-    </div>
-    <div class="outside-median">
-        {% if outside and outside.rank is not none %}<div>Outside median #{{outside.rank}} · {{outside.count}} lists</div>
-        {% elif outside and outside.count == 1 %}<div>On 1 list · too few for a median</div>
-        {% else %}<div>Outside comparison unavailable in this snapshot</div>{% endif %}
-        {% if outside and outside.date %}<div>ValuCast snapshot · <time datetime="{{outside.date}}">{{outside.date|scout_history_date}}</time></div>{% endif %}
-        {% if outside and outside.rank is not none %}<div>Scout ranks players independently of these lists.</div>{% endif %}
-        <a href="{{url_for('scout_release.methodology', _anchor='public-consensus')}}">How the outside median works</a>
+    {% if row.clean_rank is not none and outside and outside.national_both %}<small class="national-list-note">On both national baseball lists we track</small>{% endif %}
     </div>
 </div>
 <div class="forecast">
@@ -134,6 +127,17 @@
 <div><dt>{{label}}</dt><dd>
     {% if key=='value' %}<span data-active-value>{{price_cell(item.price,key)}}</span><small class="rank-definition">Fantasy value out of 100 in {{format_label(fmt)}} scoring.</small>
     {% else %}{{price_cell(item.price,key)}}<small class="rank-definition">{{rank_defs.dynasty_prospect if key=='prospect_rank' else rank_defs.overall_dynasty}}</small>
+    {% if key=='prospect_rank' and item.role==role %}
+    <div class="outside-median">
+        {% if outside and outside.rank is not none %}
+        <div>Outside median #{{outside.rank}} · {{outside.count}} lists</div>
+        <div>The pool includes baseball, fantasy and composite lists. The outside median stays the same across scoring formats.</div>
+        {% elif outside and outside.count == 1 %}<div>On 1 list · too few for a median</div>
+        {% else %}<div>Outside comparison unavailable in this snapshot</div>{% endif %}
+        {% if outside and outside.date %}<div>ValuCast snapshot · <time datetime="{{outside.date}}">{{outside.date|scout_history_date}}</time></div>{% endif %}
+        <a href="{{url_for('scout_release.methodology', _anchor='public-consensus')}}">How the outside median works</a>
+    </div>
+    {% endif %}
     {% endif %}
 </dd></div>
 {% endfor %}

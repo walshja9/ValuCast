@@ -15,6 +15,7 @@ from prospects import (
 )
 from quality import valucast_governor as governor
 from scripts import build_public_dynasty_snapshot as publisher
+from scripts.scout_national_comparisons import attach_national_comparison, national_inputs
 from web.public_snapshot_store import (
     CLEAN_SIGNED_PICK_SOURCE,
     validate_public_snapshot_payload,
@@ -85,6 +86,9 @@ def native_candidate(
     previous,
 ):
     payload = deepcopy(legacy)
+    national = national_inputs(data_root, payload["generated_at"][:10])
+    if national is not None:
+        payload["input_artifacts"]["scout_national_source_sha256"] = national[1]
     existing = {r["id"]: r for r in payload["players"]}
     mapped = {
         price_board["players"].get(str(s["mlbam_id"])): s
@@ -110,6 +114,7 @@ def native_candidate(
             ctx = row["context"]
             ctx.update(scout_list_rank=rank, clean_scout_rank=rank)
             if rank is not None:
+                attach_national_comparison(row, national)
                 ctx["clean_scout_forecast"] = {
                     k: scout[k]
                     for k in (
