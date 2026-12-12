@@ -9,6 +9,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from prospects.buy_history_hold import valid_score_transition
+
 GOVERNOR_PATH = ROOT / "data" / "models" / "valucast_quality_governor.json"
 
 
@@ -68,11 +70,12 @@ def validate_governor(path: Path = GOVERNOR_PATH) -> tuple[dict | None, list[str
     surface_readiness = payload.get("surface_readiness") or {}
     surface_blockers = payload.get("surface_blockers") or {}
     gating_surfaces = {"dynasty": "Dynasty board", "buys": "Buys", "movers": "Movers"}
-    # A verified first draft-method date can publish the rest of the board while Buys stay dark.
+    # A verified first method date can publish the rest of the board while Buys stay dark.
     checks = payload.get("checks") or []
     blocked = [c for c in checks if c.get("status") == "blocked"]
     if (len(blocked) == 1 and blocked[0].get("id") == "buy_promotion_gate"
-            and (blocked[0].get("metrics") or {}).get("verified_draft_history_hold") == str(payload.get("generated_at"))[:10]
+            and ((blocked[0].get("metrics") or {}).get("verified_draft_history_hold") == str(payload.get("generated_at"))[:10]
+                 or valid_score_transition((blocked[0].get("metrics") or {}).get("verified_score_method_hold"), payload.get("generated_at")))
             and any(c.get("id") == "prospect_draft_estimate_evidence" and c.get("status") == "passed" for c in checks)
             and all(surface_readiness.get(s) is True for s in ("prospects", "dynasty", "movers"))
             and surface_readiness.get("buys") is False and payload.get("ready_for_buys_promotion") is False):

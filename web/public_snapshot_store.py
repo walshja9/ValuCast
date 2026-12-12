@@ -422,20 +422,23 @@ def validate_public_snapshot_payload(payload: dict) -> list[str]:
     return problems
 
 
-def _utc_day(value):
+def _utc_stamp(value):
     stamp = datetime.fromisoformat(value)
     if stamp.tzinfo is None:
         raise ValueError("Expected a timestamp with timezone")
-    return stamp.astimezone(timezone.utc).date()
+    return stamp.astimezone(timezone.utc)
 
 
-def _current_scout_orgs(path, generated_at):
+def current_scout_orgs(path, generated_at, *, available_by_capture=False):
+    """Read verified Scout assignments for the capture day, optionally as of its exact time."""
     if path is None:
         return {}
     try:
         payload = json.loads(Path(path).read_bytes())
         evidence = payload["scout_orgs"]
-        if _utc_day(evidence["fetched_at"]) != _utc_day(generated_at):
+        fetched = _utc_stamp(evidence["fetched_at"])
+        capture = _utc_stamp(generated_at)
+        if fetched.date() != capture.date() or (available_by_capture and fetched > capture):
             return {}
         orgs = evidence["orgs"]
     except (OSError, KeyError, ValueError, TypeError, OverflowError):
@@ -485,7 +488,7 @@ class PublicSnapshotStore:
             logger.warning("ValuCast public snapshot rejected: %s", "; ".join(problems))
             return
 
-        current_orgs = _current_scout_orgs(prospect_org, raw.get("generated_at"))
+        current_orgs = current_scout_orgs(prospect_org, raw.get("generated_at"))
         rows = []
         try:
             # A manual exclusion can take effect before the next snapshot is built.

@@ -73,6 +73,7 @@
 }
 .scout-detail .rank-tile span { color: var(--muted); }
 .scout-detail .rank-tile [data-list-place] { display: block; }
+.scout-detail .national-list-note { display: block; margin-top: .35rem; color: var(--muted); font-size: .8rem; }
 .scout-detail .outside-median { margin-top: .5rem; font: 400 .8rem/1.4 var(--font-body); color: var(--muted); }
 .scout-detail .outside-median > div:first-child { color: var(--ink); font-weight: 600; }
 .scout-detail .scout-grade-number small {
@@ -218,14 +219,13 @@ html[data-vc-shell] main:has(> #scout-main > .scout-report) {
     .scout-report .report-headlines {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        grid-template-areas: "rank grade" "outside outside";
+        grid-template-areas: "rank grade";
         width: 100%;
         gap: .4rem .8rem;
     }
     .scout-report .report-headlines .rank-tile { display: contents; }
     .scout-report .rank-summary { grid-area: rank; }
     .scout-report .report-headlines .forecast { grid-area: grade; }
-    .scout-report .outside-median { grid-area: outside; margin-top: 0; }
     .scout-report .card-section, .scout-report .scout-evidence, .scout-report .metrics,
     .scout-report .page-title.card-hero { padding-inline: .85rem; }
     .scout-report .report-columns { overflow-wrap: break-word; }

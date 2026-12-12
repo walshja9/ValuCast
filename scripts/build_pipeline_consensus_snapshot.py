@@ -1,14 +1,8 @@
-"""Resolve the editorial MLB Pipeline Top 100 (rank + name) into an mlbam-keyed
-consensus snapshot, mirroring the STS / FanGraphs / ProspectsLive snapshots that
-prospects/rank_v1.py merges into context_only.source_ranks.
+"""Build the Pipeline comparison from a saved national edition.
 
-Pipeline ranks are editorial (not in any API), so the input is the hand-maintained
-data/pipeline/pipeline_top100.json. We join names to mlbam_id against ValuCast's own
-board + universe (the repo joins on mlbam_id, never name, to dodge collisions) using
-the same _normalize_name used to build normalized_name everywhere else.
-
-Out-of-band (run when Pipeline re-ranks); the committed snapshot is what the daily
-build reads, so no daily-build step is needed.
+Official MLB person IDs can identify graded Scout players even when the older name
+index lacks a row or contains namesakes. Older name-only editions still require a
+unique board or universe identity. Run out of band when refreshing the saved list.
 """
 from __future__ import annotations
 
@@ -27,6 +21,7 @@ SOURCE_PATH = ROOT / "data" / "pipeline" / "pipeline_top100.json"
 SNAPSHOT_PATH = ROOT / "data" / "pipeline" / "pipeline_consensus_snapshot.json"
 RANK_V1_PATH = ROOT / "data" / "models" / "valucast_prospect_rank_v1.json"
 UNIVERSE_PATH = ROOT / "data" / "models" / "valucast_prospect_universe.json"
+SCOUT_BOARD_PATH = ROOT / "data" / "scout_release" / "board.json"
 
 
 def _load(path: Path) -> dict:
@@ -46,10 +41,28 @@ def _name_index() -> dict[str, list[dict]]:
     return build_candidate_index(rows, _normalize_name)
 
 
+def _official_id(value) -> str | None:
+    token = str(value)
+    if token.isascii() and token.isdecimal() and not token.startswith("0"):
+        return token
+    return None
+
+
+def _graded_scout_names() -> dict[str, str]:
+    board = json.loads(SCOUT_BOARD_PATH.read_bytes())
+    return {
+        str(row["mlbam_id"]): _normalize_name(row["name"])
+        for row in board["players"]
+        if row.get("clean_rank") is not None and row.get("grade") is not None
+    }
+
+
 def build_pipeline_consensus_snapshot() -> dict:
     source = _load(SOURCE_PATH)
     players = source.get("players") or []
     index = _name_index()
+    graded_names = _graded_scout_names() if any("mlbam_id" in p for p in players) else {}
+    official_ids: set[str] = set()
 
     players_by_mlbam: dict[str, dict] = {}
     unmatched: list[dict] = []
@@ -58,15 +71,25 @@ def build_pipeline_consensus_snapshot() -> dict:
         name = entry.get("name")
         if rank is None or not name:
             continue
-        # Pipeline carries name + rank ONLY (no team/age/role to self-disambiguate),
-        # so it can match only when the normalized name resolves to exactly ONE board
-        # identity; a shared name (>=2 ids) is left unmatched rather than guessing.
-        mlbam = resolve_mlbam(index.get(_normalize_name(name), []))
+        normalized = _normalize_name(name)
+        mlbam = resolve_mlbam(index.get(normalized, []))
+        if "mlbam_id" in entry:
+            official = _official_id(entry["mlbam_id"])
+            if official in official_ids:
+                raise ValueError("Duplicate MLB person ID in Pipeline source")
+            if official is not None:
+                official_ids.add(official)
+            if official in graded_names:
+                mlbam = official if normalized == graded_names[official] else None
+            elif mlbam != official:
+                mlbam = None
         if mlbam is None:
             unmatched.append({"rank": rank, "name": name})
             continue
-        # Keep the better (lower) rank if a name resolves to an already-seen id.
         prior = players_by_mlbam.get(mlbam)
+        if prior is not None and mlbam in official_ids:
+            raise ValueError("Duplicate resolved MLB person ID in Pipeline source")
+        # Legacy name-only editions kept the better rank for repeated identities.
         if prior is None or rank < prior["pipeline_rank"]:
             players_by_mlbam[mlbam] = {"pipeline_rank": rank, "name": name}
 
