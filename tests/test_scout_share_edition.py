@@ -172,6 +172,19 @@ def drawn_text(monkeypatch):
     return calls
 
 
+@pytest.mark.parametrize("limit", [10, 20, 50, 100])
+@pytest.mark.parametrize("order", ["default", "fantasy"])
+def test_undebuted_image_numbers_the_selected_order(priced_client, drawn_text, monkeypatch, limit, order):
+    monkeypatch.setitem(site.app.config, "SCOUT_DEBUTED_IDS", lambda: {"2001", "2200"})
+    query = dict(callups="undebuted", limit=limit, rank_by=order, format="points")
+    response = priced_client.get("/prospects/share-card.png", query_string=query)
+    assert response.status_code == 200
+    labels = [text for _, text, _ in drawn_text]
+    assert [text for text in labels if text.startswith("#")] == [f"#{i}" for i in range(1, limit + 1)]
+    assert labels[labels.index("#1") + 1] == ("Player 199" if order == "fantasy" else "Player 2")
+    assert "Ranked among players with no MLB debut." in labels
+
+
 def test_top_ten_uses_one_rank_font_and_aligns_names_and_facts(priced_client, drawn_text, monkeypatch):
     players = site.app.extensions["public_scout"].board["players"]
     del players[3:]
@@ -179,8 +192,9 @@ def test_top_ten_uses_one_rank_font_and_aligns_names_and_facts(priced_client, dr
         player["clean_rank"] = rank
     facts = {(str(p["mlbam_id"]), "hitter"): SimpleNamespace(positions=["SS"], team="SEA") for p in players}
     monkeypatch.setitem(site.app.config, "SCOUT_FACT_SOURCES", lambda: (facts, {}))
-    response = priced_client.get("/prospects/share-card.png?limit=10&role=hitter")
+    response = priced_client.get("/prospects/share-card.png?limit=10")
     assert response.status_code == 200
+    assert not any("Ranked within" in text or "Ranks are overall" in text for _, text, _ in drawn_text)
     ranks = [(xy, text, font) for xy, text, font in drawn_text if text.startswith("#")]
     assert [text for _, text, _ in ranks] == ["#9", "#10", "#1,053"]
     assert len({font.size for _, _, font in ranks}) == 1
@@ -326,7 +340,7 @@ def test_filtered_fantasy_grid_fits_long_names_and_primary_positions(priced_clie
         assert number == value
     assert not any(text.endswith(("...", "…")) for text in labels)
     assert _png_caption(drawn_text) == "Fantasy rank · 5×5 value out of 100 · Debuted in MLB · search: o · Updated Dec 8, 2026"
-    footer, footer_font = next((text, font) for _, text, font in drawn_text if text == "Ranks are overall ranks.")
+    footer, footer_font = next((text, font) for _, text, font in drawn_text if text == "Ranked within this filtered list.")
     assert footer_font.size == 24 and footer_font.getlength(footer) <= 968
 
 
@@ -498,7 +512,7 @@ def test_wrapped_filters_match_preview_and_move_rows_below_caption(
     assert heading_y == reference["Rank"][0][1] + 32
     assert lines[-1][0][1] < heading_y < calls["Luis Rodriguez"][0][1]
     assert calls[descriptor] == reference[descriptor] and calls[descriptor][1] == 28
-    note_xy, note_size = calls["Ranks are overall ranks."]
+    note_xy, note_size = calls["Ranked within this filtered list."]
     assert calls[descriptor][0][1] < note_xy[1] < 1350 and note_size == 24
 
 
@@ -670,3 +684,31 @@ def test_prospect_share_facts_in_svg_and_png(client, monkeypatch, limit, level, 
 
 def test_share_facts_omits_all_missing_parts():
     assert site._share_facts(None, "", "-", "—") == ""
+
+
+@pytest.mark.parametrize(("query", "note"), [
+    ("pool=hitter", "Ranks count within this filtered list."),
+    ("", "Ranks shown are from the full board."),
+])
+def test_svg_share_footer_says_how_its_ranks_are_counted(client, query, note):
+    svg = client.get("/prospects/share-card.svg?limit=20&" + query).get_data(as_text=True)
+    assert note in svg
+
+
+@pytest.mark.parametrize(("query", "note"), [
+    ("pool=hitter", "Ranked among hitters."),
+    ("state=ranked", "Ranks are overall ranks."),
+    ("", None),
+])
+def test_top_ten_svg_says_how_filtered_ranks_are_counted(client, query, note):
+    svg = client.get("/prospects/share-card.svg?limit=10&" + query).get_data(as_text=True)
+    assert "Ranked within this listing" not in svg
+    assert (note in svg) if note else ("Ranked among" not in svg and "overall ranks" not in svg)
+
+
+@pytest.mark.parametrize("limit", [10, 20])
+def test_share_svg_of_unranked_players_makes_no_claim_about_ranks(client, limit, monkeypatch):
+    monkeypatch.setitem(site.app.config, "SCOUT_DEBUTED_IDS", lambda: set())
+    svg = client.get(f"/prospects/share-card.svg?limit={limit}&state=signed_unranked&callups=undebuted").get_data(as_text=True)
+    assert "Example Draftee" in svg
+    assert "Ranked among" not in svg and "filtered list" not in svg and "full board" not in svg

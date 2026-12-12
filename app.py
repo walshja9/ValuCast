@@ -2357,6 +2357,8 @@ def _scout_share_caption(text):
 
 def _scout_grade_share_svg(rows, valuation, position, search):
     title, subtitle, footer = _scout_grade_share_labels(valuation, position, search)
+    rank_note = _scout_share_png_labels(valuation, 10, len(rows), False)[3] if _any_share_rank(rows) else ""
+    lift = 16 if rank_note else 0  # room for the rank note under the footer
     body = "Public Sans, sans-serif"
     display = "Bricolage Grotesque, sans-serif"
     title_size = _scout_share_font_size(title, 72, 685)
@@ -2407,8 +2409,9 @@ def _scout_grade_share_svg(rows, valuation, position, search):
         parts.append('</g>')
     parts.extend([
         '<path d="M56 1209H1024" fill="none" stroke="#E2DFD3" stroke-width="2"/>',
-        '<text x="56" y="1266" font-size="32" font-weight="700" fill="#1E6B4A">valucast.app</text>',
-        f'<text x="56" y="1305" font-size="28" fill="#546064">{escape(footer)}</text>',
+        f'<text x="56" y="{1266 - lift}" font-size="32" font-weight="700" fill="#1E6B4A">valucast.app</text>',
+        f'<text x="56" y="{1305 - lift}" font-size="28" fill="#546064">{escape(footer)}</text>',
+        f'<text x="56" y="1322" font-size="22" fill="#546064">{escape(rank_note)}</text>' if rank_note else "",
         '</svg>',
     ])
     return "".join(parts)
@@ -2565,8 +2568,12 @@ def _prospect_graphic_svg(rows, *, limit, position=None, search=None, noun="Pros
             'font-size="20" '
             'font-weight="600">Preliminary</text>'
         )
-    rank_note = ("Ranks shown are from the full board." if rows and hasattr(rows[0], "share_rank")
-                 else "Rank numbers are local to this graphic.")
+    scout_filters = (valuation or {}).get("scout_share_filters") or {}
+    rank_note = ("Rank numbers are local to this graphic." if rows and not hasattr(rows[0], "share_rank")
+                 else "" if not _any_share_rank(rows)
+                 else "Ranks count within this filtered list."
+                 if any(scout_filters.get(key) for key in scout_views.NARROWING_FILTERS)
+                 else "Ranks shown are from the full board.")
     parts.extend([
         f'<text x="64" y="{height - 44}" fill="#546064" font-size="16" font-weight="500">{legend}Generated from the {board} tab filters. {rank_note}</text>',
         f'<text x="64" y="{height - 20}" fill="#1E6B4A" font-size="14" font-weight="600">valucast.app</text>',
@@ -2718,7 +2725,9 @@ def _scout_grade_share_png(rows, valuation, limit):
     image = Image.new("RGB", (1080, height), c["bg"])
     draw = ImageDraw.Draw(image)
     fantasy = valuation["scout_share_filters"]["rank_by"] == "fantasy"
-    title, caption_parts, descriptor, filtered = _scout_share_png_labels(valuation, limit, len(rows), fantasy)
+    title, caption_parts, descriptor, rank_note = _scout_share_png_labels(valuation, limit, len(rows), fantasy)
+    if not _any_share_rank(rows):
+        rank_note = ""
     metric = "Value" if fantasy else "Grade"
     values = [row.value if fantasy else row.scout_grade for row in rows]
     numbers = [_scout_share_number(value, fantasy) for value in values]
@@ -2781,8 +2790,8 @@ def _scout_grade_share_png(rows, valuation, limit):
     draw.text((56, footer_y + 58), "valucast.app", anchor="ls", font=_graphic_font(32, bold=True), fill=c["green"])
     draw.text((56, footer_y + 97), descriptor, anchor="ls", font=_graphic_font(28),
               fill=c["muted"])
-    if filtered:
-        draw.text((56, footer_y + 129), "Ranks are overall ranks.", anchor="ls", font=_graphic_font(24),
+    if rank_note:
+        draw.text((56, footer_y + 129), rank_note, anchor="ls", font=_graphic_font(24),
                   fill=c["muted"])
     output = io.BytesIO()
     image.save(output, format="PNG")
@@ -10349,7 +10358,9 @@ def _prospect_share_rows(args, limit, position, search, row_filter):
         order = f"Fantasy prospect rank ({label})" if fantasy else "VC Scout rank"
         rows, prices = [], {}
         matches = scout_views.filtered(edition, filters)
-        for row in matches[:limit]:
+        visible = matches[:limit]
+        positions = scout_views.filtered_list_positions(edition, filters, matches, fmt)
+        for row in visible:
             pid = row["mlbam_id"]
             facts = scout_views.player_facts(edition, row)
             price = scout_views.price_pair(edition, row, fmt).get("repriced") or {}
@@ -10359,7 +10370,8 @@ def _prospect_share_rows(args, limit, position, search, row_filter):
                 level=facts["level"] or "—", age=facts["age"], team=facts["team"] or "—", eta=facts["eta"],
                 is_prospect=True, value=price.get("value"), share_rank_name=order,
                 scout_grade=row.get("grade") if row["clean_rank"] is not None else None,
-                share_rank=price.get("prospect_rank") if fantasy else row["clean_rank"]))
+                share_rank=positions.get(pid) if positions is not None else
+                           price.get("prospect_rank") if fantasy else row["clean_rank"]))
         return rows, order, {"preset": fmt if scout_views.priced_format(fmt) else None, "label": label, "rows": prices,
                              "prospect_rank_label": "Fantasy prospect rank", "scout_share_filters": filters,
                              "scout_match_count": len(matches),
@@ -10376,6 +10388,11 @@ def _prospect_share_rows(args, limit, position, search, row_filter):
 
 
 _SCOUT_GRADE_FOOTER = "The grade averages the odds of three MLB milestones over six seasons."
+
+
+def _any_share_rank(rows):
+    """A share image says how ranks are counted only when it shows at least one rank."""
+    return any(getattr(row, "share_rank", None) is not None for row in rows)
 
 
 def _scout_share_png_labels(valuation, limit, count, fantasy):
@@ -10400,10 +10417,22 @@ def _scout_share_png_labels(valuation, limit, count, fantasy):
         qualifiers.append(f"listing: {scout_views.STATES[filters['state']]}")
     if filters["callups"]:
         qualifiers.append("Debuted in MLB" if filters["callups"] == "debuted" else "No MLB debut yet")
+    rank_note = ""
+    if sum(bool(filters[key]) for key in scout_views.NARROWING_FILTERS) > 1:
+        rank_note = "Ranked within this filtered list."
+    elif filters["callups"]:
+        rank_note = ("Ranked among players with no MLB debut." if filters["callups"] == "undebuted"
+                     else "Ranked among players who have debuted in MLB.")
+    elif filters["role"]:
+        rank_note = f"Ranked among {'hitters' if filters['role'] == 'hitter' else 'pitchers'}."
+    elif position:
+        rank_note = f"Ranked among {subject} prospects."
+    elif filters["state"] == "ranked" or (filters["search"] and not filters["state"]):
+        rank_note = "Ranks are overall ranks."
     if filters["search"]:
         qualifiers.append("search: " + " ".join(filters["search"].split()))
     date = _editorial_date(valuation["scout_release_date"], short=True)
-    return title, [metric, *qualifiers, f"Updated {date}"], descriptor, bool(position or qualifiers)
+    return title, [metric, *qualifiers, f"Updated {date}"], descriptor, rank_note
 
 
 def _scout_grade_share_labels(valuation, position, search):

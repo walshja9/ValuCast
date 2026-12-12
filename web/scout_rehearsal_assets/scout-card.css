@@ -72,6 +72,7 @@
     color: var(--rank-tile-ink);
 }
 .scout-detail .rank-tile span { color: var(--muted); }
+.scout-detail .rank-tile [data-list-place] { display: block; }
 .scout-detail .outside-median { margin-top: .5rem; font: 400 .8rem/1.4 var(--font-body); color: var(--muted); }
 .scout-detail .outside-median > div:first-child { color: var(--ink); font-weight: 600; }
 .scout-detail .scout-grade-number small {

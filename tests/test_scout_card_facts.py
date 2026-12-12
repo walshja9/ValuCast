@@ -295,7 +295,7 @@ def test_scout_board_expands_the_same_responsive_report_as_the_player_link(priva
             assert row.evaluate("""row => {
                 const rank = getComputedStyle(row.querySelector('.rank-text'));
                 return rank.color === getComputedStyle(document.querySelector('.rank-head')).color
-                    && getComputedStyle(row.querySelector('.grade-number')).fontWeight === '650';
+                    && getComputedStyle(row.querySelector('.grade-number')).fontWeight === (innerWidth >= 800 ? '400' : '650');
             }""")
             for inline in (True, False):
                 if inline:

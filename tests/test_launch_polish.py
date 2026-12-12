@@ -33,7 +33,7 @@ class TestLaunchPolish(unittest.TestCase):
 
         if app_module.SCOUT_MANIFEST:
             page = BeautifulSoup(html, "html.parser")
-            self.assertEqual([h.get_text(strip=True) for h in page.find_all("h1")], ["VC Scout"])
+            self.assertEqual([h.get_text(strip=True) for h in page.find_all("h1")], ["VC Scout Prospect Rankings"])
             self.assertTrue(page.select_one('.scout-rank-guide'))
             self.assertEqual(
                 [r.parent.get_text(strip=True) for r in page.select('#league-setup input[type=radio][name=rank_by]')],

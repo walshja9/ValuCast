@@ -28,7 +28,7 @@
 <div class="rank-tile" data-scout-rank="{{row.clean_rank if row.clean_rank is not none else ''}}">
     <div class="rank-summary">
     <h2>VC Scout rank</h2>
-    {% if row.clean_rank is not none %}<strong>{{row.clean_rank|rank_label}}</strong><span>of {{"{:,}".format(board.counts.ranked)}} ranked prospects</span>
+    {% if row.clean_rank is not none %}<strong>{{row.clean_rank|rank_label}}</strong><span>of {{"{:,}".format(board.counts.ranked)}} ranked prospects</span>{% if list_place %}<span data-list-place>{{ list_place[0]|rank_label }} {{ list_place[1] }}</span>{% endif %}
     {% else %}<strong aria-label="Unranked">—</strong><span>Unranked</span>{% endif %}
     </div>
     <div class="outside-median">

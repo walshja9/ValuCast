@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from bs4 import BeautifulSoup
 from flask import Flask
 import pytest
+from test_scout_list_restore import list_client
 
 from web.scout_rehearsal_views import create_app, filtered, selected_format
 from web.scout_release import scout_page
@@ -41,6 +42,42 @@ def test_saved_callup_filter_uses_native_debut_map_with_global_order(view, ids):
     data = SimpleNamespace(board={"players":[{"mlbam_id":14},{"mlbam_id":12}]})
     with app.test_request_context("/prospects?callups="+view):
         assert [r["mlbam_id"] for r in filtered(data)] == ids
+
+
+def test_filtered_scout_positions_skip_unranked_across_pages(list_client, monkeypatch):
+    app = list_client.application
+    edition = app.extensions["scout_rehearsal"].get()
+    edition.board["players"] = [edition.by_id[pid] for pid in (11, 13, 12)]
+    app.config["SCOUT_DEBUTED_IDS"] = lambda: set()
+    query = "/?callups=undebuted"
+    doc = BeautifulSoup(list_client.get(query).data, "html.parser")
+    cells = doc.select(".rank-text")
+    first, second = (edition.by_id[pid]["clean_rank"] for pid in (11, 12))
+    assert [cell.get_text() for cell in cells] == [
+        f"List position #1, Scout rank #{first}", "Unranked", f"List position #2, Scout rank #{second}"]
+    assert [cell.parent.parent["data-scout-rank"] for cell in cells] == [str(first), "", str(second)]
+    assert str(cells[1]) == '<span class="rank-text is-unranked">Unranked</span>'
+    monkeypatch.setattr("web.scout_rehearsal_views.PAGE_SIZE", 2)
+    page_two = BeautifulSoup(list_client.get(query + "&page=2").data, "html.parser")
+    assert [cell.text for cell in page_two.select(".rank-text")] == [cells[2].text]
+
+
+@pytest.mark.parametrize("query", ["", "?q=First", "?search=First"])
+def test_scout_rank_cell_without_narrowing_filter(list_client, query):
+    doc = BeautifulSoup(list_client.get("/" + query).data, "html.parser")
+    assert str(doc.select_one(".rank-text")) == '<span class="rank-text"><span class="sr">Scout rank </span>#44</span>'
+    assert not doc.select(".rank-overall")
+
+
+def test_filtered_fantasy_position_uses_repriced_rank(list_client):
+    edition = list_client.application.extensions["scout_rehearsal"].get()
+    edition.by_id[11]["clean_rank"] = None
+    doc = BeautifulSoup(list_client.get("/?callups=undebuted&rank_by=fantasy").data, "html.parser")
+    cell, unpriced = doc.select(".rank-text")
+    assert cell.text == "List position #1, Fantasy rank #2"
+    cell.select_one("small .sr").decompose()
+    assert cell.small.text == "Fantasy #2"
+    assert unpriced.text == "Unranked"
 
 
 def test_card_shows_one_active_price_per_role_and_unpriced_stays_blank():
@@ -201,3 +238,68 @@ def test_unusual_stints_keep_record_visible_without_fabricating_totals():
         records = normal + stint_records(extra)
         assert len(stint_lines(records)) == 3
         assert record_summary(records) == "See the playing record below."
+
+
+def test_name_search_keeps_the_filtered_list_position(list_client):
+    app = list_client.application
+    edition = app.extensions["scout_rehearsal"].get()
+    edition.board["players"] = [edition.by_id[pid] for pid in (11, 13, 12)]
+    app.config["SCOUT_DEBUTED_IDS"] = lambda: set()
+    whole = BeautifulSoup(list_client.get("/?callups=undebuted").data, "html.parser")
+    last = whole.select("li[data-mlbam-id]")[-1]
+    name = last.select_one(".player-text").text
+    found = BeautifulSoup(list_client.get("/", query_string={"callups": "undebuted", "search": name}).data, "html.parser")
+    assert [cell.text for cell in found.select(".rank-text")] == [last.select_one(".rank-text").text]
+    assert "List position #2" in found.select_one(".rank-text").text
+
+
+@pytest.mark.parametrize(("probability", "whole", "label"), [
+    (.004, 0, "<1%"), (0, 0, "0%"), (.996, 100, "100%"), (1, 100, "100%"), (.5, 50, "50%")])
+def test_odds_label_never_rounds_a_real_chance_to_certainty(probability, whole, label):
+    from web.scout_rehearsal_views import odds_label
+    assert odds_label(probability, whole) == label
+
+
+def test_board_odds_match_the_card_and_fantasy_order_has_none(list_client):
+    from web.scout_rehearsal_views import outcome_percentages
+    edition = list_client.application.extensions["scout_rehearsal"].get()
+    doc = BeautifulSoup(list_client.get("/").data, "html.parser")
+    graded = 0
+    for item in doc.select("li[data-mlbam-id]"):
+        row = edition.by_id[int(item["data-mlbam-id"])]
+        shown = [cell.b.text for cell in item.select(".row-odds > span")]
+        if row["grade"] is None:
+            assert shown == ["—", "—"]
+            continue
+        graded += 1
+        impact = outcome_percentages(row["p_established"], row["p_regular"], row["p_star"])[0]
+        assert shown == [f"{row['p_regular']:.0%}", f"{impact}%"]
+        card = list_client.get(f"/players/{row['mlbam_id']}").get_data(as_text=True)
+        assert f"<b>{impact}%</b>" in card
+        explanation = BeautifulSoup(card, "html.parser").select_one("[data-scout-explanation]")
+        assert f"{shown[0]} chance" in explanation.text
+    assert graded
+    assert [label.text for label in doc.select(".rank-head :is(.odds-full, .odds-impact)")] == ["Full-time odds", "Impact odds"]
+    fantasy = BeautifulSoup(list_client.get("/?rank_by=fantasy").data, "html.parser")
+    assert not fantasy.select(".row-odds, .has-odds, .rank-head .odds-full")
+
+
+def test_card_opened_from_a_filtered_list_names_the_place_in_that_list(list_client):
+    app = list_client.application
+    edition = app.extensions["scout_rehearsal"].get()
+    edition.board["players"] = [edition.by_id[pid] for pid in (11, 13, 12)]
+    app.config["SCOUT_DEBUTED_IDS"] = lambda: set()
+    board = BeautifulSoup(list_client.get("/?callups=undebuted").data, "html.parser")
+    link = board.select("a[data-player-card]")[-1]["href"]
+    assert "callups=undebuted" in link
+    card = BeautifulSoup(list_client.get(link).data, "html.parser")
+    assert card.select_one("[data-list-place]").text == "#2 among non-debuted prospects"
+    assert f"#{edition.by_id[12]['clean_rank']}" in card.select_one(".rank-tile strong").text
+    plain = BeautifulSoup(list_client.get("/").data, "html.parser").select_one("a[data-player-card]")["href"]
+    assert "callups" not in plain and not BeautifulSoup(list_client.get(plain).data, "html.parser").select("[data-list-place]")
+
+
+def test_listing_state_alone_keeps_overall_ranks(list_client):
+    list_client.application.config["SCOUT_DEBUTED_IDS"] = lambda: set()
+    assert b"List position" not in list_client.get("/?state=ranked").data
+    assert b"List position" in list_client.get("/?state=ranked&callups=undebuted").data
