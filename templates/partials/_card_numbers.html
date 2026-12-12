@@ -39,7 +39,7 @@
     <div class="pair-grid-row" role="row">
         <span role="columnheader">Stat</span>
         {% for entry in rows if entry[1] %}
-        <span role="columnheader"{% if entry|length > 3 %} data-feed="{{ entry[3] }}"{% endif %}>{{ entry[0]|replace("ValuCast ", "") }}</span>
+        <span role="columnheader"{% if entry|length > 3 %} data-feed="{{ entry[3] }}"{% endif %}>{{ entry[0]|replace("ValuCast ", "")|replace("Rest-of-Season Projection (Steamer)", "Steamer ROS") }}</span>
         {% endfor %}
     </div>
     {% for key in keys.all %}
@@ -56,7 +56,7 @@
 {% endif %}
 {% endmacro %}
 
-{% macro dynasty_forecasts(target, role, vc, steamer, actual, actual_season, scout=false, redraft=false, mlbam_id=none) %}
+{% macro dynasty_forecasts(target, role, vc, steamer, actual, actual_season, scout=false, redraft=false, mlbam_id=none, rest=none) %}
 {% set sides = ['hitting', 'pitching'] if role == 'two_way' else ['pitching' if role == 'pitcher' else 'hitting'] %}
 {% set picked = {'hp': 'valucast', 'both': 'both'}.get(request.args.get('forecast'), 'steamer') %}
 {% if not scout %}
@@ -77,7 +77,8 @@
         {% set model_tag = hp_tag(mlbam_id, side) if vc.get(side) else '' %}
         {{ projection_table([(target ~ ' Steamer', steamer.get(side), true, 'steamer'),
                              (target ~ (' H+P baseline' if 'Model baseline' in model_tag else ' ValuCast H+P'), vc.get(side), true, 'valucast'),
-                             ((actual_season ~ ' actual') if actual_season else 'Actual', actual.get(side))], side == 'pitching') }}
+                             ((actual_season ~ ' actual') if actual_season else 'Actual', actual.get(side)),
+                             ('Rest-of-Season Projection (Steamer)', rest.get(side) if rest else none, false, 'steamer')], side == 'pitching') }}
         {% if vc.get(side) %}
         {% set origin = forecast_note(mlbam_id, side) %}
         {% if origin %}<p class="pair-caption" data-feed="valucast">{{ origin }}</p>{% endif %}
@@ -87,6 +88,7 @@
     {% if not scout %}<p class="pair-caption">{% if redraft %}Steamer projections set Redraft ranks and bids. Switching projections changes only the stats shown here.{% else %}Switching projections leaves Dynasty values, ranks and bids unchanged.{% endif %}</p>{% endif %}
 </div>
 {% if not scout %}
+    <p class="profile-note"><strong>Opportunity:</strong> PA/IP show projected playing time. If role or availability is absent, ValuCast has not rated it.</p>
 </section>
 {% endif %}
 {% endmacro %}

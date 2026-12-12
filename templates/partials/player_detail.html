@@ -79,7 +79,7 @@
             {% set vc = redraft_forecasts.valucast or {} %}
             {% set both_roles = (st.get('hitting') or vc.get('hitting')) and (st.get('pitching') or vc.get('pitching')) %}
             {% set role = 'two_way' if both_roles else 'pitcher' if player.pool in ['starter', 'reliever', 'pitcher'] else 'hitter' %}
-            {{ dynasty_forecasts(target_season, role, vc, st, actual_split or {}, served_season, redraft=true, mlbam_id=player.metadata.get('mlbam_id')) }}
+            {{ dynasty_forecasts(target_season, role, vc, st, actual_split or {}, served_season, redraft=true, mlbam_id=player.metadata.get('mlbam_id'), rest=ros_split) }}
         {% else %}
             {{ projections(player.stats, player.metadata.get('stats_actual'), player.metadata.get('stats_ros'), projection_split, actual_split, ros_split, target_season, served_season, player.pool in ['starter', 'reliever', 'pitcher']) }}
         {% endif %}

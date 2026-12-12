@@ -108,7 +108,7 @@
         {% endif %}
         {% if row.is_prospect %}
         {% if vc_forecast_season and (vc_forecast_split or mlb_stats_split) %}
-            {{ dynasty_forecasts(vc_forecast_season, row.role, vc_forecast_split or {}, mlb_stats_split or {}, mlb_stats_actual_split or {}, served_season, mlbam_id=row.mlbam_id) }}
+            {{ dynasty_forecasts(vc_forecast_season, row.role, vc_forecast_split or {}, mlb_stats_split or {}, mlb_stats_actual_split or {}, served_season, mlbam_id=row.mlbam_id, rest=mlb_stats_ros_split) }}
         {% endif %}
         {% set has_skill_card = profile_bars is defined and profile_bars %}
         {% if row.availability_status_label and row.availability_context is mapping and row.availability_context.get('status') in ('injured', 'rehab', 'stale_or_inactive') %}
@@ -479,7 +479,7 @@
         </div>
         {% endif %}
         {% if vc_forecast_season %}
-            {{ dynasty_forecasts(vc_forecast_season, row.role, vc_forecast_split or {}, mlb_stats_split or {}, mlb_stats_actual_split or {}, served_season, mlbam_id=row.mlbam_id) }}
+            {{ dynasty_forecasts(vc_forecast_season, row.role, vc_forecast_split or {}, mlb_stats_split or {}, mlb_stats_actual_split or {}, served_season, mlbam_id=row.mlbam_id, rest=mlb_stats_ros_split) }}
         {% else %}
             {{ projections(mlb_stats, mlb_stats_actual, mlb_stats_ros, mlb_stats_split, mlb_stats_actual_split, mlb_stats_ros_split, target_season, served_season, row.positions|first in ['SP', 'RP', 'P']) }}
         {% endif %}
