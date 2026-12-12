@@ -28,7 +28,8 @@
         <th class="col-rank sortable" aria-sort="{{ 'ascending' if not show_league and prospect_rank_by != 'fantasy' else 'none' }}"><button type="button" class="sort-btn" onclick="setProspectOrder('')" aria-label="Order by VC Scout rank">VC Scout rank</button></th>
         <th class="col-fantasy-rank sortable" aria-sort="{{ 'ascending' if prospect_rank_by == 'fantasy' else 'none' }}"><button type="button" class="sort-btn" onclick="setProspectOrder('fantasy')" aria-label="Order by Dynasty Prospect Rank ({{ format_label }})"{% if prospect_valuation is defined and not prospect_valuation.has_fantasy_ranks %} disabled{% endif %}>Dynasty Prospect Rank ({{ format_label }})</button></th>
         {% else %}
-        {{ heading('rank', '#', 'valucast-rank') }}
+        {{ heading('rank', '#', 'overall-dynasty-rank' if dd else 'redraft-rank',
+                   help_note='Overall dynasty rank' if dd else 'Redraft rank') }}
         {% endif %}
         <th class="col-watch" aria-label="Watch"></th>
         {{ heading('name', 'Player') }}
@@ -36,9 +37,10 @@
         {{ heading('team', 'Team') }}
         {{ heading('age', 'Age', note=('Age on the board date. MLB values use age on June 30, ' ~ (target_season if preseason else served_season) ~ '.') if dd else 'Age on the board date') }}
         {{ heading('value', 'Value' if dd else 'Redraft score / 100', 'dynasty-value' if dd else '', 'Dynasty value (' ~ format_label ~ ')' if prospect else 'Player value') }}
-        {{ heading('dollar' if dd else 'dollars', '$', 'auction-value') }}
+        {{ heading('dollar' if dd else 'dollars', '$', 'auction-value' if dd else 'redraft-auction',
+                   help_note='Dynasty auction dollars' if dd else 'Redraft auction dollars') }}
         {% if show_now %}
-        {{ heading('now-dollar', 'Now $', 'auction-value',
+        {{ heading('now-dollar', 'Now $', 'now-dollars',
                    ('The upcoming ' ~ target_season ~ ' season only' if preseason else 'This season only') ~ ', in your categories — Steamer',
                    ('Upcoming-season' if preseason else 'Current-season') ~ ' auction value.') }}
         {% endif %}

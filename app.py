@@ -6310,12 +6310,8 @@ GLOSSARY_PATH = (
 
 @app.route("/methodology")
 def methodology():
-    """Public 'How ValuCast works' page. Renders validation numbers from the committed
-    scorecard artifact (drift-locked page<->artifact) and model constants from the params
-    modules (drift-locked page<->params)."""
+    """Render public explanations and published comparisons without passing model parameters."""
     import json as _json
-    from projections.models.marcel_params import MarcelParams
-    from projections.models.pitcher_params import PitcherMarcelParams
     # A bad daily refresh must never 500 the site (7/2 audit): every sibling
     # route degrades on a missing/corrupt artifact -- this one did not.
     try:
@@ -6341,33 +6337,12 @@ def methodology():
         forward_gate = None
     glossary_registry = _load_artifact(GLOSSARY_PATH) or {}
     scout_edition = app.extensions.get("public_scout")
-    hp, pp = MarcelParams(), PitcherMarcelParams()
-
-    # Worked example computed from the REAL params (drift-proof): an age-29 hitter
-    # (peak, age factor ~1.0) with no Statcast movement, HR component over 3 seasons.
-    ex = [(30, 600), (26, 580), (20, 520)]          # (HR, PA), newest first
-    w = hp.season_weights
-    w_ev = sum(wi * e for wi, (e, _) in zip(w, ex))
-    w_pa = sum(wi * pa for wi, (_, pa) in zip(w, ex))
-    league_hr = 0.033
-    reg = (w_ev + league_hr * hp.n_reg) / (w_pa + hp.n_reg)
-    proj_pa = hp.pa_w1 * ex[0][1] + hp.pa_w2 * ex[1][1] + hp.pa_base
-    worked = {
-        "ex": ex, "weights": [int(x) for x in w],
-        "w_ev": int(w_ev), "w_pa": int(w_pa),
-        "rate": round(w_ev / w_pa, 3), "league": league_hr, "n_reg": int(hp.n_reg),
-        "reg": round(reg, 4),
-        "pa_w1": hp.pa_w1, "pa_w2": hp.pa_w2, "pa_base": int(hp.pa_base),
-        "proj_pa": int(round(proj_pa)), "proj_hr": round(reg * proj_pa, 1),
-    }
     return render_template(
         "methodology.html", methodology_page=True, scorecard=scorecard,
         scout_pricing_date=app.config.get("SCOUT_PRICING_DATE"),
         scout_forecast_window=scout_edition.board["forecast_window"] if scout_edition is not None else None,
         sensitivity=sensitivity, forward_gate=forward_gate,
         methodology_changelog=glossary_registry.get("changelog") or [],
-        hit_weights=",".join(str(w) for w in hp.season_weights),
-        hit_n_reg=int(hp.n_reg), pit_n_reg=int(pp.n_reg), worked=worked,
         pct=lambda r: round((1 - r) * 100, 1),
     )
 
