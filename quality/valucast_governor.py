@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from prospects.buy_history_hold import REVIEW_HISTORY_BLOCKER, valid_rank_archive, verified_score_hold
 from prospects.calibration_report import (
     MAX_TOP25_PITCHER_COUNT as MAX_TOP25_PROSPECT_PITCHER_COUNT,
 )
@@ -188,15 +189,7 @@ def load_previous_prospect_rank(
         payload = json.loads(path.read_text(encoding="utf-8"))
     except Exception as exc:  # noqa: BLE001
         raise ValueError(f"malformed prospect rank baseline {path}: {exc}") from exc
-    baseline_date = _date_part(
-        payload.get("generated_at") or payload.get("date")
-    ) if isinstance(payload, dict) else None
-    if (
-        not isinstance(payload, dict)
-        or not isinstance(payload.get("board"), list)
-        or not baseline_date
-        or baseline_date >= current_date
-    ):
+    if not valid_rank_archive(payload, path.stem):
         raise ValueError(f"malformed prospect rank baseline {path}")
     return payload
 
@@ -1806,11 +1799,17 @@ def _buy_promotion_check(
         and pedigree_rate <= MAX_BUY_TOP40_PEDIGREE_RATE
     )
     baseline = validation.get("verified_draft_history_hold")
+    transition = validation.get("verified_score_method_hold")
+    generated_at = (buy_signals or {}).get("generated_at")
+    reviewed_at = (buy_review or {}).get("generated_at")
+    draft_hold = (baseline and baseline == validation.get("draft_slot_baseline_date") == review_policy.get("draft_slot_baseline_date")
+                  and baseline == str(generated_at)[:10] == str(reviewed_at)[:10])
+    score_hold = (verified_score_hold(validation, generated_at) and str(generated_at)[:10] == str(reviewed_at)[:10]
+                  and transition == review_policy.get("score_method_transition")
+                  and buy_review.get("blockers") == [REVIEW_HISTORY_BLOCKER])
     held_for_history = (
-        baseline and public_board_ready and not buy_validation_ready and not history_launch_approved
+        (draft_hold or score_hold) and public_board_ready and not buy_validation_ready and not history_launch_approved
         and review_status == "blocked" and review_policy.get("manual_approval_recorded") is True
-        and baseline == review_policy.get("draft_slot_baseline_date") == validation.get("draft_slot_baseline_date")
-        and baseline == str((buy_signals or {}).get("generated_at"))[:10] == str((buy_review or {}).get("generated_at"))[:10]
         and history_limited_count == row_count and row_count > 0
         and (buy_signals.get("promotion") or {}).get("feeds_live_buys") is False
     )
@@ -1823,7 +1822,8 @@ def _buy_promotion_check(
             else "ValuCast-owned Buy signals are not approved for public promotion."
         ),
         buy_artifact_present=bool(buy_signals),
-        **({"verified_draft_history_hold": baseline} if held_for_history else {}),
+        **({"verified_draft_history_hold": baseline} if held_for_history and draft_hold else {}),
+        **({"verified_score_method_hold": transition} if held_for_history and score_hold else {}),
         buy_review_present=bool(buy_review),
         buy_validation_ready=buy_validation_ready,
         review_status=review_status,

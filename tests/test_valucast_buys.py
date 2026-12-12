@@ -1,8 +1,11 @@
 """Tests for ValuCast-owned prospect buy signals."""
 import json
+import shutil
 from copy import deepcopy
 from datetime import date, timedelta
 from types import SimpleNamespace
+
+import pytest
 
 from prospects.buys import (
     PROSPECT_BUYS_EPOCH_DATE,
@@ -93,6 +96,7 @@ def _history():
     return [
         {
             "date": _d(0),
+            "rank_version": "0.1.0",
             "board": [
                 {"mlbam_id": 1, "role": "hitter", "score": 53.0},
                 {"mlbam_id": 2, "role": "hitter", "score": 60.0},
@@ -118,6 +122,238 @@ def test_buy_window_curve_favors_sweet_spot_not_obvious_elite():
     assert buy_window_score(4) < buy_window_score(80)
     assert buy_window_score(80) == 1.0
     assert buy_window_score(500) < buy_window_score(80)
+
+
+def test_buy_momentum_requires_the_current_uninterrupted_score_method():
+    from prospects.buys import comparable_rank_history
+
+    old = _rank_payload([_row(1, "Window", 80, 48.0)])
+    old.update(scout_list_method="current_scout_positions_v1", candidate_count=1, validation={})
+    current = {
+        **old, "scout_list_method": "current_scout_positions_v2",
+        "date": _d(3), "generated_at": _d(3) + "T12:00:00Z",
+        "board": [_row(1, "Window", 80, 50.0)],
+    }
+    histories = [{**current, "date": _d(0)}, {**old, "date": _d(2)}, current]
+    assert comparable_rank_history(current, histories, _d(3), score_history=True) == [current]
+    neutral = build_buy_signals(current, [current])["board"][0]
+    fixed = build_buy_signals(current, list(reversed(histories)))["board"][0]
+    assert fixed["score_history"] == neutral["score_history"]
+    assert fixed["terms"]["momentum"] == neutral["terms"]["momentum"]
+    next_day = {**current, "date": _d(4), "generated_at": _d(4) + "T12:00:00Z"}
+    assert comparable_rank_history(next_day, histories + [next_day], _d(4), score_history=True) == [current, next_day]
+
+
+def test_archived_score_method_survives_list_changes_and_rejects_unknowns(tmp_path):
+    from prospects.buys import comparable_rank_history
+    from prospects.rank_v1 import archive_rank
+
+    old = _rank_payload([_row(1, "Window", 80, 48.0)])
+    old.update(date=_d(2), candidate_count=1, validation={})
+    scored = {**old, "prospect_score_method": "score_a", "scout_list_method": "original_positions"}
+    path, _ = archive_rank(scored, _d(3), tmp_path)
+    archived = json.loads(path.read_text())
+    assert archived["prospect_score_method"] == "score_a"
+    changed_list = {**scored, "scout_list_method": "new_positions"}
+    assert comparable_rank_history(changed_list, [archived], _d(4), score_history=True) == [archived]
+    assert not comparable_rank_history(changed_list, [archived], _d(4), scout_positions=True, score_history=True)
+    for bad in (old, {**scored, "rank_version": "other"}, {**scored, "prospect_score_method": None}):
+        assert not comparable_rank_history(scored, [bad], _d(3), score_history=True)
+    missing_version = {key: value for key, value in old.items() if key != "rank_version"}
+    assert not comparable_rank_history(old, [missing_version], _d(3), score_history=True)
+    assert not comparable_rank_history(missing_version, [missing_version], _d(3), score_history=True)
+    unknown = {**scored, "prospect_score_method": ""}
+    assert not comparable_rank_history(unknown, [unknown], _d(3), score_history=True)
+
+
+@pytest.mark.parametrize(("old_method", "new_method"), [
+    ({}, {"scout_list_method": "current_scout_positions_v2"}),
+    ({"scout_list_method": "current_scout_positions_v1"}, {"scout_list_method": "current_scout_positions_v2"}),
+    ({"scout_list_method": "current_scout_positions_v2"},
+     {"prospect_score_method": "verified_pitcher_history_counts_v1", "rank_version": "0.2.12"}),
+])
+def test_daily_publication_persists_first_score_method_date_and_resumes_buys(tmp_path, old_method, new_method):
+    from prospects.buys_monitor import build_buys_monitor
+    from prospects.rank_v1 import archive_rank
+    from quality.valucast_governor import _buy_promotion_check
+    from scripts.review_valucast_buys import _load_prior_approval
+    from scripts.validate_valucast_buys_monitor import validate_buys_monitor
+    from scripts.validate_valucast_quality_governor import validate_governor
+
+    rows = [_row(i, f"Player {i}", i, 60) for i in range(1, 51)]
+    base = dict(_rank_payload(rows), rank_version="0.2.10", candidate_count=len(rows), validation={})
+    published = tmp_path / "published"
+    published.mkdir()
+    approval = published / "review"
+    approval.write_text(json.dumps({"review_status": "candidate_ready", "source_policy": {"manual_approval_recorded": True}}))
+    archive_rank({**base, **old_method, "generated_at": _d(0)}, _d(0), published / "ranks")
+    statuses = []
+    for i in (1, 2):
+        stage = tmp_path / f"attempt-{i}"
+        shutil.copytree(published, stage)
+        current = {**base, **new_method, "generated_at": _d(i) + "T12:00:00Z"}
+        archive_rank(current, _d(i), stage / "ranks")
+        history = [json.loads(p.read_text()) for p in (stage / "ranks").glob("*.json")]
+        roster = _mlb_roster_status()
+        raw = build_buy_signals(current, history, mlb_roster_status=roster)
+        prior, neutral = _load_prior_approval(stage / "review")
+        review = build_review([], raw["board"][:40], SimpleNamespace(validation=raw["validation"]),
+                              prior_approval=prior, neutral_momentum_approval=neutral, generated_at=current["generated_at"])
+        buys = build_buy_signals(current, history, review, mlb_roster_status=roster)
+        check = _buy_promotion_check(buys, review, True)
+        active = buys["promotion"]["feeds_live_buys"]
+        governor = {"artifact":"valucast_quality_governor", "governor_version":"1", "status":"candidate_ready",
+                    "generated_at":current["generated_at"], "checks":[check, {"id":"prospect_draft_estimate_evidence", "status":"passed"}],
+                    "ready_for_buys_promotion":active, "surface_readiness":{"dynasty":True, "prospects":True, "buys":active, "movers":True}}
+        gov_file, monitor_file = stage / "governor", stage / "monitor"
+        gov_file.write_text(json.dumps(governor))
+        monitor_file.write_text(json.dumps(build_buys_monitor(buys, {"status":"collecting"})))
+        valid = not validate_governor(gov_file)[1] and not validate_buys_monitor(monitor_file)[1]
+        statuses.append((valid, active, buys["validation"]["history_limited_count"]))
+        if valid:  # The real workflow persists dated files only after its validators succeed.
+            (stage / "review").write_text(json.dumps(review))
+            shutil.copytree(stage, published, dirs_exist_ok=True)
+    assert statuses == [(True, False, 50), (True, True, 0)]
+
+
+@pytest.mark.parametrize("date_field", [{}, {"date": "not-a-date"}])
+def test_score_method_hold_cannot_skip_the_most_recent_incomplete_archive(date_field):
+    from prospects.buys import _score_transition, comparable_rank_history
+
+    rows = [_row(1, "Window", 80, 50.0)]
+    start = dict(_rank_payload(rows), date=_d(1), generated_at=_d(1), prospect_score_method="old")
+    incomplete = dict(_rank_payload(rows), generated_at=_d(2), prospect_score_method=None, **date_field)
+    current = dict(start, date=_d(3), generated_at=_d(3), prospect_score_method="new")
+    history = [current, start, incomplete]
+    comparable = comparable_rank_history(current, history, _d(3), score_history=True)
+    assert comparable == [current]
+    assert _score_transition(current, history, comparable, _d(3)) is None
+
+
+@pytest.mark.parametrize("which", ["prior", "current"])
+def test_score_method_receipt_requires_an_actual_publication_timestamp(which):
+    from prospects.buys import _score_transition, comparable_rank_history
+    from prospects.buy_history_hold import valid_score_transition
+
+    base = _rank_payload([_row(1, "Window", 80, 50.0)])
+    prior = dict(base, date=_d(1), generated_at=_d(1), prospect_score_method="old")
+    current = dict(base, date=_d(2), generated_at=_d(2), prospect_score_method="new")
+    history = [prior, current]
+    comparable = comparable_rank_history(current, history, _d(2), score_history=True)
+    receipt = _score_transition(current, history, comparable, _d(2))
+    assert valid_score_transition(receipt, current["generated_at"])
+    invalid_timestamp = current["date"] + "-X"
+    assert not valid_score_transition(receipt, invalid_timestamp)
+    archive = prior if which == "prior" else current
+    archive["generated_at"] = archive["date"] + "-X"
+    assert _score_transition(current, history, comparable, _d(2)) is None
+
+
+@pytest.mark.parametrize("damage", [
+    "truncated", "encoding", "nonobject", "wrong_day", "conflicting_timestamp", "invalid_timestamp",
+    "missing_board", "empty_board", "nonlist_board", "invalid_row", "no_identity", "invalid_contract", "invalid_validation",
+])
+def test_unreadable_dated_archive_breaks_score_continuity(tmp_path, damage):
+    from prospects.buys import _load_history_payloads, _score_transition, comparable_rank_history
+
+    def day(index, method):
+        return dict(_rank_payload(), date=_d(index), generated_at=_d(index), prospect_score_method=method)
+
+    def publish(row):
+        (tmp_path / (row["date"] + ".json")).write_text(json.dumps(row), encoding="utf-8")
+
+    prior = day(0, "old")
+    publish(prior)
+    damaged_day = day(1, "old")
+    broken = {
+        "truncated": b"{", "encoding": bytes([255]), "nonobject": b"null",
+        "wrong_day": json.dumps(prior).encode(),
+        "conflicting_timestamp": json.dumps(dict(prior, date=_d(1))).encode(),
+        "invalid_timestamp": json.dumps(dict(prior, date=_d(1), generated_at="unknown")).encode(),
+        "missing_board": json.dumps({k: v for k, v in damaged_day.items() if k != "board"}).encode(),
+        "empty_board": json.dumps(dict(damaged_day, board=[])).encode(),
+        "nonlist_board": json.dumps(dict(damaged_day, board={"invalid": True})).encode(),
+        "invalid_row": json.dumps(dict(damaged_day, board=[None])).encode(),
+        "no_identity": json.dumps(dict(damaged_day, board=[{}])).encode(),
+        "invalid_contract": json.dumps(dict(damaged_day, rank_contract="unknown")).encode(),
+        "invalid_validation": json.dumps(dict(damaged_day, validation=42)).encode(),
+    }
+    (tmp_path / (_d(1) + ".json")).write_bytes(broken[damage])
+    current = day(2, "new")
+    publish(current)
+    history = _load_history_payloads(tmp_path)
+    assert history[1] == {"date": _d(1), "archive_unreadable": True}
+    comparable = comparable_rank_history(current, history, _d(2), score_history=True)
+    assert _score_transition(current, history, comparable, _d(2)) is None
+
+    # Rolling back also needs fresh observations after the unreadable day.
+    publish(day(2, "old"))
+    publish(day(3, "old"))
+    history = _load_history_payloads(tmp_path)
+    comparable = comparable_rank_history(day(3, "old"), history, _d(3), score_history=True)
+    assert [row["date"] for row in comparable] == [_d(2), _d(3)]
+
+
+def test_first_draft_rule_cannot_be_attested_across_an_older_unreadable_day(tmp_path):
+    from prospects.buys import _draft_baseline_date, _load_history_payloads
+
+    legacy = dict(_rank_payload(), date=_d(1), generated_at=_d(1))
+    current = dict(legacy, date=_d(2), generated_at=_d(2), rank_contract={"slot_start": {"draft_class": 2026}})
+    for row in (legacy, current):
+        (tmp_path / (row["date"] + ".json")).write_text(json.dumps(row))
+    history = _load_history_payloads(tmp_path)
+    assert _draft_baseline_date(current, history, [current], _d(2)) == _d(2)
+    (tmp_path / (_d(0) + ".json")).write_bytes(b"{")
+    history = _load_history_payloads(tmp_path)
+    assert _draft_baseline_date(current, history, [current], _d(2)) is None
+
+
+def test_score_method_hold_rejects_ambiguous_history_and_unrelated_failures(tmp_path):
+    from prospects.buys_monitor import build_buys_monitor
+    from quality.valucast_governor import _buy_promotion_check
+    from scripts.validate_valucast_quality_governor import validate_governor
+
+    rows = [_row(i, f"Player {i}", i, 60) for i in range(1, 51)]
+    base = _rank_payload(rows)
+    old = {**base, "date": _d(0), "generated_at": _d(0), "scout_list_method": "positions_before"}
+    current = {**base, "date": _d(1), "scout_list_method": "positions_after"}
+
+    def check(history, *, manual=True, roster_ready=True):
+        roster = _mlb_roster_status(ready=roster_ready)
+        raw = build_buy_signals(current, history, mlb_roster_status=roster)
+        review = build_review([], raw["board"][:40], SimpleNamespace(validation=raw["validation"]),
+                              manual_approval=manual, neutral_momentum_approval=True, generated_at=current["generated_at"])
+        return build_buy_signals(current, history, review, mlb_roster_status=roster), review
+
+    for histories in ([old], [current], [old, old, current], [old, {**current, "board": rows[:-1]}],
+                      [old, {**current, "generated_at": _d(0)}], [{**old, "scout_list_method": ""}, current],
+                      [{**old, "rank_version": None}, current], [{**old, "board": []}, current],
+                      [{**old, "scout_list_method": "positions_after", "rank_version": "other"}, current]):
+        buys, review = check(histories)
+        assert not buys["promotion"]["feeds_live_buys"]
+        assert "verified_score_method_hold" not in _buy_promotion_check(buys, review, True)["metrics"]
+    for opts in ({"manual": False}, {"roster_ready": False}):
+        buys, review = check([old, current], **opts)
+        assert "verified_score_method_hold" not in _buy_promotion_check(buys, review, True)["metrics"]
+    buys, review = check([old, current])
+    passing = _buy_promotion_check(buys, review, True)
+    assert "verified_score_method_hold" in passing["metrics"]
+    assert "verified_score_method_hold" not in _buy_promotion_check(buys, review, False)["metrics"]
+    corrupt = deepcopy(review)
+    corrupt["source_policy"]["score_method_transition"]["current"]["rank_version"] = "wrong"
+    assert "verified_score_method_hold" not in _buy_promotion_check(buys, corrupt, True)["metrics"]
+    assert "verified_score_method_hold" not in _buy_promotion_check(buys, {**review, "blockers":["unrelated"]}, True)["metrics"]
+    bad = deepcopy(buys)
+    bad["validation"]["blockers"].append("unrelated")
+    assert build_buys_monitor(bad, {})["status"] == "blocked"
+    assert "verified_score_method_hold" not in _buy_promotion_check(bad, review, True)["metrics"]
+    path = tmp_path / "governor"
+    governor = {"artifact": "valucast_quality_governor", "governor_version": "1", "status": "candidate_ready",
+                "generated_at": current["generated_at"], "checks": [passing, {"id": "prospect_draft_estimate_evidence", "status": "passed"},
+                {"id": "unrelated", "status": "blocked"}], "ready_for_buys_promotion": False,
+                "surface_readiness": {"dynasty": True, "prospects": True, "movers": True, "buys": False}}
+    path.write_text(json.dumps(governor))
+    assert validate_governor(path)[1]
 
 
 def test_draft_release_waits_for_real_history_and_allows_only_this_daily_hold(tmp_path):
@@ -266,6 +502,7 @@ def test_build_buy_signals_can_be_candidate_ready_after_review():
     history = [
         {
             "date": _d(0),
+            "rank_version": "0.1.0",
             "board": [
                 {"mlbam_id": index, "role": "hitter", "score": 53.0}
                 for index in range(1, 45)
@@ -352,6 +589,26 @@ def test_pricing_histories_do_not_jump_over_an_intervening_price_method(tmp_path
         return [row["date"] for row in rows]
     assert dates(comparable_rank_history(days[-1], archived, _d(4))) == [_d(3), _d(4)]
     assert dates(comparable_rank_history(days[-1], archived, _d(4), scout_positions=True)) == [_d(4)]
+
+
+def test_score_change_resets_buy_momentum_and_preserves_comparable_rank_positions():
+    from prospects.buys import comparable_rank_history
+
+    snapshot = _rank_payload([_row(1, "Window", 80, 48.0)])
+    original = dict(snapshot, date=_d(1), pricing_rank_method="price_v1",
+                    scout_list_method="scout_v1", prospect_score_method="score_v1")
+    revised = dict(original, date=_d(2), prospect_score_method="score_v2")
+    history = [original, revised]
+
+    assert comparable_rank_history(revised, history, _d(2)) == history
+    assert comparable_rank_history(revised, history, _d(2), scout_positions=True) == history
+    assert comparable_rank_history(revised, history, _d(2), score_history=True) == [revised]
+
+    repriced = dict(revised, date=_d(3), pricing_rank_method="price_v2")
+    history.append(repriced)
+    assert comparable_rank_history(repriced, history, _d(3)) == [repriced]
+    assert comparable_rank_history(repriced, history, _d(3), scout_positions=True) == history
+    assert comparable_rank_history(repriced, history, _d(3), score_history=True) == [revised, repriced]
 
 
 def test_neutral_momentum_does_not_become_the_headline_reason():
@@ -464,6 +721,7 @@ def test_validator_rejects_ready_v1_payload_without_locked_release_contract():
     history = [
         {
             "date": _d(0),
+            "rank_version": "0.1.0",
             "board": [
                 {"mlbam_id": index, "role": "hitter", "score": 53.0}
                 for index in range(1, 45)
@@ -496,6 +754,7 @@ def test_validator_rejects_ready_legacy_signal_version_even_with_ready_flags():
     history = [
         {
             "date": _d(0),
+            "rank_version": "0.1.0",
             "board": [
                 {"mlbam_id": index, "role": "hitter", "score": 53.0}
                 for index in range(1, 45)

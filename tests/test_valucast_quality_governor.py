@@ -354,6 +354,20 @@ def test_load_previous_prospect_rank_rejects_malformed_selected_archive(tmp_path
         load_previous_prospect_rank(_transition_rank_payload("2026-07-18", []), tmp_path)
 
 
+@pytest.mark.parametrize("damage", [
+    {"board": []}, {"board": [None]}, {"board": [{}]}, {"date": "2026-07-16"},
+    {"generated_at": "2026-07-16T12:00:00Z"},
+])
+def test_invalid_prior_rank_cannot_be_used_or_skipped_for_a_method_change(tmp_path, damage):
+    for day in ("2026-07-16", "2026-07-17"):
+        payload = _transition_rank_payload(day, [_transition_rank_row()])
+        if day == "2026-07-17":
+            payload.update(damage)
+        (tmp_path / f"{day}.json").write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(ValueError, match="malformed prospect rank baseline .*2026-07-17.json"):
+        load_previous_prospect_rank(_transition_rank_payload("2026-07-18", []), tmp_path)
+
+
 def test_transition_continuity_replays_briceno_july_17_to_18():
     archive_dir = Path("data/prediction_archive/valucast_prospect_rank_v1")
     previous = json.loads((archive_dir / "2026-07-17.json").read_text(encoding="utf-8"))

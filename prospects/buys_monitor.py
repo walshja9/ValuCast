@@ -6,6 +6,7 @@ import os
 from datetime import datetime, timezone
 from pathlib import Path
 
+from prospects.buy_history_hold import verified_score_hold
 from prospects.buys import ARTIFACT_PATH as BUY_PATH
 from prospects.forward_validation import ARTIFACT_PATH as FORWARD_VALIDATION_PATH
 
@@ -56,8 +57,11 @@ def build_buys_monitor(
 
     blockers = []
     baseline = buy_validation.get("verified_draft_history_hold")
+    transition = buy_validation.get("verified_score_method_hold")
+    draft_hold = baseline and baseline == buy_validation.get("draft_slot_baseline_date") == str(buy_payload.get("generated_at"))[:10]
+    score_hold = verified_score_hold(buy_validation, buy_payload.get("generated_at"))
     waiting = bool(
-        baseline and baseline == buy_validation.get("draft_slot_baseline_date") == str(buy_payload.get("generated_at"))[:10]
+        (draft_hold or score_hold)
         and buy_validation.get("ready_for_live_consumers") is False and promotion.get("feeds_live_buys") is False
     )
     if buy_payload.get("signal_version") != LOCKED_BUY_SIGNAL_VERSION:
@@ -82,6 +86,8 @@ def build_buys_monitor(
             else "collect_more_valucast_owned_buy_observations"
         )
     )
+    if waiting and not blockers:
+        next_action = "await_second_score_method_date" if score_hold else "await_second_draft_ranking_date"
 
     return {
         "artifact": "valucast_prospect_buys_monitor",
@@ -117,7 +123,8 @@ def build_buys_monitor(
             ),
         },
         "monitoring": {
-            **({"verified_draft_history_hold": baseline} if waiting and not blockers else {}),
+            **({"verified_draft_history_hold": baseline} if waiting and not blockers and draft_hold else {}),
+            **({"verified_score_method_hold": transition} if waiting and not blockers and score_hold else {}),
             "feeds_live_buys": promotion.get("feeds_live_buys") is True,
             "ready_for_live_consumers": (
                 buy_validation.get("ready_for_live_consumers") is True
@@ -128,7 +135,7 @@ def build_buys_monitor(
             "latest_top40_new_count": latest_buy.get("new_top_count"),
             "latest_top40_exited_count": latest_buy.get("exited_top_count"),
             "review_ready": review_ready and not waiting,
-            "next_action": "await_second_draft_ranking_date" if waiting and not blockers else next_action,
+            "next_action": next_action,
         },
         "validation": {
             "ready_for_monitoring": not blockers,

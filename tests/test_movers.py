@@ -65,9 +65,10 @@ def test_build_movers_board_uses_rank_v1_score_and_native_policy():
         ],
     }
     history = [
-        {"date": _d(0), "board": [_rank_row(2, "Epoch Jump", 12, 42.0)]},
+        {"date": _d(0), "rank_version": "rank-v1-test", "board": [_rank_row(2, "Epoch Jump", 12, 42.0)]},
         {
             "date": _d(6),
+            "rank_version": "rank-v1-test",
             "board": [
                 _rank_row(1, "Clean Riser", 18, 45.0),
                 _rank_row(2, "Epoch Jump", 13, 60.0),
