@@ -71,7 +71,11 @@ def setup_sources(tmp_path, monkeypatch, rows, org="CHW", stamp="2026-12-10T18:3
 def test_matching_uses_verified_org_only_on_qualified_slot_hitters(tmp_path, monkeypatch, updates, options, expected):
     setup_sources(tmp_path, monkeypatch, [{**slot(), **updates}], **options)
     h = hkb.build_hkb_snapshot(identity_as_of=CAPTURE)["players_by_mlbam"]
-    f = fg.build_snapshot(identity_as_of=CAPTURE)["players_by_mlbam"]
+    snapshot = fg.build_snapshot(identity_as_of=CAPTURE)
+    assert snapshot["identity_as_of"] == CAPTURE
+    f = snapshot["players_by_mlbam"]
+    if expected[1]:
+        assert f["123"]["verified_draft_org"] is True
     assert ("123" in h, "123" in f) == expected
 
 

@@ -3,7 +3,7 @@ import csv
 import hashlib
 import io
 import json
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 NATIONAL_INPUTS = (
@@ -35,6 +35,14 @@ def _fg_slots(content):
     return slots if FARM_SYSTEMS <= organizations else {}
 
 
+def _identity_available(stamp, edition):
+    try:
+        lookup = datetime.fromisoformat(stamp)
+    except (TypeError, ValueError):
+        return False
+    return lookup.tzinfo is not None and edition.tzinfo is not None and lookup <= edition
+
+
 def national_inputs(data_root, edition_day):
     """Older archives may predate publisher IDs. Only use verifiable complete editions."""
     files = [Path(data_root) / name for name in NATIONAL_INPUTS]
@@ -42,8 +50,9 @@ def national_inputs(data_root, edition_day):
         return None
     raw = [f.read_bytes() for f in files]
     pipeline = json.loads(raw[0])
+    edition = datetime.fromisoformat(edition_day)
     capture = pipeline.get("observed_on")
-    if not capture or date.fromisoformat(capture) > date.fromisoformat(edition_day):
+    if not capture or date.fromisoformat(capture) > edition.date():
         return None
     pipeline_join = json.loads(raw[1])
     if pipeline_join["as_of"] != pipeline["as_of"] or date.fromisoformat(pipeline["as_of"]) > date.fromisoformat(capture):
@@ -56,8 +65,8 @@ def national_inputs(data_root, edition_day):
         raise ValueError("Pipeline national edition must cover each of its 100 slots")
     slots = _fg_slots(raw[2])
     pitching_slots = _fg_slots(raw[3])
-    if not slots or not pitching_slots:
-        # An organization series can contain a few national ordinals before all teams are covered.
+    if min(len(slots), len(pitching_slots)) < 100:
+        # All clubs can appear even when most national slots are missing.
         return None
     if slots != pitching_slots or {n for n, _ in slots.values()} != set(range(1, len(slots) + 1)):
         raise ValueError("FanGraphs national exports disagree or have incomplete slots")
@@ -68,7 +77,9 @@ def national_inputs(data_root, edition_day):
             raise ValueError("Pipeline match disagrees with the publisher ID, role or slot")
         ranks[(pid, p["role"])] = {"pipeline": p["rank"]}
     matched_fg_ids = set()
-    for pid, match in json.loads(raw[4])["players_by_mlbam"].items():
+    snapshot = json.loads(raw[4])
+    allow_draft_org = _identity_available(snapshot.get("identity_as_of"), edition)
+    for pid, match in snapshot["players_by_mlbam"].items():
         n = match.get("fg_top100")
         if not n:
             continue
@@ -77,6 +88,8 @@ def national_inputs(data_root, edition_day):
         if pid != str(match["mlbam_id"]) or slots.get(fg_id) != (n, pos) or fg_id in matched_fg_ids:
             raise ValueError("FanGraphs match disagrees with the national export")
         matched_fg_ids.add(fg_id)
+        if match.get("verified_draft_org") and not allow_draft_org:
+            continue
         if pos in PITCHER_POSITIONS:
             role = "pitcher"
         elif pos in HITTER_POSITIONS:

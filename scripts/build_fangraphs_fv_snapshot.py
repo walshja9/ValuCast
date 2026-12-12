@@ -119,7 +119,8 @@ def build_snapshot(*, identity_as_of=None) -> dict:
     hitters = _load_csv(HIT_CSV)
     pitchers = _load_csv(PIT_CSV)
     xwalk = _load_crosswalk()
-    name_idx = _load_board_name_index(identity_as_of or datetime.now(timezone.utc).isoformat())
+    identity_as_of = identity_as_of or datetime.now(timezone.utc).isoformat()
+    name_idx = _load_board_name_index(identity_as_of)
 
     players: dict[str, dict] = {}
 
@@ -181,12 +182,14 @@ def build_snapshot(*, identity_as_of=None) -> dict:
             unmatched.extend(records)
         else:
             records[0]["mlbam_id"] = mid
+            records[0]["verified_draft_org"] = True
             by_mlbam[mid] = records[0]
     diagnostics = [{k: rec[k] for k in ("name", "fg_player_id", "fv", "fg_top100")} for rec in unmatched]
 
     return {
         "artifact": "fangraphs_fv_snapshot",
         "snapshot_version": "1.0.0",
+        "identity_as_of": identity_as_of,
         "source": "fangraphs_the_board_export",
         "usage": "scouting_reference_display_and_divergence_context_only",
         "source_policy": {

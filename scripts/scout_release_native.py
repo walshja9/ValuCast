@@ -87,7 +87,7 @@ def native_candidate(
     previous,
 ):
     payload = deepcopy(legacy)
-    national = national_inputs(data_root, payload["generated_at"][:10])
+    national = national_inputs(data_root, payload["generated_at"])
     if national is not None:
         payload["input_artifacts"]["scout_national_source_sha256"] = national[1]
     draft_ranks, draft_digest = draft_comparisons(data_root, payload["generated_at"])
