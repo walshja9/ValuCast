@@ -71,14 +71,13 @@
     </div>
     <div aria-live="polite">
     {% for side in sides %}
-        {% if sides|length > 1 %}<h5>{{ side|title }}</h5>{% endif %}
         {% if not steamer.get(side) %}<p data-feed="steamer" class="pair-caption">No matching {{ target }} Steamer projection for {{ side }}.</p>{% endif %}
         {% if not vc.get(side) %}<p data-feed="valucast" class="pair-caption">No matching {{ target }} ValuCast H+P projection for {{ side }}.</p>{% endif %}
         {% set model_tag = hp_tag(mlbam_id, side) if vc.get(side) else '' %}
         {{ projection_table([(target ~ ' Steamer', steamer.get(side), true, 'steamer'),
                              (target ~ (' H+P baseline' if 'Model baseline' in model_tag else ' ValuCast H+P'), vc.get(side), true, 'valucast'),
                              ((actual_season ~ ' actual') if actual_season else 'Actual', actual.get(side)),
-                             ('Rest-of-Season Projection (Steamer)', rest.get(side) if rest else none, false, 'steamer')], side == 'pitching') }}
+                             ('Rest-of-Season Projection (Steamer)', rest.get(side) if rest else none, false, 'steamer')], side == 'pitching', side|title if sides|length > 1 else '') }}
         {% if vc.get(side) %}
         {% set origin = forecast_note(mlbam_id, side) %}
         {% if origin %}<p class="pair-caption" data-feed="valucast">{{ origin }}</p>{% endif %}

@@ -30,8 +30,8 @@ def test_methodology_labels_the_in_house_season():
     with app_module.app.test_client() as client:
         html = client.get("/methodology").get_data(as_text=True)
         assert "The latest H+P run available to the Redraft engine covers 2026." in html
-        assert "Steamer is the only projection source on the public Redraft board for 2027." in html
-        assert "Compare with Steamer" in html
+        assert "Steamer sets Redraft ranks and prices for 2027." in html
+        assert "Choose <strong>Both</strong> on a player card" in html
         for path in ("/role-watch", "/scouting", "/intelligence"):
             assert client.get(path, follow_redirects=False).status_code == 404
 
@@ -95,11 +95,12 @@ def test_soto_opportunity_uses_the_workload_displayed_on_his_card(monkeypatch):
     assert response.status_code == 200
     card = BeautifulSoup(response.data, 'html.parser')
     opportunity = next(h.parent for h in card.select('h4') if h.get_text(strip=True).startswith('Opportunity'))
-    value = float(card.select_one('table.projection-comparison tbody tr:first-child td[data-stat="PA"]').get_text())
-    assert value == 512.5
+    assert card.select_one('.forecast-pair')['data-projection-source'] == 'steamer'
+    assert card.select_one('tr[data-feed="steamer"] td[data-stat="PA"]').get_text(strip=True) == '625.7'
+    assert card.select_one('tr[data-feed="valucast"] td[data-stat="PA"]').get_text(strip=True) == '512.5'
     text = opportunity.get_text(' ', strip=True)
-    assert f'{value:.1f} PA' in text and 'Regular' in text and '2027 VC' in text
-    assert card.select_one('.season-comparison details [data-stat="PA"]').get_text(strip=True) == '625.7'
+    assert '625.7 PA' in text and 'Regular' in text and '2027 Steamer' in text
+    assert '512.5 PA' not in text
     assert '147 PA' not in text and 'Bench Or Depth' not in text
 
 

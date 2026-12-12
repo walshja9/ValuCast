@@ -320,7 +320,7 @@ def _page(path, phase, target):
 
 def test_dynasty_footer_data_line_follows_published_phase():
     html = _page("/?mode=dd_dynasty", *_PRESEASON)
-    assert ("Dynasty shows 2027 VC projections. MLB Dynasty Value uses Steamer projections.") in html
+    assert ("Compare 2027 projections from Steamer and ValuCast H+P. MLB Dynasty Value uses Steamer projections.") in html
     assert "Steamer rest-of-season + MLB Stats API" not in html
 
     html = _page("/?mode=dd_dynasty", *_IN_SEASON)
@@ -331,7 +331,9 @@ def test_dynasty_footer_data_line_follows_published_phase():
 
 def test_redraft_footer_data_line_follows_published_phase():
     html = _page("/redraft", *_PRESEASON)
-    assert "Data: FanGraphs Steamer 2027 full-season projections + MLB Stats API" in html
+    assert "Redraft values use Steamer 2027 full-season projections" in html
+    assert "Switching the projected stats leaves Redraft rankings and auction prices unchanged." in html
+    assert "Actual statistics come from the MLB Stats API." in html
     assert "Steamer rest-of-season + MLB Stats API" not in html
 
     html = _page("/redraft", *_IN_SEASON)

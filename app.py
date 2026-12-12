@@ -816,7 +816,7 @@ def clubs():
 def _dynasty_vc_projections(row):
     if not row.mlbam_id or _dynasty_vc_season() is None:
         return []
-    suffixes = {"two_way": ("H", "P"), "hitter": ("H",), "pitcher": ("P",)}.get(row.role, ())
+    suffixes = {"two_way": ("H", "P"), "hitter": ("H",), "pitcher": ("P",)}.get(getattr(row, "role", None), ())
     forecasts = _dynasty_vc_by_id()
     keys = [f"mlbam_{row.mlbam_id}_{suffix}" for suffix in suffixes]
     return [forecasts[key] for key in keys if key in forecasts]
@@ -6826,7 +6826,7 @@ def _card_opportunity(row, matches, tracker, *, target, full_season, source="Ste
         from mlb.playing_time_role import _role_profile
 
         for side, pools, unit in (("hitter", (PlayerPool.HITTER,), "PA"), ("pitcher", _PITCHER_POOLS, "IP")):
-            if row.role not in (side, "two_way"):
+            if getattr(row, "role", None) not in (side, "two_way"):
                 continue
             candidates = [
                 p for p in matches
@@ -11066,7 +11066,7 @@ def _redraft_card_forecasts(ctx, player_proj):
     if ctx["source"] == "steamer":
         forecasts = _season_forecasts(
             _mlbam_id(player_proj), {_watch_role_for_pool(p.pool) for p in siblings},
-            active.target_season, active_split=projection_split,
+            getattr(active, "target_season", None), active_split=projection_split,
         )
     return projection_split, actual_split, ros_split, forecasts
 

@@ -176,11 +176,12 @@ def test_mlb_player_detail_surfaces_role_tracker_context(monkeypatch, season, ph
     heading = page.select_one("h4 a[href='/methodology#opportunity']")
     opportunity = heading.find_parent(class_="detail-section").get_text(" ", strip=True)
     if phase == "preseason_full_season" and season == 2027:
-        frozen = json.loads(site.DYNASTY_VC_PATH.read_bytes())
-        witt, = [row for row in frozen if row["id"] == "mlbam_677951_H"]
-        assert f"{witt['stats']['PA']:.1f} PA" in opportunity
-        assert "2027 VC full-season workload" in opportunity
-        assert "Steamer" not in opportunity
+        steamer = site._steamer_match("677951", "hitter")
+        assert f"{steamer.stats['PA']:.1f} PA" in opportunity
+        assert "2027 Steamer full-season workload" in opportunity
+        hp = site._hp_line("677951", "hitter")
+        hp_pa = page.select_one('tr[data-feed="valucast"] td[data-stat="PA"]')
+        assert hp_pa.get_text(strip=True) == f"{hp.stats['PA']:.1f}"
         return
     if phase == "preseason_full_season":
         player = next(p for p in site.store.get_all() if str(p.metadata.get("mlbam_id")) == "677951")
