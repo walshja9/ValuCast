@@ -78,11 +78,10 @@ def _row(
 
 
 def _rank_payload(rows=None):
-    return {
+    payload = {
         "status": "candidate_shadow",
         "rank_version": "0.1.0",
         "generated_at": f"{_d(1)}T12:00:00+00:00",
-        "ranked_count": len(rows or []),
         "board": rows
         or [
             _row(1, "Window Sweet Spot", 80, 58.0, age=20, level="AA"),
@@ -90,6 +89,8 @@ def _rank_payload(rows=None):
             _row(3, "Older Low Signal", 500, 25.0, age=24, level="AAA"),
         ],
     }
+    payload["ranked_count"] = len(payload["board"])
+    return payload
 
 
 def _history():
@@ -251,7 +252,7 @@ def test_score_method_receipt_requires_an_actual_publication_timestamp(which):
 
 @pytest.mark.parametrize("damage", [
     "truncated", "encoding", "nonobject", "wrong_day", "conflicting_timestamp", "invalid_timestamp",
-    "missing_board", "empty_board", "nonlist_board", "invalid_row", "no_identity", "invalid_contract", "invalid_validation",
+    "short_board", "duplicate", "bad_count", "missing_board", "empty_board", "nonlist_board", "invalid_row", "no_identity", "invalid_contract", "invalid_validation",
 ])
 def test_unreadable_dated_archive_breaks_score_continuity(tmp_path, damage):
     from prospects.buys import _load_history_payloads, _score_transition, comparable_rank_history
@@ -270,6 +271,11 @@ def test_unreadable_dated_archive_breaks_score_continuity(tmp_path, damage):
         "wrong_day": json.dumps(prior).encode(),
         "conflicting_timestamp": json.dumps(dict(prior, date=_d(1))).encode(),
         "invalid_timestamp": json.dumps(dict(prior, date=_d(1), generated_at="unknown")).encode(),
+        "short_board": json.dumps(dict(damaged_day, board=damaged_day["board"][:1])).encode(),
+        "bad_count": json.dumps(dict(damaged_day, ranked_count=3.0)).encode(),
+        "duplicate": json.dumps(dict(damaged_day, board=[
+            *damaged_day["board"][:2], dict(damaged_day["board"][0], mlbam_id="1", score=10)
+        ])).encode(),
         "missing_board": json.dumps({k: v for k, v in damaged_day.items() if k != "board"}).encode(),
         "empty_board": json.dumps(dict(damaged_day, board=[])).encode(),
         "nonlist_board": json.dumps(dict(damaged_day, board={"invalid": True})).encode(),
@@ -292,6 +298,16 @@ def test_unreadable_dated_archive_breaks_score_continuity(tmp_path, damage):
     history = _load_history_payloads(tmp_path)
     comparable = comparable_rank_history(day(3, "old"), history, _d(3), score_history=True)
     assert [row["date"] for row in comparable] == [_d(2), _d(3)]
+
+
+def test_archive_identity_includes_role_and_allows_older_boards_without_a_count():
+    from prospects.buy_history_hold import valid_rank_archive
+
+    row = _rank_payload()["board"][0]
+    payload = dict(_rank_payload([row, dict(row, role="pitcher")]), date=_d(1))
+    assert valid_rank_archive(payload, _d(1))
+    del payload["ranked_count"]
+    assert valid_rank_archive(payload, _d(1))
 
 
 def test_first_draft_rule_cannot_be_attested_across_an_older_unreadable_day(tmp_path):

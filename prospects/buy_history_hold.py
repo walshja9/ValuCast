@@ -23,11 +23,24 @@ def valid_rank_archive(payload, day):
     if dates != {day} or not all(isinstance(payload.get(k, {}), dict) for k in ("rank_contract", "validation")):
         return False
     board = payload.get("board")
-    return isinstance(board, list) and bool(board) and all(
-        isinstance(row, dict) and row.get("role") in ("hitter", "pitcher")
-        and row.get("mlbam_id") not in (None, "")
-        for row in board
-    )
+    if not isinstance(board, list) or not board:
+        return False
+    # Older archives may predate ranked_count. Never ignore a declared size.
+    count = payload.get("ranked_count", len(board))
+    if type(count) is not int or count != len(board):
+        return False
+    seen = set()
+    for row in board:
+        if not isinstance(row, dict) or row.get("role") not in ("hitter", "pitcher"):
+            return False
+        pid = row.get("mlbam_id")
+        if type(pid) not in (int, str) or not str(pid).strip():
+            return False
+        key = (str(pid).strip(), row["role"])
+        if key in seen:
+            return False
+        seen.add(key)
+    return True
 
 
 def valid_score_transition(receipt, generated_at):
