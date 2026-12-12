@@ -163,6 +163,24 @@ def _hitter_row(split: dict, sport_id: int, fetched_date: str) -> dict:
     }
 
 
+PITCHER_COUNT_FIELDS = {
+    "batters_faced": "battersFaced",
+    "strikeouts": "strikeOuts",
+    "walks": "baseOnBalls",
+    "hits": "hits",
+    "home_runs": "homeRuns",
+    "games_played": "gamesPlayed",
+}
+
+
+def valid_pitcher_counts(counts: object) -> bool:
+    return (
+        isinstance(counts, dict)
+        and counts.keys() == PITCHER_COUNT_FIELDS.keys()
+        and all(type(value) is int and value >= 0 for value in counts.values())
+    )
+
+
 def _pitcher_row(split: dict, sport_id: int, fetched_date: str) -> dict:
     stat = split.get("stat") or {}
     innings = _innings(stat.get("inningsPitched"))
@@ -172,7 +190,7 @@ def _pitcher_row(split: dict, sport_id: int, fetched_date: str) -> dict:
     games_started = _int(stat.get("gamesStarted"))
     pitches = _number(stat.get("numberOfPitches"))
     strikes = _number(stat.get("strikes"))
-    return {
+    row = {
         **_base_row(split, "pitcher", sport_id, fetched_date),
         "position": "P",
         "innings_pitched": round(innings, 1),
@@ -196,6 +214,12 @@ def _pitcher_row(split: dict, sport_id: int, fetched_date: str) -> dict:
         "k_bb_pct": _pct(strikeouts - walks, batters_faced),
         "is_starter": games_started > 0,
     }
+    # Keep the original observations separate from the normalized fields above,
+    # where a missing count may become zero or use a different API field.
+    counts = {field: stat.get(source) for field, source in PITCHER_COUNT_FIELDS.items()}
+    if valid_pitcher_counts(counts):
+        row["verified_pitcher_counts"] = counts
+    return row
 
 
 def build_milb_season_stats(
