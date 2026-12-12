@@ -1,40 +1,83 @@
 {% extends "base.html" %}
 {% block title %}How ValuCast Works{% endblock %}
+{% block page_styles %}
+    <script src="{{ url_for('static', filename='methodology.js') }}" defer></script>
+{% endblock %}
 {% block content %}
 {% from "partials/_editorial_date.html" import editorial_date %}
 {% macro section_links() %}
     <ul>
-        <li><a href="#card-definitions">Player card definitions</a></li>
-        <li><a href="#projection-sources">Projection sources</a></li>
-        <li><a href="#redraft-score-scale">Redraft score</a></li>
-        <li><a href="#dynasty-value-scale">Dynasty value scale</a></li>
-        <li><a href="#prospect-rank">Prospect rankings</a></li>
-        <li><a href="#model-validation">Model validation</a></li>
-        <li><a href="#plate-discipline">Plate discipline</a></li>
-        <li><a href="#aaa-statcast">AAA Statcast</a></li>
+        <li><a href="#overview">Overview</a></li>
+        <li><a href="#card-definitions">Player cards</a></li>
+    </ul>
+    <p>Boards</p>
+    <ul>
+        <li><a href="#dynasty-value-scale">Dynasty</a></li>
+        <li><a href="#prospect-rank">VC Scout</a></li>
+        <li><a href="#redraft-score-scale">Redraft</a></li>
+    </ul>
+    <p>Research</p>
+    <ul>
+        {% if scout_pricing_date %}
+        <li><a href="#scout-top-100-studies">Scout studies</a></li>
+        {% endif %}
+        <li><a href="#mlb-projections">MLB projections</a></li>
+        <li><a href="#plate-discipline">Pitch tracking</a></li>
         <li><a href="#methodology-changelog">Changelog</a></li>
     </ul>
 {% endmacro %}
 <article class="methodology">
     <header class="methodology-heading">
         <h1>How ValuCast works</h1>
-        <p class="methodology-principle"><strong>Our display rule:</strong> Missing data stays missing; estimates are labeled.</p>
     </header>
 
     <nav class="methodology-index" aria-label="On this page">
         <div class="methodology-index-wide">
-            <p>On this page</p>
             {{ section_links() }}
         </div>
         <details class="methodology-index-compact">
-            <summary>On this page</summary>
+            <summary>Topics <span></span></summary>
             {{ section_links() }}
         </details>
     </nav>
 
     <div class="methodology-sections">
+    <section id="overview">
+        <h2>What each board measures</h2>
+        <p><a href="#dynasty-value-scale">Dynasty Value</a> estimates long-term fantasy value.
+        Steamer supplies the MLB projections used to price players.
+        {% if dynasty_vc_season %}Where available, the stats you see on Dynasty come from
+        <a href="#mlb-projections">ValuCast H+P</a> (Hitters + Pitchers), our {{ dynasty_vc_season }} preseason forecast.
+        Look for <strong>Compare with Steamer</strong> on the card to see both forecasts.{% endif %}</p>
+        <p><a href="#prospect-rank">VC Scout</a> grades a prospect’s chances of reaching three MLB milestones
+        in six seasons. His <a href="#dynasty-prospect-rank">fantasy prospect rank</a> shows where his
+        long-term fantasy value places him among prospects in your scoring format.</p>
+        <p><a href="#redraft-score-scale">Redraft</a> ranks players for one season under your league’s scoring rules.
+        {% if hp_paused %}It uses Steamer projections for {{ hp_season_context.target_season }}.{% else %}Steamer is the default projection source.{% endif %}</p>
+        <p>Looking up a label? The <a href="#card-definitions">player card glossary</a> covers ranks,
+        auction bids, forecast odds and stat abbreviations.</p>
+        {% if dynasty_vc_season %}
+        <p>ValuCast froze its 2027 H+P preseason forecast on December 3, 2026. Its accuracy against 2027 results has yet to be evaluated.</p>
+        {% endif %}
+        <p class="methodology-principle">The <a href="#public-consensus">outside median</a> can include
+        baseball, fantasy and composite lists. We show it for comparison only.</p>
+        <details id="projection-sources">
+            <summary>At a glance — projection sources</summary>
+            <table class="provenance-table ledger">
+                <tr><th>Component</th><th>Provenance</th></tr>
+                <tr><td>Steamer projections</td><td>MLB Dynasty Value uses Steamer projections. Steamer also supplies the default Redraft forecast.</td></tr>
+                <tr><td>ValuCast H+P hitting model</td><td>Built by ValuCast. Historical hitter forecasts were tested against classic Marcel.</td></tr>
+                <tr><td>H+P hitting inputs</td><td>Prior MLB performance, playing time, age and, where available, Baseball Savant xBA/xSLG.</td></tr>
+                <tr><td>ValuCast H+P pitching model</td><td>The historical model used public MLB statistics and no third-party projections. ValuCast tested it against carrying forward the previous season.</td></tr>
+                <tr><td>H+P pitching inputs</td><td>Public MLB statistics</td></tr>
+            </table>
+        </details>
+    </section>
+
     <section id="card-definitions">
         <h2>Reading a player card</h2>
+        <details>
+        <summary>Skills, percentiles and playing time</summary>
         <dl>
             <dt id="skill">Skill</dt>
             <dd>How well a player hits or pitches. A hitter's exit velocity, for example, describes
@@ -48,7 +91,8 @@
             <dt id="estimate">Estimate</dt>
             <dd>A figure inferred from the available evidence. For example, when a pitch lacks
             tracked coordinates, ValuCast can estimate its location from play-by-play coordinates.
-            Chase rate is labeled estimated if any zone calls in that sample use this method.
+            The card marks zone-based rates such as Chase% and Z-Contact% “est.” when the sample
+            includes estimated locations.
             <a href="#plate-discipline">How plate discipline is measured.</a></dd>
             <dt id="opportunity">Opportunity</dt>
             <dd>How often and in what role a player is expected to play. Look for projected plate
@@ -58,14 +102,29 @@
             <dd>Estimated time of arrival in MLB. The card uses a player-specific estimate when one
             is available. A window based only on the player's current level is shared by players
             at that level.</dd>
-            <dt id="dynasty-value">ValuCast Value</dt>
-            <dd>On Dynasty, this is a 0–100 display score for long-term fantasy value. MLB scores
+            <dt id="card-age">Age</dt>
+            <dd>The displayed age and the age used for pricing can differ.
+            <a href="#dynasty-age">Dynasty uses a June 30 cutoff.</a>
+            On Scout, “(listed)” flags a disputed age.</dd>
+            <dt id="scouting-read">Scouting read</dt>
+            <dd>A summary of the stats on file. “Guarded LLM read” means a language model wrote the
+            summary under constraints. A deterministic read follows fixed rules. Both can lag a
+            more recent stat update.</dd>
+        </dl>
+        </details>
+        <details>
+        <summary>Dynasty Value, Redraft scores and VC Scout grades</summary>
+        <dl>
+            <dt id="dynasty-value">Dynasty Value</dt>
+            <dd>“Value” on Dynasty, “ValuCast Value” on a card and the Dynasty score in
+            “How we got this” refer to the same 0–100 measure of long-term fantasy value. MLB scores
             depend on the selected format. Prospect values start from VC Scout rank and role.
             {% if scout_pricing_date %}When his MLB projection is worth more, that sets his price instead.
             A price carried from a previous fantasy pricing rank or draft slot stays at its {{ scout_pricing_date }} value until that role gets a VC Scout grade.{% endif %}
-            <a href="#dynasty-value-scale">See the Dynasty scale.</a> On Redraft, the raw season value
-            measures one season in your scoring format and can be negative. It sets the board order.
-            The board displays the <a href="#redraft-score-scale">Redraft score</a> out of 100.
+            <a href="#dynasty-value-scale">See the Dynasty scale.</a></dd>
+            <dt id="redraft-score">Redraft score</dt>
+            <dd>The board displays a <a href="#redraft-score-scale">Redraft score</a> out of 100.
+            The raw season value sets the ranking and can be negative.
             Open “How we got this” on a player card to see the raw value behind his score.
             The player’s share graphic includes both values. The CSV export lists the raw season
             value in the Value column.</dd>
@@ -74,11 +133,19 @@
             {% if scout_pricing_date %}
             <dd>{{ rank_defs.vc_scout }} The Prospects board opens in VC Scout rank order.
             The current forecast covers {{ scout_forecast_window|join('–') }}.
+            Filters such as MLB debut, position and role number players within the selected group.
+            Searching for a name keeps that player’s place in the list. The card also shows his overall Scout rank.
             <a href="#prospect-rank">How the three milestones determine the grade</a>.</dd>
             <dt id="vc-scout-grade">VC Scout grade</dt>
             <dd>{{ rank_defs.vc_scout_grade }} “Graded on” shows which records counted.
             A first-round pick, including a Prospect Promotion Incentive pick, is graded on draft pick, age
-            and school type in his draft year, even if he has already played at Single-A or above.</dd>
+            and school type in his draft year, even if he has already played at Single-A or above.
+            School type tells us whether he was drafted out of high school or college. Junior college counts as college.</dd>
+            <dt id="scout-odds">Full-time odds and impact odds</dt>
+            <dd>The chance of at least one qualifying MLB season in the six-year window.
+            Full-time odds include impact seasons. On the card, add “Impact season” and
+            “Full-time, no impact” to get approximately the board’s full-time odds.
+            <a href="#prospect-rank">See the thresholds for hitters and pitchers.</a></dd>
             <dt id="draft-estimate">Drafted, not yet graded</dt>
             <dd>A signed pick who has yet to reach Single-A and has no draft-year grade. During their draft year,
             signed first-round picks (including Prospect Promotion Incentive picks) with a known age and school type
@@ -89,6 +156,11 @@
             <dt id="fantasy-pricing-rank">Fantasy pricing rank</dt>
             <dd>The rank a carried price comes from, on our previous prospect list. His fantasy prospect rank can
             differ, because it places him among all prospects at today's prices.</dd>
+            <dt id="why-this-price">Why this price</dt>
+            <dd>Identifies what set the <a href="#dynasty-prospect-price">prospect’s Dynasty Value</a>.
+            A draft-slot pricing rank starts from where he was picked. An MLB projection can set a
+            higher value than the prospect estimate. “Pricing source unverified” means we cannot
+            confirm which input set the displayed price.</dd>
             {% else %}
             <dd>{{ rank_defs.vc_scout }} The Prospects board opens in <strong>VC Scout rank</strong> order. VC Scout grades
             a player's MLB potential from the evidence on record. Its 0–100 grade determines his
@@ -103,12 +175,26 @@
             his own performance begins to count. Draft position can still lift his rank, with its
             weight falling to half at 200 plate appearances across those levels.</dd>
             {% endif %}
+        </dl>
+        </details>
+        <details>
+        <summary>Fantasy ranks, outside lists and confidence</summary>
+        <dl>
+            <dt id="redraft-rank">Redraft rank</dt>
+            <dd>His place among all eligible players for one season, ordered by raw season value
+            in your scoring format. Filtering the board keeps his overall rank. The
+            <a href="#redraft-score">displayed score</a> can be the same for players at different ranks.</dd>
+            <dt id="tier">Tier</dt>
+            <dd>A group of players close in value, starting with Tier 1 at the top. Dynasty and
+            Redraft use gaps between player values to set tier boundaries. Tier numbers apply
+            to that board and scoring format.</dd>
             <dt id="dynasty-prospect-rank">{{ 'Fantasy prospect rank' if scout_pricing_date else 'Dynasty Prospect Rank' }}</dt>
-            <dd>{{ rank_defs.dynasty_prospect }} The label names the scoring format. For example,
-            {{ 'Fantasy prospect rank' if scout_pricing_date else 'Dynasty Prospect Rank' }} (5×5) uses standard 5×5 scoring. Role and VC Scout rank establish
+            <dd>{{ rank_defs.dynasty_prospect }} {% if scout_pricing_date %}The Scout card’s section heading
+            names the format. For example, “5×5 fantasy value” shows the Fantasy prospect rank (5×5).
+            {% else %}Dynasty Prospect Rank (5×5) uses standard 5×5 scoring.{% endif %} Role and VC Scout rank establish
             a value from historical fantasy earnings. A higher MLB projection-based value can lift it.
             {% if not scout_pricing_date %}Custom category fit ranks hitters and pitchers within their own roles.{% endif %}</dd>
-            <dt id="overall-dynasty-rank">Overall Dynasty</dt>
+            <dt id="overall-dynasty-rank">Overall dynasty rank</dt>
             <dd>{{ rank_defs.overall_dynasty }} {{ rank_defs.format_note() }}
             When a board ranks a two-way player's hitting and pitching separately, the pool size
             counts ranked entries. One player can then account for two places.</dd>
@@ -118,14 +204,30 @@
             With one list, the card shows the count only. The snapshot date tells you when
             ValuCast recorded the comparison. Outside lists update on their own schedules.</dd>
             <dt id="confidence">Confidence</dt>
-            <dd>How stable the card's assessment is given its evidence and uncertainty. A High label
-            does not promise a particular outcome. An unrated player has no confidence assessment.</dd>
+            <dd>For MLB players, this label reflects projected workload. With a rest-of-season
+            projection, High starts at about 600 plate appearances for a hitter, 180 innings for a starter or
+            80 innings for a reliever. Without that projection, the highest rating is Medium.
+            For players who don’t qualify for High, Medium starts at about
+            225 plate appearances for hitters, 67.5 innings for starters or 30 innings for relievers.
+            Smaller workloads get a Low rating. Redraft can show the label from the matching Dynasty record.
+            A blank Conf. cell can mean High or no rating. The label gives no probability of hitting a projection.</dd>
+        </dl>
+        </details>
+        <details>
+        <summary>Auction bids, value trends and league settings</summary>
+        <dl>
+            <dt id="card-auction">Auction dollars ($)</dt>
+            <dd>A suggested bid for your league. <a href="#auction-value">Dynasty</a> fills a combined pool
+            of roster spots. <a href="#redraft-auction">Redraft</a> fills hitter and pitcher slots separately.</dd>
+            <dt id="card-now-dollars">Now $</dt>
+            <dd>A one-season bid in your custom Dynasty categories.
+            <a href="#now-dollars">See how it differs from a Dynasty bid.</a></dd>
             <dt id="value-trend">Value trend</dt>
             {% if scout_pricing_date %}
-            <dd>The change in published dynasty value over the dates shown. For prospects, each role and scoring
-            format starts a new series when its pricing method changes. After another comparable price is recorded,
-            an arrow can show a change. The chart appears after seven comparable days. The VC Scout rank chart
-            separately tracks his position among ranked prospects from the day the new list went public.</dd>
+            <dd>Changes in published Dynasty Value over the dates shown. On a Scout card, the chart
+            starts with the second comparable daily value for that role and scoring format.
+            A change in pricing method starts a new series. The separate VC Scout rank chart
+            tracks his place among ranked prospects.</dd>
             {% else %}
             <dd>The change in published Dynasty display score over the dates shown. The value
             chart currently needs at least two compatible standard 5×5 observations. A flat line
@@ -134,91 +236,78 @@
             {% endif %}
             <dt id="league-context">League settings</dt>
             <dd>The scoring format tells you which categories or points rules the board uses.
-            League size, budget and roster depth determine the auction dollars available and
-            which players are above replacement. Changing only the budget leaves the score intact.</dd>
+            The number of teams and roster slots sets the auction cutoff. A bigger budget changes
+            the <a href="#auction-value">suggested bids</a> while leaving scores and ranks alone.</dd>
             <dt id="category-fit">Category Fit</dt>
-            <dd>{% if scout_pricing_date %}On the Dynasty board, this view shows which players contribute to the categories you select.
-            {% else %}A separate view of which players contribute to the categories you select. A change in
-            this order leaves the published VC Scout rank intact.{% endif %}</dd>
+            <dd>An optional comparison of how players contribute to your selected categories.
+            The default Dynasty layout hides this column. In that layout, custom categories
+            affect <a href="#now-dollars">Now $</a> and leave VC Scout rank unchanged.</dd>
+            <dt id="prospect-slots">Prospect slots</dt>
+            <dd>These move the roster cutoff line on the prospect list. They do not reserve
+            auction dollars or change a player’s Dynasty Value.</dd>
         </dl>
-    </section>
-
-    <section class="ataglance" id="projection-sources">
-        <h2>At a glance — what's ours vs external</h2>
-        <table class="provenance-table">
-            <tr><th>Component</th><th>Provenance</th></tr>
-            <tr><td>Steamer projections</td><td>MLB Dynasty Value uses Steamer projections. Steamer also supplies the default Redraft forecast.</td></tr>
-            <tr><td>ValuCast H+P hitting model</td><td>Built by ValuCast. Historical hitter forecasts were tested against classic Marcel.</td></tr>
-            <tr><td>H+P hitting inputs</td><td>Baseball Savant xBA/xSLG</td></tr>
-            <tr><td>ValuCast H+P pitching model</td><td>The historical model used public MLB statistics and no third-party projections. ValuCast tested it against carrying forward the previous season.</td></tr>
-            <tr><td>H+P pitching inputs</td><td>Public MLB statistics</td></tr>
-        </table>
-    </section>
-
-    <section>
-        <h2>What ValuCast is</h2>
-        <p><strong>ValuCast</strong> uses Steamer’s MLB projections to calculate dynasty values for your league and rank the players.
-        VC Scout grades prospect MLB potential from baseball data. Outside rankings on a prospect card
-        show how other boards rated that player.</p>
-        <p><strong>ValuCast H+P</strong> is our projection system for MLB hitters and pitchers.
-        {% if dynasty_vc_season %}Dynasty shows our {{ dynasty_vc_season }} preseason forecast on the board and player cards.
-        Open <strong>Compare with Steamer</strong> on a card to see Steamer’s forecast for the same player.
-        ValuCast froze its 2027 H+P preseason forecast on December 3, 2026. Its accuracy against 2027 results has yet to be evaluated.
-        {% else %}It forecasts baseball statistics from player performance.{% endif %}
-        Outside rankings and market values provide comparison context only.</p>
-    </section>
-
-    <section>
-        <h2>Redraft projection sources</h2>
-        <p>{% if preseason %}Before the season starts, the default board values Steamer full-season projections for {{ target_season }}; adjustments that depend on current-season results are not applied.{% else %}The <strong>default board</strong> values current-season actuals + Steamer
-        rest-of-season.{% endif %}</p>
-        {% if hp_paused %}
-        <p>Steamer is the only projection source on the public Redraft board for {{ hp_season_context.target_season }}.</p>
-        {% else %}
-        <p>ValuCast H+P is available as an opt-in projection source on Redraft.
-        Choose it to see how the in-house forecast changes player values.</p>
-        {% endif %}
-        <p>The <a href="#model-validation">historical scorecard</a> compares H+P with simple benchmarks.
-        Comparing two projections for the same player shows where they disagree. Measuring accuracy
-        requires comparing each forecast with what the player actually did.
-        H+P will not become the default without a separate evaluation against Steamer.</p>
-    </section>
-
-    <section id="redraft-score-scale">
-        <h2>How to read a Redraft score</h2>
-        <p>The top projected player in your scoring format sets 100. The fifth-percentile raw
-        season value sets zero, and everyone below it also scores zero. A player's score can shift
-        when other projections change, even if his own stays the same.</p>
-        <p>To get the score, subtract the lower endpoint from the player's raw value, divide by the
-        distance between the two endpoints, and multiply by 100. Scores stay between 0 and 100.
-        If the two endpoints coincide, the scale returns 50.</p>
-        <h3>Junior Caminero on two boards</h3>
-        <p>On December 5, 2026, Caminero ranked tenth on the 2027 standard 5×5 Redraft board.
-        His raw season value was <strong>11.59</strong>. The lower endpoint was −5.03 and Tarik Skubal
-        led at 16.44. Caminero was 16.62 points up a 21.47-point span.
-        <strong>100 × 16.62 ÷ 21.47 = 77.4</strong>, rounded to one decimal.</p>
-        <p>On Dynasty, his projected season was worth <strong>$33.53</strong> in the 15-team,
-        $260 reference league. At age 23, his discounted ten-year value was <strong>$78.37</strong>.
-        The fixed 5×5 dollar curve mapped that to <strong>94.7/100</strong>, first overall.
-        His card showed a $16 auction bid for the league settings in that example.</p>
+        </details>
+        <details>
+        <summary>Prospect status and pitch tracking</summary>
+        <dl>
+            <dt id="scout-status">Called up or MLB roster</dt>
+            <dd>A roster move or listing can occur before a player appears in a game.
+            Look for a recorded MLB debut or playing time to confirm that he played.</dd>
+            <dt id="young-for-level">Young for level</dt>
+            <dd>The Scout badge marks ages 17 or younger at Single-A, 18 at High-A,
+            19 at Double-A and 20 at Triple-A. Each age is an upper limit.</dd>
+            <dt id="scout-eligibility">No games recorded or age eligibility</dt>
+            <dd>Scout may list a player without a grade when it has no game record for the
+            grading season, or when his age is disputed or outside the eligibility limit.</dd>
+            <dt id="mlb-equivalent">MLB-equivalent rates</dt>
+            <dd>Estimates of what minor-league performance would look like against MLB competition.
+            The player’s actual results stay on the stat line for the level where he played.</dd>
+            <dt id="card-pitch-tracking">Pitch outcomes and location</dt>
+            <dd>Whiff% counts misses per swing. Swinging-strike rate counts misses per pitch.
+            Chase% uses pitches outside the strike zone.
+            <a href="#plate-discipline">See all seven rates and how we estimate locations.</a></dd>
+            <dt id="card-statcast">Triple-A Statcast</dt>
+            <dd><a href="#aaa-statcast">Pitchers and hitters</a> have different tracking rows.
+            CSW% is the share of pitches that result in a called strike or a swing and miss.
+            GB% is the share of balls in play hit on the ground.
+            IVB means induced vertical break. HB means horizontal break.</dd>
+        </dl>
+        </details>
     </section>
 
     <section id="dynasty-value-scale">
         <h2>How to read Dynasty Value</h2>
-        <p>For MLB players, ValuCast uses position group, age and projected season dollars to
-        estimate ten seasons of value. Later seasons receive less weight. A format-specific
-        curve converts the dollar-based ranking input into a display score capped at 100.
-        On the standard 5×5 curve, $0 gives 4.7, $30 gives 52.5 and $80 gives 96.4.
-        The highest player on a given board can score below 100.</p>
-        <p>Equal differences in dollars can span different distances on that curve. Two $25
+        <p>Dynasty Value puts a player’s long-term fantasy value on a fixed 0–100 scale for each scoring format.
+        The leader can score below 100. The dollar bid beside the score depends on your league’s budget
+        and roster size.</p>
+        <p>For MLB players, we price Steamer’s projected season in a 15-team league with $260 per team.
+        We then look at what players of a similar age and season value earned over ten seasons.
+        We compare hitters, starting pitchers and relievers separately.</p>
+        {% if dynasty_vc_season %}
+        <p><strong>Why the stats can look different.</strong> Where available, Dynasty shows the
+        {{ dynasty_vc_season }} VC forecast. The projected production behind MLB Dynasty Value uses Steamer.
+        Open <strong>Compare with Steamer</strong> when both lines are available.</p>
+        {% endif %}
+        <details>
+        <summary>How ten years of value become one score</summary>
+        <p>Each successive season gets 72% of the previous season’s weight. For example, a dollar
+        in year two counts as 72 cents today. This gives earlier production more weight without
+        assuming a player’s skills decline by 28% a year.</p>
+        <p>We apply any availability adjustment to the ten-year estimate. If the projected season
+        is worth less than $0 in the reference league, we also subtract 10% of that shortfall
+        before converting dollars to a score. A −$5 season reduces the input by $0.50.</p>
+        <p>On the standard 5×5 curve, $0 gives 4.7, $30 gives 52.5 and $80 gives 96.4.
+        Equal differences in dollars can span different distances on that curve. Two $25
         inputs score 47.4 each (94.8 together), while one $50 input scores 65.9.
         Adding display scores would give different totals for equal dollars.</p>
+        </details>
         <dl class="methodology-measures">
-            <dt>Prospects</dt>
+            <dt id="dynasty-prospect-price">Prospects</dt>
             {% if scout_pricing_date %}
             <dd>We use the prospect’s VC Scout rank to look up what players at that rank on published prospect lists
-            went on to earn in fantasy. At the same rank, the pitcher’s estimate is 48.5% of the hitter’s dollar
-            estimate before conversion to the 0–100 scale. A higher MLB projection for his role sets the price instead.
+            went on to earn in standard 5×5 leagues. At the same rank, the pitcher’s estimate is 48.5% of the hitter’s dollar
+            estimate before conversion to the 0–100 scale. We convert those estimates using the selected format’s scale.
+            If his MLB projection gives him a higher value for that role, we use it instead.
             Fantasy prospect rank shows where that price puts him among prospects in the selected scoring format.</dd>
             {% else %}
             <dd>ValuCast estimates what a prospect might earn in MLB from what earlier players
@@ -227,13 +316,18 @@
             ValuCast uses that value. Dynasty Prospect Rank (5×5) shows how the resulting value compares
             with other prospects.</dd>
             {% endif %}
-            <dt>Age</dt>
+            <dt id="dynasty-age">Age</dt>
             <dd>Age shown is the player's age on the board date. MLB dynasty values use age on June 30, {{ target_season if preseason else served_season }}.</dd>
             <dt id="auction-value">Auction dollars</dt>
-            <dd>The $ column estimates a bid for your league. Dynasty gives each rostered player
-            a $1 minimum and divides the remaining budget in proportion to value above the roster
-            cutoff. Players below the cutoff get $0. Redraft prices one season and defaults to
-            14 hitter slots and 9 pitcher slots per team.</dd>
+            <dd>Dynasty fills one combined pool of roster spots. In a 12-team league with 26 spots
+            per team, the 312th player sets the cutoff. Each of those 312 players gets at least $1.
+            We divide the remaining budget in proportion to value above the cutoff.
+            Players below it get $0.</dd>
+            <dt id="now-dollars">Now $</dt>
+            <dd>When you customize Dynasty categories, Now $ estimates a one-season bid for MLB players
+            we can match to Steamer projections. It uses the <a href="#redraft-score-scale">Redraft calculation</a>
+            with your categories, league size and budget, using 14 hitter and 9 pitcher slots per team.
+            Changing that bid leaves the long-term Dynasty Value unchanged.</dd>
         </dl>
         <details>
             <summary>Which prospects shaped the value curve?</summary>
@@ -264,32 +358,56 @@
                     </tr>
                 </tbody>
             </table>
+            <p><strong>Why 450 PA?</strong> Scout uses 450 plate appearances to recognize regular hitters
+            who miss time. Walks count toward that total. MLB’s usual batting-title cutoff is
+            502 plate appearances in a 162-game season.</p>
             <p><strong>Impact seasons count toward full-time odds.</strong> Starting and relief innings both count
             toward the workload thresholds. Even an excellent closer can fall short of 120 innings and finish
             in the “Part-time only” group.</p>
         </div>
-        <p>The card breaks those chances into four outcomes that add up to 100%. From top to bottom, an impact season
+        <a href="#scout-top-100-studies">Why we kept the Scout grade</a>
+        <details>
+        <summary>How the four outcomes add up to a grade</summary>
+        <p>The card forecasts a player’s best season over six years. It shows four outcomes that add up to 100%.
+        In this example, the card shows 46% for impact, 37% for full-time without impact, 10% for part-time only
+        and 7% for no part-time season.</p>
+        <ul>
+            <li><strong>Impact odds</strong> are 46%.</li>
+            <li><strong>Full-time odds</strong> are 83% (46 + 37).</li>
+            <li><strong>Part-time or better</strong> is 93% (46 + 37 + 10).</li>
+        </ul>
+        <p>The board shows the full-time and impact odds. The grade is the average of 46, 83 and 93,
+        which gives <strong>74/100</strong>. Rounding can make the full-time figure differ from the sum
+        of the first two card rows by one percentage point.</p>
+        <p><strong>Counting milestones.</strong> From top to bottom, an impact season
         counts as 3 milestones, a full-time season without impact counts as 2, reaching only the first milestone counts
         as 1, and falling short of it counts as 0. Zero includes players who never make MLB and those who play there but
         never reach 300 plate appearances as a hitter or 50 innings as a pitcher in any one of the six seasons.
         For a two-way player, the historical test counted the higher milestone reached in either role.</p>
-        <p><strong>Example.</strong> If the four chances are exactly 46%, 37%, 10% and 7%, his expected number of milestones is
+        <p>If the four chances are exactly 46%, 37%, 10% and 7%, his expected number of milestones is
         (0.46 × 3) + (0.37 × 2) + (0.10 × 1) + (0.07 × 0) = 2.22 milestones.
         2.22 out of 3 gives a grade of 74/100, the same as averaging the three milestone chances. The grade uses the
         unrounded chances. The card shows whole percentages that add up to 100. Calculating from those rounded
         percentages can give a slightly different grade.</p>
+        </details>
+        <details>
+        <summary>Why these milestones and six seasons?</summary>
         <p><strong>Why these numbers.</strong> Before testing the model, we chose the workload cutoffs,
         the 10% impact margin, the six-season window and equal weight for each milestone.
         The part-time mark represents about half a year for a hitter or a solid season of bullpen work.
-        The full-time mark allows for several weeks lost to injury or rest. Comparing OPS and ERA with
+        A hitter with 480 plate appearances clears Scout’s full-time mark. His season also counts as
+        an impact season if his OPS is at least 10% above the MLB average. Comparing OPS and ERA with
         the league average each season accounts for changes in scoring from year to year.</p>
         <p>Six seasons ({{ scout_forecast_window|join('–') }} on the current cards) leaves room for a slow developer: a 19-year-old in Single-A
         who becomes an everyday player at 24 still counts, where a four-season window would miss that season.
         The cost is that fewer past classes have a finished window.</p>
+        </details>
         <details>
             <summary>{{ rank_defs.scout_list_heading }}</summary>
             {{ rank_defs.scout_list_note() }}
         </details>
+        <details>
+        <summary>How we find similar prospects</summary>
         <p><strong>Statistically, he profiles like.</strong> A Scout card can name up to three past prospects whose stat line in one season was
         closest to his: same role (hitter or pitcher), same main level (where he played most that season) and within
         a year of his age. If his main level is the majors, Triple-A and major-league seasons both count.
@@ -301,6 +419,15 @@
         not a forecast for this prospect, and the
         comparisons play no part in the grade or the four percentages. A card with no qualifying season, or no close match,
         shows no names.</p>
+        <p>Draft-year grades based on pick, age and school type have no comparisons.
+        For hitters, we narrow the search to the same position group when at least 30 different
+        past players in that group qualify.</p>
+        <p>In these historical comparisons, “Rotation starter” and “Everyday player” mean full-time
+        without impact. “Reached the majors” means part-time only. “Didn't stick” means the player
+        never reached the part-time mark, even if he did appear in MLB.</p>
+        </details>
+        <details>
+        <summary>What goes into the forecast?</summary>
         <p><strong>What it counts.</strong> The model combines eligible stints in his primary role from Single-A up
         over the last three seasons, including MLB time before he is established. Recent seasons count most.
         It compares his performance with his leagues and adjusts for level where the rate supports it. With fewer
@@ -308,6 +435,9 @@
         Age for level, draft pick, draft age and school type also help set his forecast.</p>
         <p><strong>What it leaves out.</strong> Outside rankings, scouting grades, market prices and injury discounts.
         Injury status shows on the card as dated information only.</p>
+        </details>
+        <details>
+        <summary>How we checked forecast accuracy</summary>
         <p><strong>How it was checked.</strong> The method was set in writing before testing. It was fitted only
         on seasons whose outcomes were already known at each date. For the 2012–2019 classes, the comparison forecast
         used age, levels played, playing time and draft history. For pitchers it also used appearances and
@@ -322,6 +452,9 @@
         the model in their draft year. Extending it to signed picks who have not yet played at Single-A, and to
         Prospect Promotion Incentive picks, is our judgment, not a tested result.</p>
         <p>Among prospects our model could grade, we compared it with FanGraphs' 2013–2020 preseason prospect lists. When the two disagreed about which of two hitters, or two pitchers, would produce more 5×5 value over the next six seasons, our model picked the better one about as often as FanGraphs did.</p>
+        </details>
+        <details>
+        <summary>Who qualifies for a rank?</summary>
         <p><strong>Who is ranked.</strong> The model grades prospects younger than 26 on July 1 who have a stint
         from Single-A through Triple-A in their primary role this season and have yet to become established in MLB.
         A qualifying first-round pick, including a Prospect Promotion Incentive pick, gets his draft-year grade from
@@ -330,6 +463,7 @@
         Other signed picks who have yet
         to reach Single-A are listed without a rank. Prospects who missed the season are also listed without a rank, with any dated roster
         move on their card.</p>
+        </details>
         {% else %}
         <p>The VC Scout grade is a 0–100 statistical assessment of MLB potential.
         It weighs current performance against the player's age, level and playing time.
@@ -359,9 +493,14 @@
         {% endif %}
     </section>
 
-    <section aria-label="Historical MLB comparisons">
+    <section data-topic="prospect-rank" aria-label="Historical MLB comparisons">
         <details>
-            <summary>{% if scout_pricing_date %}Closest MLB Shapes and pitcher shape comps on prospect share cards{% else %}How historical MLB comparisons work{% endif %}</summary>
+            <summary>{% if scout_pricing_date %}Older prospect share cards and MLB comparisons{% else %}How historical MLB comparisons work{% endif %}</summary>
+            {% if scout_pricing_date %}
+            <p>These comparisons appear on older share graphics. Today’s Scout graphic shows the four
+            possible outcomes for a player’s best MLB season within six years. The player card’s
+            “Statistically, he profiles like” section compares prospects with other prospects.</p>
+            {% endif %}
             <p><strong>Closest MLB Shapes</strong> compares a hitter's MLB-equivalent strikeout rate,
             walk rate and isolated power (ISO) with MLB regulars aged 26 or younger who had at
             least 400 plate appearances in a season from 2000&ndash;2025. Each rate is measured
@@ -394,9 +533,117 @@
         </details>
     </section>
 
-    <section>
+    <section id="redraft-score-scale">
+        <h2>How to read a Redraft score</h2>
+        <p>Redraft ranks players by their projected value for one season in your scoring format.
+        The leader scores <strong>100</strong>. A score of 80 puts a player four-fifths of the way
+        from the scale’s zero point to the leader. Several players can have that score.</p>
+        <p>We set the scale before you filter the board. A player’s score can change when other
+        projections move, even if his own stays the same.</p>
+        <details>
+            <summary>How scoring settings affect the ranking</summary>
+            <p><strong>H2H Categories.</strong> We measure how far each player is above or below average
+            in each category, accounting for how spread out the eligible players are. We then add
+            the results using your category weights. The same batting average has more influence
+            over 500 at-bats than over 100.</p>
+            <p><strong>Roto (player-pool gaps).</strong> We measure each category in units based on the average gap between
+            adjacent players in the projections. Those gaps approximate category value. They do not
+            predict how many points your team will gain in the standings.</p>
+            <p><strong>Points.</strong> We multiply each projected stat by the points your league awards
+            or deducts and add the results. All three formats then apply the adjustments below.</p>
+        </details>
+        <details>
+            <summary>How playing time and pitching affect value</summary>
+            <p>Playing time counts twice in Redraft. The projected totals already reflect expected playing time.
+            We also reduce the value of a partial workload. A full workload here means 550 plate appearances
+            for a hitter, 180 innings for a starter or 65 innings for a reliever.</p>
+            <p>We apply that adjustment to the gap between the player’s value and the lowest value in the pool.
+            At half a workload, a player keeps about 59% of that gap. The multiplier is the share of a full
+            workload raised to the power of 0.75, with a minimum of 20% and a maximum of 100%.</p>
+            <p>We multiply positive pitching value by 0.92. For a two-way player we start with his hitting
+            value and add only a positive pitching contribution after adjustments.</p>
+            <p>The workload adjustment also applies to <a href="#now-dollars">Now $</a> on Dynasty.
+            It does not affect MLB Dynasty Value.</p>
+        </details>
+        <details>
+            <summary>How raw values become scores and bids</summary>
+            <p>The raw season value determines rank. You can find it under <strong>How we got this</strong>
+            on the card. The fifth percentile of raw values sets zero. Anyone at or below that point
+            scores zero, so players with the same score can have different ranks.</p>
+            <p>Subtract the zero point from the player’s raw value and from the leader’s.
+            Divide the first result by the second and multiply by 100. Scores stay between 0 and 100.
+            If the two endpoints coincide, the scale returns 50.</p>
+            <p id="redraft-auction"><strong>Redraft auction dollars.</strong> We fill hitter and pitcher slots separately, by default 14 hitters and
+            9 pitchers per team. In each group, the first player left out sets the replacement value.
+            If everyone fits, the last player in that group sets it. We reserve $1 per filled slot
+            and share the remaining budget across both groups in proportion to raw value above
+            replacement. Players outside those slots get $0, shown as a dash on Redraft.</p>
+        </details>
+        <details>
+        <summary>Junior Caminero on two boards</summary>
+        <p>On December 5, 2026, Caminero ranked tenth on the 2027 standard 5×5 Redraft board.
+        Using the rounded values from that board, his raw season value was <strong>11.59</strong>.
+        The zero point was −5.03 and Tarik Skubal led at 16.44. Caminero was 16.62 points up a 21.47-point span.
+        <strong>100 × 16.62 ÷ 21.47 = 77.4</strong>.</p>
+        <p>On <a href="#dynasty-value-scale">Dynasty</a>, his projected season was worth <strong>$33.53</strong>
+        in the 15-team, $260 reference league. At age 23, his discounted ten-year value was <strong>$78.37</strong>.
+        The fixed 5×5 scale gave him <strong>94.7/100</strong>, first overall.
+        The two scores cover different time periods and use different scales.</p>
+        </details>
+    </section>
+
+    <section data-topic="redraft-score-scale">
+        <h2>Redraft projection sources</h2>
+        <p>{% if hp_paused %}Steamer is the only projection source on the public Redraft board for {{ hp_season_context.target_season }}.
+        {% else %}Steamer is the default. ValuCast H+P is available as an opt-in projection source on Redraft.
+        Choose it to see how the in-house forecast changes player values.
+        {% endif %}{% if preseason %}Before the season starts, we use the full-season forecast for {{ target_season }} without adjustments for current-season results.
+        {% else %}During the season, the default board combines results to date with Steamer’s rest-of-season projections.{% endif %}</p>
+        <details>
+            <summary>How we compare projection sources</summary>
+            <p>Measuring accuracy requires comparing each forecast with what the player actually did.
+            The <a href="#model-validation">historical scorecard</a> compares H+P with simple benchmarks.
+            H+P will not become the default without a separate evaluation against Steamer.</p>
+        </details>
+    </section>
+
+    {% if scout_pricing_date %}
+    {% include "partials/_scout_studies.html" %}
+    {% endif %}
+
+    <section data-topic="{{ 'scout-top-100-studies' if scout_pricing_date else 'prospect-rank' }}">
+        <h2 id="sensitivity">How sensitive {% if scout_pricing_date %}were the previous{% else %}are the{% endif %} prospect rankings?</h2>
+        {% if sensitivity %}
+        <p>On {{ editorial_date(sensitivity.generated_at) }}, ValuCast rescored
+        {{ "{:,}".format(sensitivity.board_size) }} prospects, changing one assumption at a
+        time. The table shows how many players changed rank under each alternative.
+        This study does <strong>not</strong> tell you which setting best predicts MLB outcomes.</p>
+        <details>
+            <summary>Rank changes by assumption</summary>
+        <table class="provenance-table ledger">
+            <tr><th>Assumption changed</th><th>Measured effect</th></tr>
+            {% for lever in sensitivity.levers %}
+            <tr>
+                <td>{{ lever.label }}<br><span class="methodology-version">{{ lever.plain }} ({{ lever.live_value }} &rarr; {{ lever.variants | map(attribute='value') | join(' or ') }})</span></td>
+                <td>
+                {% for v in lever.variants %}
+                    {% if lever.variants | length > 1 %}<strong>{{ v.value }}:</strong> {% endif %}<strong>{{ "{:,}".format(v.moved_25plus) }}</strong> move {{ sensitivity.big_move_spots }}+ spots, {{ "{:,}".format(v.moved_10plus) }} move {{ sensitivity.notable_move_spots }}+, average {{ v.avg_abs_move }} spots{% if v.moved_25plus > 0 and v.top_100_moved_25plus == 0 %}; the top {{ sensitivity.top_band }} never moves {{ sensitivity.big_move_spots }}+{% elif v.top_100_moved_25plus > 0 %}; {{ v.top_100_moved_25plus }} of them from the top {{ sensitivity.top_band }}{% endif %}{% if v.moved_25plus > 0 and v.big_move_direction.down == v.moved_25plus %}, all moving down{% endif %}.{% if not loop.last %}<br>{% endif %}
+                {% endfor %}
+                </td>
+            </tr>
+            {% endfor %}
+        </table>
+        </details>
+        {% else %}
+        <p>The sensitivity results are currently unavailable.</p>
+        {% endif %}
+    </section>
+
+    <section id="mlb-projections">
         <h2>How H+P forecasts MLB stats</h2>
-        <p>H+P starts with the player's last three seasons. Recent seasons carry more weight.
+        <p>H+P stands for Hitters + Pitchers.</p>
+        <p>ValuCast H+P forecasts one MLB season for hitters and pitchers. We start with the player’s
+        last three seasons and give recent performance more weight.
         A hitter with few plate appearances, or a pitcher who faced few batters, gets a forecast
         closer to the league average.</p>
         <p>For hitters, H+P accounts for age and uses Statcast contact data when available.
@@ -411,7 +658,9 @@
             <p>For a hitter, H+P can use Statcast expected batting average (xBA) and expected
             slugging (xSLG) to adjust past hits and total bases. It then estimates how often each
             event will happen per plate appearance. For a pitcher who works in both roles, the
-            forecast includes a share of each role's projected counts.</p>
+            forecast includes a share of each role’s projected counts. When the inputs are available,
+            we estimate ERA from projected home runs, walks, hit batters, strikeouts and innings,
+            using a league adjustment to put the result on the ERA scale.</p>
         </details>
 
         <details>
@@ -451,46 +700,20 @@
             <strong>{{ worked.proj_hr }} HR</strong>.</p>
         </details>
 
-        {% if scorecard %}
-        <details>
-            <summary>Validation details</summary>
-            <p>For <strong>{{ scorecard.hitting.seasons[0] }}–{{ scorecard.hitting.seasons[-1] }}</strong>,
-            each test used only earlier seasons to forecast the next one. A mean absolute error
-            (MAE) ratio below 1.0 means H+P's average miss was smaller than the benchmark's.</p>
-            <ul>
-                <li><strong>Hitters.</strong> Across {{ scorecard.hitting.sample_size }} qualified hitter-seasons,
-                    the share of ranking comparisons H+P won against classic Marcel was {{ scorecard.hitting.correlation_win_rate }}.
-                    The two were about even on ranking. The main gain was smaller errors on rate stats.
-                    {{ scorecard.hitting.eligibility }}.</li>
-                <li><strong>Pitchers.</strong> Across {{ scorecard.pitching.sample_size }} qualified pitcher-seasons,
-                    the share of skill-ranking comparisons H+P won against repeating last season was
-                    {{ scorecard.pitching.correlation_win_rate }}. H+P did slightly better at re-ordering players
-                    and made its largest gains on rate stats.
-                    {{ scorecard.pitching.eligibility }}.</li>
-            </ul>
-            <p><strong>Hitter error by stat, compared with classic Marcel.</strong>
-                {% for st in ["AVG","OBP","SLG","OPS"] %}{{ st }} {{ scorecard.hitting.per_stat_mae_ratio[st] }}{% if not loop.last %} · {% endif %}{% endfor %}.
-                Counting stats had about the same average error.</p>
-            <p><strong>Pitcher error by stat, compared with repeating last season.</strong>
-                {% for st in ["ERA","WHIP","K_9","BB_9","IP","K"] %}{{ st }} {{ scorecard.pitching.per_stat_mae_ratio[st] }}{% if not loop.last %} · {% endif %}{% endfor %}.</p>
-            <p>Wins, saves and quality starts are reported separately. They depend heavily on usage
-            and team decisions, so we place less confidence in those projections.</p>
-        </details>
-        {% endif %}
     </section>
 
-    <section id="model-validation">
+    <section id="model-validation" data-topic="mlb-projections">
         <h2>How H+P performed on past seasons</h2>
-        {% if scorecard %}
-        <p class="methodology-version">Scorecard version {{ scorecard.version }}{% if scorecard.generated_at %} · Scorecard generated {{ editorial_date(scorecard.generated_at) }}{% endif %}</p>
-        {% endif %}
         {% if not scorecard %}
         <p>Historical test results are currently unavailable.</p>
         {% else %}
-        <p>Each forecast used only information available before the season being tested.
-        The scorecard compares mean absolute error (MAE), the average size of a miss.
-        For each stat, we divide H+P's error by the comparison model's error.
-        A ratio of 1 means equal error. Lower is better.</p>
+        <p class="methodology-version">Scorecard version {{ scorecard.version }}{% if scorecard.generated_at %} · Scorecard generated {{ editorial_date(scorecard.generated_at) }}{% endif %}</p>
+        <p>For {{ scorecard.hitting.seasons[0] }}–{{ scorecard.hitting.seasons[-1] }}, we compared hitter forecasts
+        with classic Marcel, a simple projection based on recent seasons. For pitchers we compared
+        with repeating the previous season. Only players who met the playing-time minimums counted.</p>
+        <p>Mean absolute error (MAE) is the average size of a miss in either direction.
+        For each stat in each season, we divide H+P’s error by the other forecast’s error.
+        We average those ratios. <strong>Below 1 means smaller errors on average.</strong></p>
         {% if scorecard.pitching.aggregate_mae_ratio < 1.0 and scorecard.hitting.aggregate_mae_ratio < 1.0 %}
         <p>H+P had lower aggregate error for both hitters and pitchers.
         Most of the improvement came from rate stats. Playing time was harder to forecast.</p>
@@ -506,7 +729,7 @@
                     {% if scorecard.pitching.aggregate_mae_ratio < 1.0 %}Error was about {{ pct(scorecard.pitching.aggregate_mae_ratio) }}% lower, with the largest gains in ERA and walks per nine.
                     {% elif scorecard.pitching.aggregate_mae_ratio > 1.0 %}Error was about {{ -pct(scorecard.pitching.aggregate_mae_ratio) }}% higher.
                     {% else %}The two forecasts had equal aggregate error.{% endif %}
-                    Innings and strikeouts were roughly neutral. The sample includes the 60-game
+                    The sample includes the 60-game
                     2020 season, so the size of the difference is approximate.</td>
             </tr>
             <tr>
@@ -523,38 +746,32 @@
             <tr><td>{{ row.name }}</td><td>{{ row.verdict }} · <strong>not shipped</strong></td></tr>
             {% endfor %}
         </table>
-        {% endif %}
-    </section>
-
-    <section>
-        <h2 id="sensitivity">How sensitive {% if scout_pricing_date %}were the previous{% else %}are the{% endif %} prospect rankings?</h2>
-        {% if sensitivity %}
-        <p>On {{ editorial_date(sensitivity.generated_at) }}, ValuCast rescored
-        {{ "{:,}".format(sensitivity.board_size) }} prospects, changing one assumption at a
-        time. The table shows how many players changed rank under each alternative.
-        This study does <strong>not</strong> tell you which setting best predicts MLB outcomes.</p>
         <details>
-            <summary>Rank changes by assumption</summary>
-        <table class="provenance-table ledger">
-            <tr><th>Assumption changed</th><th>Measured effect</th></tr>
-            {% for lever in sensitivity.levers %}
-            <tr>
-                <td>{{ lever.label }}<br><span class="methodology-version">{{ lever.plain }} ({{ lever.live_value }} &rarr; {{ lever.variants | map(attribute='value') | join(' or ') }})</span></td>
-                <td>
-                {% for v in lever.variants %}
-                    {% if lever.variants | length > 1 %}<strong>{{ v.value }}:</strong> {% endif %}<strong>{{ "{:,}".format(v.moved_25plus) }}</strong> move {{ sensitivity.big_move_spots }}+ spots, {{ "{:,}".format(v.moved_10plus) }} move {{ sensitivity.notable_move_spots }}+, average {{ v.avg_abs_move }} spots{% if v.moved_25plus > 0 and v.top_100_moved_25plus == 0 %}; the top {{ sensitivity.top_band }} never moves {{ sensitivity.big_move_spots }}+{% elif v.top_100_moved_25plus > 0 %}; {{ v.top_100_moved_25plus }} of them from the top {{ sensitivity.top_band }}{% endif %}{% if v.moved_25plus > 0 and v.big_move_direction.down == v.moved_25plus %}, all moving down{% endif %}.{% if not loop.last %}<br>{% endif %}
-                {% endfor %}
-                </td>
-            </tr>
-            {% endfor %}
-        </table>
+            <summary>Validation details and limits</summary>
+            <p><strong>Who counted.</strong> A player needed a forecast and a record from the previous season.
+            In the season we scored, hitters needed at least 200 plate appearances, starting pitchers 60 innings
+            and relievers 20 innings. Anyone who missed the entire season was excluded.
+            A player who qualified in three seasons counted three times.</p>
+            <p>Each forecast used player stats from earlier seasons. We also used some of these test seasons
+            to choose model settings. This is a retrospective check. It cannot tell us how accurate
+            {% if dynasty_vc_season %}the {{ dynasty_vc_season }} preseason forecast{% else %}a new preseason forecast{% endif %} will be.</p>
+            <p><strong>Hitter error relative to classic Marcel.</strong>
+                {% for st in ["PA","HR","R","RBI","SB","AVG","OBP","SLG","OPS"] %}{{ st }} {{ scorecard.hitting.per_stat_mae_ratio[st] }}{% if not loop.last %} · {% endif %}{% endfor %}.</p>
+            <p><strong>Pitcher error relative to repeating last season.</strong>
+                {% for st in ["ERA","WHIP","K_9","BB_9","IP","K"] %}{{ st|replace('_', '/') }} {{ scorecard.pitching.per_stat_mae_ratio[st] }}{% if not loop.last %} · {% endif %}{% endfor %}.
+                Wins, losses, saves, holds and quality starts are excluded from this comparison.</p>
+            <p><strong>How closely did forecasts track results?</strong> For each stat in each season,
+            we checked whether higher forecasts tended to go with higher actual results across players
+            (Pearson correlation). H+P had a higher correlation than classic Marcel in
+            <strong>{{ "%.1f"|format(100 * scorecard.hitting.correlation_win_rate) }}%</strong> of hitter comparisons
+            and a higher correlation than repeating last season in
+            <strong>{{ "%.1f"|format(100 * scorecard.pitching.correlation_win_rate) }}%</strong> of pitcher comparisons.
+            Each comparison covers one stat in one season, regardless of how many players qualified.</p>
         </details>
-        {% else %}
-        <p>The sensitivity results are currently unavailable.</p>
         {% endif %}
     </section>
 
-    <section>
+    <section data-topic="mlb-projections">
         <h2>How H+P compares with Steamer</h2>
         {% if hp_season_context.in_house_season %}
         <p class="profile-note">The latest H+P run available to the Redraft engine covers {{ hp_season_context.in_house_season }}.</p>
@@ -564,20 +781,29 @@
         That comparison needs forecasts saved at the same preseason date.</p>
         {% if forward_gate and forward_gate.gate %}
             {% if forward_gate.comparison_basis.rate_actuals_method == "post_freeze_component_deltas" %}
-                {% set hitter_ratio = forward_gate.role_scores.get("hitters", {}).get("marcel_mean_ratio_vs_steamer") %}
-                {% set pitcher_ratio = forward_gate.role_scores.get("pitchers", {}).get("marcel_mean_ratio_vs_steamer") %}
-                <p><strong>Forward rate check through {{ editorial_date(forward_gate.gate.validated_through) }}.</strong>
-                This separate check grades rate forecasts against events recorded after the
-                forecasts were frozen. Each ratio compares forecast error with Steamer's over that interval.</p>
-                {% if hitter_ratio is not none and pitcher_ratio is not none %}
+                {% set scores = forward_gate.role_scores or {} %}
+                <p><strong>Forward rate check</strong> · Report updated {{ editorial_date(forward_gate.gate.validated_through) }}</p>
+                <p><strong>Which forecast was closer?</strong></p>
                 <ul>
-                    <li>Hitter rate error was <strong>{{ hitter_ratio }} times Steamer's</strong>.</li>
-                    <li>Pitcher rate error was <strong>{{ pitcher_ratio }} times Steamer's</strong>.</li>
+                    {% for group, label in [('hitters', 'Hitter rates'), ('pitchers', 'Pitcher rates')] %}
+                    {% set ratio = (scores.get(group) or {}).get("marcel_mean_ratio_vs_steamer") %}
+                    <li><strong>{{ label }}</strong> ·
+                    {% if ratio is not number %}Result pending.
+                    {% elif ratio == 1 %}Tied at the reported precision ({{ ratio }}).
+                    {% else %}{{ 'Steamer' if ratio > 1 else 'H+P' }} was closer on average ({{ ratio }}).
+                    {% endif %}</li>
+                    {% endfor %}
                 </ul>
-                {% else %}<p>Results are pending for one or both groups.</p>{% endif %}
-                <p>The two groups must qualify independently. {% if forward_gate.publication_veto.status == "held" %}
-                The publication check is still on hold.{% else %}The publication check is clear.
-                A change to the default source requires a separate review.{% endif %}</p>
+                <p>{% if forward_gate.comparison_basis.frozen_as_of %}We saved the forecasts on
+                {{ editorial_date(forward_gate.comparison_basis.frozen_as_of) }}. {% endif %}We compared both forecasts
+                with events recorded after the forecasts were frozen. This check covers hitter AVG, OBP, SLG and OPS
+                and pitcher ERA and WHIP. It does not measure playing time or full-season totals.</p>
+                <p>For each stat, we measure how far each forecast missed on average, counting misses in
+                either direction. We divide H+P’s average miss by Steamer’s, then average those ratios
+                separately for hitters and pitchers. Below 1 favors H+P. Above 1 favors Steamer.</p>
+                <p>The two groups must qualify independently. {% if (forward_gate.publication_veto or {}).get('status') == "clear" %}
+                The publication check is clear. A change to the default source requires a separate review.
+                {% else %}The publication check is still on hold.{% endif %}</p>
             {% else %}
                 <p>The available result includes games played before the forecasts were saved.
                 It cannot establish accuracy over the remaining games, so it is excluded from
@@ -600,9 +826,10 @@
             The card marks them <strong>est.</strong> if any pitch used to classify the zone
             in that sample had its location inferred. Coverage varies by game, even at Triple-A.</dd>
         </dl>
-        <p>A percentile compares the hitter with qualified players at the same level.
-        Small samples can show a rate without a percentile. These rates provide context on
-        the card and carry no weight in the player's rank or value.</p>
+        <p>Percentiles compare hitters who saw at least 300 pitches at the same level. Below that
+        threshold you may see a rate without a percentile. Lower whiff, swinging-strike and chase rates
+        earn higher percentiles, as does more contact in the zone. Swing%, Z-Swing% and Zone% describe
+        frequency. These rates carry no weight in the player’s rank or value.</p>
         <details>
             <summary>How the seven rates are calculated</summary>
             <table class="provenance-table rate-definitions">
@@ -622,22 +849,28 @@
         <details>
             <summary>How reliable are estimated locations?</summary>
             <p>When tracked coordinates are missing, ValuCast estimates the location from the
-            play-by-play plot. Triple-A games with both sources let us check how often the
-            estimate and the tracking agree. Calls near the edge of the zone are the least reliable.</p>
-            <p>At lower levels where only the plot exists, there is no independent tracking to
-            check. The Triple-A accuracy figure applies to the tested Triple-A sample.</p>
+            play-by-play plot. We check the estimated strike-zone calls on pitches with both plotted
+            and tracked locations. Calls near the edge of the zone are less reliable. Where only the plot
+            exists, we have no independent measurement to check against.</p>
         </details>
     </section>
 
-    <section id="aaa-statcast">
+    <section id="aaa-statcast" data-topic="plate-discipline">
         <h2>Triple-A Statcast</h2>
         <p>Baseball Savant publishes tracked pitches and batted balls from Triple-A games.
         The card shows the available measurements alongside the player's sample size.</p>
         <dl class="methodology-measures">
             <dt>Pitchers</dt>
-            <dd>Velocity, vertical and horizontal movement, spin, extension and usage for each pitch type.</dd>
+            <dd>Velocity, spin, extension and usage by pitch type. Induced vertical break (IVB)
+            measures vertical movement relative to a pitch affected by gravity alone.
+            Horizontal break (HB) measures side-to-side movement. Both are in inches.
+            Called strikes plus whiffs (CSW%) are a share of all pitches. The card can also show
+            Whiff%, Chase%, Zone% and the share of balls in play hit on the ground (GB%).</dd>
             <dt>Hitters</dt>
-            <dd>Average and maximum exit velocity, hard-hit rate and launch angle on tracked batted balls.</dd>
+            <dd>Average and maximum exit velocity, hard-hit rate and launch angle on tracked batted balls.
+            Only balls with a measured exit velocity count toward average exit velocity and hard-hit rate,
+            so the sample can be smaller than the total number of balls in play.
+            Hard-Hit% counts balls hit at least 95 mph. Hitters can also have Whiff%, Chase% and GB%.</dd>
         </dl>
         <p>Ordinary play-by-play does not measure batted-ball speed or angle. Those fields stay
         blank where tracking is unavailable. The Triple-A measurements shown here provide
@@ -647,7 +880,7 @@
 
     <section id="methodology-changelog">
         <h2>Methodology changelog</h2>
-        <details>
+        <details open>
         <summary>Dated changes to the current boards and player cards</summary>
         <ul>
             {% if scout_pricing_date %}
