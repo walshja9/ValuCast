@@ -127,5 +127,5 @@
     </tbody>
 </table>
 {% if not prospect and shown < total %}<p class="results-meta">Showing the top {{ shown }} of {{ '{:,}'.format(total) }} players. Search or filter to find the rest.</p>{% endif %}
-{% if not prospect and not board_vc_season %}<p class="board-legend">Below league average <i aria-hidden="true"></i> Above league average, by category</p>{% endif %}
+{% if not prospect %}<p class="board-legend">{% if board_vc_season %}Worse <i aria-hidden="true"></i> Better than the average MLB hitter, starter or reliever. Stronger colour is further from average.{% else %}Below league average <i aria-hidden="true"></i> Above league average, by category{% endif %}</p>{% endif %}
 {% else %}<div class="no-results"><p>No players found. Try adjusting your filters.</p></div>{% endif %}

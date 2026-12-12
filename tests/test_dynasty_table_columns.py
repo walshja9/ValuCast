@@ -219,9 +219,9 @@ def test_desktop_grid_with_a_card_open():
                     tools.locator("summary").first.click()
                     search = phone.locator(".site-header .board-search").get_by_role("searchbox", name="Find a player")
                     assert search.bounding_box()["width"] == search.bounding_box()["height"] == 44
-                    assert phone.get_by_role("heading", name="VC Scout", exact=True).count() == 1
-                    assert phone.locator(".rank-title").bounding_box()["height"] == 1
-                    assert phone.locator(".rank-topline .rank-outlook").is_visible()
+                    assert phone.get_by_role("heading", name="VC Scout Prospect Rankings", exact=True).count() == 1
+                    assert phone.locator(".rank-title h1").is_visible()
+                    assert phone.locator(".debut-tabs").is_visible()
                     search.click()
                     assert search.evaluate("""field => {
                         const style = getComputedStyle(field), hint = getComputedStyle(field, '::placeholder');
@@ -259,7 +259,8 @@ def test_desktop_grid_with_a_card_open():
                         if phone.locator("#board-filter").get_attribute("aria-expanded") != str(expected).lower():
                             phone.locator("#board-filter").click()
                         assert phone.locator("#toolbar-secondary select[name=position]").is_visible() == expected
-                        assert phone.locator("#toolbar-secondary select[name=callups]").is_visible() == expected
+                        # The debut filter is the tabs above the list now, not a dropdown.
+                        assert not phone.locator("#toolbar-secondary select[name=callups]").is_visible()
                         assert phone.evaluate("document.documentElement.scrollWidth === innerWidth")
                         assert phone.locator(".rank-directory").evaluate("e => e.scrollWidth <= e.clientWidth")
                         if expected and width in (360, 390, 412):
@@ -387,7 +388,7 @@ def test_desktop_grid_with_a_card_open():
         if scout_active:
             phone.goto("http://valucast.test/prospects")
             assert phone.locator(".site-header").get_by_role("button", name="Compare", exact=True).is_visible()
-            assert phone.locator('#league-setup > label select[name=callups]').is_visible()
+            assert not phone.locator('#league-setup > label select[name=callups]').is_visible()
             assert phone.locator('#league-setup select[name=callups]').count() == 1
             assert phone.get_by_role("group", name="Rank by").is_visible()
             assert phone.locator(".rank-title").bounding_box()["height"] > 1
