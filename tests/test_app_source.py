@@ -223,8 +223,7 @@ class TestSourceSelection(unittest.TestCase):
         for label, phase, target, year in valued_age_years():
             with self.subTest(phase=label), published_phase(phase, target):
                 body = " ".join(self.client.get("/methodology").data.decode("utf-8").split())
-                self.assertIn("<dt>Age</dt>", body)
-                self.assertIn(self.age_basis(year), body)
+                self.assertIn(f'<dt id="dynasty-age">Age</dt> <dd>{self.age_basis(year)}</dd>', body)
                 if year != context_season():
                     self.assertNotIn(self.age_basis(context_season()), body)
                 self.assertIn("The H+P pitching forecast has no age adjustment.", body)

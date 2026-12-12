@@ -35,6 +35,62 @@ def page():
     return render_article()
 
 
+def test_scout_studies_are_visible_from_both_indexes_only_with_the_milestone_grade(page):
+    from bs4 import BeautifulSoup
+
+    anchor = "scout-top-100-studies"
+    assert anchor not in page
+    article = BeautifulSoup(render_article(scout_pricing_date="December 9, 2026"), "html.parser")
+    assert len(article.select(f"#{anchor}")) == 1
+    studies = article.select_one(f".methodology-sections > #{anchor}")
+    assert studies.find_previous_sibling("section")["data-topic"] == "redraft-score-scale"
+    assert studies.find_parent("details") is None
+    for selector in (".methodology-index-wide", ".methodology-index-compact"):
+        assert article.select_one(f'{selector} a[href="#{anchor}"]').get_text(strip=True) == "Scout studies"
+    assert article.select_one(f'#prospect-rank a[href="#{anchor}"]').get_text(strip=True) == studies.h2.get_text(strip=True)
+    assert "nine prospect classes" in studies.select_one(":scope > p").get_text(" ", strip=True)
+    rows = studies.select(":scope > table > tbody > tr")
+    assert [row.find("td").get_text(strip=True) for row in rows] == ["+1.0%", "−0.6%", "−3.4%", "+1.95%"]
+    assert "together" in rows[2].get_text(" ", strip=True)
+
+
+@pytest.mark.parametrize("date", [None, "December 9, 2026"])
+def test_topic_navigation_covers_every_section_and_links_directly_to_card_terms(date):
+    from bs4 import BeautifulSoup
+
+    article = BeautifulSoup(render_article(scout_pricing_date=date), "html.parser")
+    topics = [a["href"][1:] for a in article.select(".methodology-index-wide a")]
+    assert topics == [a["href"][1:] for a in article.select(".methodology-index-compact a")]
+    sections = article.select(".methodology-sections > section")
+    assert len(topics) == len(set(topics))
+    assert list(dict.fromkeys(s.get("data-topic", s.get("id")) for s in sections)) == topics
+    assert all(not s.has_attr("hidden") for s in sections)
+    for link in article.select('a[href^="#"]'):
+        assert len(article.select(link["href"])) == 1
+    for term in ("skill", "vc-scout-rank", "public-consensus", "category-fit"):
+        assert article.select_one(f"#card-definitions details dl #{term}")
+    assert article.select_one("#dynasty-value-scale #auction-value")
+    assert article.select_one("#prospect-rank details summary")
+
+
+def test_scout_studies_distinguish_career_points_from_weighted_wins_and_round_after_the_decision():
+    from bs4 import BeautifulSoup
+
+    article = BeautifulSoup(render_article(scout_pricing_date="December 9, 2026"), "html.parser")
+    studies = article.select_one("#scout-top-100-studies")
+    words = " ".join(studies.get_text(" ", strip=True).split())
+    assert words.index("at least 2%") < words.index("missed all three")
+    assert "1.9524%" in words and "−0.404 to +0.812 wins per weighted place" in words
+    assert "six of the nine classes" in words
+    assert "2006–09" in words and "2010–14" in words
+    assert "27,303 forecasts" in words and "11,451 players" in words
+    points = studies.select("details table tbody tr")
+    assert [row.find_all("td")[-1].get_text(strip=True) for row in points] == [
+        "−13.2 to +25.7", "−15.7 to +13.0", "−12.3 to +19.1", "−7.2 to +7.1",
+        "−6.9 to +18.7", "−66.0 to +1.3", "−58.3 to +8.0",
+    ]
+
+
 def test_scout_card_guide_and_footer_describe_the_active_edition(page):
     from bs4 import BeautifulSoup
 
@@ -111,32 +167,37 @@ def test_active_methodology_distinguishes_performance_rates_and_price_units(page
 def test_grade_uses_all_four_outcomes_and_the_unrounded_chances(page):
     from bs4 import BeautifulSoup
     clean = BeautifulSoup(render_article(scout_pricing_date="December 9, 2026"), "html.parser")
-    paragraphs = [" ".join(p.get_text(" ", strip=True).split()) for p in clean.select("#prospect-rank > p")]
+    paragraphs = [" ".join(p.get_text(" ", strip=True).split()) for p in clean.select(
+        "#prospect-rank > p, #prospect-rank > details > p"
+    )]
+    counts = next(p for p in paragraphs if "From top to bottom" in p)
+    worked = next(p for p in paragraphs if "his expected number of milestones" in p)
     assert (
         "From top to bottom, an impact season counts as 3 milestones, a full-time season without impact counts as 2, "
         "reaching only the first milestone counts as 1, and falling short of it counts as 0."
-    ) in paragraphs[1]
+    ) in counts
     assert (
         "Zero includes players who never make MLB and those who play there but never reach 300 plate appearances "
         "as a hitter or 50 innings as a pitcher in any one of the six seasons."
-    ) in paragraphs[1]
-    assert "exactly 46%, 37%, 10% and 7%" in paragraphs[2]
-    assert "his expected number of milestones is" in paragraphs[2]
-    assert "(0.46 × 3) + (0.37 × 2) + (0.10 × 1) + (0.07 × 0) = 2.22 milestones" in paragraphs[2]
+    ) in counts
+    assert "exactly 46%, 37%, 10% and 7%" in worked
+    assert "his expected number of milestones is" in worked
+    assert "(0.46 × 3) + (0.37 × 2) + (0.10 × 1) + (0.07 × 0) = 2.22 milestones" in worked
     assert (
         "2.22 out of 3 gives a grade of 74/100, the same as averaging the three milestone chances. "
         "The grade uses the unrounded chances. The card shows whole percentages that add up to 100. "
         "Calculating from those rounded percentages can give a slightly different grade."
-    ) in paragraphs[2]
+    ) in worked
     assert "74/100" not in page
-    assert "Before testing the model, we chose the workload cutoffs" in paragraphs[3]
-    assert "the 10% impact margin, the six-season window and equal weight for each milestone" in paragraphs[3]
-    assert "Comparing OPS and ERA with the league average each season" in paragraphs[3]
-    assert paragraphs[4] == (
+    explanation = next(p for p in paragraphs if "Before testing the model" in p)
+    assert "Before testing the model, we chose the workload cutoffs" in explanation
+    assert "the 10% impact margin, the six-season window and equal weight for each milestone" in explanation
+    assert "Comparing OPS and ERA with the league average each season" in explanation
+    assert (
         "Six seasons (2027–2032 on the current cards) leaves room for a slow developer: a 19-year-old in "
         "Single-A who becomes an everyday player at 24 still counts, where a four-season window would miss "
         "that season. The cost is that fewer past classes have a finished window."
-    )
+    ) in paragraphs
     assert (
         "How it was checked. The method was set in writing before testing. It was fitted only on seasons "
         "whose outcomes were already known at each date. For the 2012–2019 classes, the comparison forecast "
@@ -197,6 +258,38 @@ def test_card_and_board_help_destinations_resolve_once(page):
         assert anchors.count(term) == 1, term
     for target in re.findall(r'href="#([^"]+)"', page):
         assert anchors.count(target) == 1, target
+
+
+def test_methodology_distinguishes_forecasts_prices_and_workload_adjustments():
+    from bs4 import BeautifulSoup
+    from league_values.post_processors import VolumeMultiplier
+    clean = BeautifulSoup(render_article(scout_pricing_date="December 9, 2026"), "html.parser")
+    def words(selector):
+        return " ".join(clean.select_one(selector).get_text(" ", strip=True).split())
+
+    dynasty = words("#dynasty-value-scale")
+    assert "projected production behind MLB Dynasty Value uses Steamer" in dynasty
+    assert "2027 VC forecast" in dynasty
+    assert "one-season bid" in words("#now-dollars + dd")
+    assert "Steamer" in words("#now-dollars + dd")
+    assert "14 hitter and 9 pitcher slots" in words("#now-dollars + dd")
+    assert "raw season value sets the ranking" in words("#redraft-score + dd")
+    redraft = words("#redraft-score-scale")
+    volume = VolumeMultiplier()
+    assert f"{volume.hitter_pa} plate appearances" in redraft
+    assert f"{volume.sp_ip} innings for a starter" in redraft
+    assert f"{volume.rp_ip} innings for a reliever" in redraft
+    assert f"keeps about {volume._compute(0.5, 1):.0%}" in redraft
+    assert "does not affect MLB Dynasty Value" in redraft
+    assert "first player left out" in redraft
+    assert "lowest value in the pool" in redraft
+    assert "Searching for a name keeps" in words("#valucast-rank + dd")
+    scout = words("#prospect-rank")
+    assert "Full-time odds are 83%" in scout
+    assert "Part-time or better is 93%" in scout
+    assert "average of 46, 83 and 93" in scout
+    assert "“Reached the majors” means part-time only" in scout
+    assert "at least 300 pitches at the same level" in words("#plate-discipline")
 
 
 def test_default_projection_source_and_pause_are_explicit(page):

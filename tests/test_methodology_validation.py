@@ -83,7 +83,10 @@ class TestMethodologyValidation(unittest.TestCase):
 
     # E4: per-stat caveats from the artifact
     def test_per_stat_caveats(self):
-        self.assertIn("neutral", self.html.lower())
+        for stat in ("K", "IP"):
+            self.assertIn(f"{stat} {self.art['pitching']['per_stat_mae_ratio'][stat]}", self.html)
+        self.assertNotIn("Innings and strikeouts were roughly neutral", self.html)
+        self.assertIn("excluded from this comparison", self.html)
         self.assertIn("AVG/OBP/SLG/OPS", self.html)
         self.assertIn("not shipped", self.html.lower())
 
@@ -157,9 +160,15 @@ class TestMethodologyValidation(unittest.TestCase):
     def test_honesty_polish_present(self):
         flat = " ".join(self.html.split())
         low = flat.lower()
-        # gap (a): win-rate interpreted, not flat
-        self.assertIn("even on ranking", flat)
-        self.assertIn("re-ordering players", flat)
+        # The denominator is stat-season comparisons, never individual player ranks.
+        self.assertIn("Pearson correlation", flat)
+        self.assertIn("For each stat in each season", flat)
+        for role in ("hitting", "pitching"):
+            self.assertIn(f"{self.art[role]['correlation_win_rate']:.1%}", flat)
+        self.assertNotIn("ranking comparisons H+P won", flat)
+        self.assertNotIn("re-ordering players", flat)
+        self.assertIn("Anyone who missed the entire season was excluded", flat)
+        self.assertIn("retrospective check", flat)
         # gap (b): sample size on the aggregate ledger rows + 2020 noise caveat
         self.assertIn(str(self.art["hitting"]["sample_size"]), self.html)
         self.assertIn(str(self.art["pitching"]["sample_size"]), self.html)
@@ -179,6 +188,11 @@ class TestMethodologyValidation(unittest.TestCase):
         ) == "post_freeze_component_deltas":
             self.assertIn("forward rate check", low)
             self.assertIn("events recorded after the forecasts were frozen", low)
+            self.assertIn("it does not measure playing time or full-season totals", low)
+            frozen = forward["comparison_basis"].get("frozen_as_of")
+            if frozen:
+                day = date.fromisoformat(frozen[:10])
+                self.assertIn(f"We saved the forecasts on {day:%b} {day.day}, {day.year}", flat)
             self.assertIn("two groups must qualify independently", low)
             if forward.get("publication_veto", {}).get("status") == "held":
                 self.assertIn("publication check is still on hold", low)
@@ -219,8 +233,8 @@ class TestMethodologyValidation(unittest.TestCase):
         with patch.object(Path, "read_text", read_text):
             html = " ".join(self.client.get("/methodology").data.decode("utf-8").split())
 
-        self.assertIn("Hitter rate error was <strong>1.03 times Steamer's</strong>", html)
-        self.assertIn("Pitcher rate error was <strong>1.1 times Steamer's</strong>", html)
+        self.assertIn("<strong>Hitter rates</strong> · Steamer was closer on average (1.03).", html)
+        self.assertIn("<strong>Pitcher rates</strong> · Steamer was closer on average (1.1).", html)
         self.assertIn("two groups must qualify independently", html)
         self.assertIn("publication check is still on hold", html)
 

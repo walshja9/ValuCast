@@ -279,7 +279,7 @@
         {% if row.availability_context or row.bucket_calibration_context or row.factual_current_context %}
         <div class="detail-section prospect-sample-context">
             <h4>Confidence</h4>
-            <a href="/methodology#confidence" title="How stable the read is given sample and coverage.">What this means</a>
+            <a href="/methodology#confidence" title="How to read confidence on this card">What this means</a>
             <div class="stat-grid">
                 {% if row.factual_skill_label and not has_skill_card %}
                 <div class="stat-item"><span class="stat-label">Skill Read</span><span class="stat-value">{{ row.factual_skill_label }}</span></div>
@@ -525,8 +525,11 @@
     </div>
     {% call card_section('How to read this card') %}
         <section class="detail-section card-reading-guide" aria-label="How to read this card">
-            <p><strong>Skill</strong> is what the performance evidence supports. <strong>Opportunity</strong> is projected playing time, role, and availability. <strong>ValuCast Value</strong> turns both into the fantasy decision for this format. <strong>Confidence</strong> shows how stable that read is; if it is absent, ValuCast has not rated it.</p>
-            <p class="profile-note">Definitions: <a href="/methodology#skill">Skill</a> · <a href="/methodology#opportunity">Opportunity</a> · <a href="/methodology#dynasty-value">ValuCast Value</a> · <a href="/methodology#confidence">Confidence</a></p>
+            <p><strong>Skill</strong> describes how well a player hits or pitches. <strong>Opportunity</strong> covers playing time, role and availability.
+            <strong>ValuCast Value</strong> estimates his long-term fantasy value in your format.
+            {% if row.is_prospect %}His VC Scout rank is based on his grade and stays the same across fantasy formats.
+            {% else %}<strong>Confidence</strong> reflects his projected workload and whether a rest-of-season projection is available.{% endif %}</p>
+            <p class="profile-note"><a href="/methodology#skill">Skill</a> · <a href="/methodology#opportunity">Opportunity</a> · <a href="/methodology#dynasty-value">ValuCast Value</a> · {% if row.is_prospect %}<a href="/methodology#vc-scout-rank">VC Scout rank</a>{% else %}<a href="/methodology#confidence">Confidence</a>{% endif %}</p>
         </section>
     {% endcall %}
 </div>
