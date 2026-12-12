@@ -280,13 +280,13 @@ main { max-width: 1600px; margin: 0 auto; padding: 1rem 1.5rem; }
 .source-caption a:hover { text-decoration: underline; }
 
 .methodology {
-    max-width: 70rem;
+    max-width: 66rem;
     margin-inline: auto;
     display: grid;
-    grid-template-columns: 12rem minmax(0, 1fr);
-    gap: 2.5rem clamp(2.5rem, 6vw, 6rem);
+    grid-template-columns: 13rem minmax(0, 1fr);
+    gap: 2.25rem clamp(2.5rem, 6vw, 5rem);
     font-size: 1rem;
-    line-height: 1.6;
+    line-height: 1.7;
 }
 .methodology-heading {
     grid-column: 1 / -1;
@@ -298,11 +298,12 @@ main { max-width: 1600px; margin: 0 auto; padding: 1rem 1.5rem; }
     letter-spacing: var(--vc-page-title-tracking);
     text-wrap: balance;
 }
-.methodology-principle { margin-top: .85rem; color: var(--c-muted); }
+.methodology-principle { padding-inline-start: 1rem; border-inline-start: 2px solid var(--c-signal); color: var(--c-muted); }
 .methodology-principle strong { color: var(--c-text); }
 .methodology-index { align-self: start; position: sticky; top: 1.5rem; }
-.methodology-index-wide p {
-    margin-bottom: .75rem;
+.methodology-index-wide { max-height: calc(100vh - 3rem); overflow-y: auto; }
+.methodology-index p {
+    margin: 1.45rem .9rem .45rem;
     font: 600 .75rem/1.4 var(--font-body);
     letter-spacing: .07em;
     text-transform: uppercase;
@@ -311,31 +312,39 @@ main { max-width: 1600px; margin: 0 auto; padding: 1rem 1.5rem; }
 .methodology-index ul { list-style: none; }
 .methodology-index a {
     display: block;
-    padding: .6rem .75rem;
-    border-inline-start: 2px solid var(--c-border);
+    padding: .7rem .9rem;
+    border-radius: var(--radius-sm);
     color: var(--c-text);
+    text-decoration: none;
     font-size: .9375rem;
     line-height: 1.35;
 }
-.methodology-index a:is(:hover, :focus-visible) {
+.methodology-index a:is(:hover, :focus-visible, [aria-current]) {
     color: var(--c-signal);
     background: var(--surface-2);
-    border-color: var(--c-signal);
+}
+.methodology-index a[aria-current] {
+    font-weight: 650;
+    box-shadow: inset 3px 0 var(--c-signal);
 }
 .methodology-index-compact { display: none; }
-.methodology :focus-visible { outline: 2px solid var(--c-blue); outline-offset: 2px; }
+.methodology :is(a, summary):focus-visible { outline: 2px solid var(--c-blue); outline-offset: 2px; }
 .methodology [id] { scroll-margin-block-start: 1.25rem; }
-.methodology section:target > h2, .methodology h2:target, .methodology li:target > strong { color: var(--c-signal); }
-.methodology-sections { min-width: 0; max-width: 49rem; }
-.methodology-sections > section + section { margin-top: 3.5rem; }
+.methodology :is(h2, dt, span, section)[tabindex="-1"]:focus { outline: none; }
+.methodology :is(h2, li):target, .methodology dt:has(:target) { color: var(--c-signal); }
+.methodology-sections { min-width: 0; max-width: 46rem; }
+.methodology-sections > section:not([hidden]) ~ section { margin-top: 2.5rem; }
+.methodology-sections > section[data-topic="prospect-rank"]:has(> details:only-child) { margin-top: 0; }
 .methodology h2 {
     margin-bottom: 1.1rem;
     font: 650 clamp(1.45rem, 2.4vw, 2rem)/1.15 var(--font-display);
     letter-spacing: -.04em;
     text-wrap: balance;
 }
+.methodology-sections > section[data-topic] h2 { font-size: 1.35rem; margin-bottom: .75rem; }
+.methodology-sections p { max-width: 70ch; }
 .methodology-sections :is(p, li, dd) { overflow-wrap: break-word; }
-.methodology-sections :is(p + p, ul, ol) { margin-block-start: .8rem; }
+.methodology-sections :is(p + p, ul, ol) { margin-block-start: 1.05rem; }
 .methodology-sections :is(dl, details, ul, ol, table) + p { margin-block-start: 1rem; }
 .methodology .methodology-measures { margin-block: .95rem; }
 .methodology .rate-definitions { table-layout: fixed; }
@@ -344,6 +353,48 @@ main { max-width: 1600px; margin: 0 auto; padding: 1rem 1.5rem; }
 .methodology :is(.rate-definitions, .scout-milestones) tbody th { color: var(--c-text); }
 .methodology .scout-milestones caption { text-align: left; margin-bottom: .4rem; }
 .methodology .scout-milestones :is(th, td) { vertical-align: top; padding-inline: clamp(.2rem, 1vw, .7rem); }
+.methodology .provenance-table:not(.scout-trials, .ledger) :is(th, td) { padding-block: .72rem; }
+@media (min-width: 641px) {
+    .methodology .ledger :is(th, td) { padding-block: .72rem; }
+    .methodology #projection-sources td:first-child { width: 32%; white-space: normal; }
+}
+.methodology .provenance-table:not(.scout-trials) th { background: var(--surface-2); }
+.methodology .provenance-table:not(.scout-trials) tbody th[scope="row"] { background: none; }
+.methodology #scout-top-100-studies h3 { margin: 1.5rem 0 .4rem; font-size: 1.12rem; }
+.methodology :is(.scout-trials, .scout-point-results) {
+    margin-top: 1.25rem;
+    font-variant-numeric: tabular-nums;
+}
+.methodology :is(.scout-trials, .scout-point-results) thead { background: var(--surface-2); }
+.methodology :is(.scout-trials, .scout-point-results) tbody th { color: var(--c-text); }
+.methodology .scout-trials tbody :is(th, td) { vertical-align: top; padding-block: .8rem; font-size: 1rem; }
+.methodology .scout-trials th span { display: block; margin-top: .2rem; font-size: .92rem; font-weight: 400; }
+.methodology .scout-trials :last-child:is(th, td),
+.methodology .scout-point-results :is(th, td):not(:first-child) { text-align: right; white-space: nowrap; }
+.methodology .scout-trials td { font-weight: 650; }
+.methodology .scout-trial-key { font-size: .9rem; color: var(--c-muted); }
+.methodology .scout-point-results caption { text-align: left; font-weight: 600; margin-bottom: .4rem; }
+@media (max-width: 38rem) {
+    .methodology .scout-trials :is(th, td) { padding-inline: .35rem; }
+    .methodology .scout-point-results :is(th, td) { padding-inline: .15rem; font-size: .82rem; overflow-wrap: anywhere; }
+    .methodology .scout-point-results td:last-child { white-space: normal; width: 34%; }
+}
+@supports (grid-template-columns: subgrid) {
+  @media (max-width: 38rem) {
+    .methodology .scout-trials tr { display: grid; grid-template-columns: 1fr auto; column-gap: .5rem; }
+    .methodology .scout-trials tbody tr { border-bottom: 1px solid var(--c-border); }
+    .methodology .scout-trials tbody :is(th, td) { border: 0; padding-bottom: 0; }
+    .methodology .scout-trials tbody th {
+        display: grid;
+        grid-template-columns: subgrid;
+        grid-column: 1 / -1;
+        grid-row: 1;
+        padding-bottom: .8rem;
+    }
+    .methodology .scout-trials th span { grid-column: 1 / -1; }
+    .methodology .scout-trials td { grid-column: 2; grid-row: 1; }
+  }
+}
 .methodology-sections :is(ul, ol) { padding-inline-start: 1.4rem; }
 .methodology-sections li + li { margin-top: .6rem; }
 .methodology-sections a { color: var(--c-blue); text-decoration: underline; text-underline-offset: .18em; }
@@ -359,16 +410,20 @@ main { max-width: 1600px; margin: 0 auto; padding: 1rem 1.5rem; }
 .methodology-version { color: var(--c-muted); font: .82rem/1.6 var(--font-body); margin-bottom: 1rem; }
 @media (max-width: 57rem), (max-height: 30rem) {
     .methodology { display: block; max-width: 49rem; }
-    .methodology-index { position: static; margin-block: .8rem 1.75rem; }
+    .methodology-index { position: static; margin-block: 0 1rem; background: var(--bg); padding-block: .75rem; }
+    .methodology.has-topics .methodology-index { position: sticky; top: 0; z-index: 2; }
     .methodology-index-wide { display: none; }
-    .methodology-index .methodology-index-compact { display: block; padding: 0; }
+    .methodology [id] { scroll-margin-block-start: 5.5rem; }
+    .methodology-index .methodology-index-compact { display: block; margin: 0; padding: 0; max-height: 75vh; overflow: auto; }
     .methodology-index-compact summary { padding: .65rem .9rem; min-height: 44px; }
-    .methodology-index-compact ul { padding: 0 .75rem .75rem; }
+    .methodology-index-compact summary span { float: right; color: var(--c-signal); font-size: .9rem; }
+    .methodology-index-compact ul { padding: .25rem .5rem; }
+    .methodology-index-compact p { margin: .65rem 1.4rem .1rem; }
     .methodology-index-compact a { min-height: 44px; }
 }
 @media (max-width: 35rem) {
-    .methodology-heading { padding-block: 1.4rem 1rem; }
-    .methodology-sections > section + section { margin-top: 2.5rem; }
+    .methodology-heading { padding-block: 1.4rem .5rem; border: none; }
+    .methodology-heading h1 { font-size: clamp(1.5rem, 8vw, 2.1rem); }
     .methodology dl { display: block; }
     .methodology dt { padding: .9rem 0 .2rem; }
     .methodology dd { padding: 0 0 .9rem; border-top: 0; }
@@ -377,16 +432,49 @@ main { max-width: 1600px; margin: 0 auto; padding: 1rem 1.5rem; }
 .methodology summary { cursor: pointer; font-weight: 600; color: var(--c-text); }
 .methodology details[open] summary { margin-bottom: 0.5rem; }
 .methodology details code { background: var(--surface-2); padding: 0.05rem 0.3rem; border-radius: 4px; font-size: 0.85rem; }
+.methodology-sections details {
+    margin: 0;
+    padding: 0;
+    border: none;
+    border-bottom: 1px solid var(--c-border);
+    border-radius: 0;
+    background: none;
+}
+.methodology-sections :not(details) + details { margin-top: 1.25rem; }
+.methodology-sections details[open] { padding-bottom: 1.25rem; }
+.methodology-sections details summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding-block: 1rem;
+    line-height: 1.45;
+    list-style: none;
+}
+.methodology-sections summary::-webkit-details-marker { display: none; }
+.methodology-sections summary::after {
+    content: "";
+    flex: none;
+    width: .55rem;
+    height: .55rem;
+    margin: 0 .3rem .25rem;
+    border-right: 2px solid var(--c-muted);
+    border-bottom: 2px solid var(--c-muted);
+    transform: rotate(45deg);
+}
+.methodology-sections details[open] > summary::after { transform: rotate(225deg); margin-block: .25rem 0; }
+.methodology-sections details[open] > summary, .methodology-sections summary:hover { color: var(--c-signal); }
 .scouting-read { margin: .8rem 0 0; line-height: 1.5; }
-.methodology .ledger td:first-child { white-space: nowrap; }
+.methodology .ledger :is(th, td) { white-space: normal; overflow-wrap: anywhere; }
+@media (min-width: 641px) {
+    .methodology .ledger { table-layout: fixed; }
+    .methodology .ledger th:first-child { width: 35%; }
+}
 .provenance-table { border-collapse: collapse; width: 100%; margin-top: 0.5rem; font-size: 0.9rem; }
 .provenance-table th, .provenance-table td { text-align: left; padding: 0.4rem 0.7rem; border-bottom: 1px solid var(--c-border); }
 .provenance-table th { color: var(--c-muted); font-weight: 600; }
 .provenance-table td:first-child { color: var(--c-text); font-weight: 500; }
-/* Mobile: the methodology ledger tables are label|dense-detail two-columns whose
-   first column is nowrap (line above) -- on a phone that overflows the viewport and
-   squishes the detail. Stack each row into a labeled card (same idiom as the board
-   table), drop the header row, and let the label wrap. */
+/* On phones, stack the label above its explanation. */
 @media (max-width: 640px) {
     .methodology .ledger,
     .methodology .ledger tbody,
