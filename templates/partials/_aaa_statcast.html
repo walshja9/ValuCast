@@ -59,6 +59,14 @@
            before 2026-07-30 (arrives at the first fresh rebuild) — fail soft
            to the n_bip-only wording until then. #}
         {% if aaa_contact_quality.n_bip %}<p class="aaa-statcast-sample">{{ aaa_contact_quality.n_bip }} balls in play{% if aaa_contact_quality.ev_n %} &middot; {{ aaa_contact_quality.ev_n }} with tracked EV{% endif %} &middot; {{ aaa_contact_quality.n_pitches }} pitches</p>{% endif %}
+        {% set aaa_discipline = (plate_discipline or []) | selectattr('level', 'equalto', 'AAA') | first %}
+        {% if aaa_discipline %}
+            {% set discipline_keys = aaa_discipline.metrics | map(attribute='key') | select('defined') | list %}
+            {% set shared_rates = aaa_contact_quality.rows | selectattr('key', 'in', discipline_keys) | map(attribute='label') | list %}
+            {% if shared_rates %}
+            <p class="aaa-statcast-sample">Plate Discipline uses MLB play-by-play. Statcast can cover a different set of Triple-A pitches, so {{ shared_rates | join(' and ') }} may differ.</p>
+            {% endif %}
+        {% endif %}
     </div>
     {% endif %}
 </div>

@@ -27,7 +27,7 @@ def _write(tmp_path, monkeypatch, body, index):
     csv_path.write_text(_HEADER + body, encoding="utf-8")
     monkeypatch.setattr(hkb, "SOURCE_CSV", csv_path)
     monkeypatch.setattr(hkb, "SNAPSHOT_PATH", tmp_path / "out.json")
-    monkeypatch.setattr(hkb, "_name_index", lambda: index)
+    monkeypatch.setattr(hkb, "_name_index", lambda _captured_at: index)
     return hkb.build_hkb_snapshot()
 
 
