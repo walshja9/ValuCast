@@ -262,7 +262,7 @@ def test_list_facts_and_actions(list_client):
     definitions = guide.get_text(" ", strip=True)
     assert "VC Scout rank · Prospects ranked by VC Scout grade, highest first." in definitions
     assert "Fantasy scoring and outside rankings play no part." in definitions
-    assert "VC Scout grade · A score from 0 to 100." in definitions
+    assert "VC Scout grade · A score from 0 to 100 that reflects a prospect’s chances" in definitions
     assert "three MLB milestones" in definitions
     assert "a part-time season, a full-time season and an impact season" in definitions
     note = body.select_one("details.scout-list-note")

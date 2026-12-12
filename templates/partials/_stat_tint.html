@@ -1,3 +1,3 @@
 {% macro tint(cell) -%}
-{% if cell and cell.z is number and cell.raw is not none %} title="{{ cell.label }}: {{ '%+.2f'|format(cell.z) }} vs league average (fantasy value)" style="--stat-tone:var(--{{ 'cold' if cell.z < 0 else 'hot' }});--tint:{{ ([cell.z|abs, 3.5]|min * 12)|round(1) }}%"{% endif %}
+{% if cell and cell.z is number and cell.raw is not none %} title="{% if cell.vs %}{{ cell.label }}: {{ 'much ' if cell.z|abs >= 1.5 }}{{ 'worse' if cell.z < 0 else 'better' }} than the average MLB {{ cell.vs }}{% else %}{{ cell.label }}: {{ '%+.2f'|format(cell.z) }} vs league average (fantasy value){% endif %}" style="--stat-tone:var(--{{ 'cold' if cell.z < 0 else 'hot' }});--tint:{{ ([cell.z|abs, 3.5]|min * 12)|round(1) }}%"{% endif %}
 {%- endmacro %}

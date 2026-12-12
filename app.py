@@ -19,7 +19,7 @@ from datetime import date
 from functools import lru_cache
 from html import escape
 from pathlib import Path
-from statistics import median
+from statistics import fmean, median, pstdev
 from types import SimpleNamespace
 import secrets
 from urllib.parse import quote, urlencode, urlparse
@@ -1518,17 +1518,60 @@ def _dynasty_position_ranks(preset_ranks):
     return _listed_position_ranks(rows)
 
 
-def _dynasty_display_projection(row, role, vc_season, stats, stat_z):
-    """Only apply category tints when they measure the projection being displayed."""
-    if not vc_season or row.is_prospect:
-        return stats, stat_z
+# ponytail: fixed comparison pool (about a 12-team league with 25-man rosters), so colours do not
+# change with league settings; rebuilt per request, cache it if the board ever feels slow.
+_TINT_POOL_RANK = 300
+_TINT_MIN_PLAYERS = 20
+_TINT_DEAD_ZONE = 0.5
+
+
+def _dynasty_vc_stats(row, role):
+    """The displayed forecast and its comparison group: hitter, starter or reliever."""
     for projection in _dynasty_vc_projections(row):
         if _watch_role_for_pool(projection.pool) == role:
-            return projection.stats, {}
-    return {}, {}
+            group = role if role == "hitter" else "reliever" if projection.pool == PlayerPool.RELIEVER else "starter"
+            return projection.stats, group
+    positions = getattr(row, "positions", None) or ()
+    return {}, role if role == "hitter" else "reliever" if "RP" in positions and "SP" not in positions else "starter"
 
 
-def _dynasty_board_cells(cats, stats, stat_z):
+def _dynasty_vc_reference(hit, pit):
+    """Mean and spread of each displayed forecast among top MLB hitters, starters and relievers."""
+    samples = {}
+    for row in dd_store.get_all():
+        if row.is_prospect or row.dynasty_rank > _TINT_POOL_RANK:
+            continue
+        role = "hitter" if has_hitter_position(row) else "pitcher"
+        stats, group = _dynasty_vc_stats(row, role)
+        for cat in hit if role == "hitter" else pit:
+            value = stats.get(cat)
+            if isinstance(value, (float, int)) and math.isfinite(value):
+                samples.setdefault(group, {}).setdefault(cat, []).append(value)
+    reference = {}
+    for group, categories in samples.items():
+        for cat, values in categories.items():
+            # A stat almost nobody in the group records (a starter's saves) says nothing: leave it plain.
+            if sum(1 for value in values if value) >= _TINT_MIN_PLAYERS and (sd := pstdev(values)) > 0:
+                reference.setdefault(group, {})[cat] = (fmean(values), sd)
+    return reference
+
+
+def _dynasty_display_projection(row, role, vc_season, stats, stat_z, reference=None):
+    """Only apply category tints when they measure the projection being displayed."""
+    if not vc_season or (row.is_prospect and not reference):
+        return stats, stat_z, None
+    vc_stats, group = _dynasty_vc_stats(row, role)
+    if not row.is_prospect:
+        stats = vc_stats
+    scores = {}
+    for cat, (mean, sd) in (reference or {}).get(group, {}).items():
+        value = stats.get(cat)
+        if isinstance(value, (int, float)) and math.isfinite(value) and abs(z := (value - mean) / sd) >= _TINT_DEAD_ZONE:
+            scores[cat] = z
+    return stats, scores, group
+
+
+def _dynasty_board_cells(cats, stats, stat_z, group=None):
     cells = []
     for cat in cats:
         # The board's fit payload is in stat space. Undo that conversion to
@@ -1536,8 +1579,10 @@ def _dynasty_board_cells(cats, stats, stat_z):
         z = stat_z.get(cat)
         if not isinstance(z, (int, float)) or not math.isfinite(z):
             z = None
+        # Walks and home runs are good for a hitter and bad for a pitcher.
+        lower = cat in _FIT_STAT_SPACE_FLIP or (cat in ("BB", "HR") and group in ("starter", "reliever"))
         cells.append(dict(id=cat, label=_CAT_DISPLAY_LABELS.get(cat, cat), raw=stats.get(cat),
-                          z=-z if z is not None and cat in _FIT_STAT_SPACE_FLIP else z))
+                          z=-z if z is not None and lower else z, vs=group))
     return cells
 
 
@@ -1589,6 +1634,7 @@ def board_table(ctx):
     reordered = not prospect and (preset or ctx.get("rank_by") == "now")
     previous_rank = 0
     vc_season = ctx.get("board_vc_season") if mode == "dd_dynasty" else None
+    reference = _dynasty_vc_reference(hit, pit) if vc_season else None
     for index, item in enumerate(source, 1):
         player = item if dd else item.player
         pid = player.id
@@ -1600,8 +1646,8 @@ def board_table(ctx):
             snapshot = player
             z = (ctx.get("dyn_z_map") or {}).get(pid) or player.z_scores or {}
             stats = (ctx.get("dyn_stats_map") or {}).get(pid) or {}
-            stats, display_z = _dynasty_display_projection(player, role, vc_season, stats, z)
-            cells = _dynasty_board_cells(cats, stats, display_z)
+            stats, display_z, group = _dynasty_display_projection(player, role, vc_season, stats, z, reference)
+            cells = _dynasty_board_cells(cats, stats, display_z, group)
             rank = ((ctx.get("preset_rank_by_id") or {}).get(pid) or player.dynasty_rank)
             if prospect:
                 valuation = ctx.get("prospect_valuation")
@@ -5221,7 +5267,7 @@ def _dynasty_player_card_png(row, context):
     role = _watch_role_for_pool(pool)
     preferred = BOARD_HITTER_CATS if role == "hitter" else BOARD_PITCHER_CATS
     vc_season = context.get("vc_forecast_season")
-    stats, tints = _dynasty_display_projection(
+    stats, tints, _ = _dynasty_display_projection(
         row, role, vc_season, result.raw_values if result else {}, result.z_scores if result else {},
     )
     chosen = []
@@ -6271,12 +6317,8 @@ GLOSSARY_PATH = (
 
 @app.route("/methodology")
 def methodology():
-    """Public 'How ValuCast works' page. Renders validation numbers from the committed
-    scorecard artifact (drift-locked page<->artifact) and model constants from the params
-    modules (drift-locked page<->params)."""
+    """Render public explanations and published comparisons without passing model parameters."""
     import json as _json
-    from projections.models.marcel_params import MarcelParams
-    from projections.models.pitcher_params import PitcherMarcelParams
     # A bad daily refresh must never 500 the site (7/2 audit): every sibling
     # route degrades on a missing/corrupt artifact -- this one did not.
     try:
@@ -6302,33 +6344,12 @@ def methodology():
         forward_gate = None
     glossary_registry = _load_artifact(GLOSSARY_PATH) or {}
     scout_edition = app.extensions.get("public_scout")
-    hp, pp = MarcelParams(), PitcherMarcelParams()
-
-    # Worked example computed from the REAL params (drift-proof): an age-29 hitter
-    # (peak, age factor ~1.0) with no Statcast movement, HR component over 3 seasons.
-    ex = [(30, 600), (26, 580), (20, 520)]          # (HR, PA), newest first
-    w = hp.season_weights
-    w_ev = sum(wi * e for wi, (e, _) in zip(w, ex))
-    w_pa = sum(wi * pa for wi, (_, pa) in zip(w, ex))
-    league_hr = 0.033
-    reg = (w_ev + league_hr * hp.n_reg) / (w_pa + hp.n_reg)
-    proj_pa = hp.pa_w1 * ex[0][1] + hp.pa_w2 * ex[1][1] + hp.pa_base
-    worked = {
-        "ex": ex, "weights": [int(x) for x in w],
-        "w_ev": int(w_ev), "w_pa": int(w_pa),
-        "rate": round(w_ev / w_pa, 3), "league": league_hr, "n_reg": int(hp.n_reg),
-        "reg": round(reg, 4),
-        "pa_w1": hp.pa_w1, "pa_w2": hp.pa_w2, "pa_base": int(hp.pa_base),
-        "proj_pa": int(round(proj_pa)), "proj_hr": round(reg * proj_pa, 1),
-    }
     return render_template(
         "methodology.html", methodology_page=True, scorecard=scorecard,
         scout_pricing_date=app.config.get("SCOUT_PRICING_DATE"),
         scout_forecast_window=scout_edition.board["forecast_window"] if scout_edition is not None else None,
         sensitivity=sensitivity, forward_gate=forward_gate,
         methodology_changelog=glossary_registry.get("changelog") or [],
-        hit_weights=",".join(str(w) for w in hp.season_weights),
-        hit_n_reg=int(hp.n_reg), pit_n_reg=int(pp.n_reg), worked=worked,
         pct=lambda r: round((1 - r) * 100, 1),
     )
 
@@ -10116,7 +10137,7 @@ def compare():
                 categories = cats if role == "hitter" else pcats
                 stats = _dynasty_stats_map().get(row.id, {})
                 stat_z = _dynasty_z_map().get(row.id) or row.z_scores or {}
-                stats, stat_z = _dynasty_display_projection(row, role, vc_season, stats, stat_z)
+                stats, stat_z, _ = _dynasty_display_projection(row, role, vc_season, stats, stat_z)
                 projections[row.id] = _dynasty_board_cells(categories, stats, stat_z)
         return render_template(
             "partials/compare_modal_dynasty.html",

@@ -341,15 +341,15 @@ def test_redraft_footer_data_line_follows_published_phase():
 
 def test_methodology_default_board_sentence_follows_published_phase():
     html = _page("/methodology", *_PRESEASON)
-    assert ("Before the season starts, the default board values Steamer full-season "
-            "projections for 2027; adjustments that depend on current-season results "
-            "are not applied.") in html
-    assert "values current-season actuals + Steamer" not in html
+    assert "Steamer" in html.split("Redraft projection sources</h2>")[1].split("</p>")[0]
+    assert ("Before the season starts, we use the full-season forecast for 2027 "
+            "without adjustments for current-season results.") in html
+    assert "the default board combines results to date" not in html
     assert "Measuring accuracy requires comparing each forecast with what the player actually did." in html
 
     html = _page("/methodology", *_IN_SEASON)
-    assert ("The <strong>default board</strong> values current-season actuals + Steamer "
-            "rest-of-season.") in html
+    assert ("During the season, the default board combines results to date with "
+            "Steamer’s rest-of-season projections.") in html
     assert "Before the season starts" not in html
     assert "Measuring accuracy requires comparing each forecast with what the player actually did." in html
 
