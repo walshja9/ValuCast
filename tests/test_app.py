@@ -238,25 +238,43 @@ class TestPlayerDetail(unittest.TestCase):
 
 
 class TestPlayerCardDecisionHierarchy(unittest.TestCase):
-    GUIDE = (
-        "<p><strong>Skill</strong> is what the performance evidence supports. "
-        "<strong>Opportunity</strong> is projected playing time, role, and availability. "
-        "<strong>ValuCast Value</strong> turns both into the fantasy decision for this format. "
-        "<strong>Confidence</strong> shows how stable that read is; if it is absent, "
-        "ValuCast has not rated it.</p>"
+    GUIDE_START = (
+        "<p><strong>Skill</strong> describes how well a player hits or pitches. "
+        "<strong>Opportunity</strong> covers playing time, role and availability. "
     )
+    VALUE_GUIDE = "<strong>ValuCast Value</strong> estimates his long-term fantasy value in your format. "
+    GUIDES = {
+        "dynasty": VALUE_GUIDE + (
+            "<strong>Confidence</strong> reflects his projected workload and whether "
+            "a rest-of-season projection is available."
+        ),
+        "prospect": VALUE_GUIDE + (
+            "His VC Scout rank is based on his grade and stays the same across fantasy formats."
+        ),
+        "redraft": (
+            'His <a href="/methodology#redraft-score">Redraft score</a> compares his projected '
+            'value for this season with the rest of your board. '
+            'His <a href="/methodology#redraft-auction">auction bid</a> also depends '
+            'on the league budget and roster slots.'
+        ),
+    }
 
     def setUp(self):
         self.client = app.test_client()
         app.config["TESTING"] = True
 
-    def assert_reading_guide(self, body):
-        self.assertIn(
-            '<section class="detail-section card-reading-guide" '
-            'aria-label="How to read this card">',
-            body,
-        )
-        self.assertIn(self.GUIDE, body)
+    def assert_reading_guide(self, body, kind):
+        section = ('<section class="detail-section card-reading-guide" '
+                   'aria-label="How to read this card">')
+        self.assertEqual(body.count(section), 1)
+        guide = body.partition(section)[2].partition("</section>")[0]
+        paragraph, end, _ = guide.partition("</p>")
+        self.assertEqual(end, "</p>")
+        self.assertEqual(" ".join(paragraph.split()), self.GUIDE_START + self.GUIDES[kind])
+        if kind == "dynasty":
+            self.assertIn('href="/methodology#confidence"', guide)
+        elif kind == "prospect":
+            self.assertIn('href="/methodology#vc-scout-rank"', guide)
         self.assertNotIn("Bust risk", body)
 
     def render_mlb_without_role_or_availability(self):
@@ -326,8 +344,8 @@ class TestPlayerCardDecisionHierarchy(unittest.TestCase):
             headers={"HX-Request": "true"},
         )
         self.assertEqual(redraft.status_code, 200)
-        for body in (redraft.data.decode(), self.render_mlb_without_role_or_availability()):
-            self.assert_reading_guide(body)
+        self.assert_reading_guide(redraft.data.decode(), "redraft")
+        self.assert_reading_guide(self.render_mlb_without_role_or_availability(), "dynasty")
 
     def test_prospect_card_explains_the_decision_hierarchy(self):
         from app import dd_store
@@ -377,7 +395,7 @@ class TestPlayerCardDecisionHierarchy(unittest.TestCase):
         self.assertNotIn("peak-trajectory-note", body)
         for item in row.peak_role_probability_items:
             self.assertNotIn(f"<span>{item['label']}</span>", body)
-        self.assert_reading_guide(body)
+        self.assert_reading_guide(body, "prospect")
 
     def test_public_scouting_adapter_hides_uncalibrated_peak_summary(self):
         public = app_module._scouting_display_report({
@@ -417,7 +435,7 @@ class TestPlayerCardDecisionHierarchy(unittest.TestCase):
         self.assertNotIn("<h4>2026 Season Outlook</h4>", body)
         self.assertIn("Projected production (Steamer)", body)
         self.assertIn("via Baseball Savant", body)
-        self.assert_reading_guide(body)
+        self.assert_reading_guide(body, "dynasty")
 
     def test_mlb_dynasty_card_rates_pa_as_opportunity_without_role_or_availability(self):
         body = self.render_mlb_without_role_or_availability()
@@ -456,7 +474,7 @@ class TestPlayerCardDecisionHierarchy(unittest.TestCase):
         )
         self.assertIn("Rest-of-Season Projection (Steamer)", body)
         self.assertIn("via Baseball Savant", body)
-        self.assert_reading_guide(body)
+        self.assert_reading_guide(body, "redraft")
 
     def test_redraft_card_before_the_season_has_no_rest_of_season_section(self):
         # Preseason rows carry last season's actuals and no stats_ros; the actuals are
@@ -476,7 +494,7 @@ class TestPlayerCardDecisionHierarchy(unittest.TestCase):
         self.assertIn('Redraft score', body)
         self.assertIn('raw season value of ', body.partition('<summary>How we got this</summary>')[2])
         self.assertIn(projection_heading(), body)
-        self.assert_reading_guide(body)
+        self.assert_reading_guide(body, "redraft")
 
 
 class TestCompareRoute(unittest.TestCase):
