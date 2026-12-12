@@ -17,6 +17,7 @@ from scripts.refresh_milb_season_stats import (
     RAW_DIR,
     _normalize_name,
     build_milb_season_stats,
+    valid_pitcher_counts,
     write_milb_season_stats,
 )
 
@@ -95,6 +96,9 @@ def _row_name(row: dict) -> str:
 def _slim_row(row: dict, season: int | None) -> dict:
     fields = HITTER_FIELDS if row.get("role") == "hitter" else PITCHER_FIELDS
     slim = {field: row.get(field) for field in fields}
+    counts = row.get("verified_pitcher_counts")
+    if row.get("role") == "pitcher" and valid_pitcher_counts(counts):
+        slim["verified_pitcher_counts"] = counts
     slim["season"] = season
     return slim
 
