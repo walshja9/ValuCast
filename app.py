@@ -1171,13 +1171,20 @@ rank_history_store = RankHistoryStore(withheld_ids=(
 def _scout_outside_median(pid, role):
     """Use only ranks on the player-role row in the dated public snapshot."""
     native = _dynasty_snapshot_identity_index(public_snapshot_store).get((str(pid), role))
-    rank, count = _card_consensus(native, None) if native is not None and native.role == role else (None, None)
+    rank, count = None, None
+    national_both = False
+    if native is not None and native.role == role:
+        rank, count = _card_consensus(native, None)
+        if native.context.get("national_baseball_lists_verified") is True:
+            ranks = native.public_source_ranks
+            pipeline, fg = ranks.get("pipeline"), ranks.get("fg_ord")
+            national_both = type(pipeline) is int and 1 <= pipeline <= 100 and type(fg) is int and fg > 0
     day = (public_snapshot_store.generated_at or "")[:10]
     try:
         snapshot_date = date.fromisoformat(day).isoformat()
     except ValueError:
         snapshot_date = None
-    return {"rank": rank, "count": count, "date": snapshot_date}
+    return {"rank": rank, "count": count, "date": snapshot_date, "national_both": national_both}
 
 
 def _scout_pitching_line(pid, season):
