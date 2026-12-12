@@ -274,16 +274,16 @@ def test_methodology_distinguishes_forecasts_prices_and_workload_adjustments():
 
 def test_default_projection_source_and_pause_are_explicit(page):
     assert "MLB Dynasty Value uses Steamer projections." in page
-    assert "Steamer is the only projection source on the public Redraft board for 2027." in page
-    assert "ValuCast froze its 2027 H+P preseason forecast on December 3, 2026." in page
-    assert "Its accuracy against 2027 results has yet to be evaluated." in page
+    assert "Steamer sets Redraft ranks and prices for 2027." in page
+    assert "The December 3, 2026 H+P forecast remains our original preseason reference." in page
+    assert "2027 forecasts once the season is over." in page
     assert "Steamer board</td>" not in page
 
 
 @pytest.mark.parametrize(("target", "published"), [(2028, 2026), (2027, 2027)])
 def test_source_descriptions_follow_each_boards_season(target, published):
     page = render_article(target, published)
-    assert ("Compare with Steamer" in page) == (target == 2027)
+    assert ("Choose <strong>Both</strong> on a player card" in page) == (target == 2027)
     assert f"The latest H+P run available to the Redraft engine covers {published}." in page
     if target == published:
         assert "ValuCast H+P is available as an opt-in projection source" in page

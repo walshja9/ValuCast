@@ -1,8 +1,11 @@
-{% macro tiles(rank, position, position_rank, dollars, note=none) %}
+{% macro tiles(rank, position, position_rank, dollars, note=none, redraft=false) %}
 <dl class="card-rank-tiles">
-    <div class="headline-rank"><dt>Overall</dt><dd>{{ '#' ~ rank if rank else '—' }}</dd></div>
-    <div><dt>{{ position or 'Position' }} rank</dt><dd>{{ '#' ~ position_rank if position_rank else '—' }}</dd></div>
-    <div><dt>Auction</dt><dd>{{ '$' ~ (dollars|round|int) if dollars is number else '—' }}</dd></div>
+    <div class="headline-rank"><dt>Overall</dt><dd>{{ '#' ~ rank if rank else '—' }}</dd>
+        <dd class="rank-definition">{{ 'Among all eligible players' if redraft else 'Among MLB players and prospects' }}</dd></div>
+    <div><dt>{{ position or 'Position' }} rank</dt><dd>{{ '#' ~ position_rank if position_rank else '—' }}</dd>
+        <dd class="rank-definition">Among players at this position</dd></div>
+    <div><dt>Auction</dt><dd>{{ '$' ~ (dollars|round|int) if dollars is number else '—' }}</dd>
+        <dd class="rank-definition">Suggested {{ 'bid' if redraft else 'dynasty bid' }} in your league</dd></div>
 </dl>
 <p class="card-rank-note">{% if note %}{{ note }}{% else %}<strong>Overall</strong> is his fantasy rank among all players, majors and minors. Ranks are for the league format shown on the board (standard 5×5 by default) and shift with your league's settings.{% endif %}</p>
 {% endmacro %}

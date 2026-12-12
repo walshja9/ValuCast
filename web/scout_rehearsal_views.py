@@ -552,6 +552,13 @@ def card(pid, view_role=None):
     if not season_line and role == "pitcher" and row.get("forecast_source") == "clean" and pitching_lookup:
         season_line = pitching_lookup(pid, data.board["grading_season"])
     role_prices = prices_for_card(data, row, role, fmt)
+    forecast_lookup = current_app.config.get("SCOUT_SEASON_FORECASTS")
+    forecast_roles = tuple(entry["role"] for entry in role_prices if entry["role"] in ("hitter", "pitcher"))
+    season_forecasts = None
+    if forecast_lookup and forecast_roles:
+        pair = forecast_lookup(pid, forecast_roles, data.board["forecast_window"][0])
+        if pair and any(stats for provider in pair.values() for stats in provider.values()):
+            season_forecasts = pair
     requested_role = view_role or request.args.get("view_role")
     view_role = requested_role if requested_role in {entry["role"] for entry in role_prices} else role
     facts = player_facts(data, row, view_role)
@@ -564,6 +571,7 @@ def card(pid, view_role=None):
                    else f"Two-way player. VC Scout lists him as an unranked {role}.")
     template = "scout_card_body.html" if request.headers.get("HX-Request") == "true" else "scout_card.html"
     return render_template(template, board=data.board, row=row, role_prices=role_prices,
+                           season_forecasts=season_forecasts,
                            facts=facts, native=native_row(pid, view_role), view_role=view_role,
                            outside=outside, list_place=card_list_place(data, row, fmt),
                            public_scout_actions="prospect_player_card_preview" in current_app.view_functions,

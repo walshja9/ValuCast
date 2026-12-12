@@ -46,9 +46,9 @@
         <h2>What each board measures</h2>
         <p><a href="#dynasty-value-scale">Dynasty Value</a> estimates long-term fantasy value.
         Steamer supplies the MLB projections used to price players.
-        {% if dynasty_vc_season %}Where available, the stats you see on Dynasty come from
-        <a href="#mlb-projections">ValuCast H+P</a> (Hitters + Pitchers), our {{ dynasty_vc_season }} preseason forecast.
-        Look for <strong>Compare with Steamer</strong> on the card to see both forecasts.{% endif %}</p>
+        {% if dynasty_vc_season %}Dynasty and Redraft open with Steamer stats. Switch to
+        <a href="#mlb-projections">ValuCast H+P</a> (Hitters + Pitchers) to see our {{ dynasty_vc_season }} forecast.
+        Choose <strong>Both</strong> on a player card to compare them. The switch leaves ranks and prices unchanged.{% endif %}</p>
         <p><a href="#prospect-rank">VC Scout</a> grades a prospect’s chances of reaching three MLB milestones
         in six seasons. His <a href="#dynasty-prospect-rank">fantasy prospect rank</a> shows where his
         long-term fantasy value places him among prospects in your scoring format.</p>
@@ -57,7 +57,9 @@
         <p>Looking up a label? The <a href="#card-definitions">player card glossary</a> covers ranks,
         auction bids, forecast odds and stat abbreviations.</p>
         {% if dynasty_vc_season %}
-        <p>ValuCast froze its 2027 H+P preseason forecast on December 3, 2026. Its accuracy against 2027 results has yet to be evaluated.</p>
+        <p>The December 3, 2026 H+P forecast remains our original preseason reference. The
+        <a href="/clubs">30 club depth charts</a> use updated roles and playing time. We’ll be able to
+        judge the 2027 forecasts once the season is over.</p>
         {% endif %}
         <p class="methodology-principle">The <a href="#public-consensus">outside median</a> can include
         baseball, fantasy and composite lists. We show it for comparison only.</p>
@@ -67,9 +69,9 @@
                 <tr><th>Component</th><th>Provenance</th></tr>
                 <tr><td>Steamer projections</td><td>MLB Dynasty Value uses Steamer projections. Steamer also supplies the default Redraft forecast.</td></tr>
                 <tr><td>ValuCast H+P hitting model</td><td>Built by ValuCast. Historical hitter forecasts were tested against classic Marcel.</td></tr>
-                <tr><td>H+P hitting inputs</td><td>Prior MLB performance, playing time, age and, where available, Baseball Savant xBA/xSLG.</td></tr>
+                <tr><td>H+P hitting inputs</td><td>Past performance, age, contact outcomes and expected playing time. Where available, we translate minor league results to MLB competition.</td></tr>
                 <tr><td>ValuCast H+P pitching model</td><td>The historical model used public MLB statistics and no third-party projections. ValuCast tested it against carrying forward the previous season.</td></tr>
-                <tr><td>H+P pitching inputs</td><td>Public MLB statistics</td></tr>
+                <tr><td>H+P pitching inputs</td><td>MLB and translated minor league results, expected role and innings</td></tr>
             </table>
         </details>
     </section>
@@ -281,9 +283,9 @@
         We then look at what players of a similar age and season value earned over ten seasons.
         We compare hitters, starting pitchers and relievers separately.</p>
         {% if dynasty_vc_season %}
-        <p><strong>Why the stats can look different.</strong> Where available, Dynasty shows the
-        {{ dynasty_vc_season }} VC forecast. The projected production behind MLB Dynasty Value uses Steamer.
-        Open <strong>Compare with Steamer</strong> when both lines are available.</p>
+        <p><strong>Why the stats can look different.</strong> You can view the
+        {{ dynasty_vc_season }} VC forecast by choosing H+P. The projected production behind MLB Dynasty Value uses Steamer.
+        Choose <strong>Both</strong> on the card to see where the forecasts differ.</p>
         {% endif %}
         <details>
         <summary>How ten years of value become one score</summary>
@@ -549,7 +551,9 @@
 
     <section data-topic="redraft-score-scale">
         <h2>Redraft projection sources</h2>
-        <p>{% if hp_paused %}Steamer is the only projection source on the public Redraft board for {{ hp_season_context.target_season }}.
+        <p>{% if hp_paused and dynasty_vc_season %}Steamer sets Redraft ranks and prices for {{ target_season }}.
+        Choose H+P to change the displayed statistics. Category values still reflect Steamer.
+        {% elif hp_paused %}Steamer is the only projection source on the public Redraft board for {{ hp_season_context.target_season }}.
         {% else %}Steamer is the default. ValuCast H+P is available as an opt-in projection source on Redraft.
         Choose it to see how the in-house forecast changes player values.
         {% endif %}{% if preseason %}Before the season starts, we use the full-season forecast for {{ target_season }} without adjustments for current-season results.
@@ -601,9 +605,17 @@
         last three seasons and give recent performance more weight.
         A hitter with few plate appearances, or a pitcher who faced few batters, gets a forecast
         closer to the league average.</p>
-        <p>For hitters, H+P accounts for age and uses Statcast contact data when available.
-        For pitchers, it estimates separate lines for starting and relieving, then combines them
-        according to the player's recent usage. The H+P pitching forecast has no age adjustment.</p>
+        <p>We estimate what a player can do and how much he’ll play separately. For the
+        <a href="/clubs">2027 club projections</a>, we use a hitter’s results on contact and account
+        for a pitcher’s expected mix of starts and relief appearances. When we use minor league
+        performance, we account for competition level and sample size.</p>
+        <p><strong>Conditional</strong> assumes the player is available in the listed role.
+        <strong>MiLB only</strong> uses minor league results without a recent MLB sample.
+        <strong>Model baseline</strong> uses typical rates for the hitter’s age or the pitcher’s role
+        when we lack a recent record. <strong>Earlier preseason</strong> identifies an estimate
+        from the original run for a player outside the club charts.</p>
+        <p>A workload scenario on a club page changes only your example. Scout’s 120-inning
+        milestone measures a season a pitcher might reach over six years. It does not set his projected innings.</p>
 
         <details>
             <summary>How do recent seasons affect the forecast?</summary>

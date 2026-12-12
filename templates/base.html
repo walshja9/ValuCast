@@ -38,6 +38,9 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='player-card.css') }}">
     {% endif %}
     {% block page_styles %}{% endblock %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='forecast-pair.css') }}">
+    <script src="{{ url_for('static', filename='forecast-pair.js') }}" defer></script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='club-shell.css', v='20261212b') }}">
     <script src="{{ url_for('static', filename='htmx.min.js') }}"></script>
     <script src="{{ url_for('static', filename='metrics.js') }}" defer></script>
     <script src="{{ url_for('static', filename='install-app.js') }}" defer></script>
@@ -61,10 +64,12 @@
             <a href="/dynasty" class="site-nav-link"{% if board_current and vc_dynasty %} aria-current="{{ board_current }}"{% endif %}>Dynasty</a>
             <a href="/prospects" class="site-nav-link"{% if board_current and (horizon == 'prospects' or mode == 'prospects') %} aria-current="{{ board_current }}"{% elif request.path.startswith('/prospects/') %} aria-current="location"{% endif %}>Prospects</a>
             <a href="/redraft" class="site-nav-link"{% if board_current and horizon == 'redraft' %} aria-current="{{ board_current }}"{% endif %}>Redraft</a>
+            <a href="/clubs" class="site-nav-link clubs-tab"{% if request.endpoint == 'clubs' %} aria-current="page"{% endif %}>Clubs</a>
             <span class="vc-tab-underline" aria-hidden="true"></span>
             <details class="site-nav-research{% if research_active %} has-current{% endif %}">
                 <summary><span class="vc-menu-label">Menu</span><span class="vc-wide-label">More</span></summary>
                 <div class="site-nav-research-menu">
+                    <a href="/clubs" class="clubs-menu-link"{% if request.endpoint == 'clubs' %} aria-current="page"{% endif %}>Clubs</a>
                     <a href="/methodology"{% if request.endpoint == 'methodology' %} aria-current="page"{% elif research_active %} aria-current="location"{% endif %}>Methodology</a>
                     {% if request.endpoint == 'index' or scout_list_page %}
                     <button type="button" class="menu-compare" aria-controls="compare-bar" onclick="this.closest('details').open=false; beginCompare(compareDiscovery())">Compare players</button>

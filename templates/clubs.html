@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% set active_club = clubs_data | first %}
+{% set team = clubs_data[active_club] %}
+{% block title %}{{ team.name }} · 2027 club projections | ValuCast{% endblock %}
+{% block page_styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='clubs.css') }}">
+<script src="{{ url_for('static', filename='clubs.js') }}" defer></script>
+{% endblock %}
+{% block content %}
+<section id="clubs" aria-labelledby="clubs-title">
+    <div class="line heading">
+        <div>
+            <div class="eyebrow">2027 MLB projections</div>
+            <h1 id="clubs-title">{{ team.name }}</h1>
+        </div>
+        <form class="team" action="{{ url_for('clubs') }}" method="get">
+            <label for="club">Team</label>
+            <select id="club" name="club">
+                {% for code, name in club_names | dictsort(by='value') %}
+                <option value="{{ code }}"{% if active_club == code %} selected{% endif %}>{{ name }}</option>
+                {% endfor %}
+            </select>
+            <noscript><button type="submit">Go</button></noscript>
+        </form>
+    </div>
+    <div class="tools" id="tools">
+        <nav aria-label="Club views">
+            <button type="button" data-view="rotation">Rotation</button>
+            <button type="button" data-view="lineup">Lineup</button>
+            <button type="button" data-view="bullpen">Bullpen</button>
+            <button type="button" data-view="depth">Depth chart</button>
+        </nav>
+        <div role="group" class="source" aria-label="Roster projection source">
+            <button type="button" data-source="steamer">Steamer</button>
+            <button type="button" data-source="hp">ValuCast H+P</button>
+        </div>
+    </div>
+    <div class="grid">
+        <section class="box" id="list" aria-label="Team projections">
+            <noscript>
+                <h2>Depth chart</h2>
+                <p>Enable JavaScript for projections, lineup editing and playing time scenarios.</p>
+                <table class="depth">
+                    <thead><tr><th>Position</th><th>Players</th></tr></thead>
+                    <tbody>
+                    {% for position, ids in team.depth.items() %}
+                    <tr>
+                        <th scope="row">{{ position }}</th>
+                        <td>{% for id in ids %}{{ team.players[id|string].name }}{% if not loop.last %}, {% endif %}{% else %}—{% endfor %}</td>
+                    </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </noscript>
+        </section>
+        <aside class="box" id="panel" tabindex="-1" aria-label="Compare player projections"></aside>
+    </div>
+    <details>
+        <summary>How to read these projections</summary>
+        <p>Positions reflect the December 12, 2026 MLB depth charts. A pitcher listed in both the rotation and bullpen has one projection covering both roles. Two-way players have separate hitting and pitching projections.</p>
+        <p>Choose Steamer or ValuCast H+P for the team tables. Select a player to see both 2027 forecasts. Switching forecasts leaves rankings and prices unchanged. A dash means an estimate is unavailable.</p>
+        <p><strong>Conditional</strong> means the playing time assumes the player is available for the listed role. <strong>MiLB only</strong> means H+P translates minor league stats without a recent MLB sample. <strong>Model baseline</strong> means we have no 2024–26 performance record in the leagues we cover. H+P uses league rates and the player's age or projected role.</p>
+        <p>H+P also covers veterans without recent minor league appearances. We haven't tested the expanded coverage against a future season yet.</p>
+        <p>Changing the example lineup leaves projected playing time unchanged. A workload scenario changes only the selected player's example. <a href="/methodology">How ValuCast works</a></p>
+    </details>
+    <p class="foot">Lineup edits reset when you reload or switch clubs. Scenarios reset when you change the player, team, view or projection source.</p>
+</section>
+<script type="application/json" id="club-data">{{ clubs_data | tojson }}</script>
+{% endblock %}

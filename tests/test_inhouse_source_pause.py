@@ -180,7 +180,7 @@ def test_paused_pages_do_not_offer_the_source_choice(client, paused):
         html = client.get(path).get_data(as_text=True)
         assert 'name="source"' not in html
         assert 'value="valucast"' not in html
-        assert "<span>ValuCast H+P</span>" not in html
+        assert 'name="forecast" value="hp"' in html  # Display only, separate from the pricing source.
         assert "Projection source" not in html
         assert 'name="pool"' in html  # the rest of the toolbar is still there
     assert PAUSED_LINE in client.get("/?source=valucast").get_data(as_text=True)
@@ -190,11 +190,11 @@ def test_paused_pages_do_not_offer_the_source_choice(client, paused):
 def test_methodology_distinguishes_dynasty_forecasts_from_the_redraft_source(client, paused):
     html = " ".join(client.get("/methodology").get_data(as_text=True).split())
     assert (
-        "Steamer is the only projection source on the public Redraft board for 2027."
+        "Steamer sets Redraft ranks and prices for 2027."
     ) in html
     assert "The latest H+P run available to the Redraft engine covers 2026." in html
-    assert "ValuCast froze its 2027 H+P preseason forecast on December 3, 2026." in html
-    assert "Its accuracy against 2027 results has yet to be evaluated." in html
+    assert "The December 3, 2026 H+P forecast remains our original preseason reference." in html
+    assert "2027 forecasts once the season is over." in html
     assert "available as an opt-in" not in html
     assert "MLB Dynasty Value uses Steamer projections." in html
     assert "H+P will not become the default without a separate evaluation against Steamer." in html

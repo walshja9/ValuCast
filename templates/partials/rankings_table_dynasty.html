@@ -28,7 +28,7 @@
     {% if prospect_rank_entries %}<span>The full list has {{ '{:,}'.format(prospect_rank_entries) }} ranked entries, with separate hitting and pitching ranks for two-way players.</span>{% endif %}
     {% else %}
     <span>{% if shown < total %}Top {{ shown }} of {% endif %}{{ '{:,}'.format(total) }} {{ 'player' if total == 1 else 'players' }}</span>
-    {% if board_vc_season and pool != 'prospect' %}<span>MLB stats · {{ board_vc_season }} VC projections</span>{% endif %}
+    {% if board_vc_season %}<span>{{ board_vc_season }} ValuCast H+P projections</span>{% endif %}
     {% if prospect_preliminary %}<details class="vc-mobile-only vc-prospect-status" hidden><summary>Prospect rankings preliminary</summary>{% include "partials/_prospect_notice.html" %}</details>{% endif %}
     {% endif %}
     {% if mode == 'dd_dynasty' and custom_cats_active %}<span class="rerank-note vc-custom-basis">{{ dynasty_scoring_label }} dynasty values · {{ target_season }} Now $ uses your league categories</span>{% endif %}
