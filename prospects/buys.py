@@ -12,6 +12,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from prospects.buy_history_hold import (
+    BUY_HISTORY_BLOCKER, BUY_REVIEW_BLOCKER, REVIEW_HISTORY_BLOCKER,
+    publication_day, valid_rank_archive, valid_score_transition,
+)
 from mlb.roster_status import (
     ARTIFACT_PATH as MLB_ROSTER_STATUS_PATH,
     active_roster_lookup,
@@ -51,9 +55,6 @@ PROSPECT_BUYS_EPOCH_DATE = "-".join(PROSPECT_BUYS_EPOCH.split("-")[:3])
 SIGNAL_RELEASE = "valucast_prospect_buys_v1"
 LOCKED_RELEASE_STATUS = "locked"
 MAX_HISTORY_LIMITED_RATE = 0.50
-BUY_HISTORY_BLOCKER = "ValuCast Buy momentum is launch-limited until review approves neutral-momentum launch or more dated history accumulates."
-BUY_REVIEW_BLOCKER = "ValuCast Buy review has not approved changing the public /buys source."
-REVIEW_HISTORY_BLOCKER = "ValuCast Buy momentum is history-limited until review approves neutral-momentum launch or more dated ValuCast score archives accumulate."
 PROMOTION_BOARD_SIZE = 40
 FEATURED_MIN_BOARDS = 3
 CONSENSUS_RANK_CAP = 600
@@ -197,24 +198,50 @@ def _history_by_key(history_payloads: list[dict]) -> dict[tuple[str, str], list[
     return history
 
 
-def comparable_rank_history(rank: dict, history: list[dict], current_date: str, *, scout_positions: bool = False) -> list[dict]:
-    """Keep the current uninterrupted method, including on a rollback."""
+def _score_method(rank: dict) -> tuple | None:
+    """Identify the scoring method recorded at publication, including before it had its own ID."""
+    version = rank.get("rank_version")
+    if not isinstance(version, str) or not version.strip():
+        return None
+    for field in ("prospect_score_method", "scout_list_method"):
+        if field in rank:
+            method = rank[field]
+            if not isinstance(method, str) or not method.strip():
+                return None
+            return version, field, method
+    # Before method IDs, the archived ranking version identified the formula.
+    return version, None, None
+
+
+def _history_day(payload):
+    return publication_day(payload.get("date")) or publication_day(payload.get("generated_at"))
+
+
+def comparable_rank_history(
+    rank: dict, history: list[dict], current_date: str, *,
+    scout_positions: bool = False, score_history: bool = False,
+) -> list[dict]:
+    """Keep uninterrupted history for the quantity the caller displays."""
     current_rules = draft_ranking_rules(rank)
-    if current_rules is None:
+    current_method = _score_method(rank)
+    if current_rules is None or (score_history and current_method is None):
         return []
     method_field = "scout_list_method" if scout_positions else "pricing_rank_method"
+    compare_positions = scout_positions or not score_history
     matching = []
     last_change = ""
     for payload in history:
-        day = _date_part(payload.get("date") or payload.get("generated_at"))
+        day = _history_day(payload)
         if not day or day > current_date:
             continue
-        if payload.get(method_field) == rank.get(method_field) and draft_ranking_rules(payload) == current_rules:
+        same_positions = not compare_positions or payload.get(method_field) == rank.get(method_field)
+        same_scores = not score_history or _score_method(payload) == current_method
+        if not payload.get("archive_unreadable") and same_positions and same_scores and draft_ranking_rules(payload) == current_rules:
             matching.append((day, payload))
         else:
             last_change = max(last_change, day)
     matching.sort(key=lambda entry: entry[0])
-    return [payload for day, payload in matching if day >= last_change]
+    return [payload for day, payload in matching if day > last_change]
 
 
 def _load_history_payloads(path: Path = RANK_ARCHIVE_DIR) -> list[dict]:
@@ -223,9 +250,13 @@ def _load_history_payloads(path: Path = RANK_ARCHIVE_DIR) -> list[dict]:
     payloads = []
     for file in sorted(path.glob("*.json")):
         try:
-            payloads.append(json.loads(file.read_text(encoding="utf-8")))
-        except (json.JSONDecodeError, OSError):
-            continue
+            payload = json.loads(file.read_text(encoding="utf-8"))
+        except (ValueError, OSError):
+            payload = None
+        if not valid_rank_archive(payload, file.stem):
+            # Keep a gap marker so neither momentum nor a method change can use the damaged day.
+            payload = {"date": file.stem, "archive_unreadable": True}
+        payloads.append(payload)
     return payloads
 
 
@@ -330,10 +361,44 @@ def _draft_baseline_date(rank, all_history, comparable, today):
     if dates != {today}:
         return None
     previous = [(day, h) for h in all_history if (day := _date_part(h.get("date") or h.get("generated_at"))) and day < today]
-    if not previous or any(draft_ranking_rules(h) == rules for _, h in previous):
+    if not previous or any(h.get("archive_unreadable") or draft_ranking_rules(h) in (None, rules)
+                           for _, h in previous):
         return None
     last_day = max(day for day, _ in previous)
     return today if all(draft_ranking_rules(h) == {} for day, h in previous if day == last_day) else None
+
+
+def _score_transition(rank, all_history, comparable, today):
+    """Attest a new method against the latest earlier published rank and today's dated archive."""
+    if len(comparable) != 1 or comparable[0].get("date") != today or not rank.get("board"):
+        return None
+    by_day = {}
+    for row in all_history:
+        days = {publication_day(row.get("date")), publication_day(row.get("generated_at"))} - {None}
+        if not days:
+            return None
+        for day in days:
+            by_day.setdefault(day, []).append(row)
+    previous_days = [day for day in by_day if day < today]
+    if not previous_days or len(by_day.get(today, [])) != 1 or publication_day(rank.get("generated_at")) != today:
+        return None
+    latest = max(previous_days)
+    prior = by_day[latest]
+    if (len(prior) != 1 or prior[0].get("date") != latest
+            or not prior[0].get("board") or publication_day(prior[0].get("generated_at")) != latest
+            or draft_ranking_rules(prior[0]) != draft_ranking_rules(rank)):
+        return None
+    receipt = {"previous_date": latest, "date": today}
+    for label, row in (("previous", prior[0]), ("current", rank)):
+        method = _score_method(row)
+        if method is None:
+            return None
+        version, field, value = method
+        receipt[label] = {"rank_version": version, **({field: value} if field else {})}
+    if valid_score_transition(receipt, today) and comparable[0].get("generated_at") == rank.get("generated_at"):
+        if comparable[0].get("board") == rank["board"]:
+            return receipt
+    return None
 
 
 def _review_ready(review: dict | None) -> bool:
@@ -430,9 +495,11 @@ def build_buy_signals(
     ).isoformat()
     all_history = history_payloads or []
     today = _date_part(generated_at) or ""
-    history_payloads = comparable_rank_history(rank_payload, all_history, today)
+    history_payloads = comparable_rank_history(rank_payload, all_history, today, score_history=True)
     require_draft_history = _requires_draft_history(rank_payload)
+    require_score_history = "prospect_score_method" in rank_payload or "scout_list_method" in rank_payload
     baseline = _draft_baseline_date(rank_payload, all_history, history_payloads, today) if require_draft_history else None
+    transition = _score_transition(rank_payload, all_history, history_payloads, today)
     history = _history_by_key(history_payloads)
     active_mlb_ids = _active_mlb_roster_ids(mlb_roster_status)
     mlb_roster_validation = (mlb_roster_status or {}).get("validation") or {}
@@ -525,7 +592,7 @@ def build_buy_signals(
     )
     review_ready = _review_ready(promotion_review)
     history_ready = history_limited_rate <= MAX_HISTORY_LIMITED_RATE
-    history_launch_approved = not require_draft_history and _history_launch_approved(promotion_review)
+    history_launch_approved = not (require_draft_history or require_score_history) and _history_launch_approved(promotion_review)
     top_quality = _top_board_quality(board)
     active_mlb_roster_overlap_count = sum(
         1 for row in board if str(row.get("mlbam_id")) in active_mlb_ids
@@ -570,13 +637,13 @@ def build_buy_signals(
     release_contract = _release_contract(ready_for_live_consumers, generated_at)
     review = promotion_review or {}
     history_only_hold = (
-        baseline and blockers == [BUY_REVIEW_BLOCKER, BUY_HISTORY_BLOCKER]
+        (baseline or transition) and blockers == [BUY_REVIEW_BLOCKER, BUY_HISTORY_BLOCKER]
         and bool(board) and history_limited_count == len(board)
         and not duplicate_keys and not missing_identity_count and mlb_roster_status_ready
         and (review.get("source_policy") or {}).get("manual_approval_recorded") is True
         and (review.get("source_policy") or {}).get("history_launch_approved") is False
         and review.get("review_status") == "blocked" and review.get("blockers") == [REVIEW_HISTORY_BLOCKER]
-        and _date_part(review.get("generated_at")) == baseline
+        and _date_part(review.get("generated_at")) == today
     )
 
     return {
@@ -619,8 +686,12 @@ def build_buy_signals(
         "validation": {
             "ready_for_live_consumers": ready_for_live_consumers,
             **({"requires_draft_method_history": True} if require_draft_history else {}),
+            **({"requires_score_method_history": True} if require_score_history else {}),
             **({"draft_slot_baseline_date": baseline} if baseline else {}),
-            **({"verified_draft_history_hold": baseline} if history_only_hold else {}),
+            **({"verified_draft_history_hold": baseline} if baseline and history_only_hold else {}),
+            **({"score_method_transition": transition} if transition else {}),
+            **({"verified_score_method_hold": transition} if transition and history_only_hold
+               and transition == (review.get("source_policy") or {}).get("score_method_transition") else {}),
             "candidate_count": len(rank_payload.get("board") or []),
             "eligible_count": len(scored),
             "excluded_score_source_count": excluded_score_source_count,
