@@ -172,8 +172,7 @@
             MLB regulars. We matched that rate to a spot on the prospect list. The current board uses
             this estimate for signed hitters selected in the first 75 picks of the 2026 draft.
             Once a hitter records 50 plate appearances in one stint from Single-A through Triple-A,
-            his own performance begins to count. Draft position can still lift his rank, with its
-            weight falling to half at 200 plate appearances across those levels.</dd>
+            his own performance begins to count. Draft position matters less as his playing record grows.</dd>
             {% endif %}
         </dl>
         </details>
@@ -204,13 +203,11 @@
             With one list, the card shows the count only. The snapshot date tells you when
             ValuCast recorded the comparison. Outside lists update on their own schedules.</dd>
             <dt id="confidence">Confidence</dt>
-            <dd>For MLB players, this label reflects projected workload. With a rest-of-season
-            projection, High starts at about 600 plate appearances for a hitter, 180 innings for a starter or
-            80 innings for a reliever. Without that projection, the highest rating is Medium.
-            For players who don’t qualify for High, Medium starts at about
-            225 plate appearances for hitters, 67.5 innings for starters or 30 innings for relievers.
-            Smaller workloads get a Low rating. Redraft can show the label from the matching Dynasty record.
-            A blank Conf. cell can mean High or no rating. The label gives no probability of hitting a projection.</dd>
+            <dd>For MLB players, confidence describes how much playing time we project. A regular with a heavy
+            workload will generally rate higher than a part-time player. Without a rest-of-season projection, the
+            highest rating is Medium.</dd>
+            <dd>Redraft may use the player’s Dynasty rating. A blank Conf. cell can mean High or no rating. This
+            label doesn’t tell you the odds that a player will match his projected stats.</dd>
         </dl>
         </details>
         <details>
@@ -290,39 +287,33 @@
         {% endif %}
         <details>
         <summary>How ten years of value become one score</summary>
-        <p>Each successive season gets 72% of the previous season’s weight. For example, a dollar
-        in year two counts as 72 cents today. This gives earlier production more weight without
-        assuming a player’s skills decline by 28% a year.</p>
-        <p>We apply any availability adjustment to the ten-year estimate. If the projected season
-        is worth less than $0 in the reference league, we also subtract 10% of that shortfall
-        before converting dollars to a score. A −$5 season reduces the input by $0.50.</p>
-        <p>On the standard 5×5 curve, $0 gives 4.7, $30 gives 52.5 and $80 gives 96.4.
-        Equal differences in dollars can span different distances on that curve. Two $25
-        inputs score 47.4 each (94.8 together), while one $50 input scores 65.9.
-        Adding display scores would give different totals for equal dollars.</p>
+        <p>Production next season carries more weight than production several years away. That’s why two
+        players with similar ten-year totals can have different Dynasty Values. The one expected to help
+        sooner usually has the edge.</p>
+        <p>We also account for expected availability. A player projected to fall below replacement level next
+        season can lose value even if his longer-term outlook is strong.</p>
+        <p><strong>Comparing a trade?</strong> The scale stretches some parts of the rankings more than
+        others. Two players with scores of 40 don’t necessarily equal one player with a score of 80.</p>
         </details>
         <dl class="methodology-measures">
             <dt id="dynasty-prospect-price">Prospects</dt>
             {% if scout_pricing_date %}
-            <dd>We use the prospect’s VC Scout rank to look up what players at that rank on published prospect lists
-            went on to earn in standard 5×5 leagues. At the same rank, the pitcher’s estimate is 48.5% of the hitter’s dollar
-            estimate before conversion to the 0–100 scale. We convert those estimates using the selected format’s scale.
-            If his MLB projection gives him a higher value for that role, we use it instead.
-            Fantasy prospect rank shows where that price puts him among prospects in the selected scoring format.</dd>
+            <dd>We start with the player’s VC Scout rank and role. To estimate his fantasy value, we look at what similarly ranked prospects in earlier years went on to earn in standard 5×5 leagues. Pitchers and hitters at the same rank can have different prices.</dd>
+            <dd>If his MLB projection supports a higher value for that role, we use it. His fantasy prospect rank shows where that value places him among prospects in your scoring format. Today’s outside rankings don’t set his price.</dd>
             {% else %}
             <dd>ValuCast estimates what a prospect might earn in MLB from what earlier players
-            at the same VC Scout rank and role earned. The fitted curve gives a pitcher about
-            half the value of a hitter at the same rank. If the player's MLB valuation is higher,
+            at the same VC Scout rank and role earned. If the player's MLB valuation is higher,
             ValuCast uses that value. Dynasty Prospect Rank (5×5) shows how the resulting value compares
             with other prospects.</dd>
             {% endif %}
             <dt id="dynasty-age">Age</dt>
             <dd>Age shown is the player's age on the board date. MLB dynasty values use age on June 30, {{ target_season if preseason else served_season }}.</dd>
             <dt id="auction-value">Auction dollars</dt>
-            <dd>Dynasty fills one combined pool of roster spots. In a 12-team league with 26 spots
-            per team, the 312th player sets the cutoff. Each of those 312 players gets at least $1.
-            We divide the remaining budget in proportion to value above the cutoff.
-            Players below it get $0.</dd>
+            <dd>Dynasty puts hitters and pitchers in one pool. In a 12-team league with 26 roster spots per team,
+            there are 312 spots to fill. A player can have long-term value and still show $0 if he falls outside
+            that group.</dd>
+            <dd>Your budget sets how much money is available. Players further above the roster cutoff generally
+            command larger bids.</dd>
             <dt id="now-dollars">Now $</dt>
             <dd>When you customize Dynasty categories, Now $ estimates a one-season bid for MLB players
             we can match to Steamer projections. It uses the <a href="#redraft-score-scale">Redraft calculation</a>
@@ -330,11 +321,8 @@
             Changing that bid leaves the long-term Dynasty Value unchanged.</dd>
         </dl>
         <details>
-            <summary>Which prospects shaped the value curve?</summary>
-            <p>The top-100 curve uses published preseason prospect lists from 2009–2017 and the
-            discounted MLB value those players later earned. Beyond the top 100, values follow the
-            steeper slope measured on organization lists from 2010-2017, checked to about rank 900.
-            Deeper ranks continue that slope.</p>
+            <summary>Why do past prospect lists matter?</summary>
+            <p>Past rankings let us compare expectations with what players eventually earned in MLB. We use national lists for the top of the board and organization lists to understand deeper prospects. There are fewer comparable players at the very bottom, so those estimates carry more uncertainty.</p>
         </details>
     </section>
 
@@ -367,40 +355,24 @@
         </div>
         <a href="#scout-top-100-studies">Why we kept the Scout grade</a>
         <details>
-        <summary>How the four outcomes add up to a grade</summary>
-        <p>The card forecasts a player’s best season over six years. It shows four outcomes that add up to 100%.
-        In this example, the card shows 46% for impact, 37% for full-time without impact, 10% for part-time only
-        and 7% for no part-time season.</p>
-        <ul>
-            <li><strong>Impact odds</strong> are 46%.</li>
-            <li><strong>Full-time odds</strong> are 83% (46 + 37).</li>
-            <li><strong>Part-time or better</strong> is 93% (46 + 37 + 10).</li>
-        </ul>
-        <p>The board shows the full-time and impact odds. The grade is the average of 46, 83 and 93,
-        which gives <strong>74/100</strong>. Rounding can make the full-time figure differ from the sum
-        of the first two card rows by one percentage point.</p>
-        <p><strong>Counting milestones.</strong> From top to bottom, an impact season
-        counts as 3 milestones, a full-time season without impact counts as 2, reaching only the first milestone counts
-        as 1, and falling short of it counts as 0. Zero includes players who never make MLB and those who play there but
-        never reach 300 plate appearances as a hitter or 50 innings as a pitcher in any one of the six seasons.
-        For a two-way player, the historical test counted the higher milestone reached in either role.</p>
-        <p>If the four chances are exactly 46%, 37%, 10% and 7%, his expected number of milestones is
-        (0.46 × 3) + (0.37 × 2) + (0.10 × 1) + (0.07 × 0) = 2.22 milestones.
-        2.22 out of 3 gives a grade of 74/100, the same as averaging the three milestone chances. The grade uses the
-        unrounded chances. The card shows whole percentages that add up to 100. Calculating from those rounded
-        percentages can give a slightly different grade.</p>
+        <summary>Why do the board and card show different percentages?</summary>
+        <p>The board asks whether the player reaches a milestone at least once. The card shows his
+        <strong>best MLB season within six years</strong>. Each possible career falls into just one of the
+        four rows.</p>
+        <p>Suppose a pitcher has a 49% chance of an impact season and a 21% chance that his best season is
+        full-time without impact. Either outcome clears the full-time mark, so the board shows <strong>70%
+        full-time odds</strong>. Rounding can make the displayed totals differ by one point.</p>
+        <p>The grade combines all three milestones. A grade of 70 doesn’t mean a 70% chance of a full-time
+        season. Read the full-time column for that probability.</p>
         </details>
         <details>
         <summary>Why these milestones and six seasons?</summary>
-        <p><strong>Why these numbers.</strong> Before testing the model, we chose the workload cutoffs,
-        the 10% impact margin, the six-season window and equal weight for each milestone.
+        <p><strong>Why these numbers?</strong> We chose the milestones and the six-season window before testing the model.
         The part-time mark represents about half a year for a hitter or a solid season of bullpen work.
         A hitter with 480 plate appearances clears Scout’s full-time mark. His season also counts as
         an impact season if his OPS is at least 10% above the MLB average. Comparing OPS and ERA with
         the league average each season accounts for changes in scoring from year to year.</p>
-        <p>Six seasons ({{ scout_forecast_window|join('–') }} on the current cards) leaves room for a slow developer: a 19-year-old in Single-A
-        who becomes an everyday player at 24 still counts, where a four-season window would miss that season.
-        The cost is that fewer past classes have a finished window.</p>
+        <p>Six seasons give a 19-year-old in Single-A time to become a regular at 24. A shorter window could miss that season. A longer window leaves fewer past classes with complete results.</p>
         </details>
         <details>
             <summary>{{ rank_defs.scout_list_heading }}</summary>
@@ -408,20 +380,14 @@
         </details>
         <details>
         <summary>How we find similar prospects</summary>
-        <p><strong>Statistically, he profiles like.</strong> A Scout card can name up to three past prospects whose stat line in one season was
-        closest to his: same role (hitter or pitcher), same main level (where he played most that season) and within
-        a year of his age. If his main level is the majors, Triple-A and major-league seasons both count.
-        His side uses his most recent season with at least 150 plate appearances or batters faced at Single-A or above.
-        The comparisons come from the 2012–2019 seasons and are rebuilt
-        once per grading season, not nightly. Next to each name is that player's best MLB season in the six seasons after
-        the one compared, using the same four outcomes and thresholds as the card; for the shortened 60-game 2020 season
-        the plate-appearance and innings cutoffs are scaled down in proportion. That is what happened to that player,
-        not a forecast for this prospect, and the
-        comparisons play no part in the grade or the four percentages. A card with no qualifying season, or no close match,
-        shows no names.</p>
-        <p>Draft-year grades based on pick, age and school type have no comparisons.
-        For hitters, we narrow the search to the same position group when at least 30 different
-        past players in that group qualify.</p>
+        <p><strong>Statistically, he profiles like.</strong> A Scout card can show up to three past prospects
+        who had similar numbers at a similar age and level. We compare hitters with hitters and pitchers with
+        pitchers. For hitters, we also consider position when there are enough matches.</p>
+        <p>Each comparison shows the best MLB season that player produced in the following six years. The list
+        includes players who never reached the part-time mark. These examples give context and have no effect
+        on the prospect’s grade or odds.</p>
+        <p>When there’s too little playing history or no close match, the card leaves this section out.
+        Players graded on their draft record alone don’t receive comparisons.</p>
         <p>In these historical comparisons, “Rotation starter” and “Everyday player” mean full-time
         without impact. “Reached the majors” means part-time only. “Didn't stick” means the player
         never reached the part-time mark, even if he did appear in MLB.</p>
@@ -536,8 +502,7 @@
     <section id="redraft-score-scale">
         <h2>How to read a Redraft score</h2>
         <p>Redraft ranks players by their projected value for one season in your scoring format.
-        The leader scores <strong>100</strong>. A score of 80 puts a player four-fifths of the way
-        from the scale’s zero point to the leader. Several players can have that score.</p>
+        The top score is 100. A score of 80 tells you where a player sits on this season’s scale. It doesn’t mean he’ll earn 80% of the leader’s auction bid.</p>
         <p>We set the scale before you filter the board. A player’s score can change when other
         projections move, even if his own stays the same.</p>
         <details>
@@ -554,41 +519,31 @@
         </details>
         <details>
             <summary>How playing time and pitching affect value</summary>
-            <p>Playing time counts twice in Redraft. The projected totals already reflect expected playing time.
-            We also reduce the value of a partial workload. A full workload here means 550 plate appearances
-            for a hitter, 180 innings for a starter or 65 innings for a reliever.</p>
-            <p>We apply that adjustment to the gap between the player’s value and the lowest value in the pool.
-            At half a workload, a player keeps about 59% of that gap. The multiplier is the share of a full
-            workload raised to the power of 0.75, with a minimum of 20% and a maximum of 100%.</p>
-            <p>We multiply positive pitching value by 0.92. For a two-way player we start with his hitting
-            value and add only a positive pitching contribution after adjustments.</p>
+            <p>Projected totals already reflect playing time. Redraft makes a second adjustment for partial
+            workloads. For example, a platoon hitter can have a similar batting average to an everyday player and
+            still contribute less to your team.</p>
+            <p>We judge workload separately for hitters, starters and relievers. A closer can have a full workload
+            with far fewer innings than a starter.</p>
+            <p>Redraft also adjusts the value of pitching relative to hitting. For a two-way player, pitching can
+            raise his value if it helps your team. A negative pitching contribution won’t lower his hitting
+            value.</p>
             <p>The workload adjustment also applies to <a href="#now-dollars">Now $</a> on Dynasty.
             It does not affect MLB Dynasty Value.</p>
         </details>
         <details>
             <summary>How raw values become scores and bids</summary>
-            <p>The raw season value determines rank. You can find it under <strong>How we got this</strong>
-            on the card. The fifth percentile of raw values sets zero. Anyone at or below that point
-            scores zero, so players with the same score can have different ranks.</p>
-            <p>Subtract the zero point from the player’s raw value and from the leader’s.
-            Divide the first result by the second and multiply by 100. Scores stay between 0 and 100.
-            If the two endpoints coincide, the scale returns 50.</p>
-            <p id="redraft-auction"><strong>Redraft auction dollars.</strong> We fill hitter and pitcher slots separately, by default 14 hitters and
-            9 pitchers per team. In each group, the first player left out sets the replacement value.
-            If everyone fits, the last player in that group sets it. We reserve $1 per filled slot
-            and share the remaining budget across both groups in proportion to raw value above
-            replacement. Players outside those slots get $0, shown as a dash on Redraft.</p>
+            <p>We order players by raw season value, which you can see under <strong>How we got this</strong> on
+            the card. Several players can display the same score and still have different ranks. This is
+            especially common at the bottom of the scale, where several raw values can all display as zero.</p>
+            <p id="redraft-auction"><strong>Redraft auction dollars.</strong> We fill hitter and pitcher spots separately. The default roster has 14 hitters and 9 pitchers per team. A player’s bid depends on your budget and how much he adds over the alternatives available for those spots.</p>
+            <p>A dash means the player falls outside the projected auction pool. A deeper league can put him in
+            the money.</p>
         </details>
         <details>
-        <summary>Junior Caminero on two boards</summary>
-        <p>On December 5, 2026, Caminero ranked tenth on the 2027 standard 5×5 Redraft board.
-        Using the rounded values from that board, his raw season value was <strong>11.59</strong>.
-        The zero point was −5.03 and Tarik Skubal led at 16.44. Caminero was 16.62 points up a 21.47-point span.
-        <strong>100 × 16.62 ÷ 21.47 = 77.4</strong>.</p>
-        <p>On <a href="#dynasty-value-scale">Dynasty</a>, his projected season was worth <strong>$33.53</strong>
-        in the 15-team, $260 reference league. At age 23, his discounted ten-year value was <strong>$78.37</strong>.
-        The fixed 5×5 scale gave him <strong>94.7/100</strong>, first overall.
-        The two scores cover different time periods and use different scales.</p>
+        <summary>Why can a player rank differently on two boards?</summary>
+        <p>On December 5, 2026, Junior Caminero ranked first on the standard 5×5 Dynasty board and tenth on the 2027 Redraft board. Redraft asks who helps most next season. <a href="#dynasty-value-scale">Dynasty</a> also considers the seasons beyond it, when his age gives him more years to contribute.</p>
+        <p>Compare scores within the same board and scoring format. A gap between his two scores doesn’t
+        measure how much value he gained or lost.</p>
         </details>
     </section>
 
@@ -651,53 +606,18 @@
         according to the player's recent usage. The H+P pitching forecast has no age adjustment.</p>
 
         <details>
-            <summary>Under the hood</summary>
-            <p>H+P uses a method based on Marcel, a forecast built from recent performance,
-            playing time and league averages. Hitter season weights are <code>{{ hit_weights }}</code>,
-            most recent first. A missed season keeps its place, so an older season keeps its original weight.</p>
-            <p>For a hitter, H+P can use Statcast expected batting average (xBA) and expected
-            slugging (xSLG) to adjust past hits and total bases. It then estimates how often each
-            event will happen per plate appearance. For a pitcher who works in both roles, the
-            forecast includes a share of each role’s projected counts. When the inputs are available,
-            we estimate ERA from projected home runs, walks, hit batters, strikeouts and innings,
-            using a league adjustment to put the result on the ERA scale.</p>
+            <summary>How do recent seasons affect the forecast?</summary>
+            <p>A missed season doesn’t make an older season more recent. If two hitters both hit 25 home runs the
+            last time they played, we have more recent evidence for the one who played last year than for the one
+            who missed it.</p>
+            <p>We consider how often a hitter produces an event and how many chances he’s likely to get. A hitter
+            can improve his home run rate and still project for fewer homers if he’s expected to play less.</p>
         </details>
-
         <details>
-            <summary>Model equations</summary>
-            <p><strong>Season weights.</strong> For a hitter, divide weighted events by weighted
-            plate appearances. If E is the event count and PA is plate appearances, the rate is
-            <code>({{ worked.weights[0] }}·E₋₁ + {{ worked.weights[1] }}·E₋₂ + {{ worked.weights[2] }}·E₋₃) / ({{ worked.weights[0] }}·PA₋₁ + {{ worked.weights[1] }}·PA₋₂ + {{ worked.weights[2] }}·PA₋₃)</code>.
-            Pitcher rates use batters faced.</p>
-            <p><strong>League average.</strong> Let N be the player's weighted opportunities.
-            H+P adds a sample of league-average results, with a base size of {{ hit_n_reg }} plate
-            appearances for hitters and {{ pit_n_reg }} batters faced for pitchers.
-            <code>projected_rate = (rate·N + league_rate·n_reg) / (N + n_reg)</code>.
-            Multiply the resulting rate by projected opportunities to get a count.</p>
-            <p><strong>Hitter age.</strong> The model applies an age factor to selected hitter
-            statistics. Projected plate appearances are estimated separately.</p>
-            <p><strong>Hitter contact.</strong> The adjustment for batting average and slugging is
-            <code>adjusted_rate = (1−α)·actual_rate + α·expected_rate</code>.
-            The expected rate is xBA for batting average and xSLG for slugging.
-            H+P allocates extra-base hits using the hitter's mix of doubles, triples and home runs,
-            or the league mix when the hitter has no extra-base hits.</p>
-            <p><strong>Pitcher role.</strong> For each pitching rate, multiply the regressed rate
-            by <code>role_factor^(historical_start_share − role)</code>. The starting line uses
-            role = 1 and the relief line uses role = 0. Combine the two lines' counts using the
-            projected start share, then compute ratios from those combined counts.</p>
-            <p><strong>Home run example.</strong> Take a 29-year-old hitter near the model's
-            peak age, with no Statcast adjustment. His three seasons, most recent first, are
-            {{ worked.ex[0][0] }} HR / {{ worked.ex[0][1] }} PA,
-            {{ worked.ex[1][0] }} / {{ worked.ex[1][1] }}, {{ worked.ex[2][0] }} / {{ worked.ex[2][1] }}
-            over the last three seasons (weights {{ worked.weights|join('/') }}). Weighted
-            events ÷ weighted opportunities =
-            <code>({{ worked.weights[0] }}·{{ worked.ex[0][0] }} + {{ worked.weights[1] }}·{{ worked.ex[1][0] }} + {{ worked.weights[2] }}·{{ worked.ex[2][0] }}) / ({{ worked.weights[0] }}·{{ worked.ex[0][1] }} + {{ worked.weights[1] }}·{{ worked.ex[1][1] }} + {{ worked.weights[2] }}·{{ worked.ex[2][1] }}) = {{ worked.w_ev }} / {{ worked.w_pa }} ≈ {{ worked.rate }}</code>
-            HR per PA. Regressing toward a {{ worked.league }} league HR rate with
-            <code>n_reg = {{ worked.n_reg }}</code> gives
-            <code>({{ worked.w_ev }} + {{ worked.league }}·{{ worked.n_reg }}) / ({{ worked.w_pa }} + {{ worked.n_reg }}) ≈ {{ worked.reg }}</code>.
-            Projected PA = <code>{{ worked.pa_w1 }}·{{ worked.ex[0][1] }} + {{ worked.pa_w2 }}·{{ worked.ex[1][1] }} + {{ worked.pa_base }} = {{ worked.proj_pa }}</code>,
-            so projected HR ≈ <code>{{ worked.reg }} × {{ worked.proj_pa }}</code> ≈
-            <strong>{{ worked.proj_hr }} HR</strong>.</p>
+            <summary>What happens when a pitcher changes roles?</summary>
+            <p>A pitcher who moves from the bullpen to the rotation may face more hitters and work differently as
+            a starter. H+P accounts for both roles. When a pitcher is expected to split time between them, the
+            forecast reflects that mix.</p>
         </details>
 
     </section>

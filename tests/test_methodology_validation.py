@@ -38,8 +38,8 @@ class TestMethodologyValidation(unittest.TestCase):
         self.assertIn("At a glance", self.html)
         self.assertIn("How VC Scout grades prospects", self.html)
         self.assertIn("<details", self.html)
-        self.assertIn("Under the hood", self.html)
-        self.assertIn("Model equations", self.html)
+        self.assertIn("How do recent seasons affect the forecast?", self.html)
+        self.assertIn("What happens when a pitcher changes roles?", self.html)
         self.assertIn("Validation details", self.html)
 
     def test_prospect_value_order_and_tail_copy(self):
@@ -54,9 +54,9 @@ class TestMethodologyValidation(unittest.TestCase):
             self.assertIn('id="fantasy-pricing-rank"', flat)
             self.assertIn("Fantasy prospect rank (5×5)", flat)
         self.assertIn("His fantasy rank among all players, majors and minors.", flat)
-        self.assertIn("steeper slope measured on organization lists from 2010-2017", flat)
-        self.assertIn("checked to about rank 900", flat)
-        self.assertIn("Deeper ranks continue that slope.", flat)
+        self.assertIn("national lists for the top of the board", flat)
+        self.assertIn("organization lists to understand deeper prospects", flat)
+        self.assertIn("those estimates carry more uncertainty", flat)
         self.assertNotIn("The prospect board keeps its own order and score", flat)
         self.assertNotIn("marked extrapolated", flat)
         self.assertNotIn("organisation", flat)
@@ -73,13 +73,11 @@ class TestMethodologyValidation(unittest.TestCase):
         self.assertNotIn("marked extrapolated", entry["detail"])
         self.assertIn("organization lists", entry["detail"])
 
-    # E3/E6: equations render the real params (page <-> params drift-lock)
-    def test_equations_locked_to_params(self):
-        from projections.models.marcel_params import MarcelParams
-        from projections.models.pitcher_params import PitcherMarcelParams
-        weights = ",".join(str(w) for w in MarcelParams().season_weights)
-        self.assertIn(weights, self.html.replace(" ", ""))
-        self.assertIn(str(int(PitcherMarcelParams().n_reg)), self.html)
+    def test_projection_explanation_keeps_model_parameters_out_of_the_response(self):
+        self.assertIn("A missed season doesn’t make an older season more recent", " ".join(self.html.split()))
+        self.assertIn("the forecast reflects that mix", " ".join(self.html.split()))
+        for marker in ("Model equations", "role_factor", "n_reg", "projected_rate", "adjusted_rate"):
+            self.assertNotIn(marker, self.html)
 
     # E4: per-stat caveats from the artifact
     def test_per_stat_caveats(self):
@@ -241,8 +239,8 @@ class TestMethodologyValidation(unittest.TestCase):
     def test_prospect_rank_v1_explains_scoring_boundary(self):
         flat = " ".join(self.html.split())
         if app_module.SCOUT_MANIFEST is not None:
-            self.assertIn("four outcomes that add up to 100%", flat)
-            self.assertIn("2.22 out of 3 gives a grade of 74/100", flat)
+            self.assertIn("Each possible career falls into just one of the four rows.", flat)
+            self.assertIn("The grade combines all three milestones.", flat)
             self.assertIn("Starting and relief innings both count", flat)
             self.assertIn("Injury status shows on the card as dated information only", flat)
             self.assertNotIn("each format's league-fit rank compares players", flat)
@@ -262,22 +260,14 @@ class TestMethodologyValidation(unittest.TestCase):
         self.assertIn("Outside dynasty rankings, values and prospect rankings provide comparison context", flat)
         self.assertIn("applied by rule, not by name", self.html)
 
-    # P1 repair: the worked example is COMPUTED from the real params (drift-proof),
-    # using the implementation's weighted-opportunity denominator + PA projection.
-    def test_worked_example_matches_params(self):
-        from projections.models.marcel_params import MarcelParams
-        p = MarcelParams()
-        ex = [(30, 600), (26, 580), (20, 520)]
-        w = p.season_weights
-        w_ev = sum(wi * e for wi, (e, _) in zip(w, ex))     # weighted events
-        w_pa = sum(wi * pa for wi, (_, pa) in zip(w, ex))   # weighted OPPORTUNITIES
-        reg = (w_ev + 0.033 * p.n_reg) / (w_pa + p.n_reg)
-        proj_pa = p.pa_w1 * ex[0][1] + p.pa_w2 * ex[1][1] + p.pa_base
-        proj_hr = round(reg * proj_pa, 1)
-        self.assertIn(str(int(w_pa)), self.html)            # 6880, the real denominator
-        self.assertIn(str(int(round(proj_pa))), self.html)  # 558 projected PA
-        self.assertIn(str(proj_hr), self.html)              # ~24.4, not 22
-        self.assertNotIn("22 projected HR", self.html)      # the old wrong number is gone
+    def test_methodology_does_not_send_projection_parameters_to_template(self):
+        with patch.object(app_module, "render_template", return_value="ok") as render:
+            response = self.client.get("/methodology")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(render.call_args.args[0], "methodology.html")
+        self.assertTrue({"worked", "hit_weights", "hit_n_reg", "pit_n_reg"}.isdisjoint(render.call_args.kwargs))
+        self.assertIn("A hitter can improve his home run rate", " ".join(self.html.split()))
+        self.assertNotIn("Projected PA =", self.html)
 
     # 7/7 (revised): the sensitivity section is now rendered from a committed,
     # reproducible artifact (data/validation/sensitivity_scorecard.json, built by

@@ -31,7 +31,6 @@ def article(env, hitter=None, pitcher=None, **overrides):
         scout_pricing_date="Test season", scout_forecast_window=(2030, 2035),
         target_season=2030, preseason=True, hp_paused=True,
         hp_season_context={"target_season": 2030},
-        worked={"ex": [(1, 10)] * 3, "weights": [3, 2, 1]},
         forward_gate={
             "gate": {"validated_through": "2030-01-01"},
             "comparison_basis": {"rate_actuals_method": "post_freeze_component_deltas"},
@@ -109,7 +108,7 @@ class MethodologyTopics(unittest.TestCase):
             return " ".join(guide.select_one(f"#{key} + dd").stripped_strings).split()
 
         self.assertIn("second comparable daily value", " ".join(definition("value-trend")))
-        self.assertIn("High or no rating", " ".join(definition("confidence")))
+        self.assertIn("High or no rating", " ".join(guide.select_one("#confidence + dd + dd").stripped_strings))
         self.assertIn("rest-of-season", definition("confidence"))
 
     def test_card_reading_guides_explain_their_own_board(self):
