@@ -15,7 +15,8 @@ import re
 import sys
 import threading
 import time
-from datetime import date
+from datetime import date, datetime, timezone
+import hashlib
 from functools import lru_cache
 from html import escape
 from pathlib import Path
@@ -272,6 +273,10 @@ _PNG_CACHE_PREFIXED_KEYS = frozenset(
 def _png_cache_key():
     if request.method != "GET" or not request.path.endswith(".png"):
         return None
+    if request.endpoint == "scout_organizations_png":
+        if "public_scout" not in app.extensions:
+            return None
+        return (_png_cache_generation(), request.path, SCOUT_MANIFEST["files"]["board.json"])
     if request.endpoint == "prospect_player_card_png" and _scout_share_player(request.view_args["player_id"]):
         return (_png_cache_generation(), request.path, "clean", SCOUT_MANIFEST["release_date"],
                 scout_views.selected_format(app.extensions["public_scout"]))
@@ -1295,6 +1300,11 @@ def _scout_card_measurements(pid, role):
 
 
 if SCOUT_MANIFEST:
+    from web.scout_prior_seasons import for_card as prior_milb_seasons
+    from web.track_record import card_record
+
+    app.config["SCOUT_CARD_RECORD"] = card_record
+    app.config["SCOUT_PRIOR_MILB_SEASONS"] = prior_milb_seasons
     app.config["SCOUT_DEBUTED_IDS"] = lambda: _debuted_prospect_ids()
     app.config["SCOUT_CURRENT_ORGS"] = public_snapshot_store.scout_current_orgs
     app.config["SCOUT_PUBLICATION"] = lambda: (_prospect_publication_status(), _prospect_gate_notice())
@@ -6344,6 +6354,40 @@ def index():
     return render_template("index.html", **ctx)
 
 
+def _edition_stamp(value):
+    if not isinstance(value, str):
+        return None
+    try:
+        if len(value) == 10:
+            return date.fromisoformat(value).isoformat()
+        instant = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        return instant.astimezone(timezone.utc).isoformat() if instant.tzinfo else None
+    except (ValueError, OverflowError):
+        return None
+
+
+@app.template_global()
+def rankings_edition(board):
+    if board == "redraft":
+        try:
+            return _edition_stamp(_active_store("").as_of)
+        except ServiceUnavailable:
+            return None
+    if board == "prospects" and SCOUT_MANIFEST is not None:
+        return _edition_stamp(SCOUT_MANIFEST.get("release_date"))
+    if board in ("dynasty", "prospects"):
+        return _edition_stamp(dd_store.generated_at)
+    return None
+
+
+@app.get("/boards")
+def rankings_hub():
+    scout = app.extensions.get("public_scout")
+    pricing_date = _edition_stamp(scout.prices.get("snapshot_generated_at")) if scout else None
+    return render_template("rankings_hub.html", clean_scout=SCOUT_MANIFEST is not None,
+                           pricing_date=pricing_date, grading_season=scout.board.get("grading_season") if scout else None)
+
+
 @app.route("/rankings")
 def rankings():
     mode = request.args.get("mode", "categories")
@@ -6477,6 +6521,12 @@ def league_import():
 GLOSSARY_PATH = (
     Path(__file__).parent / "data" / "manual" / "valucast_glossary.json"
 )
+
+
+@app.get("/track-record")
+def track_record():
+    from web.track_record import record_page
+    return record_page(_prospect_publication_status() == "qualified", bool(app.extensions.get("public_scout")))
 
 
 @app.route("/methodology")
@@ -10618,6 +10668,10 @@ def _scout_share_png_labels(valuation, limit, count, fantasy):
     if _prospect_publication_status() == "preliminary":
         metric = f"Preliminary · {metric}"
     qualifiers = []
+    if filters.get("rank_move"):
+        qualifiers.append(scout_views.RANK_MOVES[filters["rank_move"]])
+    if filters.get("draft_year"):
+        qualifiers.append(f"{filters['draft_year']} MLB Draft")
     if filters["role"]:
         qualifiers.append("Hitters" if filters["role"] == "hitter" else "Pitchers")
     if filters["state"]:
@@ -10625,7 +10679,12 @@ def _scout_share_png_labels(valuation, limit, count, fantasy):
     if filters["callups"]:
         qualifiers.append("Debuted in MLB" if filters["callups"] == "debuted" else "No MLB debut yet")
     rank_note = ""
-    if sum(bool(filters[key]) for key in scout_views.NARROWING_FILTERS) > 1:
+    for key in (*scout_views.FACT_FILTERS, "availability", *scout_views.RANGES):
+        if filters.get(key):
+            label = {"org": "Org", "eta": "ETA", "level": "Level", **scout_views.RANGES}.get(key)
+            qualifiers.append(f"{label} · {filters[key]}" if label else scout_views.AVAILABILITY[filters[key]])
+    if any(filters.get(key) for key in scout_views.EXTRA_LIST_FILTERS) or sum(
+            bool(filters.get(key)) for key in scout_views.NARROWING_FILTERS) > 1:
         rank_note = "Ranked within this filtered list."
     elif filters["callups"]:
         rank_note = ("Ranked among players with no MLB debut." if filters["callups"] == "undebuted"
@@ -10653,6 +10712,10 @@ def _scout_grade_share_labels(valuation, position, search):
         caption.append("MLB debut recorded" if filters["callups"] == "debuted" else "No MLB debut recorded")
     if filters.get("state"):
         caption.append(scout_views.STATES[filters["state"]])
+    if filters.get("draft_year"):
+        caption.append(f"{filters['draft_year']} MLB Draft")
+    if filters.get("rank_move"):
+        caption.append(scout_views.RANK_MOVES[filters["rank_move"]])
     query = filters.get("search") or search
     if query:
         caption.append(query)
@@ -10707,17 +10770,17 @@ def prospects_share_card():
     position = _prospect_share_position()
     search = request.args.get("search") or None
     row_filter, debut_view = _prospect_share_debut_view(request.args)
-    params = {"limit": limit}
+    params = {}
     if request.args.get("position"):
         params["position"] = request.args["position"]
     if search:
         params["search"] = search
     if debut_view:
         params["callups"] = debut_view
-    for key in ("rank_by", "format", "preset", "cats", "pcats", "pool", "role", "state", "q"):
+    for key in ("rank_by", "format", "preset", "cats", "pcats", "pool", "role", "state", "q", *scout_views.EXTRA_LIST_FILTERS):
         if key in request.args:
             params[key] = request.args.getlist(key)
-    query = urlencode(params, doseq=True)
+    query = urlencode({"limit": limit, **params}, doseq=True)
     png_url = "/prospects/share-card.png?" + query
     back_query = urlencode([(key, value) for key, value in request.args.items(multi=True)
                             if key in params and key != "limit"])
@@ -10737,7 +10800,11 @@ def prospects_share_card():
             number = _scout_share_number(value, fantasy, missing="no value" if fantasy else "no grade")
             entries.append(f"{rank} {row.name} {number}")
         leaders = ", ".join(entries) or "no prospects found for this filter"
-        image_alt = f"{title} ranked by {order}, {date}: {leaders}."
+        draft_year = valuation["scout_share_filters"].get("draft_year")
+        draft = f" from the {draft_year} MLB Draft" if draft_year else ""
+        move = scout_views.RANK_MOVES.get(valuation["scout_share_filters"].get("rank_move"))
+        subset = f" ({move})" if move else ""
+        image_alt = f"{title}{draft}{subset} ranked by {order}, {date}: {leaders}."
         if not fantasy:
             image_alt += f" {_SCOUT_GRADE_FOOTER}"
         page_title = title
@@ -10765,6 +10832,41 @@ def prospects_share_card():
     )
     response = make_response(html)
     response.headers["Content-Type"] = "text/html; charset=utf-8"
+    return response
+
+
+@app.get("/scout/organizations.png")
+def scout_organizations_png():
+    from PIL import Image, ImageDraw
+
+    edition = app.extensions.get("public_scout")
+    if edition is None:
+        abort(404)
+    clubs = scout_views.top_100_by_organization(edition)
+    half = (len(clubs) + 1) // 2
+    height = 312 + half * 52
+    colors = _GRAPHIC_PALETTE
+    image = Image.new("RGB", (1080, height), colors["bg"])
+    draw = ImageDraw.Draw(image)
+    _draw_share_lockup(image, draw, 48, 30)
+    draw.text((1032, 60), f"VC Scout · {edition.board['grading_season']} season", font=_graphic_font(24),
+              anchor="rm", fill=colors["muted"])
+    draw.text((48, 115), "Top 100 by organization", fill=colors["text"], font=_graphic_font(54, bold=True, family="display"))
+    draw.text((48, 190), "Players in Scout ranks 1–100 for each MLB club", fill=colors["muted"], font=_graphic_font(26))
+    name_font = _graphic_font(25)
+    count_font = _graphic_font(30, bold=True)
+    for index, (_, name, count) in enumerate(clubs):
+        column, row = divmod(index, half)
+        x, y = 48 + 512 * column, 247 + 52 * row
+        draw.line((x, y - 11, x + 470, y - 11), fill=colors["border"], width=2)
+        draw.text((x, y), _graphic_fit_text(draw, name, name_font, 407), font=name_font, fill=colors["text"], anchor="lt")
+        draw.text((x + 470, y), str(count), font=count_font, fill=colors["green"], anchor="rt")
+    _graphic_footer(draw, card_height=height, prospects=True)
+    output = io.BytesIO()
+    image.save(output, format="PNG")
+    response = make_response(output.getvalue())
+    response.mimetype = "image/png"
+    response.headers["Content-Disposition"] = 'inline; filename="valucast-scout-top-100-by-organization.png"'
     return response
 
 
@@ -10840,6 +10942,7 @@ def _scout_share_summary(player_id):
         labels = ("Impact season", "Full-time, no impact", "Part-time only", "No part-time season")
         probabilities = scout_views.outcome_percentages(row["p_established"], row["p_regular"], row["p_star"])
         outcomes = tuple(zip(labels, probabilities))
+        outcome_text = scout_views.outcome_labels(row["p_established"], row["p_regular"], row["p_star"])
     notes = []
     if two_way and role:
         notes.append(f"VC Scout grades him as a {role}." if grade is not None
@@ -10874,12 +10977,12 @@ def _scout_share_summary(player_id):
     description = ". ".join(part.rstrip(".") for part in (
         name, meta_text, status_text, rank_label, grade_label,
         f"Best MLB season within six years ({years} forecast)" if outcomes else "",
-        *(f"{label} {chance}%" for label, chance in outcomes), *notes, price_title,
+        *(f"{label} {outcome_text[i]}" for i, (label, _) in enumerate(outcomes)), *notes, price_title,
         *(f"{label} {number}" for label, number in values), "No published price" if not price else "", *price_notes,
     ) if part) + "."
     return SimpleNamespace(pid=row["mlbam_id"], name=name, role=selected, fmt=fmt, year=edition.board["grading_season"],
                            rank_label=rank_label, grade=grade, state=state, team_color=team["color"] if facts["team"] else None,
-                           meta=meta_text, status=status_text, years=years, outcomes=outcomes, notes=notes,
+                           meta=meta_text, status=status_text, years=years, outcomes=outcomes, outcome_text=outcome_text if outcomes else (), notes=notes,
                            price_title=price_title, values=values, price_notes=price_notes, description=description)
 
 
@@ -10943,7 +11046,7 @@ def _scout_summary_png(card):
                 y = forecast_top + 60 + index * 64
                 text(54, y, label, _graphic_font(_scout_share_font_size(label, 28, 246, "body")), anchor="lm")
                 rail(312, y, 520, chance, ball, 5)
-                text(1026, y, f"{chance}%", _graphic_font(28), color="muted", anchor="rm")
+                text(1026, y, card.outcome_text[index], _graphic_font(28), color="muted", anchor="rm")
     else:
         text(54, forecast_top, card.state, _graphic_font(28, bold=True), anchor="lm")
 
@@ -11409,9 +11512,9 @@ def redraft_share_card():
     limit = _prospect_share_limit(request.args)
     ctx = _build_context(request.args)
     mode, src = _redraft_share_labels(ctx, request.args)
-    params = request.args.to_dict()
+    params = request.args.to_dict(flat=False)
     params["limit"] = limit
-    png_url = "/redraft/share-card.png?" + urlencode(params)
+    png_url = "/redraft/share-card.png?" + urlencode(params, doseq=True)
     title = f"Top {limit} Redraft - {mode} ({src})" + _paused_share_note(ctx)
     preview_title = f"ValuCast Redraft Top {limit}"
     html = build_share_preview_html(
@@ -11420,7 +11523,7 @@ def redraft_share_card():
         png_url=png_url,
         filename=f"valucast-redraft-top-{limit}.png",
         public_png_url=_public_url(png_url),
-        public_page_url=_public_url("/redraft/share-card?" + urlencode(params)),
+        public_page_url=_public_url("/redraft/share-card?" + urlencode(params, doseq=True)),
         description="ValuCast redraft values, from the live board.",
         image_alt=preview_title,
         back_url="/redraft",

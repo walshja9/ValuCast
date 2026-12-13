@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% set rankings_visit = horizon if horizon in ('dynasty', 'prospects') or (horizon == 'redraft' and source == 'steamer') else none %}
 {% block title %}{% if horizon == 'dynasty' %}Dynasty Rankings | ValuCast{% elif horizon == 'prospects' %}Prospect Rankings | ValuCast{% else %}Redraft Rankings | ValuCast{% endif %}{% endblock %}
 
 {% block page_styles %}

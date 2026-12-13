@@ -1,0 +1,28 @@
+{% extends "scout_base.html" %}
+{% block title %}Top 100 by organization · VC Scout{% endblock %}
+{% block scout_content %}
+<section class="scout-organizations">
+    <a href="{{ list_path }}">← Back to Scout</a>
+    <header class="page-title">
+        <div><p class="eyebrow">VC Scout · Through the {{ board.grading_season }} season</p>
+        <h1>Top 100 by organization</h1>
+        <p class="lede">Select a club to see all its prospects. Select a count to see who made the overall Scout Top 100.</p></div>
+    </header>
+    {% if can_share %}
+    <div class="tools">
+        <div><a href="{{ url_for('scout_organizations_png') }}" download="valucast-scout-top-100-by-organization.png">Download PNG</a>
+        {% include "partials/_share_copy.html" %}</div>
+    </div>
+    <script defer src="{{ url_for('static', filename='share-image.js') }}"></script>
+    {% endif %}
+    <table class="data"><caption class="sr">Players ranked 1–100, by MLB organization. Ties are alphabetical.</caption>
+        <thead><tr><th class="left" scope="col">Organization</th><th scope="col">In Top 100</th></tr></thead>
+        <tbody>{% for code, name, count in orgs %}
+            <tr>
+                <th scope="row" class="left"><a href="{{ list_path }}?{{ {'org':code}|urlencode }}">{{ name }}</a></th>
+                <td>{% if count %}<a href="{{ list_path }}?{{ {'org':code, 'rank_min':1, 'rank_max':100}|urlencode }}" aria-label="{{ name }} in the Scout Top 100, {{ count }}">{{ count }} <span aria-hidden="true">→</span></a>{% else %}0{% endif %}</td>
+            </tr>
+        {% endfor %}</tbody>
+    </table>
+</section>
+{% endblock %}

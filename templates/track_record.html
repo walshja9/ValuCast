@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}Prospect track record | ValuCast{% endblock %}
+{% block page_styles %}
+<style>
+    .record { max-width: 68rem; margin: 2rem auto; }
+    .record h1, .record h2 { margin-bottom: .5rem; }
+    .record p { max-width: 74ch; }
+    .record nav, .record form { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem 1.2rem; margin: 1rem 0; }
+    .record form input[type="search"], .record form button { min-height: 2.75rem; padding: .45rem .75rem; font: inherit; border: 1px solid var(--line-strong); border-radius: .25rem; }
+    .record form input[type="search"] { color: var(--ink); background: var(--raise); max-width: 100%; }
+    .record form button { color: var(--accent-ink); background: var(--accent); cursor: pointer; }
+    .record summary, .record nav a { min-height: 44px; line-height: 44px; }
+    .record tbody th a { display:inline-flex; min-height:44px; align-items:center; }
+    .record tbody th { padding-block:0; }
+    .record details, .record th, .record td { padding: .7rem .5rem; border-bottom: 1px solid var(--line); }
+    .record summary { cursor: pointer; }
+    .record table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+    .record th, .record td { text-align: left; }
+    .record tbody th small { color: var(--muted); white-space: nowrap; font-weight: 500; }
+    .record table thead { color: var(--muted); }
+    .record table td[data-label]::before { display: none; }
+    @media (max-width: 600px) {
+        .record form { display: grid; gap: .4rem; grid-template-columns: minmax(0,1fr) auto; }
+        .record form label { grid-column: 1 / -1; }
+        .record table, .record tbody, .record tr { display: block; }
+        .record thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+        .record tbody tr { padding: .65rem 0; border-top: 1px solid var(--line); }
+        .record td, .record th { display: block; padding: .12rem 0; border: 0; }
+        .record table td[data-label] { display: flex; justify-content: space-between; gap: 1rem; }
+        .record table td[data-label]::before { display: inline; content: attr(data-label); color: var(--muted); }
+    }
+</style>
+{% endblock %}
+{% block content %}
+<article class="record">
+    <a href="/boards#scout-tools">← Scout tools</a>
+    <h1>Prospect track record</h1>
+    {% if not doc %}
+    <p>This edition is withheld while its publication checks are unavailable.</p>
+    {% else %}
+    {% if provisional %}
+    <h2>Forecast preview · {{ doc.window[0] }}–{{ doc.window[1] }}</h2>
+    <p>These odds follow the current Scout board and can still change. Once we finalize the board, we’ll keep that edition here to measure how the forecasts hold up.</p>
+    {% else %}
+    <h2>Preseason forecasts · {{ doc.window[0] }}–{{ doc.window[1] }}</h2>
+    <p>Locked on <time datetime="{{ doc.date }}">{{ doc.date|scout_history_date }}</time>. These ranks and odds stay fixed. Player names open current cards on the <a href="/prospects">Scout board</a>, where forecasts can change. We can score the full six years after the {{ doc.window[1] }} season.</p>
+    {% endif %}
+    <details>
+        <summary>How the four outcomes are scored</summary>
+        <p>Each player falls into one group based on his best MLB season during the forecast window. A part-time season starts at 300 plate appearances or 50 innings. A full-time season starts at 450 plate appearances or 120 innings.</p>
+        <p>An impact season also requires an OPS at least 10% above the MLB average or an ERA at least 10% below it. The first two outcomes count toward full-time odds. A positive chance that rounds to zero appears as &lt;1%.</p>
+        <p>Only ranked prospects with published odds are included.</p>
+        <a href="/methodology#prospect-rank">Scout methodology</a>
+    </details>
+    <form action="{{ url_for('track_record') }}" method="get">
+        <input type="hidden" name="edition" value="{{ edition }}">
+        <label for="record-query">Find a player</label>
+        <input id="record-query" type="search" name="q" placeholder="Name or MLB ID" value="{{ query }}">
+        <button type="submit">Search</button>
+        {% if query %}<a href="{{ url_for('track_record', edition=edition) }}">Clear</a>{% endif %}
+    </form>
+    {% if count %}
+    <p>{% if count == 1 %}1 forecast{% else %}{{ start }}–{{ end }} of {{ "{:,}".format(count) }} forecasts{% endif %}</p>
+    <table>
+        <thead><tr><th scope="col">Player</th>
+        {% set labels = ['Impact season', 'Full-time, no impact', 'Part-time only', 'No part-time season'] %}
+        {% for label in labels %}<th scope="col">{{ label }}</th>{% endfor %}</tr></thead>
+        <tbody>{% for row in rows %}<tr>
+            <th scope="row"><a href="{{ url_for('scout_release.card', pid=row.id) }}">{{ row.name }}</a> <small>· #{{ row.rank }}{% if row.team %} · {{ row.team }}{% endif %}{% if row.role %} · {{ row.role|capitalize }}{% endif %}</small></th>
+            {% set odds = row.display or percentages(*row.milestones) %}
+            {% for label in labels %}<td data-label="{{ label }}">{{ odds[loop.index0] }}</td>{% endfor %}
+        </tr>{% endfor %}</tbody>
+    </table>
+    {% if pages > 1 %}
+    <nav aria-label="Forecast pages">
+        {% if page > 1 %}<a rel="prev" href="{{ url_for('track_record', edition=edition, q=query, page=page-1) }}">Previous</a>{% endif %}
+        <span>Page {{ page }} of {{ pages }}</span>
+        {% if page < pages %}<a rel="next" href="{{ url_for('track_record', edition=edition, q=query, page=page+1) }}">Next</a>{% endif %}
+    </nav>
+    {% endif %}
+    {% else %}<p>No forecasts match this search.</p>{% endif %}
+    {% endif %}
+</article>
+{% endblock %}

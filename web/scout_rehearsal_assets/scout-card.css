@@ -14,6 +14,17 @@
 }
 .scout-detail .scout-player-facts dd { margin: 0; font-weight: 650; }
 .scout-detail .scout-evidence .detail-section { padding-block: .75rem; }
+.scout-detail .prior-milb { margin-block: 1rem; }
+.scout-detail .prior-milb summary { cursor: pointer; font-weight: 650; }
+.scout-detail .card-section summary, .scout-detail .prior-milb summary {
+    box-sizing: border-box; min-height: 44px; padding-block: .75rem; cursor: pointer;
+}
+.scout-detail .outside-median > a, .scout-detail [data-track-record] p > a {
+    display: inline-block; min-height: 44px; box-sizing: border-box; padding-block: .75rem;
+}
+.scout-detail .prior-milb table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.scout-detail .prior-milb :is(th, td) { padding: .35rem .15rem; border-bottom: 1px solid var(--line); text-align: end; }
+.scout-detail .prior-milb :is(th, td):first-child { text-align: start; }
 .scout-detail .scout-evidence .stat-grid {
     display: flex;
     flex-wrap: wrap;
@@ -201,6 +212,16 @@ html[data-vc-shell] main:has(> #scout-main > .scout-report) {
 .scout-report .scout-evidence .stat-grid > :is(.pct-row, .pct-heading) { flex: 1 1 100%; }
 .scout-report .stints, .scout-report .comp-list { padding-left: 0; }
 
+.scout-card-sections { padding-inline: 1.25rem; border-bottom: 1px solid var(--line); }
+.scout-card-sections summary { width: fit-content; min-height: 44px; padding: .65rem 0; color: var(--accent); cursor: pointer; font-weight: 700; }
+.scout-card-sections summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.scout-card-sections nav { display: flex; flex-wrap: wrap; column-gap: 1rem; margin-block-end: .5rem; }
+.scout-card-sections nav a { display: inline-flex; align-items: center; min-height: 44px; }
+.scout-report [tabindex="-1"] { scroll-margin-block-start: 1rem; }
+@media (min-width: 641px) {
+    #rankings-container .scout-report [tabindex="-1"] { scroll-margin-block-start: calc(6rem + var(--toolbar-h, 44px)); }
+}
+
 @media (max-width: 60rem) {
     .scout-report .report-columns { display: flex; flex-direction: column; }
     .scout-report .report-columns > .card-column { display: contents; }
@@ -214,6 +235,7 @@ html[data-vc-shell] main:has(> #scout-main > .scout-report) {
 @media (max-width: 47.5rem) {
     .scout-report .page-title.card-hero { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: .65rem; }
     .scout-report .card-identity { grid-column: 2; }
+    .scout-card-sections { padding-inline: .85rem; }
     .scout-report .report-headlines, .scout-report .scout-actions { grid-column: 1 / -1; }
     .scout-report .card-identity { flex-basis: auto; }
     .scout-report .report-headlines {

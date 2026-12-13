@@ -11,6 +11,12 @@ function beginCompare(trigger) {
     if (matchMedia('(pointer:fine)').matches) document.getElementById('search-input').focus();
 }
 
+function beginMenuCompare(button) {
+    const menu = button.closest('details');
+    menu.open = false;
+    beginCompare(menu.querySelector(':scope > summary'));
+}
+
 function syncCompareControls(root = document) {
     root.querySelectorAll('button[data-compare-id]').forEach(button => {
         const active = selected.has(button.dataset.compareId);
@@ -42,9 +48,13 @@ function toggleCompare(id) {
     return true;
 }
 
+function canFocusCompareButton(button) {
+    return button?.isConnected && !button.disabled && !button.closest('details:not([open])') && button.getClientRects().length;
+}
+
 function compareDiscovery() {
-    const headerButton = document.querySelector('#dynasty-compare-action, #board-compare-action');
-    return headerButton?.getClientRects().length ? headerButton : document.querySelector('.site-nav-research > summary');
+    const headerButton = document.querySelector('.site-header > button[aria-controls="compare-bar"], #dynasty-compare-action, #board-compare-action');
+    return canFocusCompareButton(headerButton) ? headerButton : document.querySelector('.site-nav-research > summary');
 }
 
 function clearCompare() {
@@ -87,8 +97,7 @@ compareDialog.addEventListener('close', () => {
     const result = compareContent.firstElementChild;
     if (result) htmx.trigger(result, 'htmx:abort');
     compareContent.replaceChildren();
-    const trigger = compareOpener?.isConnected && !compareOpener.disabled && compareOpener.getClientRects().length
-        ? compareOpener : compareDiscovery();
+    const trigger = canFocusCompareButton(compareOpener) ? compareOpener : compareDiscovery();
     trigger?.focus();
     compareOpener = null;
 });

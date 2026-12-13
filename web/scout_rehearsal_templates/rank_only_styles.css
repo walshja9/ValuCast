@@ -42,6 +42,7 @@
 #scout-main .scout-list-note{font-size:.88rem;line-height:1.5;color:var(--muted)}
 #scout-main .scout-list-note summary{cursor:pointer;color:var(--accent-green);font-weight:600;padding:.7rem 0}
 #scout-main .scout-list-note p{max-width:72ch;margin:0 0 .65rem}
+#scout-main .scout-list-note p>a{display:inline-flex;align-items:center;min-height:44px}
 #scout-main .scout-list-note strong{color:var(--c-text)}
 #scout-main .rank-names .cutoff-row{padding:.45rem .8rem;border-top:1px solid var(--line-strong);color:var(--muted);font-size:.85rem}
 #scout-main .row-facts .scout-tier{grid-column:3;grid-row:2;font-size:.75rem}
@@ -55,6 +56,7 @@
 #scout-main :is(.row-team,.team-label){grid-area:team}
 #scout-main .grade-text{grid-area:grade}
 #scout-main .row-facts{display:contents;color:var(--muted);font-size:.85rem}
+#scout-main .row-scout-rank{white-space:nowrap;font-variant-numeric:tabular-nums}
 #scout-main .rank-names .row-watch:not([hidden]){position:absolute;inset-block:0;inset-inline-start:calc(var(--row-inset) + var(--rank-width) + .5rem);display:grid;place-items:center;width:44px;min-height:44px;padding:0;border:0;background:transparent;color:var(--muted);font-size:1.15rem;cursor:pointer}
 #scout-main .rank-names .row-watch:not([hidden]):is([aria-pressed=true],:hover){color:var(--accent-green)}
 #scout-main .row-watch:focus-visible{outline:2px solid var(--accent-green);outline-offset:-2px}
@@ -74,6 +76,14 @@
 #scout-main:has(#league-setup.discover-comparing) .rank-head{padding-inline-end:calc(var(--row-inset) + 44px)}
 #scout-main:has(#league-setup.discover-comparing) .rank-names .compare-cb{display:block;width:44px;flex:none;min-height:44px;align-self:center}
 #scout-main .rank-empty{padding:.75rem}
+#scout-main .scout-saved-views {padding:.25rem .65rem}
+#scout-main .scout-saved-views [data-view-save],#scout-main .scout-saved-views label {display:grid;gap:.25rem}
+#scout-main .scout-saved-views input {max-width:100%;min-width:0}
+#scout-main .scout-saved-views ul {list-style:none;margin:0;padding:0;max-height:10rem;overflow-y:auto}
+#scout-main .scout-saved-views li {display:flex;align-items:center;justify-content:space-between}
+#scout-main .scout-saved-views li a {overflow-wrap:anywhere}
+#scout-main .scout-saved-views li button {width:auto}
+#scout-main .scout-list-controls input[type=number] {width:5rem;min-width:0}
 #scout-main .rank-detail-toggle{display:none}
 #scout-main[data-expand-rows] .rank-detail-toggle{position:absolute;inset:0 auto 0 0;display:flex;align-items:center;justify-content:flex-end;width:calc(var(--row-inset) + var(--rank-width) + .2rem);min-height:100%;padding:0 .15rem 0 0;border:0;border-radius:0;background:transparent;color:var(--muted);font-size:.86rem}
 #scout-main .rank-detail-toggle:focus-visible{outline-offset:-2px}
@@ -85,6 +95,7 @@
 #scout-main .odds-impact{grid-area:impact}
 #scout-main .row-odds{display:contents;font-variant-numeric:tabular-nums}
 #scout-main .row-odds>span{display:grid;grid-template-columns:2.9rem minmax(0,1fr);align-items:center;gap:.9rem}
+#scout-main .mobile-odds-label{display:none}
 #scout-main .row-odds b{font-weight:650}
 #scout-main .meter{display:block;position:relative;height:4px;border-radius:4px;background:var(--bar-track)}
 #scout-main .meter::before{content:"";display:block;width:var(--odds);height:100%;border-radius:inherit;background:var(--accent-green)}
@@ -99,6 +110,8 @@
   #scout-main .has-odds .rank-head :is(.position-label,.team-label){visibility:hidden}
   #scout-main .has-odds .row-position:not(.is-missing)+.row-team:not(.is-missing)::before{content:"· ";speak:never}
   #scout-main .has-odds .row-facts .is-missing{display:none}
+  #scout-main .has-odds a[data-player-card]:has(.row-scout-rank){grid-template-areas:"rank watch player pos team overall grade full impact"}
+  #scout-main .has-odds .row-scout-rank{grid-area:overall;justify-self:start;font-size:.78rem}
   #scout-main .has-odds .grade-number{font-weight:400;color:var(--muted)}
   #scout-main .has-odds :is(.rank-head,.row-odds)>:is(.odds-full,.odds-impact){padding-inline-start:1.25rem}
 }
@@ -127,8 +140,6 @@
 @media(width < 960px){
   #scout-main .rank-title{padding:.6rem 0 .5rem}
   #scout-main .rank-title h1{font-size:1.45rem}
-  /* Phones keep the first sentence; the rest is in the note below the tabs. */
-  #scout-main .rank-title-more{display:none}
   #scout-main .rank-title p:not(.rank-eyebrow){font-size:.8rem}
   .site-header .board-search.search #search-input,#scout-main .scout-list-controls :is(input,select,button){height:44px;border-radius:4px}
   .site-header .board-search.search #search-input:focus-visible,#scout-main .scout-list-controls :is(input,select,button):focus-visible{outline:2px solid var(--focus);outline-offset:2px}
@@ -167,6 +178,7 @@
   #scout-main .rank-head :is(.position-label,.team-label),#scout-main .row-facts .is-missing,#scout-main .row-facts.is-empty{display:none}
   #scout-main .row-facts{grid-area:3 / 2 / 4 / 4;display:flex;align-items:baseline;flex-wrap:wrap;font-size:.75rem;line-height:1rem}
   #scout-main .row-position:not(.is-missing)+.row-team:not(.is-missing)::before,
+  #scout-main .row-facts :is(.row-position,.row-team):not(.is-missing)~.row-scout-rank::before,
   #scout-main .row-facts :is(.row-position,.row-team):not(.is-missing)~.scout-tier::before{content:"·";margin-inline:.35rem;speak:never}
   #scout-main .rank-names .row-watch:not([hidden]),#scout-main[data-expand-rows] .rank-detail-toggle,#scout-main:has(#league-setup.discover-comparing) .rank-names .compare-cb{position:relative;inset:auto;grid-row:1 / -1;display:grid;grid-template-rows:subgrid;align-items:start;justify-items:center;align-self:stretch;align-content:normal;padding:0;min-height:44px;line-height:var(--primary-line)}
   #scout-main .rank-names :is(.row-watch,.compare-cb)::before{content:"";grid-row:1}
@@ -174,8 +186,25 @@
   #scout-main .rank-names .row-watch{grid-column:4}
   #scout-main[data-expand-rows] .rank-detail-toggle{grid-column:1;font-size:1.1rem;width:100%;justify-items:start;justify-content:normal}
   #scout-main .rank-names .compare-cb{grid-column:5}
-  /* Phones keep the list to rank, player and grade; the odds are on each player's card. */
-  #scout-main :is(.row-odds,.rank-head :is(.odds-full,.odds-impact)){display:none}
+  #scout-main .rank-head :is(.odds-full,.odds-impact),#scout-main [data-scout-rank=""] .row-odds{display:none}
+  #scout-main .has-odds .rank-names>li[data-mlbam-id]{grid-template-rows:.42rem auto auto auto .42rem}
+  #scout-main .row-odds{grid-area:4 / 2 / 5 / 4;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin-top:.25rem;font-size:.76rem;line-height:1.1rem}
+  #scout-main .row-odds>span{grid-area:auto;grid-template-columns:auto 1fr auto;gap:.45rem}
+  #scout-main .mobile-odds-label{display:inline;color:var(--muted)}
+  #scout-main .row-odds .meter{grid-area:1 / 2;height:3px}
+  #scout-main .row-odds .meter::after{display:none}
+}
+@media(max-width:379px){
+  #scout-main .row-odds{gap:.75rem}
+  #scout-main .row-odds>span{gap:.3rem}
+}
+@media(max-width:349px){
+  #scout-main .row-odds .meter{display:none}
+  #scout-main .row-odds>span{display:flex;justify-content:space-between}
+}
+@media(max-width:430px){
+  #scout-main:has(#league-setup.discover-comparing) .row-odds .meter{display:none}
+  #scout-main:has(#league-setup.discover-comparing) .row-odds>span{display:flex;justify-content:space-between}
 }
 }
 @media(max-width:520px){
@@ -185,8 +214,43 @@
 }
 @media(max-width:480px){
   .site-header .board-search.search #search-input,#scout-main .scout-list-controls :is(input,select){font-size:16px}
-  #scout-main .scout-list-controls #toolbar-secondary:not([hidden]){display:flex;flex-wrap:wrap}
-  #scout-main #toolbar-secondary label{flex:1 0 max-content;max-width:100%}
-  #scout-main #toolbar-secondary .status-filter{flex-basis:100%}
-  #scout-main .rank-topline .pager{flex-wrap:wrap}
+  #scout-main .scout-list-controls #toolbar-secondary:not([hidden]){
+    display:flex;flex-wrap:wrap;align-items:end;gap:.375rem .5rem;
+    max-height:36svh;overflow-y:auto;overscroll-behavior-y:contain
+  }
+  #scout-main .scout-list-controls #toolbar-secondary>:is(label,a,div){flex:1 1 max-content;min-width:0;max-width:100%}
+  #scout-main .scout-list-controls #toolbar-secondary>label:has(input[type=number]){flex:1 1 6rem}
+  #scout-main .scout-list-controls #toolbar-secondary>.status-filter{flex-basis:100%}
+  #scout-main .scout-list-controls #toolbar-secondary :is(input,select){width:100%;max-width:100%;min-width:0}
+}
+body[data-scout-personal-view] #rankings-container,
+body[data-scout-personal-view] #league-setup,
+body[data-scout-personal-view] .site-header .board-search,
+body[data-scout-personal-view] .site-header > .board-action { display: none; }
+.scout-local-lists { max-width: 65rem; margin-block: .8rem; }
+.scout-local-lists [hidden], .scout-local-lists[hidden] { display: none; }
+.scout-local-lists header, .local-list-controls { display: flex; align-items: end; flex-wrap: wrap; gap: .6rem 1rem; margin-block: .65rem; }
+.scout-local-lists header { justify-content: space-between; align-items: center; }
+.local-list-controls label { display: grid; gap: .3rem; max-width: 100%; }
+.local-list-controls input, .local-list-controls select { min-width: 0; max-width: 100%; }
+.scout-local-lists table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.scout-local-lists td, .scout-local-lists th { padding: .45rem .3rem; border-bottom: 1px solid var(--line); text-align: start; overflow-wrap: anywhere; }
+.scout-local-lists details { margin-block: .75rem; }
+.scout-local-lists summary { cursor: pointer; }
+.scout-local-lists h3 { overflow-wrap: anywhere; }
+.scout-local-lists h2:focus { outline: none; }
+.scout-local-lists th:not(:first-child), .scout-local-lists td:not(:first-child) { width: 1%; white-space: nowrap; }
+.scout-local-lists button[data-remove] { background: transparent; color: var(--muted); border: 0; padding: 0; width: 44px; height: 44px; font-size: 1.25rem; }
+
+#scout-main .rank-tools>div{width:min(19rem,calc(100vw - 3rem));max-height:70dvh;overflow:auto;box-sizing:border-box;min-width:0}
+#scout-main .rank-tools>div :is(a,button,summary){white-space:normal;overflow-wrap:anywhere;min-width:0}
+#scout-main .rank-tools .scout-rank-guide[open]{width:auto}
+#scout-main .rank-tools .scout-saved-views li a{flex:1}
+#scout-main .rank-tools .scout-saved-views li button{flex:none;width:auto}
+#scout-main .scout-saved-views [data-view-save]{grid-template-columns:minmax(0,1fr)}
+#scout-main .debut-tabs .org-link{margin-left:auto;color:var(--accent-green)}
+@media(max-width:550px){
+  #scout-main .debut-tabs{gap:.75rem;align-items:center}
+  #scout-main .debut-tabs a{font-size:.76rem}
+  #scout-main .debut-tabs .org-link{max-width:13ch;text-align:right}
 }

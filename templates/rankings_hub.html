@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% set rankings_hub_page = true %}
+{% from "partials/_editorial_date.html" import editorial_date %}
+{% block title %}Rankings | ValuCast{% endblock %}
+{% block page_styles %}<link rel="stylesheet" href="{{ url_for('static', filename='rankings-hub.css') }}">{% endblock %}
+{% block content %}
+<section class="rankings-hub" aria-labelledby="rankings-title">
+  <div class="hub-title"><h1 id="rankings-title">Rankings</h1>{% if clean_scout %}<a href="#scout-tools">Scout tools ↓</a>{% endif %}</div>
+  <div class="rankings-cards">
+    {% for key, name, description, date_label in [
+      ('dynasty', 'Dynasty', 'Long-term fantasy values and auction prices.', 'Snapshot updated'),
+      ('prospects', 'Prospects', 'Six-season MLB outlooks.' if clean_scout else 'Prospect rankings and fantasy values.', 'Scout edition' if clean_scout else 'Snapshot updated'),
+      ('redraft', 'Redraft', 'Single-season rankings for points and categories.', 'Steamer projections')] %}
+      {% set edition = rankings_edition(key) %}
+      <a class="rankings-card" href="/{{ key }}" data-board="{{ key }}"{% if edition %} data-edition="{{ edition }}"{% endif %}>
+        <h2>{{ name }} <span aria-hidden="true">→</span></h2>
+        <p>{{ description }}{% if key == 'prospects' and clean_scout and grading_season %} Graded through the {{ grading_season }} season.{% endif %}</p>
+        <div class="rankings-dates">
+          <div>{{ date_label }} · {% if edition %}<time datetime="{{ edition[:10] }}">{{ editorial_date(edition) }}</time>{% else %}Date unavailable{% endif %}</div>
+          {% if key == 'prospects' and clean_scout %}<div>Fantasy prices · {% if pricing_date %}<time datetime="{{ pricing_date[:10] }}">{{ editorial_date(pricing_date) }}</time>{% else %}Date unavailable{% endif %}</div>{% endif %}
+          <span class="rankings-new" data-new-edition hidden>{% if key == 'prospects' and clean_scout %}New Scout edition{% else %}Updated{% endif %} since your last visit</span>
+        </div>
+      </a>
+    {% endfor %}
+  </div>
+  {% if clean_scout %}
+  <h2 class="hub-group" id="scout-tools">Scout tools</h2>
+  <nav class="rankings-cards" aria-labelledby="scout-tools">
+    <a class="rankings-card" href="/scout/organizations"><h2>Top 100 by organization <span aria-hidden="true">→</span></h2>
+      <p>See who made the Scout Top 100 or browse a club’s full prospect list.</p></a>
+    <a class="rankings-card" href="/track-record"><h2>Track record <span aria-hidden="true">→</span></h2>
+      <p>Find a player’s preseason rank and his odds for the next six MLB seasons.</p></a>
+    <a class="rankings-card" href="/prospects/share-card?limit=100"><h2>Share a list <span aria-hidden="true">→</span></h2>
+      <p>Choose the players and list size, then copy or download the graphic.</p></a>
+  </nav>
+  <p class="hub-distribution"><a href="/scout/distribution">Explore Scout grades and Dynasty Values →</a></p>
+  {% endif %}
+</section>
+{% endblock %}

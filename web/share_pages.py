@@ -4,11 +4,42 @@ from __future__ import annotations
 
 from html import escape
 from pathlib import Path
+from urllib.parse import parse_qsl, urlsplit
+
+from jinja2 import Environment, FileSystemLoader
 
 
 # Keep the builder independent of a Flask request while sharing the site's
 # inline theme initializer, so a saved preference applies on first paint.
 _THEME_HEAD = (Path(__file__).resolve().parents[1] / "templates/partials/_theme_head.html").read_text(encoding="utf-8")
+_TEMPLATES = Environment(
+    loader=FileSystemLoader(Path(__file__).resolve().parents[1] / "templates"),
+    autoescape=True,
+)
+_BOARDS = {
+    "/dynasty/share-card": "Dynasty",
+    "/prospects/share-card": "Prospects",
+    "/redraft/share-card": "Redraft",
+}
+
+
+def _list_controls(png_url: str) -> str:
+    url = urlsplit(png_url)
+    board = url.path.removesuffix(".png")
+    if board not in _BOARDS:
+        return ""
+    params = parse_qsl(url.query, keep_blank_values=True)
+    current = dict(params)
+    position = current.get("position", "")
+    positions = ["C", "1B", "2B", "3B", "SS", "OF", "DH"]
+    positions += ["LF", "CF", "RF", "P"] if board == "/prospects/share-card" else ["SP", "RP"]
+    if position and position not in positions:
+        positions.append(position)
+    return _TEMPLATES.get_template("partials/_share_list_controls.html").render(
+        boards=_BOARDS, board=board, positions=positions, position=position,
+        limit=current.get("limit", "10"),
+        filters=[(key, value) for key, value in params if key not in {"limit", "position"}],
+    )
 
 
 def build_share_preview_html(
@@ -65,10 +96,12 @@ def build_share_preview_html(
   <meta name="twitter:image" content="{safe_public_png_url}">
   <link rel="stylesheet" href="/static/style.css">
   <link rel="stylesheet" href="/static/site-theme.css">
+  <link rel="stylesheet" href="/static/share-controls.css">
+  <script defer src="/static/share-image.js"></script>
   <style>
     body {{ margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-body); }}
     main {{ min-height: 100vh; display: grid; align-content: start; justify-items: center; gap: 16px; padding: 24px; }}
-    .meta, .actions, .card-wrap {{ width: min(1080px, 100%); }}
+    .meta, .actions, .share-builder, .card-wrap {{ width: min(1080px, 100%); }}
     h1 {{ display: inline; margin: 0; color: var(--ink); font: 600 22px/1.2 var(--font-display); }}
     p {{ margin: 0; color: var(--muted); font-weight: 500; }}
     .caption {{ margin-top: 4px; }}
@@ -81,14 +114,16 @@ def build_share_preview_html(
 </head>
 <body>
   <main>
-    <div class="meta">
+    <header class="meta">
       <h1>{safe_title}</h1>{badge}
       <p class="caption">{safe_subtitle}</p>{notice}
-    </div>
+    </header>
     <div class="actions">
       <a class="download" href="{safe_png_url}" download="{safe_filename}">Download PNG</a>
+      {_TEMPLATES.get_template("partials/_share_copy.html").render()}
       <a class="back" href="{safe_back_url}">{safe_back_label}</a>
     </div>
+    {_list_controls(png_url)}
     <a class="card-wrap" href="{safe_png_url}"><img src="{safe_png_url}" alt="{safe_alt}"></a>
   </main>
 </body>

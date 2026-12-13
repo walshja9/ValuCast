@@ -7,11 +7,12 @@
     {% for value,label in [(none,'All Prospects'),('undebuted','Non-Debuted')] %}
     <a href="{{ query_link('scout_list', callups=value, page=none) }}"{% if (filters.callups or none) == value %} aria-current="page"{% endif %}>{{ label }}</a>
     {% endfor %}
+    <a class="org-link" href="{{ url_for('scout_release.organizations') }}">Top 100 by organization</a>
 </nav>
-{% if filters.search or filters.position or filters.role or filters.state or filters.callups=='debuted' %}
+{% if chips %}
 <nav aria-label="Active filters" class="rank-chips">
-    {% for key,label in [('search',filters.search),('position','Pitcher' if filters.position=='P' else filters.position),('role',filters.role|title),('state',states.get(filters.state,'')),('callups','Debuted' if filters.callups=='debuted' else '')] if filters[key] %}
-    <a href="{{ query_link('scout_list',**{key:none,'page':none,'q':none if key=='search' else request.args.get('q'),'pool':none if key=='role' else request.args.get('pool')}) }}" aria-label="Remove {{ key }} filter {{ label }}">{{ label }} <span aria-hidden="true">×</span></a>
+    {% for key,label in chips %}
+    <a href="{{ query_link('scout_list',**{key:none,'page':none,'q':none if key=='search' else request.args.get('q'),'pool':none if key=='role' else request.args.get('pool')}) }}" aria-label="Remove {{ key|replace('_', ' ') }} filter {{ label }}">{{ label }} <span aria-hidden="true">×</span></a>
     {% endfor %}
 </nav>
 {% endif %}
@@ -24,14 +25,14 @@
     <p><a href="/methodology#prospect-rank">How VC Scout defines the three milestones</a></p>
 </details>
 {% endif %}
-<div class="rank-topline" data-scout-order="{{ filters.rank_by }}">
+<div class="rank-topline" data-preliminary="{{ 'true' if publication_status=='preliminary' else 'false' }}" data-scout-order="{{ filters.rank_by }}">
     {% with prospect_preliminary=publication_status=='preliminary' %}{% include "partials/_prospect_tag.html" %}{% endwith %}
     {{ pager(page,pages,total,page_size,'scout_list') }}
 </div>
 <div class="rank-directory{% if not fantasy %} has-odds{% endif %}">
 {% if rows %}
     <div class="rank-head" aria-hidden="true">
-        <span class="rank-label">{{ 'Fantasy rank' if fantasy else 'Rank' }}</span>
+        <span class="rank-label">{{ 'List #' if list_positions else 'Fantasy rank' if fantasy else 'Rank' }}</span>
         <span class="player-label">Player</span><span class="position-label">Pos</span><span class="team-label">Team</span>
         <span class="grade-text">{{ format_label(fmt) ~ ' value' if fantasy else 'Grade / 100' }}</span>
         {% if not fantasy %}{% set window = board.forecast_window|join('–') %}
@@ -40,7 +41,7 @@
     </div>
     {# In a filtered Scout list the card is told which list, so it can name the player's place in it beside his overall rank. #}
     {% set card_list = {} %}
-    {% if list_positions and not fantasy %}{% for key in ('callups','position','role','state') if filters[key] %}{% set _ = card_list.update({key: filters[key]}) %}{% endfor %}{% endif %}
+    {% if list_positions and not fantasy %}{% for key in card_filter_keys if filters[key] %}{% set _ = card_list.update({key: filters[key]}) %}{% endfor %}{% endif %}
     <ul aria-label="{{ 'Fantasy prospect rankings' if fantasy else 'Scout rankings' }}" class="rank-names">
     {% for row,role,price,facts in rows %}
         {% set rank = (price.get('prospect_rank') if price else none) if fantasy else row.clean_rank %}
@@ -50,10 +51,12 @@
             <a data-player-card href="{{ url_for('scout_release.card',pid=row.mlbam_id,format=fmt,**card_list) }}">
                 <span class="rank-text{% if rank is none %} is-unranked{% endif %}">{% if rank is none %}Unranked{% elif list_positions %}<span class="sr">List position </span>{{ list_positions[row.mlbam_id]|rank_label }}<span class="sr">, </span><small class="sr rank-overall"><span class="rank-word">{{ 'Fantasy' if fantasy else 'Scout' }}</span><span class="sr"> rank</span> {{ rank|rank_label }}</small>{% else %}<span class="sr">{{ 'Fantasy prospect' if fantasy else 'Scout' }} rank </span>{{ rank|rank_label }}{% endif %}</span>
                 <span class="player-text">{{ display_name(row) }}</span>
-                <span class="row-facts{% if not facts.positions and not facts.team and not tier %} is-empty{% endif %}">
+                {% set show_scout_rank = not fantasy and list_positions and rank is not none %}
+                <span class="row-facts{% if not facts.positions and not facts.team and not tier and not show_scout_rank %} is-empty{% endif %}">
                     <span class="row-position{% if not facts.positions %} is-missing{% endif %}"><span class="sr">Position </span>{{ facts.positions|join(' / ') or '—' }}</span>
                     <span class="row-team{% if not facts.team %} is-missing{% endif %}"><span class="sr">Team </span>{{ facts.team or '—' }}</span>
                     {% if tier %}<small class="scout-tier" data-fantasy-tier="{{ tier }}">Tier {{ tier }}</small>{% endif %}
+                    {% if show_scout_rank %}<span class="row-scout-rank" aria-hidden="true">Scout {{ rank|rank_label }}</span>{% endif %}
                 </span>
                 <span class="grade-text">
                     {% if fantasy %}
@@ -67,7 +70,7 @@
                 {% if not fantasy %}{% set odds = board_odds(row) %}
                 <span class="row-odds">
                     {% for name in ('full', 'impact') %}{% set label, width = odds[loop.index0] if odds else ('—', 0) %}
-                    <span class="odds-{{ name }}">{% if odds %}<span class="sr">{{ 'Full-time' if name == 'full' else 'Impact' }} odds </span>{% endif %}<b{% if not odds %} aria-hidden="true"{% endif %}>{{ label }}</b><i class="meter" style="--odds:{{ width }}%" aria-hidden="true"></i></span>
+                    <span class="odds-{{ name }}">{% if odds %}<span class="sr">{{ 'Full-time' if name == 'full' else 'Impact' }} odds </span><span class="mobile-odds-label" aria-hidden="true">{{ 'Full-time' if name == 'full' else 'Impact' }}</span>{% endif %}<b{% if not odds %} aria-hidden="true"{% endif %}>{{ label }}</b><i class="meter" style="--odds:{{ width }}%" aria-hidden="true"></i></span>
                     {% endfor %}
                 </span>{% endif %}
             </a>
@@ -78,7 +81,7 @@
     {% endfor %}
     </ul>
 {% else %}
-    <p class="rank-empty">No players match these filters.
+    <p class="rank-empty">{% if filters.rank_move and not rank_move_dates %}Rank changes need two published Scout rankings from the same method.{% else %}No players match these filters.{% endif %}{% if filters.age_min and filters.age_max and filters.age_min > filters.age_max %} Min age must be at or below max age.{% endif %}{% if filters.rank_min and filters.rank_max and filters.rank_min > filters.rank_max %} Best Scout rank must be at or below worst Scout rank.{% endif %}
         <a href="{{ url_for('scout_release.scout_list', rank_by=filters.rank_by, format=fmt,
                             teams=request.args.get('teams'), budget=request.args.get('budget'),
                             roster=request.args.get('roster'), pslots=request.args.get('pslots')) }}">Clear filters</a>

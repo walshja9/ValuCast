@@ -78,6 +78,34 @@ class RankHistoryStore:
             return
         self._dates, self._indices, self._players = dates, indices, raw["players"]
 
+    def latest_rank_changes(self, edition_day, board_rows):
+        """Movers between the latest two published positions in the active clean period."""
+        self._ensure_loaded()
+        if len(self._dates) < 2 or not self._starts or not valid_archive_date(self._public_start):
+            return (), {}
+        before, after = self._dates[-2:]
+        period = self._starts[-1]
+        if self._methods[period] != CLEAN_METHOD or after != edition_day or before < max(period, self._public_start):
+            return (), {}
+        changes = {}
+        for row in board_rows:
+            pid, rank = row["mlbam_id"], row.get("clean_rank")
+            record = self._players.get(str(pid))
+            if type(rank) is not int or rank < 1 or str(pid) in self._withheld_ids or not isinstance(record, dict):
+                continue
+            series = record.get("series")
+            if not isinstance(series, list) or len(series) < 2:
+                continue
+            previous, latest = series[-2:]
+            if latest != [after, rank] or type(latest[1]) is not int:
+                continue
+            if not isinstance(previous, list) or len(previous) != 2:
+                continue
+            day, old_rank = previous
+            if day == before and type(old_rank) is int and old_rank > 0 and old_rank != rank:
+                changes[pid] = "rising" if old_rank > rank else "falling"
+        return (before, after), changes
+
     def trend_for(self, mlbam_id: str | int | None) -> dict:
         self._ensure_loaded()
         key = str(mlbam_id)

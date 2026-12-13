@@ -1,0 +1,22 @@
+.share-builder { margin-block: .75rem; }
+.share-builder summary { cursor: pointer; color: var(--accent); }
+.share-builder form, .share-builder nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: .75rem;
+  margin-top: .65rem;
+}
+.share-builder form > div { display: grid; gap: .25rem; }
+.share-builder select, .share-builder button, .share-copy {
+  min-height: 44px;
+  padding: .4rem .75rem;
+  font: inherit;
+  border: 1px solid var(--muted);
+  border-radius: .4rem;
+  color: var(--ink);
+  background: var(--bg);
+}
+.share-builder button, .share-copy { cursor: pointer; }
+.share-copy[hidden] { display: none; }
+.share-copy-status:empty { position: absolute; }

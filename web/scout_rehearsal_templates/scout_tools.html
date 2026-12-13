@@ -2,8 +2,20 @@
 {% import "partials/_prospect_rank_definitions.html" as rank_guide %}
 <details class="rank-tools" id="rank-tools"{% if oob %} hx-swap-oob="true"{% endif %}><summary>Tools</summary><div>
         <button type="button" id="board-compare-action" onclick="this.closest('details').open=false;beginCompare(this)" aria-controls="compare-bar">Compare players</button>
-        {% for size in (10,20,50,100) %}<a href="/prospects/share-card?limit={{ size }}&amp;{{ share_query }}">Share top {{ size }} as image</a>{% endfor %}
-        <a href="{{ query_link('download', page=none,rank_by=filters.rank_by) }}">Download CSV</a>
+        {% for size in (10,20,50,100) %}<a data-scout-export="{{ size }}" href="/prospects/share-card?limit={{ size }}&amp;{{ share_query }}">Share top {{ size }} as image</a>{% endfor %}
+        <a data-scout-export="csv" href="{{ query_link('download', page=none,rank_by=filters.rank_by) }}">Download CSV</a>
+        {% if rankings_edition is defined %}<a href="/track-record">Scout track record</a>{% endif %}
+        <a href="{{ url_for('scout_release.organizations') }}">Top 100 by organization</a>
+        <a href="{{ url_for('scout_release.value_distribution', format=fmt) }}">Grade and value distribution</a>
+        <button type="button" data-open-personal-lists aria-controls="scout-personal-lists" hidden>My lists</button>
+        <details class="scout-saved-views" hidden data-list-path="{{ list_path }}" data-view-url="{{ query_link('scout_list', page=none) }}">
+            <summary>Saved views</summary>
+            <ul></ul>
+            <div data-view-save><label>View name<input form="scout-save-view" name="view_name" maxlength="60" required></label>
+                <button type="button" data-view-submit>Save current view</button>
+            </div>
+            <small role="status" aria-live="polite"></small>
+        </details>
         <details class="scout-rank-guide"><summary>What these ranks mean</summary>
             <p><strong>VC Scout rank</strong> · {{ rank_guide.vc_scout }}</p>
             <p><strong>VC Scout grade</strong> · {{ rank_guide.vc_scout_grade }}</p>

@@ -1,5 +1,7 @@
 {% from "partials/_editorial_date.html" import editorial_date %}
-{% if not methodology_page %}
+{% if rankings_hub_page %}
+<p class="footer-data">Each board shows its own update date. <a href="/methodology">How ValuCast works</a></p>
+{% elif not methodology_page %}
 {% set scoring_rules = "points settings" if mode == 'points' else "categories and weights" %}
 <p class="footer-data">{% if scout_shell %}
     VC Scout · Through the {{ board.grading_season }} season.{% endif %}
