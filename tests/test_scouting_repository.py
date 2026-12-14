@@ -313,7 +313,7 @@ def test_draft_estimate_has_no_scouting_report_and_preserves_modeled_coverage(tm
     assert payload["validation"]["ready_for_repository"]
 
 
-def test_scouting_repository_default_covers_deeper_prospect_cards(tmp_path):
+def test_scouting_repository_covers_all_ranks_unless_explicitly_limited(tmp_path):
     snapshot_path = _write_snapshot(tmp_path)
     data = json.loads(snapshot_path.read_text(encoding="utf-8"))
     deep_card = json.loads(json.dumps(data["players"][0]))
@@ -347,9 +347,11 @@ def test_scouting_repository_default_covers_deeper_prospect_cards(tmp_path):
     )
 
     names = {report["name"] for report in payload["reports"]}
-    assert payload["summary"]["max_prospect_rank"] == 500
-    assert "Deep Card" in names
-    assert "Outside Coverage" not in names
+    assert payload["summary"]["max_prospect_rank"] is None
+    assert payload["summary"]["max_dynasty_rank"] is None
+    assert {"Deep Card", "Outside Coverage"} <= names
+    capped = build_scouting_repository(snapshot_path=snapshot_path, max_prospect_rank=500)
+    assert "Outside Coverage" not in {r["name"] for r in capped["reports"]}
 
 
 def test_scouting_repository_builds_guarded_mlb_reports(tmp_path):

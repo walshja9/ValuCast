@@ -1139,3 +1139,64 @@ def identity_line(row, percentiles: dict) -> str | None:
     report = _assemble_report(row, skill, risk, role, _sample_context(row, line, from_translation))
     note = value_suppressor_note(row, percentiles)
     return f"{report} {note}" if note else report
+
+
+def scouting_line(row, pool):
+    """Describe the same level(s) and volume as the stat line, without inferring a ceiling."""
+    line, label, _ = card_line(row)
+    line = line or row.stat_line or {}
+    season = line.get("season") or row.context.get("stat_line_sample_season")
+    level = label or line.get("level") or row.level
+    pitching = row.role == "pitcher"
+    sample = _line_sample_for_role(line, pitching)
+    if not sample or not season or not level:
+        return None
+    unit = "IP" if pitching else "PA"
+    evidence = f"{season} · {level} · {sample:g} {unit}"
+    if sample < (MIN_IP if pitching else MIN_PA):
+        watch = ("whether he can miss bats while limiting walks" if pitching else
+                 "how often he makes contact and reaches base")
+        return evidence, f"This stint is too short for a reliable comparison. Watch {watch} over a longer stretch."
+
+    pct = card_percentiles(pool, row)
+    if pitching:
+        if not all(isinstance(line.get(k), (int, float)) for k in ("k_per_9", "bb_per_9")):
+            return None
+        fact = (f"He averaged {line['k_per_9']:.2f} strikeouts and "
+                f"{line['bb_per_9']:.2f} walks per nine innings.")
+        strikeouts, control = pct.get("k_per_9"), pct.get("bb_per_9")
+        if strikeouts is None or control is None:
+            return evidence, fact
+        if strikeouts >= 75 and control >= 75:
+            read = "Both rates ranked in the best quarter of prospect pitchers. Watch whether he can keep the walks down against more patient hitters."
+        elif strikeouts >= 75:
+            read = "His strikeout rate ranked in the top quarter. Watch whether he can keep that edge while cutting walks."
+        elif control >= 75:
+            read = "His walk rate ranked in the best quarter. The next question is whether he can add strikeouts without losing that control."
+        elif control <= 25:
+            read = "Walks were a concern. He allowed more walks per nine than about three quarters of prospect pitchers."
+        elif strikeouts <= 25:
+            read = "His strikeout rate was in the bottom quarter, putting more pressure on his defense."
+        else:
+            read = "Both rates were in the middle half of the prospect pool. Watch whether he can add strikeouts without adding walks."
+    else:
+        if not all(isinstance(line.get(k), (int, float)) for k in ("obp", "slg")):
+            return None
+        obp, slg = (f"{line[k]:.3f}".lstrip("0") for k in ("obp", "slg"))
+        fact = f"He posted a {obp} on-base percentage and slugged {slg}."
+        reach, power = pct.get("obp"), pct.get("iso")
+        if reach is None or power is None:
+            return evidence, fact
+        if reach >= 75 and power >= 75:
+            read = "Both his OBP and isolated power ranked in the top quarter of prospect hitters. Watch whether that power holds up against better pitching."
+        elif power >= 75:
+            read = "His isolated power ranked in the top quarter. Watch whether he can reach base more consistently alongside that power."
+        elif reach >= 75:
+            read = "Getting on base was his strength. His OBP ranked in the top quarter, ahead of his standing in isolated power."
+        elif reach <= 25:
+            read = "His OBP ranked in the bottom quarter. Watch his strikeout and walk rates for signs of improvement."
+        elif power <= 25:
+            read = "His isolated power ranked in the bottom quarter. Watch whether more of his hits go for extra bases."
+        else:
+            read = "OBP and isolated power both fell in the middle half of the prospect pool."
+    return evidence, f"{fact} {read}"

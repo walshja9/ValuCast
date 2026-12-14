@@ -7,7 +7,7 @@ document.addEventListener('click', event => {
     event.stopPropagation();
     const feed = choice.dataset.pickFeed;
     card.dataset.projectionSource = feed;
-    card.closest('.player-detail')?.querySelectorAll('[data-read-feed]').forEach(read => {
+    card.closest('.player-detail')?.querySelectorAll('[data-read-feed]:not([data-only-read])').forEach(read => {
         read.hidden = feed !== 'both' && read.dataset.readFeed !== feed;
     });
     const share = card.closest('.player-detail')?.querySelector(

@@ -31,8 +31,8 @@ DEFAULT_LLM_MAX_GENERATE = 25
 
 ARTIFACT_NAME = "valucast_scouting_report_repository"
 REPOSITORY_VERSION = "0.1.0"
-DEFAULT_MAX_PROSPECT_RANK = 500
-DEFAULT_MAX_DYNASTY_RANK = 500
+DEFAULT_MAX_PROSPECT_RANK = None
+DEFAULT_MAX_DYNASTY_RANK = None
 
 
 class ScoutingRepositorySentinelError(RuntimeError):
@@ -628,6 +628,34 @@ def _llm_grounding(
     return {key: value for key, value in grounding.items() if value not in (None, {}, [])}
 
 
+def _prospect_writer_facts(row, pool):
+    # The daily inputs and displayed Scout edition have different rank orders.
+    # Scouting prose describes the playing record, independent of either order.
+    facts = _llm_grounding(
+        row, prospect_percentiles.card_percentiles(pool, row), prospect_percentiles.pool_label(row),
+    )
+    facts.pop("prospect_rank", None)
+    return facts
+
+
+def current_prospect_writeup(report, row, pool):
+    """Reject undated, changed, cross-role or unverified text on the live Scout card."""
+    if not report or report.get("identity_key") != _identity_key(row):
+        return None
+    llm = report.get("report_llm")
+    if not isinstance(llm, dict) or llm.get("valid") is not True or llm.get("hard_ok") is not True:
+        return None
+    stamp, text = llm.get("written_at"), llm.get("text")
+    if not isinstance(stamp, str) or not stamp or not isinstance(text, str) or not text.strip():
+        return None
+    facts = _prospect_writer_facts(row, pool)
+    if llm.get("grounding_hash") != report_generator.grounding_hash(facts):
+        return None
+    if llm.get("reused_against_updated_grounding") or not validate_report_text(text, facts)["ok"]:
+        return None
+    return text.strip()
+
+
 def _save_llm_cache(entries: dict) -> None:
     LLM_CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
     payload = {"artifact": "valucast_scouting_llm_cache", "entries": entries}
@@ -675,10 +703,14 @@ def _attach_llm_reports(rows, reports, store) -> dict:
         key = report.get("identity_key")
         if not key:
             continue
+        # Short stints and two-way projections have dedicated card summaries.
+        # Don't spend generation slots on prose those cards cannot display.
         if row.is_prospect:
-            percentiles = prospect_percentiles.card_percentiles(pool, row)
-            grounding = _llm_grounding(row, percentiles, prospect_percentiles.pool_label(row),
-                                       recent_signal=report.get("recent_signal"))
+            if not prospect_percentiles.card_line(row).line:
+                continue
+            grounding = _prospect_writer_facts(row, pool)
+        elif row.role == "two_way":
+            continue
         else:
             grounding = _llm_grounding(
                 row,
@@ -769,7 +801,7 @@ def build_scouting_repository(
     recent_signal_path: Path = RECENT_SIGNAL_PATH,
     card_data_audit_path: Path = CARD_DATA_AUDIT_PATH,
     generated_at: str | None = None,
-    max_prospect_rank: int = DEFAULT_MAX_PROSPECT_RANK,
+    max_prospect_rank: int | None = DEFAULT_MAX_PROSPECT_RANK,
     max_dynasty_rank: int | None = None,
 ) -> dict:
     generated_at = generated_at or datetime.now(timezone.utc).isoformat()
@@ -792,7 +824,7 @@ def build_scouting_repository(
             if (
                 not row.is_draft_slot_only
                 and row.prospect_rank is not None
-                and modeled_rank(row.prospect_rank) <= max_prospect_rank
+                and (max_prospect_rank is None or modeled_rank(row.prospect_rank) <= max_prospect_rank)
             ):
                 rows.append(row)
         elif (

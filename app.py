@@ -94,7 +94,7 @@ from prospects.availability import eta_window_label
 from prospects.forward_scoreboard import scoreboard_verdict_label
 from prospects.universe import MINOR_TEAM_MLB_AFFILIATES
 from scouting.mlb_read import build_mlb_scouting_read, projection_summary, stat_line_stats, statcast_sentence
-from scouting.repository import current_mlb_writeup
+from scouting.repository import current_mlb_writeup, current_prospect_writeup
 
 app = Flask(__name__)
 app.config["MLB_IMAGES"] = os.environ.get("VALUCAST_MLB_IMAGES", "on").strip().lower() not in {"0", "false", "off", "no"}
@@ -1288,6 +1288,22 @@ def _scout_pitching_line(pid, season):
     return None
 
 
+def _scout_player_report(native):
+    if native is None or not native.is_prospect:
+        return None
+    line = prospect_percentiles.scouting_line(native, prospect_pool)
+    if not line:
+        return None
+    source, text = line
+    if prospect_percentiles.card_line(native).line:
+        report = _scouting_entry(native)
+        written = current_prospect_writeup(report, native, prospect_pool)
+        if written:
+            day = _editorial_date(report["report_llm"]["written_at"], short=True)
+            return {"source": f"{source} · AI summary written {day}", "text": written}
+    return {"source": f"{source} · Playing record", "text": text}
+
+
 def _scout_card_measurements(pid, role):
     group_label = {"hitter": "Batting", "pitcher": "Pitching"}.get(role)
     groups = statcast.display_groups(pid) if group_label else ()
@@ -1314,6 +1330,7 @@ if SCOUT_MANIFEST:
         (_load_artifact(_ACTIVE_ROSTER_PULSE_PATH) or {}).get("by_identity") or {},
     )
     app.config["SCOUT_CARD_MEASUREMENTS"] = _scout_card_measurements
+    app.config["SCOUT_PLAYER_REPORT"] = _scout_player_report
     app.config["SCOUT_OUTSIDE_MEDIAN"] = _scout_outside_median
     app.config["SCOUT_PITCHING_LINE"] = _scout_pitching_line
     rank_history_store = scout_release.register(app, SCOUT_MANIFEST, scout_release.RELEASE_DIR)
@@ -6954,6 +6971,16 @@ def _card_opportunity(row, matches, tracker, *, target, full_season, source="Ste
     return profile
 
 
+def _scouting_entry(row):
+    path = Path(__file__).parent / "data" / "models" / "valucast_scouting_reports.json"
+    payload = _load_artifact(path)
+    if not payload:
+        return None
+    return _indexed_artifact_rows(payload, "reports").get(
+        _identity_key(getattr(row, "mlbam_id", None), getattr(row, "role", None))
+    )
+
+
 def _artifact_context_for_row(row) -> dict:
     key = _row_identity_key(row)
     if not key:
@@ -6975,10 +7002,7 @@ def _artifact_context_for_row(row) -> dict:
         receipt = dict(ahead_of_consensus or {})
         receipt.update(consensus_gap)
         ahead_of_consensus = receipt
-    scouting = _indexed_artifact_rows(
-        _load_artifact(root / "valucast_scouting_reports.json"), "reports"
-    ).get(key)
-    scouting = _scouting_display_report(scouting)
+    scouting = _scouting_display_report(_scouting_entry(row))
     recent_signal = _indexed_artifact_rows(
         _load_artifact(root / "valucast_recent_signal_report.json"), "signals"
     ).get(key)
@@ -10323,6 +10347,7 @@ def player_detail(player_id):
             "two_way" if len(set(forecasts["steamer"]) | set(forecasts["valucast"])) > 1
             else _watch_role_for_pool(player_proj.pool),
             forecasts["steamer"], forecasts["valucast"], groups=extras.get("statcast_groups"),
+            row=row, report=_scouting_entry(row) if row and not row.is_prospect else None,
             status=_snapshot_availability_status_sentence(row),
         ) if forecasts else {},
         "projection_split": projection_split, "actual_split": actual_split, "ros_split": ros_split,

@@ -120,3 +120,52 @@ def test_initial_read_follows_card_choice(selected, visible):
     assert [e["data-read-feed"] for e in soup.select("[data-read-feed]:not([hidden])")] == visible
     assert "147 K" in soup.select_one("[data-read-feed=steamer]").text
     assert "134 K" in soup.select_one("[data-read-feed=valucast]").text
+
+
+@pytest.mark.parametrize("pid, marker", [
+    (807739, "strikeouts"), (800604, "draft"), (837060, "Single-A"),
+    (811290, "2025"), (672712, "Age eligibility"), (808323, "6 batters faced"),
+])
+def test_scout_reports_cover_full_and_limited_records(pid, marker, monkeypatch):
+    import app as site
+    from bs4 import BeautifulSoup
+    monkeypatch.setattr(site, "_scouting_entry", lambda row: None)
+    client = site.app.test_client()
+    for url, headers in [(f"/scout/players/{pid}", {}), (f"/player/{pid}", {"HX-Request": "true"})]:
+        response = client.get(url, headers=headers)
+        assert response.status_code == 200
+        section = BeautifulSoup(response.data, "html.parser").select_one('[id^="scout-report"]')
+        assert marker in section.get_text(" ", strip=True)
+        assert section.select_one(".scouting-card-read").get_text(strip=True)
+
+
+def test_prospect_writeup_follows_record_and_role_independently_of_board_rank():
+    from app import _dynasty_snapshot_row_for, prospect_pool
+    row = _dynasty_snapshot_row_for(807739, "pitcher")
+    facts = repository._prospect_writer_facts(row, prospect_pool)
+    assert "prospect_rank" not in facts and "valucast_rank_movement" not in facts
+    text = "He limits free passes and can finish hitters."
+    original = {"identity_key": "807739_pitcher", "report_llm": {
+        "text": text, "valid": True, "hard_ok": True, "written_at": "2026-12-14",
+        "grounding_hash": report_generator.grounding_hash(facts),
+    }}
+    assert repository.current_prospect_writeup(original, row, prospect_pool) == text
+    wrong = dict(original, identity_key="807739_hitter")
+    assert repository.current_prospect_writeup(wrong, row, prospect_pool) is None
+    original["report_llm"]["grounding_hash"] = "stale"
+    assert repository.current_prospect_writeup(original, row, prospect_pool) is None
+
+
+def test_steamer_only_player_keeps_labeled_report_when_hp_is_requested():
+    from app import app, _projection_reads
+    from bs4 import BeautifulSoup
+    from flask import render_template_string
+    reads = _projection_reads("hitter", {"hitting": {"PA": 120, "HR": 5}}, {})
+    with app.test_request_context("/?forecast=hp"):
+        markup = render_template_string(
+            """{% from "partials/_card_numbers.html" import scouting_reads with context %}
+            {{ scouting_reads(reads) }}""", reads=reads,
+        )
+    report = BeautifulSoup(markup, "html.parser").select_one("[data-only-read]:not([hidden])")
+    assert report["data-read-feed"] == "steamer"
+    assert "Only Steamer" in report.text
