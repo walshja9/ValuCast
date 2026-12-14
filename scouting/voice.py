@@ -10,6 +10,23 @@ from __future__ import annotations
 
 import re
 
+# The private short writer uses a separate brief so its voice and cache can
+# change without invalidating the current writer's reports.
+SCOUT_REPORT_PROMPT = """Write the summary a baseball scout would turn in to a farm director after reviewing the player's record. The reader has the stat line. Give a baseball opinion they couldn't get by scanning it. You have no eyewitness notes.
+
+Decide what distinguishes this player from others with a similar role. Describe the baseball tradeoff in specific terms. Explain how the strongest skill can carry him in that job and which limitation could cost him playing time. Let one pair of numbers support that judgment quietly. Name a role only when supported. Skip the line about what to watch if the baseball question is already clear.
+
+For hitters, distinguish making contact from doing damage. For pitchers, distinguish missing bats from limiting walks. Totals tell you nothing about specific counts, game situations, pitch choices, innings, repeated trips through the lineup or changes in velocity. Only raise an unknown as a question, never as a fact disguised inside a question. Avoid absolutes, invented game situations, batting order assignments and stock advice to keep a pitcher starting. Don't address the reader or refer to the data supplied.
+
+Write plain, direct baseball English. Vary sentence length. A short call like "Keep him starting." is fine. Avoid a name-and-age introduction, a stat-line lead, generic praise, mechanical if/then endings and phrases like "the profile", "the risk is", "the translation says", "the numbers jump off the page", "loud", "the floor is" or "this is a". No headings, bullet points, semicolons or colons.
+
+Boundaries:
+- Draw only from this player's supplied facts. Never claim to have seen him. No invented pitches, movement, location, mechanics, defense, splits, trends, durability, makeup, health or team plans. Do not assign an individual pitch a result from an overall rate. A walk rate can support control, not precise command. Sprint speed alone cannot establish baserunning or range. Do not infer missing skills from missing data.
+- Treat the listed role ceiling and floor as the limits of the supported scenarios. Keep hitters and pitchers in their own roles. Never invent a grade, probability, timeline or a higher ceiling. Use the pitcher's supplied throwing hand only if present. Avoid fantasy prices and rankings.
+- Cite only exact supplied figures, no arithmetic or rounding. Counts must match the stat. Use decimals for batting averages and power. Prefer a count in context over a percentile. No league-average comparisons or percentile lists.
+- For a prospect, identify the relevant minor league level or all pooled levels with any quoted performance. Do not claim MLB experience without verified appearances. Never use "projects", "projected" or "projection" for prospects. Describe roles conditionally.
+- For an MLB player, separate observed Statcast measurements from projected stats. Mark any projected figure explicitly as projected. Omit projected figures if the measured skills tell the story. Never claim a projection has already happened."""
+
 VOICE_PROMPT = """You write one short ValuCast scouting read for a single baseball player — a prospect or an established MLB player. A read is a scout thinking out loud to another scout: a verdict with a reason, not an encyclopedia entry and not a stat recap.
 
 Voice:
@@ -501,6 +518,7 @@ def _norm_level(level: str) -> str:
     return (
         re.sub(r"[\s-]", "", level).lower()
         .replace("triplea", "aaa").replace("doublea", "aa").replace("singlea", "a")
+        .replace("higha", "a+").replace("lowa", "a")
     )
 
 
@@ -525,6 +543,9 @@ def level_attribution_problems(text: str, grounding: dict) -> list[str]:
     if pooled and _norm_level(pooled) in re.sub(r"[\s-]", "", t).lower():
         return []
     named = {_norm_level(m.group(1)) for m in _TEXT_LEVEL_TOKEN_RE.finditer(t)}
+    # A standalone class A in a list of levels, never the indefinite article.
+    if re.search(r"(?<!-)\bA(?=\s*(?:,|&|and\b)\s*(?:AA|A\+|High-A|Double-A|Triple-A))", t):
+        named.add("a")
     if named >= {_norm_level(lv) for lv in levels}:
         return []
     out: list[str] = []
@@ -727,6 +748,11 @@ def projection_problems(text: str, grounding: dict) -> list[str]:
         return []
     stats = line.get("stats") or {}
     problems = []
+    measured = {
+        m.get("label"): m.get("display")
+        for group in grounding.get("statcast_groups") or ()
+        for m in group.get("metrics") or ()
+    }
 
     def check(key, token):
         expected = stats.get(key)
@@ -741,6 +767,29 @@ def projection_problems(text: str, grounding: dict) -> list[str]:
             key = next(k for k in _PROJECTION_LABELS if match[k])
             if pattern is _STAT_CLAIMS[1] and match[key].lower() in {"runs", "holds"}:
                 continue  # Also verbs in "he runs" and "his velocity holds".
+            if key == "IP" and pattern is _STAT_CLAIMS[1] and match["value"].lower() == "one" and re.search(
+                r"\b(?:middle|late|ninth|eighth|seventh)-$", text[:match.start()], re.I
+            ):
+                continue  # "a middle-inning arm rather than a ninth-inning one"
+            if pattern is _STAT_CLAIMS[0]:
+                phrase = match.group().lower()
+                tail = text[match.end():]
+                if key == "HLD" and phrase.endswith(" holds") and re.search(
+                    r"\b(?:era|whip|average|obp|ops|slugging)(?: of)?\s*$",
+                    text[:match.start()], re.I,
+                ):
+                    continue  # "whether the ERA of 3.88 holds"
+                if key == "IP" and re.fullmatch(r"one[- ]inning", phrase) and (
+                    "-" in phrase or re.match(r"\s+(?:hides|role|stints?|outings?|bursts?|at a time)\b", tail, re.I)
+                ):
+                    continue
+                if key in ("AVG", "SLG") and " expected " in phrase:
+                    # A named expected metric must match the observed Statcast field.
+                    metric = "xBA" if key == "AVG" else "xSLG"
+                    if metric in measured:
+                        if not measured[metric] or str(measured[metric]).lstrip("0") != match["value"].lstrip("0"):
+                            problems.append(f"{match['value']} does not match the measured {metric}")
+                        continue
             check(key, match["value"])
     for match in _BATTING_LINE.finditer(text or ""):
         for key, token in zip(("AVG", "OBP", "SLG"), match.groups()):
@@ -748,15 +797,79 @@ def projection_problems(text: str, grounding: dict) -> list[str]:
     return problems
 
 
+DEBUT_REPORT_PROMPT = """Write the short scouting report you would give a farm director. Make a call on the player in plain baseball English. The stat lines are printed below your report.
+
+Start with what separates him at his minor league level. Say it without figures. In one sentence using the word MLB, explain how the actual MLB look changes your read on that same skill. What held up, what was less convincing, or what remains untested? Use one or two exact figures with stat labels from the latest MLB regular season only. Name the year if multiple seasons are supplied. Keep minor league levels out of that sentence. Give a brief look little weight. Close with what that means for his role or a specific question you still have.
+
+For pitchers distinguish missing bats from limiting walks. For hitters distinguish contact from damage. No eyewitness observations. No invented pitches, mechanics, command, game situations, splits, defense, health, team plans or reasons for performance. No calculations, projections, grades, rankings, timelines, or role above the supplied ceiling. No headlined sections, name and age intro, colons, semicolons, 'ceiling', 'floor' or 'profile'. Never imply the season totals came from the debut game."""
+
+
+_MLB_UNITS = {
+    "G": "game", "GS": "start", "PA": "plate appearance", "IP": "inning",
+    "K": "strikeout", "BB": "walk", "HR": "home run", "SB": "stolen base",
+}
+
+_MLB_RATE_ALIASES = {"AVG": "batting average", "OBP": "on-base percentage", "SLG": "slugging percentage"}
+
+
+def _mlb_evidence(text, appearances):
+    """Check MLB claims against one actual season. Never pool the two sets of numbers."""
+    seasons = appearances["regular_seasons"]
+    latest = seasons[-1]
+    sentences = re.split(r"(?<=[.!?])\s+", text.strip())
+    mlb = [s for s in sentences if re.search(r"\b(?:MLB|the majors|major[- ]league|big[- ]league)\b", s, re.I)]
+    if len(mlb) != 1:
+        return text, ["Use one MLB sentence explaining what the actual sample says about a skill."]
+    sentence = mlb[0]
+    rest = " ".join(s for s in sentences if s != sentence)
+    errors = []
+    if _TEXT_LEVEL_TOKEN_RE.search(sentence) or re.search(r"\b(?:MiLB|equivalent)\b", sentence, re.I):
+        errors.append("Keep minor league evidence separate from the MLB sentence.")
+    if re.search(r"\b(?:debut|call.up)\b", rest, re.I):
+        errors.append("Keep MLB claims in the MLB sentence.")
+    year = str(latest["season"])
+    if len(seasons) > 1 and not re.search(rf"\b{year}\b", sentence):
+        errors.append(f"Identify the {year} MLB season.")
+    phrases = set(latest["actuals"])
+    for part in latest["actuals"]:
+        if part.count("/") == 2:
+            for value, stat in zip(part.split("/"), ("AVG", "OBP", "SLG")):
+                phrases.add(f"{value} {stat}")
+                phrases.add(f"{value} {_MLB_RATE_ALIASES[stat]}")
+                if stat == "AVG":
+                    phrases.add(f"{value} average")
+        number, _, unit = part.partition(" ")
+        if unit in _MLB_UNITS:
+            phrases.add(f"{number} {_MLB_UNITS[unit]}" + ("" if number == "1" else "s"))
+    pattern = "|".join(re.escape(p) for p in sorted(phrases, key=len, reverse=True))
+    # "7 MLB starts" and "7 starts in MLB" describe the same sample.
+    normalized = re.sub(r"(?<=[\d⅓⅔]) (?:MLB|major[- ]league|big[- ]league) ", " ", sentence, flags=re.I)
+    remainder, count = re.subn(rf"(?<![\w./])(?:{pattern})(?![\w/])", "", normalized, flags=re.I)
+    remainder = re.sub(rf"\b{year}\b", "", remainder)
+    if not count or re.search(r"[\d⅓⅔]", remainder):
+        errors.append(f"Use only exact {year} MLB figures with their own stat labels.")
+    if count > 2 or re.search(r"\d", re.sub(r"\b[1-3]B\b", "", rest)):
+        errors.append("Use at most two stats, both in the MLB sentence. Describe the minor league skill in words.")
+    if re.search(r"\b(?:debut|first game)\b(?! season| year)", sentence, re.I):
+        errors.append("The MLB figures cover a season, not the debut game.")
+    if len(re.findall(r"[A-Za-z]+", remainder)) < 7:
+        errors.append("Explain what the MLB sample suggests about a specific skill instead of listing stats.")
+    return rest, errors
+
+
 def validate_report_text(text: str, grounding: dict) -> dict:
     """Post-gen guard. `banned` is a hard fail; `unsupported_numbers` is a soft flag
     (tolerant), surfaced for spot-check rather than auto-discarding on rounding noise."""
     banned = banned_phrase_hits(text)
-    numbers = unsupported_numbers(text, grounding)
+    record, mlb_errors = text, []
+    if (grounding or {}).get("mlb_appearances"):
+        grounding = grounding.copy()
+        record, mlb_errors = _mlb_evidence(text, grounding.pop("mlb_appearances"))
+    numbers = unsupported_numbers(record, grounding)
     projections = projection_problems(text, grounding)
     derived = derived_word_number_problems(text)
     handedness = handedness_problems(text, grounding)
-    slash = triple_slash_problems(text, grounding)
+    slash = triple_slash_problems(record, grounding)
     style = style_problems(text)
     role_vocab = role_vocab_problems(text, grounding)
     projection_claims = (
@@ -768,11 +881,12 @@ def validate_report_text(text: str, grounding: dict) -> dict:
         )
         else []
     )
-    level_attribution = level_attribution_problems(text, grounding)
-    count_role = count_role_problems(text, grounding)
+    level_attribution = level_attribution_problems(record, grounding)
+    count_role = count_role_problems(record, grounding)
     league_scaffold = league_average_scaffold_problems(text)
-    pa_consistency = pa_consistency_problems(text, grounding)
+    pa_consistency = pa_consistency_problems(record, grounding)
     return {
+        "mlb_evidence_problems": mlb_errors,
         "banned": banned,
         "unsupported_numbers": numbers,
         "projection_problems": projections,
@@ -795,14 +909,14 @@ def validate_report_text(text: str, grounding: dict) -> dict:
         # fabricated strikeout count) -> gate hard_ok. league_average_scaffold (drift
         # variants) and pa_consistency are soft -> gate ok only.
         "ok": (
-            not projections and not banned and not numbers and not derived and not handedness
+            not mlb_errors and not projections and not banned and not numbers and not derived and not handedness
             and not slash and not style and not role_vocab
             and not projection_claims
             and not level_attribution and not count_role
             and not league_scaffold and not pa_consistency
         ),
         "hard_ok": (
-            not projections and not banned and not handedness and not slash and not role_vocab
+            not mlb_errors and not projections and not banned and not handedness and not slash and not role_vocab
             and not projection_claims
             and not level_attribution and not count_role
         ),

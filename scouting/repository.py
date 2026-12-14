@@ -10,6 +10,7 @@ import json
 import os
 from bisect import bisect_right
 from datetime import datetime, timezone
+from functools import lru_cache
 from pathlib import Path
 
 from scouting import report_generator
@@ -499,6 +500,48 @@ def _env_optional_int(name: str, default: int) -> int | None:
         return default
 
 
+@lru_cache(maxsize=1)
+def _reviewed_edition():
+    # Immutable editorial copy ships independently of the nightly cache.
+    return _load_optional(Path(__file__).with_name("reviewed_reports.json"))
+
+
+def reviewed_entry(row):
+    """A candidate only. The card must still check the live inputs and text."""
+    key = _identity_key(row)
+    edition = _reviewed_edition()
+    if not isinstance(edition, dict) or edition.get("model") != report_generator.SHORT_MODEL:
+        return None
+    reports = edition.get("reports")
+    item = reports.get(key) if isinstance(reports, dict) else None
+    if not isinstance(item, dict) or not isinstance(item.get("text"), str) or not item["text"].strip():
+        return None
+    stamp = edition.get("written_at")
+    if not isinstance(stamp, str) or not stamp:
+        return None
+    return {"identity_key": key, "report_llm": {
+        "text": item["text"], "model": edition["model"], "written_at": stamp,
+        "grounding_hash": item.get("grounding_hash"), "hard_ok": True, "valid": True,
+    }}
+
+
+def _steamer_writer_facts(row, groups, displayed):
+    """Use only this card's displayed Steamer line, including its own SLG and PA."""
+    fields = ("IP", "K", "W", "QS", "SV", "HLD", "ERA", "WHIP") if row.role == "pitcher" else (
+        "PA", "R", "HR", "RBI", "SB", "AVG", "OBP", "SLG", "OPS",
+    )
+    precision = {"IP": 1, "PA": 1, "ERA": 2, "WHIP": 2, "AVG": 3, "OBP": 3, "SLG": 3, "OPS": 3}
+    stats = {
+        k: round(float(displayed[k]), precision.get(k, 0))
+        for k in fields if type((displayed or {}).get(k)) in (int, float)
+    }
+    if not stats or not stats.get(fields[0]) or len(stats) < 2:
+        return None
+    facts = _llm_grounding(row, {}, None, statcast_groups=groups)
+    facts["stat_line_stats"] = {"label": "projection", "source": "steamer", "stats": stats}
+    return facts
+
+
 def current_mlb_writeup(report, row, groups, displayed):
     """Only return the dated original if it still fits both the snapshot and card."""
     llm = (report or {}).get("report_llm")
@@ -510,7 +553,16 @@ def current_mlb_writeup(report, row, groups, displayed):
         return None
     if report.get("identity_key") != _identity_key(row):
         return None
-    facts = _llm_grounding(row, {}, None, statcast_groups=_statcast_grounding_groups(groups))
+    measured = _statcast_grounding_groups(groups)
+    if llm.get("model") == report_generator.SHORT_MODEL:
+        facts = _steamer_writer_facts(row, measured, displayed)
+        if not facts or llm.get("grounding_hash") != report_generator.grounding_hash(facts):
+            return None
+        text = llm["text"]
+        if llm.get("hard_ok") is not True or not validate_report_text(text, facts)["ok"]:
+            return None
+        return supported_scouting_sentences(text, "mlb") or None
+    facts = _llm_grounding(row, {}, None, statcast_groups=measured)
     if llm.get("grounding_hash") != report_generator.grounding_hash(facts):
         return None
     # The adjacent table can be newer or more precise than the snapshot.
@@ -628,17 +680,72 @@ def _llm_grounding(
     return {key: value for key, value in grounding.items() if value not in (None, {}, [])}
 
 
-def _prospect_writer_facts(row, pool):
+def _writer_projection_store():
+    from scraper.season import TARGET_SEASON
+    from web.projection_store import ProjectionStore
+
+    path = ROOT / "data/projections/current.json"
+    store = ProjectionStore(path) if path.is_file() else None
+    return store if store and store.target_season == TARGET_SEASON else None
+
+
+def _steamer_writer_lookup(store):
+    from web.season_outlook import build_outlook_match_index
+
+    index = build_outlook_match_index(store.get_all() if store else [])
+
+    def lookup(row, groups):
+        matches = index.find(row)
+        if len(matches) != 1 or str(matches[0].metadata.get("mlbam_id")) != str(row.mlbam_id):
+            return None
+        if (matches[0].pool.value == "hitter") != (row.role == "hitter"):
+            return None
+        return _steamer_writer_facts(row, groups, matches[0].stats)
+
+    return lookup
+
+
+def _prospect_debut_lookup():
+    """One index per writing run. Use the card's evidence and actuals rules."""
+    from scraper.season import context_season
+    from web.projection_store import ProjectionStore
+    from web.roster_event_display import qualified_appearance_display
+    from web.scout_debut import debut_note
+
+    year = context_season()
+    pulse = _load_optional(ROOT / "data/models/valucast_call_up_pulse.json")
+    appearances = qualified_appearance_display(pulse.get("appearance_display_evidence"))
+    source = ROOT / "data/projections/current.json"
+    store = ProjectionStore(source) if appearances and source.is_file() else None
+
+    def lookup(row):
+        pid = str(row.mlbam_id)
+        return debut_note(pid, row.role, year, appearances.get(pid), store, year)
+
+    return lookup
+
+
+def _prospect_writer_facts(row, pool, *, debut=None):
     # The daily inputs and displayed Scout edition have different rank orders.
     # Scouting prose describes the playing record, independent of either order.
     facts = _llm_grounding(
         row, prospect_percentiles.card_percentiles(pool, row), prospect_percentiles.pool_label(row),
     )
     facts.pop("prospect_rank", None)
+    if debut and debut.get("lines"):
+        # An observed season replaces hypothetical equivalents in the writer's
+        # context only. Keep each year's sample separate, including tiny ones.
+        facts.pop("mlb_equivalent_translation", None)
+        facts["mlb_appearances"] = {
+            "debut_date": debut["date"],
+            "regular_seasons": [
+                {"season": year, "actuals": parts} for year, parts in debut["lines"]
+            ],
+        }
     return facts
 
 
-def current_prospect_writeup(report, row, pool):
+def current_prospect_writeup(report, row, pool, *, debut=None):
     """Reject undated, changed, cross-role or unverified text on the live Scout card."""
     if not report or report.get("identity_key") != _identity_key(row):
         return None
@@ -648,7 +755,9 @@ def current_prospect_writeup(report, row, pool):
     stamp, text = llm.get("written_at"), llm.get("text")
     if not isinstance(stamp, str) or not stamp or not isinstance(text, str) or not text.strip():
         return None
-    facts = _prospect_writer_facts(row, pool)
+    facts = _prospect_writer_facts(
+        row, pool, debut=debut if llm.get("model") == report_generator.SHORT_MODEL else None,
+    )
     if llm.get("grounding_hash") != report_generator.grounding_hash(facts):
         return None
     if llm.get("reused_against_updated_grounding") or not validate_report_text(text, facts)["ok"]:
@@ -685,6 +794,8 @@ def _attach_llm_reports(rows, reports, store) -> dict:
             "generation_limit": generation_limit,
         }
     pool = prospect_percentiles.build_pool(store.get_all())
+    debut_lookup = None
+    steamer_lookup = None
     cache = _load_optional(LLM_CACHE_PATH)
     entries = cache.get("entries") if isinstance(cache.get("entries"), dict) else {}
     generated = reused = reused_stale = flagged = errored = skipped_due_to_budget = 0
@@ -703,14 +814,34 @@ def _attach_llm_reports(rows, reports, store) -> dict:
         key = report.get("identity_key")
         if not key:
             continue
-        # Short stints and two-way projections have dedicated card summaries.
+        # Rows without a usable minor-league line and two-way projections have dedicated summaries.
         # Don't spend generation slots on prose those cards cannot display.
-        if row.is_prospect:
-            if not prospect_percentiles.card_line(row).line:
-                continue
-            grounding = _prospect_writer_facts(row, pool)
-        elif row.role == "two_way":
+        if row.role == "two_way" or (row.is_prospect and not prospect_percentiles.card_line(row).line):
             continue
+        reviewed = reviewed_entry(row)
+        short = report_generator.DEFAULT_MODEL == report_generator.SHORT_MODEL
+        if reviewed or short:
+            if row.is_prospect:
+                if debut_lookup is None:
+                    debut_lookup = _prospect_debut_lookup()
+                grounding = _prospect_writer_facts(row, pool, debut=debut_lookup(row))
+            else:
+                if steamer_lookup is None:
+                    steamer_lookup = _steamer_writer_lookup(_writer_projection_store())
+                grounding = steamer_lookup(row, report.get("statcast_groups") or [])
+            # Don't spend a generation slot replacing an approved, unchanged read.
+            if reviewed and grounding:
+                approved = reviewed["report_llm"]
+                if (approved["grounding_hash"] == report_generator.grounding_hash(grounding)
+                        and validate_report_text(approved["text"], grounding)["ok"]):
+                    report["report_llm"] = approved
+                    reused += 1
+                    continue
+        if short:
+            if not grounding:
+                continue
+        elif row.is_prospect:
+            grounding = _prospect_writer_facts(row, pool)
         else:
             grounding = _llm_grounding(
                 row,
@@ -726,7 +857,8 @@ def _attach_llm_reports(rows, reports, store) -> dict:
         # Reuse only when the grounding, the model, AND the voice-prompt fingerprint all
         # match the current build — so a model or prompt change forces regeneration
         # instead of serving the old voice's prose.
-        current_prompt = report_generator.PROMPT_FINGERPRINT
+        current_prompt = (report_generator.prompt_fingerprint(current_model, debut=True)
+                          if grounding.get("mlb_appearances") else report_generator.PROMPT_FINGERPRINT)
         if (
             isinstance(cached, dict)
             and cached.get("hash") == digest

@@ -94,7 +94,7 @@ from prospects.availability import eta_window_label
 from prospects.forward_scoreboard import scoreboard_verdict_label
 from prospects.universe import MINOR_TEAM_MLB_AFFILIATES
 from scouting.mlb_read import build_mlb_scouting_read, projection_summary, stat_line_stats, statcast_sentence
-from scouting.repository import current_mlb_writeup, current_prospect_writeup
+from scouting.repository import current_mlb_writeup, current_prospect_writeup, reviewed_entry
 
 app = Flask(__name__)
 app.config["MLB_IMAGES"] = os.environ.get("VALUCAST_MLB_IMAGES", "on").strip().lower() not in {"0", "false", "off", "no"}
@@ -1288,7 +1288,7 @@ def _scout_pitching_line(pid, season):
     return None
 
 
-def _scout_player_report(native):
+def _scout_player_report(native, *, debut=None):
     if native is None or not native.is_prospect:
         return None
     line = prospect_percentiles.scouting_line(native, prospect_pool)
@@ -1296,12 +1296,20 @@ def _scout_player_report(native):
         return None
     source, text = line
     if prospect_percentiles.card_line(native).line:
-        report = _scouting_entry(native)
-        written = current_prospect_writeup(report, native, prospect_pool)
+        report = reviewed_entry(native)
+        written = current_prospect_writeup(report, native, prospect_pool, debut=debut)
+        if not written:
+            report = _scouting_entry(native)
+            written = current_prospect_writeup(report, native, prospect_pool, debut=debut)
         if written:
             day = _editorial_date(report["report_llm"]["written_at"], short=True)
             return {"source": f"{source} · AI summary written {day}", "text": written}
     return {"source": f"{source} · Playing record", "text": text}
+
+
+def _scout_debut_note(pid, role, year):
+    from web.scout_debut import debut_note
+    return debut_note(pid, role, year, _appearance_ids().get(str(pid)), store, context_season())
 
 
 def _scout_card_measurements(pid, role):
@@ -1331,6 +1339,7 @@ if SCOUT_MANIFEST:
     )
     app.config["SCOUT_CARD_MEASUREMENTS"] = _scout_card_measurements
     app.config["SCOUT_PLAYER_REPORT"] = _scout_player_report
+    app.config["SCOUT_DEBUT_NOTE"] = _scout_debut_note
     app.config["SCOUT_OUTSIDE_MEDIAN"] = _scout_outside_median
     app.config["SCOUT_PITCHING_LINE"] = _scout_pitching_line
     rank_history_store = scout_release.register(app, SCOUT_MANIFEST, scout_release.RELEASE_DIR)
@@ -6848,11 +6857,16 @@ def _projection_reads(role, steamer, hp, *, row=None, report=None, groups=None, 
         if not parts:
             continue
         text = None
-        if feed == "steamer" and row is not None and report and role != "two_way":
+        limited = False
+        if feed == "steamer" and row is not None and not getattr(row, "is_prospect", False) and role != "two_way":
             stats = lines.get("pitching" if role == "pitcher" else "hitting")
-            text = current_mlb_writeup(report, row, groups, stats)
+            for candidate in (reviewed_entry(row), report):
+                text = current_mlb_writeup(candidate, row, groups, stats)
+                if text:
+                    limited = round(stats.get("IP" if role == "pitcher" else "PA") or 0, 1) == 1
+                    break
         # The date describes the write-up. H+P can be an earlier preseason estimate.
-        stamp = report["report_llm"]["written_at"] if text else datetime.now(timezone.utc).isoformat()
+        stamp = candidate["report_llm"]["written_at"] if text else datetime.now(timezone.utc).isoformat()
         if feed == "steamer" and not text:
             # Retain the measured context and availability from Redraft's existing read.
             parts = [part for part in (statcast_sentence(groups), *parts, status) if part]
@@ -6861,6 +6875,7 @@ def _projection_reads(role, steamer, hp, *, row=None, report=None, groups=None, 
             "source": "llm" if text else "deterministic",
             "date": _editorial_date(stamp, short=True),
             "statcast": bool(feed == "steamer" and groups),
+            "limited": limited,
         }
     return reads
 
@@ -10005,6 +10020,14 @@ def _build_dynasty_player_detail_context(player_id, args, *, prospect_score_mode
     artifact_context = _artifact_context_for_row(dd_row)
     prospect_context = {}
     if dd_row.is_prospect:
+        debut = _scout_debut_note(dd_row.mlbam_id, dd_row.role, context_season())
+        read = _scout_player_report(dd_row, debut=debut)
+        if read:
+            artifact_context["scouting_report"] = {
+                "player_type": "prospect", "report": read["text"], "display_report": read["text"],
+                "display_report_source": "llm" if "AI summary" in read["source"] else "deterministic",
+                "source_label": read["source"],
+            }
         matches = find_outlook_projections(dd_row, match_index)
         if matches:
             extras = _card_extras(dd_row.name, matches[0].pool, matches[0].metadata)

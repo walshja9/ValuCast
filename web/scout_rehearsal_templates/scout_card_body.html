@@ -139,6 +139,16 @@
     <h2>Scouting report</h2>
     <p class="fine">{{ scouting_read.source }}</p>
     <p class="scouting-card-read">{{ scouting_read.text }}</p>
+    {% if debut %}
+    <div class="scout-debut">
+        <strong>MLB debut · <time datetime="{{ debut.date }}">{{ debut.label }}</time></strong>
+        {% for season, stats in debut.lines %}
+        <div class="scout-mlb-line"><b>{{ season }} MLB</b>{% for stat in stats %}<span>{{ stat }}</span>{% endfor %}</div>
+        {% else %}
+        <p class="fine">No MLB {{ 'pitching' if view_role == 'pitcher' else 'batting' }} line available for this record.</p>
+        {% endfor %}
+    </div>
+    {% endif %}
 </section>
 {% endif %}
 {% include "scout_comps.html" %}

@@ -1152,7 +1152,14 @@ def scouting_line(row, pool):
     if not sample or not season or not level:
         return None
     unit = "IP" if pitching else "PA"
-    evidence = f"{season} · {level} · {sample:g} {unit}"
+    volume = f"{sample:g}"
+    if pitching:
+        # The source uses decimal innings, sometimes rounded to one place.
+        # Match the fractions in the adjacent MLB line without changing the sample.
+        outs = round(sample * 3)
+        if abs(outs - sample * 3) <= .11:
+            volume = f"{outs // 3}{('', '⅓', '⅔')[outs % 3]}"
+    evidence = f"{season} · {level} · {volume} {unit}"
     if sample < (MIN_IP if pitching else MIN_PA):
         watch = ("whether he can miss bats while limiting walks" if pitching else
                  "how often he makes contact and reaches base")

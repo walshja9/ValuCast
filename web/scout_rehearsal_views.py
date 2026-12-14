@@ -763,14 +763,17 @@ def card(pid, view_role=None):
         two_way = (f"Two-way player. VC Scout grades him as a {role}." if row["clean_rank"] is not None
                    else f"Two-way player. VC Scout lists him as an unranked {role}.")
     lookup = current_app.config.get("SCOUT_PLAYER_REPORT")
+    debut_lookup = current_app.config.get("SCOUT_DEBUT_NOTE")
+    debut = debut_lookup(pid, view_role, data.board["grading_season"]) if debut_lookup else None
     scouting_read = None
     if lookup and row.get("forecast_source") == "clean" and view_role:
-        scouting_read = lookup(native_row(pid, view_role))
+        native = native_row(pid, view_role)
+        scouting_read = lookup(native, debut=debut) if debut else lookup(native)
     if not scouting_read:
         scouting_read = record_only_read(row, view_role, data.board["grading_season"])
     template = "scout_card_body.html" if request.headers.get("HX-Request") == "true" else "scout_card.html"
     return render_template(template, board=data.board, row=row, role_prices=role_prices,
-                           season_forecasts=season_forecasts, scouting_read=scouting_read,
+                           season_forecasts=season_forecasts, scouting_read=scouting_read, debut=debut,
                            facts=facts, native=native_row(pid, view_role), view_role=view_role,
                            outside=outside, list_place=card_list_place(data, row, fmt),
                            dated_record=dated_record, prior_milb=prior_milb,

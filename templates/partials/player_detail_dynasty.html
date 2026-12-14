@@ -132,6 +132,7 @@
         <div class="detail-section scouting-context-card">
             {% if scouting_report and (scouting_report.display_report or scouting_report.report) %}
             <h4>Scouting read</h4>
+            {% if scouting_report.source_label %}<p class="sample-context-note">{{ scouting_report.source_label }}</p>{% endif %}
             <p class="scouting-card-read">{{ scouting_report.display_report or scouting_report.report }}</p>
             {% endif %}
             {% if role_profile or (recent_form and recent_form.momentum_label) or call_up %}

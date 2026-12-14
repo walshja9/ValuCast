@@ -63,6 +63,7 @@
     <h4>Scouting read · {{ "Steamer" if feed == "steamer" else "ValuCast H+P" }}{% if read.statcast %} + Statcast{% endif %}</h4>
     {% if paired and reads|length == 1 %}<p class="sample-context-note">Only {{ "Steamer" if feed == "steamer" else "H+P" }} has a projection for this player.</p>{% endif %}
     <p class="sample-context-note">{{ "AI summary written" if read.source == "llm" else "Summary calculated" }} {{ read.date }}</p>
+    {% if read.limited %}<p class="sample-context-note">Steamer projects minimal playing time. Treat the rates as a rough guide.</p>{% endif %}
     <p class="scouting-card-read">{{ read.text }}</p>
 </section>
 {% endfor %}

@@ -20,6 +20,51 @@ def _facts(row):
     return repository._llm_grounding(row, {}, None)
 
 
+def _writer(*answers):
+    replies = iter(answers)
+    calls = []
+
+    def create(**kwargs):
+        calls.append(kwargs)
+        reason, text = next(replies)
+        return SimpleNamespace(stop_reason=reason, content=[SimpleNamespace(type="text", text=text)])
+
+    return SimpleNamespace(messages=SimpleNamespace(create=create)), calls
+
+
+@pytest.mark.parametrize("stop,text", [
+    ("max_tokens", "The bat plays."),
+    ("end_turn", "The bat plays. The"),
+    ("refusal", "No."),
+    ("end_turn", ""),
+])
+def test_unfinished_scouting_read_cannot_publish(stop, text):
+    client, calls = _writer((stop, text))
+    result = report_generator.generate_report(_facts(_row()), client=client, max_attempts=1)
+    assert not result["valid"] and not result["hard_ok"]
+    assert result["problems"]["completion"]
+    assert len(calls) == 1
+
+
+def test_short_writer_is_opt_in_and_retries_format_errors():
+    good = "The speed plays. He projects for 31 steals. Getting on base is the question."
+    client, calls = _writer(("end_turn", good + " Watch the walks."), ("end_turn", good))
+    model = report_generator.SHORT_MODEL
+    result = report_generator.generate_report(_facts(_row()), model=model, client=client)
+    assert result["valid"] and result["text"] == good
+    assert calls[0]["thinking"] == {"type": "between_tools"}
+    assert calls[0]["system"] == report_generator.SCOUT_REPORT_PROMPT
+    assert calls[0]["messages"][0]["content"].endswith(report_generator.SHORT_INSTRUCTIONS)
+    assert "short_format" in calls[1]["messages"][-1]["content"]
+    legacy = "claude-sonnet-4-6"
+    assert report_generator.prompt_fingerprint(legacy) != report_generator.prompt_fingerprint(model)
+    client, calls = _writer(("end_turn", good))
+    assert report_generator.generate_report(_facts(_row()), model=legacy, client=client)["valid"]
+    assert "thinking" not in calls[0]
+    assert calls[0]["system"] == report_generator.VOICE_PROMPT
+    assert calls[0]["messages"][0]["content"] == report_generator.build_prompt(_facts(_row()))
+
+
 @pytest.mark.parametrize("claim", [
     "31 home runs and 14 steals.", "Fourteen stolen bases.", "Six projected home runs.",
     "An OPS of .760.", "A .760 OPS.", ".276/.335/.761", "Over 337 PA.",
@@ -77,6 +122,37 @@ def test_small_percentile_changes_invalidate_the_read():
     assert report_generator.grounding_hash({"pct": 71}) != report_generator.grounding_hash({"pct": 73})
 
 
+def test_approved_report_is_checked_on_card_and_reused_without_generation(tmp_path, monkeypatch):
+    from app import _projection_reads
+
+    row = _row()
+    stats = row.stat_line["stats"]
+    facts = repository._steamer_writer_facts(row, [], stats)
+    text = "The speed plays with 31 steals over 552 PA."
+    entry = {"grounding_hash": report_generator.grounding_hash(facts), "text": text}
+    edition = {"written_at": "2026-12-14", "model": report_generator.SHORT_MODEL,
+               "reports": {"42_hitter": entry}}
+    monkeypatch.setattr(repository, "_reviewed_edition", lambda: edition)
+    reads = _projection_reads("hitter", {"hitting": stats}, {"hitting": stats}, row=row)
+    assert reads["steamer"]["text"] == text and reads["valucast"]["text"] != text
+    changed = {"hitting": dict(stats, PA=50)}
+    assert _projection_reads("hitter", changed, {}, row=row)["steamer"]["source"] == "deterministic"
+
+    monkeypatch.setattr(repository, "LLM_CACHE_PATH", tmp_path / "cache.json")
+    monkeypatch.setattr(report_generator, "default_client", lambda: object())
+    monkeypatch.setattr(repository, "_writer_projection_store", lambda: None)
+    monkeypatch.setattr(repository, "_steamer_writer_lookup", lambda store: lambda row, groups: facts)
+    monkeypatch.setenv("VALUCAST_SCOUTING_LLM_MAX_GENERATE", "0")
+    report = {"identity_key": "42_hitter"}
+    result = repository._attach_llm_reports([row], [report], SimpleNamespace(get_all=lambda: []))
+    assert result["reused"] == 1 and result["generated"] == 0
+    assert report["report_llm"]["written_at"] == edition["written_at"]
+    entry["text"] = "He projects for 90 steals."
+    assert _projection_reads("hitter", {"hitting": stats}, {}, row=row)["steamer"]["source"] == "deterministic"
+    edition["reports"] = {"42_pitcher": entry}
+    assert repository.reviewed_entry(row) is None
+
+
 def test_legacy_text_never_leaks_into_either_projection_summary():
     from app import _projection_reads
     row = _row()
@@ -130,6 +206,7 @@ def test_scout_reports_cover_full_and_limited_records(pid, marker, monkeypatch):
     import app as site
     from bs4 import BeautifulSoup
     monkeypatch.setattr(site, "_scouting_entry", lambda row: None)
+    monkeypatch.setattr(site, "reviewed_entry", lambda row: None)
     client = site.app.test_client()
     for url, headers in [(f"/scout/players/{pid}", {}), (f"/player/{pid}", {"HX-Request": "true"})]:
         response = client.get(url, headers=headers)
