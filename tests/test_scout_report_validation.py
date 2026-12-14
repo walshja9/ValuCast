@@ -4,6 +4,19 @@ import pytest
 
 from scouting.voice import level_attribution_problems, projection_problems
 
+
+def test_reviewed_reports_pass_public_label_check():
+    from scouting.report_generator import EDITION_WORD
+    from scouting.repository import _reviewed_edition
+    from scripts.check_scout_release import BANNED
+
+    reports = _reviewed_edition()["reports"]
+    assert reports
+    assert not [key for key, entry in reports.items() if BANNED.search(entry["text"])]
+    assert EDITION_WORD.search("He needs more clean innings.")
+    assert not EDITION_WORD.search("He bats cleanup.")
+
+
 MLB = {
     "name": "Test Player",
     "role": "pitcher", "player_type": "mlb",

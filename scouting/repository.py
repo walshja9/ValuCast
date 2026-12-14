@@ -757,6 +757,8 @@ def current_prospect_writeup(report, row, pool, *, debut=None):
     stamp, text = llm.get("written_at"), llm.get("text")
     if not isinstance(stamp, str) or not stamp or not isinstance(text, str) or not text.strip():
         return None
+    if report_generator.EDITION_WORD.search(text):
+        return None
     facts = _prospect_writer_facts(
         row, pool, debut=debut if llm.get("model") == report_generator.SHORT_MODEL else None,
     )

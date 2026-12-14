@@ -15,6 +15,9 @@ from scouting.voice import DEBUT_REPORT_PROMPT, SCOUT_REPORT_PROMPT, VOICE_PROMP
 
 DEFAULT_MODEL = os.environ.get("VALUCAST_SCOUTING_MODEL", "claude-sonnet-4-6")
 SHORT_MODEL = "claude-sonnet-5-5"
+# These words double as internal edition names on public Scout cards.
+# Keep this publication rule separate from factual validation.
+EDITION_WORD = re.compile(r"\b(?:clean|legacy)\b", re.I)
 SHORT_INSTRUCTIONS = (
     "Write the scout's summary in three sentences, one paragraph. Aim for 45–60 words. "
     "Give a concrete baseball judgment in the first line. Use no more than two stats. "
@@ -138,6 +141,8 @@ def generate_report(
         )
         text = _extract_text(response)
         guard = validate_report_text(text, grounding)
+        if grounding.get("player_type") == "prospect" and EDITION_WORD.search(text or ""):
+            guard.update(ok=False, public_label=["Rephrase without the words 'clean' or 'legacy'."])
         # The numeric guard alone can approve a partial sentence or an empty refusal.
         # Older test doubles omit stop_reason. A real non-final stop must fail closed.
         stop = getattr(response, "stop_reason", "end_turn")
