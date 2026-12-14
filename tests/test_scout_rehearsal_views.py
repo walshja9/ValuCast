@@ -14,15 +14,18 @@ from web.scout_release import scout_page
 
 @pytest.mark.parametrize(("chances", "expected"), [
     ((.81, .52, .30), [30, 22, 29, 19]),
-    ((.9945, .9368, .6789), [68, 26, 6, 0]),
-    ((.75, .50, .125), [13, 37, 25, 25]),  # Equal remainders go to the higher displayed outcome.
-    ((.625, .375, .125), [13, 25, 25, 37]),
+    ((.9945, .9368, .6789), [68, 26, 5, 1]),
+    ((.75, .50, .125), [12, 38, 25, 25]),  # Round nested milestones to match the board first.
+    ((.625, .375, .125), [12, 26, 24, 38]),
     ((1, 1, 1), [100, 0, 0, 0]),
     ((0, 0, 0), [0, 0, 0, 100]),
 ])
 def test_best_season_outcomes_round_to_one_hundred(chances, expected):
     from web.scout_rehearsal_views import outcome_percentages
-    assert outcome_percentages(*chances) == expected
+    bands = outcome_percentages(*chances)
+    assert bands == expected
+    assert sum(bands) == 100
+    assert [sum(bands[:n]) for n in (3, 2, 1)] == [round(p * 100) for p in chances]
 
 
 @pytest.mark.parametrize("preset", ["dd_7x7", "ops_7x7"])
@@ -117,10 +120,7 @@ def test_card_shows_one_active_price_per_role_and_unpriced_stays_blank():
     assert page.select(".odds li span")[0].text == "Impact season (450 or more PA with an OPS at least 10% above the MLB average)"
     assert "Best MLB season within six years" in page.get_text() and "31.00/100" in page.get_text()
     intro = "Every player falls into exactly one of these four outcomes. The percentages add to 100%."
-    rounding_note = (
-        "Full-time odds include the first two outcomes. Rounding can make their sum differ from the "
-        "full-time forecast by one percentage point."
-    )
+    rounding_note = "Full-time odds on the Scout board · 30%. These include both of the first two outcomes."
 
     def check_outcome_copy(card, threshold, workload):
         assert "three MLB milestones" in card.select_one(".scout-outlook").get_text()

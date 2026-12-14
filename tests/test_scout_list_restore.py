@@ -252,8 +252,12 @@ def test_list_facts_and_actions(list_client):
     assert not form.select_one('input[type=hidden][name=rank_by]')
     assert form.select_one('select[name=format]') and not form.select_one('#toolbar-secondary select[name=format]')
     panel = form.select_one("#toolbar-secondary")
-    assert [(label.select_one("select")["name"], label.contents[0].strip()) for label in panel.select("label")] == [
-        ("position", "Position"), ("role", "Role"), ("state", "Status"), ("callups", "MLB debut"), ("limit", "Per page")]
+    assert [(control["name"], control.parent.contents[0].strip()) for control in panel.select("label > select")] == [
+        ("position", "Position"), ("role", "Role"), ("state", "Status"), ("callups", "MLB debut"),
+        ("org", "Organization"), ("level", "Level"), ("eta", "ETA"), ("availability", "Availability"),
+        ("draft_year", "Draft year"), ("limit", "Per page")]
+    assert [(field["name"], field.parent.contents[0].strip()) for field in panel.select('label > input[type="number"]')] == [
+        ("age_min", "Min age"), ("age_max", "Max age"), ("rank_min", "Best Scout rank"), ("rank_max", "Worst Scout rank")]
     assert body.select_one('button[aria-controls="toolbar-secondary"][aria-expanded="false"]')
     assert body.select_one('#search-input')
     guide = body.select_one("details.scout-rank-guide")
@@ -310,7 +314,8 @@ def test_list_facts_and_actions(list_client):
         assert second_card.find("dt", string="Position") is None
         assert "Age 22 (listed)" in second_card.get_text(" ", strip=True)
         assert second_card.select_one(".callup-chip").get_text(strip=True) == "In MLB"
-        assert "On the MLB roster." in second_card.get_text(" ", strip=True)
+        assert "MiLB level AA" in second_card.get_text(" ", strip=True)
+        assert "He has played in MLB, so he’s excluded from the Non-Debuted list." in second_card.get_text(" ", strip=True)
         assert "Current MLB organization unavailable. Level appears once he plays." in unsigned_card.get_text(" ", strip=True)
     fragment = BeautifulSoup(list_client.get("/?q=First", headers={"HX-Request": "true",
                               "HX-Target": "rankings-container"}).data, "html.parser")
