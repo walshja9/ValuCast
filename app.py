@@ -10020,8 +10020,11 @@ def _build_dynasty_player_detail_context(player_id, args, *, prospect_score_mode
     artifact_context = _artifact_context_for_row(dd_row)
     prospect_context = {}
     if dd_row.is_prospect:
-        debut = _scout_debut_note(dd_row.mlbam_id, dd_row.role, context_season())
-        read = _scout_player_report(dd_row, debut=debut)
+        # Legacy ranking rows have no verified side for joining MLB evidence.
+        read = None
+        if getattr(dd_row, "mlbam_id", None) and getattr(dd_row, "role", None) in ("hitter", "pitcher"):
+            debut = _scout_debut_note(dd_row.mlbam_id, dd_row.role, context_season())
+            read = _scout_player_report(dd_row, debut=debut)
         if read:
             artifact_context["scouting_report"] = {
                 "player_type": "prospect", "report": read["text"], "display_report": read["text"],
@@ -10211,7 +10214,7 @@ def _build_dynasty_player_detail_context(player_id, args, *, prospect_score_mode
                 context[f"card_{key}"] = valuation[key]
     if not dd_row.is_prospect:
         reads = _projection_reads(
-            dd_row.role, mlb_stats_split, context["vc_forecast_split"],
+            getattr(dd_row, "role", None), mlb_stats_split, context["vc_forecast_split"],
             row=dd_row, report=artifact_context.get("scouting_report"),
             groups=extras.get("statcast_groups"), paired=bool(vc_season),
         )

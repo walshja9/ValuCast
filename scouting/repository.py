@@ -150,7 +150,7 @@ def _load_optional(path: Path) -> dict:
 
 
 def _identity_key(row) -> str | None:
-    if row.mlbam_id in (None, "") or row.role in (None, ""):
+    if getattr(row, "mlbam_id", None) in (None, "") or getattr(row, "role", None) in (None, ""):
         return None
     return f"{row.mlbam_id}_{str(row.role).lower()}"
 
@@ -509,6 +509,8 @@ def _reviewed_edition():
 def reviewed_entry(row):
     """A candidate only. The card must still check the live inputs and text."""
     key = _identity_key(row)
+    if not key:
+        return None
     edition = _reviewed_edition()
     if not isinstance(edition, dict) or edition.get("model") != report_generator.SHORT_MODEL:
         return None
