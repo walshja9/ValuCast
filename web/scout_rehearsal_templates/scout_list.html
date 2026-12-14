@@ -1,17 +1,20 @@
 {% extends "scout_base.html" %}
+{% set rankings_visit = 'prospects' %}
 {% from "scout_ui.html" import format_select with context %}
 {% block page_styles %}{{ super() }}
-<style>{% include 'rank_only_styles.css' %}</style>
+<style>{% include 'rank_only_styles.css' %}#scout-main .scout-list-controls [hidden] { display:none !important; }
+</style>
+<link rel="stylesheet" href="{{ url_for('scout_release.static', filename='scout-card.css') }}">
 {% endblock %}
 {% block scout_content %}
 <header class="rank-title">
     <p class="rank-eyebrow">VC Scout · {{ board.forecast_window[0] }}–{{ board.forecast_window[-1] }}</p>
     <h1>VC Scout Prospect Rankings</h1>
-    <p>Prospects ranked by their chances of a part-time, full-time or impact season in the majors from {{ board.forecast_window[0] }} through {{ board.forecast_window[-1] }}.<span class="rank-title-more"> An impact season is a full-time season with above-average hitting or pitching, so it counts in both odds columns.</span></p>
+    <p>Prospects ranked by their chances of a part-time, full-time or impact season in the majors from {{ board.forecast_window[0] }} through {{ board.forecast_window[-1] }}.<span class="rank-title-more"> Full-time odds include impact seasons.</span></p>
 </header>
 <form id="league-setup" class="controls scout-list-controls" action="{{ url_for('scout_release.scout_list') }}" aria-label="Scout filters"
       hx-get="{{ url_for('scout_release.scout_list') }}" hx-target="#rankings-container" hx-push-url="true"
-      hx-trigger="submit, change, input changed delay:300ms from:#search-input" hx-sync="this:replace">
+      hx-trigger="submit, change[target.id!='search-input'], input changed delay:300ms from:#search-input" hx-sync="this:replace">
     <input type="hidden" name="mode" value="prospects">
     {% for field in ('teams','budget','roster','pslots') %}<input type="hidden" name="{{ field }}" value="{{ settings[field] }}">{% endfor %}
     <fieldset class="rank-by">
@@ -30,11 +33,34 @@
         <label>Role<select name="role"><option value="">All roles</option>{% for role in ('hitter','pitcher') %}<option value="{{ role }}"{% if filters.role==role %} selected{% endif %}>{{ role|title }}</option>{% endfor %}</select></label>
         <label class="status-filter">Status<select name="state"><option value="">All listings</option>{% for key,label in states.items() %}<option value="{{ key }}"{% if filters.state==key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
         <label>MLB debut<select name="callups"><option value="">All</option><option value="debuted"{% if filters.callups=='debuted' %} selected{% endif %}>Debuted</option><option value="undebuted"{% if filters.callups=='undebuted' %} selected{% endif %}>Non-debuted</option></select></label>
+        {% for key,label,missing in [('org','Organization','No organization listed'),('level','Level','No level listed'),('eta','ETA','No ETA listed')] %}
+        <label class="scout-short-filter">{{ label }}<select name="{{ key }}"><option value="">All</option>
+            {% for value in fact_options[key] %}<option value="{{ value }}"{% if filters[key]==value %} selected{% endif %}>{{ value }}</option>{% endfor %}
+            <option value="unknown"{% if filters[key]=='unknown' %} selected{% endif %}>{{ missing }}</option>
+        </select></label>
+        {% endfor %}
+        <label>Availability{% if board.availability_as_of %} · {{ board.availability_as_of }}{% endif %}<select name="availability"><option value="">All</option>{% for key,label in availability.items() %}<option value="{{ key }}"{% if filters.availability==key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+        {% if rank_move_dates or filters.rank_move %}
+        <label>Scout rank change{% if rank_move_dates %} · {{ rank_move_dates[0]|scout_history_date }} to {{ rank_move_dates[1]|scout_history_date }}{% endif %}
+            <select name="rank_move"><option value="">All</option>{% for key,label in rank_moves.items() %}<option value="{{ key }}"{% if filters.rank_move==key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+        </label>
+        {% endif %}
+        {% set season = board.grading_season|string %}
+        <label>Draft year<select name="draft_year" title="Signed MLB Draft selections recorded on this board">
+            <option value="">All</option>
+            {% if filters.draft_year and filters.draft_year != season %}<option value="{{ filters.draft_year }}" selected>{{ filters.draft_year }} MLB Draft</option>{% endif %}
+            <option value="{{ season }}"{% if filters.draft_year == season %} selected{% endif %}>{{ season }} MLB Draft</option>
+        </select></label>
+        {% for key,label in range_labels.items() %}
+        <label>{{ label }}<input type="number" min="1" step="1" inputmode="numeric" name="{{ key }}" value="{{ filters[key] or '' }}"></label>
+        {% endfor %}
         <label>Per page<select name="limit"><option value="200">200 per page</option><option value="all"{% if request.args.get('limit')=='all' %} selected{% endif %}>Show all prospects</option></select></label>
     </div>
     <noscript><button type="submit">Apply filters</button></noscript>
 </form>
 <section id="my-players" class="my-players" data-mode="prospects" aria-live="polite" hidden></section>
+{% include 'scout_personal_lists.html' %}
+
 <div id="rankings-container">{% include 'scout_list_results.html' %}</div>
 <script>
 {% include 'rank_board.js' %}
@@ -48,4 +74,6 @@
     });
 })();
 </script>
+<script src="{{ url_for('static', filename='scout-csv.js') }}" defer></script>
+<script src="{{ url_for('static', filename='scout-personal-lists.js') }}" defer></script>
 {% endblock %}

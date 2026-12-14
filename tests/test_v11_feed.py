@@ -174,7 +174,13 @@ class TestCallUpMlbLine(_CardCase):
         pure_minor = next(r for r in minors if not r.mlb_stat_line)
         response = self.client.get(f"/player/{pure_minor.id}?mode=dd_dynasty", headers=HX)
         self.assertEqual(response.status_code, 200)
-        self.assertNotIn(b"MLB Stats", response.data)
+        # The MiLB history cites the MLB Stats API even for players with no MLB line.
+        card = BeautifulSoup(response.data, "html.parser")
+        if edition is not None:
+            self.assertIsNotNone(card.select_one(f'[data-scout-player="{pure_minor.mlbam_id}"]'))
+        else:
+            self.assertIn(pure_minor.name, card.get_text(" ", strip=True))
+        self.assertFalse(any("MLB Stats" in h.get_text() for h in card.select("h2, h3, h4, h5")))
 
         if edition is not None:
             callup = next(r for r in minors if r.role == "hitter" and (r.mlb_stat_line or {}).get("pa", 0) > 0)

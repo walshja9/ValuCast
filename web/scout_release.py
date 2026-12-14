@@ -66,11 +66,19 @@ def register(app, manifest, directory):
     launch = manifest["launch_date"]
     history = RankHistoryStore(directory / "rank-history.json", scout_history_start=launch)
     app.config["SCOUT_RANK_HISTORY"] = lambda pid: {**history.trend_for(pid), "public_start_date": launch}
+    if manifest.get("release_date"):
+        day = edition_history_day(launch, manifest["release_date"], opening=False)
+        app.config["SCOUT_RANK_CHANGES"] = history.latest_rank_changes(day, edition.board["players"])
     app.config["SCOUT_PRICING_DATE"] = scout_history_date(launch)
     prices = json.loads((directory / "price-history.json").read_bytes())
     app.config["DYNASTY_PRICE_HISTORIES"] = {
         (key, fmt): values for key, formats in prices.items() for fmt, values in formats.items()
     }
+    events_path = directory.parent / "mlb" / "scout_price_events.json"
+    if events_path.is_file():
+        events = json.loads(events_path.read_bytes())
+        if events["price_history_sha256"] == manifest["files"]["price-history.json"]:
+            app.config["SCOUT_ROSTER_EVENTS"] = events["players"]
     return history
 
 

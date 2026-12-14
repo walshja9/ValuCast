@@ -8,7 +8,6 @@ import pytest
     ("/receipts", "/methodology/historical-calls/receipts"),
     ("/gaps", "/methodology/historical-calls/disagreements"),
     ("/ledger", "/methodology/historical-calls"),
-    ("/track-record", "/methodology/historical-calls"),
     ("/glossary", "/methodology/glossary"),
     ("/board", "/prospects/archive"),
     ("/board/2026-12-01", "/prospects/archive/2026-12-01"),
@@ -38,6 +37,7 @@ def test_retired_pages_images_and_exports_have_no_public_view(url):
 
 @pytest.mark.parametrize(("url", "endpoint"), [
     ("/", "index"), ("/dynasty", "index"), ("/prospects", "index"), ("/redraft", "index"),
+    ("/track-record", "track_record"),
     ("/methodology", "methodology"), ("/compare", "compare"), ("/rankings", "rankings"),
     ("/prospects/share-card.png", "prospects_share_card_png"),
     ("/dynasty/share-card.png", "dynasty_share_card_png"),

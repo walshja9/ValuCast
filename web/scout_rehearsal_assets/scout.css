@@ -1,5 +1,21 @@
 .scout-skip:not(:focus) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.scout-organizations { max-width: 46rem; margin: 1.25rem auto 2rem; }
+.scout-organizations > a { display: inline-flex; align-items: center; min-height: 44px; }
+.scout-organizations .data { min-width: 0; width: 100%; font-variant-numeric: tabular-nums; }
+.scout-organizations .data a { display: flex; align-items: center; min-height: 44px; }
+.scout-organizations .data tbody th { padding-block: 0; }
+.scout-organizations .tools > div { align-items: center; flex-wrap: wrap; }
+.scout-organizations .tools :is(a, button):not([hidden]) { display: inline-flex; align-items: center; min-height: 44px; }
 .scout-skip:focus { display: block; padding: .5rem; }
+.scout-distribution { max-width: 48rem; margin: 1.5rem auto; }
+.scout-distribution h1 { margin-block: .6rem; }
+.scout-distribution form { display: flex; align-items: end; flex-wrap: wrap; gap: .6rem; margin-block: 1rem; }
+.scout-distribution form label { min-width: 9rem; }
+.scout-distribution form :is(select, button) { min-height: 2.75rem; }
+.scout-distribution .distribution-table { width: 100%; min-width: 0; margin-top: .75rem; table-layout: fixed; }
+.scout-distribution .distribution-table :is(td, th) { padding: .5rem; white-space: normal; text-align: end; }
+.scout-distribution .distribution-table th:first-child { text-align: start; }
+.distribution-table meter { display: block; width: 100%; height: .45rem; accent-color: var(--accent-green); }
 .scout-surface.wrap {
     box-sizing: border-box;
     width: 100%;
@@ -201,3 +217,9 @@
   .scout-list-table .nothing, .scout-list-table .cutoff-row td { grid-column: 1/-1; }
 }
 }
+
+.scout-organizations table.data :is(th,td) {padding-block:0}
+.scout-organizations table.data thead th {height:40px}
+.scout-organizations table.data a {display:inline-flex;min-height:44px;align-items:center;gap:.35rem}
+.scout-organizations table.data td a {min-width:44px;justify-content:flex-end;font-weight:650}
+.scout-organizations .tools a {display:inline-flex;align-items:center;min-height:44px}

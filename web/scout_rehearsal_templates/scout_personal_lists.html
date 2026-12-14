@@ -1,0 +1,38 @@
+<section id="scout-personal-lists" class="scout-local-lists" hidden
+         data-directory="{{ url_for('scout_release.download') }}" data-card="{{ url_for('scout_release.card', pid=0) }}">
+    <header><h2 tabindex="-1">My prospect lists</h2><button type="button" data-action="back">All prospects</button></header>
+    {% with prospect_preliminary=publication_status=='preliminary' %}{% include 'partials/_prospect_notice.html' %}{% endwith %}
+    <p>Lists are saved in this browser on this device.</p>
+    <details data-list-repair hidden>
+        <summary>Repair saved lists</summary>
+        <p>Keep any lists we can recover and reset the damaged entries on this device.
+        If no lists can be read, you’ll start with an empty list library. Saved views and watchlists stay intact.</p>
+        <button type="button" data-action="repair">Confirm repair and reset</button>
+    </details>
+    <div class="local-list-controls">
+        <label><span id="personal-list-label">My lists</span><select data-field="list" aria-labelledby="personal-list-label"><option value="">Choose a list</option></select></label>
+        <details data-new-list><summary>New list</summary>
+            <div class="local-list-controls"><label>List name<input data-field="name" maxlength="60" autocomplete="off"></label>
+                <button type="button" data-action="create">Create list</button></div>
+        </details>
+    </div>
+    <details data-list-editor hidden><summary>Add players</summary>
+        <div class="local-list-controls">
+            <label>Player name or MLB ID<input type="search" data-field="player" list="personal-player-options" autocomplete="off"></label>
+            <datalist id="personal-player-options"></datalist>
+            <button type="button" data-action="add">Add player</button>
+            <details><summary>Import CSV</summary>
+                <p>Use an MLBAM ID or player name column. Players are added in file order. Use MLBAM IDs for players who share a name.</p>
+                <label>Choose CSV file<input type="file" data-field="csv" accept=".csv,text/csv"></label>
+            </details>
+        </div>
+    </details>
+    <p data-status role="status" aria-label="List changes" aria-live="polite"></p>
+    <div data-list-content hidden>
+        <h3 data-list-heading></h3>
+        <table><thead><tr><th scope="col">Player</th><th scope="col">Scout rank</th><th scope="col">Grade</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead>
+            <tbody></tbody></table>
+        <p data-empty hidden>This list has no players yet.</p>
+        <details data-delete-box><summary>Delete this list</summary><button type="button" data-action="delete">Confirm deletion</button></details>
+    </div>
+</section>

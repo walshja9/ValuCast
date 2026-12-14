@@ -45,6 +45,10 @@
     <script src="{{ url_for('static', filename='metrics.js') }}" defer></script>
     <script src="{{ url_for('static', filename='install-app.js') }}" defer></script>
     <script src="{{ url_for('static', filename='watchlist.js') }}" defer></script>
+    {% set visited_edition = rankings_edition(rankings_visit) if rankings_visit and rankings_edition is defined else none %}
+    {% if visited_edition or request.endpoint == 'rankings_hub' %}
+    <script src="{{ url_for('static', filename='rankings-visits.js') }}" defer{% if visited_edition %} data-board="{{ rankings_visit }}" data-edition="{{ visited_edition }}"{% endif %}></script>
+    {% endif %}
 </head>
 <body>{% if scout_shell %}
     <a class="scout-skip" href="#scout-main">Skip to content</a>{% endif %}
@@ -66,13 +70,14 @@
             <a href="/redraft" class="site-nav-link"{% if board_current and horizon == 'redraft' %} aria-current="{{ board_current }}"{% endif %}>Redraft</a>
             <a href="/clubs" class="site-nav-link clubs-tab"{% if request.endpoint == 'clubs' %} aria-current="page"{% endif %}>Clubs</a>
             <span class="vc-tab-underline" aria-hidden="true"></span>
-            <details class="site-nav-research{% if research_active %} has-current{% endif %}">
+            <details class="site-nav-research{% if research_active or request.endpoint == 'rankings_hub' %} has-current{% endif %}">
                 <summary><span class="vc-menu-label">Menu</span><span class="vc-wide-label">More</span></summary>
                 <div class="site-nav-research-menu">
                     <a href="/clubs" class="clubs-menu-link"{% if request.endpoint == 'clubs' %} aria-current="page"{% endif %}>Clubs</a>
+                    {% if rankings_edition is defined %}<a href="/boards"{% if request.endpoint == 'rankings_hub' %} aria-current="page"{% endif %}>Rankings</a>{% endif %}
                     <a href="/methodology"{% if request.endpoint == 'methodology' %} aria-current="page"{% elif research_active %} aria-current="location"{% endif %}>Methodology</a>
                     {% if request.endpoint == 'index' or scout_list_page %}
-                    <button type="button" class="menu-compare" aria-controls="compare-bar" onclick="this.closest('details').open=false; beginCompare(compareDiscovery())">Compare players</button>
+                    <button type="button" class="menu-compare" aria-controls="compare-bar" onclick="beginMenuCompare(this)">Compare players</button>
                     {% endif %}
                     <div class="vc-appearance" hidden>
                         <button type="button" id="vc-theme-toggle" aria-pressed="false">Day mode</button>

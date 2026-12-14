@@ -4,6 +4,20 @@
 {% if item.points|length == 1 %}<p>Tracking started <time datetime="{{item.points[0][0]}}">{{item.points[0][0]|scout_history_date}}</time>. A chart appears after the next daily update.</p>
 {% else %}{% set day, value = item.points[-2] %}
 <p>Latest change {{daily_move([(day|scout_history_date, value), item.points[-1]]) if item.points[-1][1] != value else '0.00'}}</p>
-{% if item.spark %}<svg class="rank-history" viewBox="0 0 {{item.spark.width}} {{item.spark.height}}" role="img" aria-label="Dynasty value history for {{format_label(fmt)}}"><polyline points="{{item.spark.points}}" stroke="currentColor" fill="none"/></svg>{% endif %}
-<details><summary>Dated values</summary><ul>{% for day,value in item.points %}<li><time datetime="{{day}}">{{day|scout_history_date}}</time> · {{'%.2f'|format(value)}}</li>{% endfor %}</ul></details>
-{% endif %}</div>
+{% if item.spark %}
+<svg class="rank-history" viewBox="0 0 {{item.spark.width}} {{item.spark.height}}" role="img" aria-label="Dynasty value history for {{format_label(fmt)}}{% if item.event_days %}, with MLB roster events listed below{% endif %}">
+  <polyline points="{{item.spark.points}}" stroke="currentColor" fill="none"/>
+  {% for day, event in (item.event_days or {}).items() if event.coordinate %}
+  <circle cx="{{event.coordinate[0]}}" cy="{{event.coordinate[1]}}" r="3" fill="currentColor"><title>{{day|scout_history_date}} · {{event.labels|join(', ')}}</title></circle>
+  {% endfor %}
+</svg>
+{% endif %}
+{% endif %}
+{% if item.event_days %}
+<p><strong>MLB roster events</strong></p>
+<ul>{% for day,event in item.event_days.items() %}
+  <li><a href="https://statsapi.mlb.com/api/v1/transactions?sportId=1&amp;startDate={{day}}&amp;endDate={{day}}{% if row is defined %}&amp;playerId={{row.mlbam_id}}{% endif %}"><time datetime="{{day}}">{{day|scout_history_date}}</time></a> · {{event.labels|join(', ')}}{% if not event.has_price %} · No published price that day{% endif %}</li>
+{% endfor %}</ul>
+{% endif %}
+{% if item.points|length > 1 %}<details><summary>Dated values</summary><ul>{% for day,value in item.points %}<li><time datetime="{{day}}">{{day|scout_history_date}}</time> · {{'%.2f'|format(value)}}</li>{% endfor %}</ul></details>{% endif %}
+</div>

@@ -21,6 +21,8 @@
   <meta name="twitter:image:alt" content="{{ card.description }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='site-theme.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='share-controls.css') }}">
+  <script defer src="{{ url_for('static', filename='share-image.js') }}"></script>
   <style>
     * { box-sizing: border-box }
     body { margin: 0; background: var(--bg); color: var(--ink); font: 1rem/1.4 var(--font-body), sans-serif }
@@ -37,6 +39,7 @@
   <main>
     <nav aria-label="Share graphic">
       <a href="{{ back_url }}">← Back to player</a>
+      {% include "partials/_share_copy.html" %}
       <a href="{{ png_url }}" download="{{ filename }}">Download PNG</a>
     </nav>
     <h1>{{ card.name }} · Share graphic</h1>

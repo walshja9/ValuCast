@@ -12,6 +12,7 @@ from urllib.parse import urlencode
 
 from flask import Blueprint, Flask, Response, abort, current_app, make_response, redirect, render_template, request, url_for
 from web.league_settings import parse_league_settings
+from web.mlb_images import TEAM_NAMES
 from web.private_scout_store import PreviewUnavailable
 from web.scout_facts import native_row, player_facts
 from web.position_matching import PITCHER_POSITIONS
@@ -31,6 +32,15 @@ STATES = {
     "missed_season": "No 2026 games recorded",
     "age_ineligible_or_disputed": "Age eligibility",
 }
+FACT_FILTERS = {"org": "team", "level": "level", "eta": "eta"}
+AVAILABILITY = {"injured": "Injured", "rehab": "Rehab", "available": "Recorded available",
+                "unknown": "No status recorded"}
+RANGES = {"age_min": "Min age", "age_max": "Max age",
+          "rank_min": "Best Scout rank", "rank_max": "Worst Scout rank"}
+RANK_MOVES = {"rising": "Rising Scout rank", "falling": "Falling Scout rank"}
+EXTRA_LIST_FILTERS = (*FACT_FILTERS, "availability", "draft_year", "rank_move", *RANGES)
+SIGNED_DRAFT_YEAR = re.compile(r"since the ([0-9]{4}) draft$")
+DRAFT_PICK = re.compile(r"\b([0-9]{4}) (#\d+) (\S+)")
 
 
 def snapshot():
@@ -40,8 +50,8 @@ def snapshot():
 
 
 def draft_pick_for_card(row, *, require_signed=False):
-    signed = re.search(r"since the (\d{4}) draft", row.get("games_since_draft") or "")
-    picks = re.findall(r"(\d{4}) (#\d+) (\S+)", row.get("draft_picks") or "")
+    signed = SIGNED_DRAFT_YEAR.search(row.get("games_since_draft") or "")
+    picks = DRAFT_PICK.findall(row.get("draft_picks") or "")
     for year, pick, code in reversed(picks):
         if (signed and signed[1] == year) or (not signed and not require_signed):
             return year, pick, code
@@ -56,6 +66,12 @@ def display_name(row):
         year, pick, code = selected
         return f"{year} draft pick, {draft_round(code)} ({pick})"
     return "Unnamed prospect"
+
+
+def signed_draft_year(row):
+    # A player can be picked in multiple years. The edition records which class he signed with.
+    selected = draft_pick_for_card(row, require_signed=True)
+    return selected[0] if selected else None
 
 
 def normalized(text):
@@ -110,23 +126,47 @@ def display_role(data, row):
 
 
 def outcome_percentages(established, regular, impact):
-    """Apportion whole percentages across the four exclusive best-season outcomes."""
+    """Round the nested milestones once so the card adds back to the board."""
     established, regular, impact = (Decimal(str(p)) for p in (established, regular, impact))
     if not 0 <= impact <= regular <= established <= 1:
         raise ValueError("Scout milestone probabilities must be nested and between zero and one")
-    bands = (impact, regular - impact, established - regular, 1 - established)
-    exact = [100 * band for band in bands]
-    whole = [int(percent) for percent in exact]
-    # A tie in the fractional remainder goes to the earlier outcome in display order.
-    priority = sorted(range(len(whole)), key=lambda i: exact[i] - whole[i], reverse=True)
-    for index in priority[:100 - sum(whole)]:
-        whole[index] += 1
-    return whole
+    high, full, part = (int(f"{float(p):.0%}"[:-1]) for p in (impact, regular, established))
+    return [high, full - high, part - full, 100 - part]
 
 
 def price_pair(data, row, fmt):
     priced = priced_player(data, row)
     return priced["prices"].get(fmt, {}) if priced and priced_format(fmt) else {}
+
+
+def projection_ahead(data, row, fmt, price):
+    """Find a lower Scout rank whose published MLB projection lifts it past this rank-based price."""
+    scout_rank = row.get("clean_rank")
+    fantasy_rank = price.get("prospect_rank")
+    value = price.get("value")
+    if (price.get("source") != "Clean Scout rank" or scout_rank is None or price.get("source_rank") != scout_rank
+            or not isinstance(fantasy_rank, int) or not isinstance(value, (int, float))):
+        return None
+    nearest = None
+    for peer in data.board["players"]:
+        peer_rank = peer.get("clean_rank")
+        if peer_rank is None or peer_rank <= scout_rank:
+            continue
+        record = priced_player(data, peer)
+        if not record or record["role"] != display_role(data, peer):
+            continue
+        projected = record["prices"].get(fmt, {}).get("repriced") or {}
+        if projected.get("source") != "MLB projection floor" or projected.get("curve_rank") != peer_rank:
+            continue
+        rank = projected.get("prospect_rank")
+        if not isinstance(rank, int) or not 0 < rank < fantasy_rank or (nearest and rank <= nearest["rank"]):
+            continue
+        curve, projected_value = projected.get("curve_value"), projected.get("value")
+        if isinstance(curve, (int, float)) and isinstance(projected_value, (int, float)) and curve < value < projected_value:
+            nearest = dict(name=display_name(peer), scout_rank=peer_rank, rank=rank, value=projected_value)
+            if rank == fantasy_rank - 1:
+                break
+    return nearest
 
 
 def prices_for_card(data, row, role, fmt):
@@ -147,9 +187,29 @@ def prices_for_card(data, row, role, fmt):
             source in ("Legacy Scout pricing rank", "Draft-slot pricing rank")
             and price.get("source_rank") is not None)
         points = price_points(record["id"], fmt) if record and price else ()
-        values.append(dict(role=role_name, price=price, carried=carried, source=price_source(price, carried),
+        ahead = projection_ahead(data, row, fmt, price) if price and role_name == role == record["role"] else None
+        values.append(dict(role=role_name, price=price, carried=carried, source=price_source(price, carried), ahead=ahead,
                            points=points, spark=build_spark(points, precision=2)))
+    for item in values:
+        item["event_days"] = price_event_days(pid, item["points"], item["spark"])
     return values
+
+
+def price_event_days(pid, points, spark):
+    events = current_app.config.get("SCOUT_ROSTER_EVENTS", {}).get(str(pid), ())
+    if not points or not events:
+        return {}
+    indices = {day: i for i, (day, _) in enumerate(points)}
+    coords = spark["points"].split() if spark else ()
+    days = {}
+    for event in events:
+        day = event["date"]
+        if points[0][0] <= day <= points[-1][0]:
+            index = indices.get(day)
+            coordinate = coords[index].split(",") if coords and index is not None else None
+            entry = days.setdefault(day, {"labels": [], "has_price": index is not None, "coordinate": coordinate})
+            entry["labels"].append(event["label"])
+    return days
 
 
 @blueprint.app_template_global()
@@ -191,20 +251,65 @@ def list_filters(data):
     role = request.args.get("role") or request.args.get("pool", "")
     state = request.args.get("state", "")
     callups = request.args.get("callups")
+    draft_year = request.args.get("draft_year", "")
     return {
         "search": (request.args.get("q") or request.args.get("search", "")).strip(),
         "role": role if role in ("hitter", "pitcher") else "",
         "state": state if state in STATES else "",
+        "draft_year": draft_year if re.fullmatch(r"[0-9]{4}", draft_year) else "",
+        "rank_move": request.args.get("rank_move") if request.args.get("rank_move") in RANK_MOVES else "",
         "position": position_filter(request.args.get("position")),
         "callups": "undebuted" if callups == "milb" else callups if callups in ("undebuted", "debuted") else "",
         "rank_by": "fantasy" if request.args.get("rank_by") == "fantasy" and priced_format(selected_format(data)) else "default",
+        **{key: request.args.get(key, "").strip()[:40] for key in FACT_FILTERS},
+        "availability": request.args.get("availability") if request.args.get("availability") in AVAILABILITY else "",
+        **{key: n if (n := request.args.get(key, type=int)) is not None and n > 0 else None for key in RANGES},
     }
+
+
+def fact_filter_options(data, filters):
+    choices = {key: set() for key in FACT_FILTERS}
+    for row in data.board["players"]:
+        facts = player_facts(data, row)
+        for key, field in FACT_FILTERS.items():
+            value = facts.get(field)
+            if value is not None and value != "":
+                choices[key].add(str(value))
+    # A saved view can outlive its last matching player. Keep its selection visible.
+    for key, values in choices.items():
+        if filters[key] and filters[key] != "unknown":
+            values.add(filters[key])
+    return {key: sorted(values) for key, values in choices.items()}
+
+
+def within_range(value, minimum, maximum):
+    if minimum is None and maximum is None:
+        return True
+    return value is not None and (minimum is None or value >= minimum) and (maximum is None or value <= maximum)
+
+
+def active_chips(filters):
+    labels = {
+        "search": filters["search"],
+        "position": "Pitcher" if filters["position"] == "P" else filters["position"],
+        "role": filters["role"].title(),
+        "callups": "No MLB debut" if filters["callups"] == "undebuted" else "Debuted",
+        "state": STATES.get(filters["state"]),
+        "draft_year": f"{filters['draft_year']} MLB Draft",
+        "availability": AVAILABILITY.get(filters["availability"]),
+        "rank_move": RANK_MOVES.get(filters["rank_move"]),
+    }
+    for key, label in {"org": "Org", "level": "Level", "eta": "ETA", **RANGES}.items():
+        labels[key] = f"{label} · {filters[key]}"
+    return [(key, label) for key, label in labels.items()
+            if filters[key] and not (key == "callups" and filters[key] == "undebuted")]
 
 
 def filtered(data, filters=None):
     if filters is None:
         filters = list_filters(data)
     query = normalized(filters["search"])
+    _, changes = current_app.config.get("SCOUT_RANK_CHANGES", ((), {}))
     debuted = None
     if filters["callups"]:
         lookup = current_app.config.get("SCOUT_DEBUTED_IDS")
@@ -213,9 +318,23 @@ def filtered(data, filters=None):
         debuted = lookup()
     rows = [row for row in data.board["players"]
             if (not filters["state"] or row["listing_state"] == filters["state"])
+            and (not filters.get("rank_move") or changes.get(row["mlbam_id"]) == filters["rank_move"])
+            and (not filters.get("draft_year") or signed_draft_year(row) == filters["draft_year"])
+            and (not filters.get("availability") or (row.get("injury_status") or "unknown") == filters["availability"])
+            and within_range(row.get("clean_rank"), filters.get("rank_min"), filters.get("rank_max"))
             and (debuted is None or (str(row["mlbam_id"]) in debuted) == (filters["callups"] == "debuted"))
             and (not filters["role"] or filters["role"] == display_role(data, row))
             and (not query or query in normalized(display_name(row)) or query == str(row["mlbam_id"]))]
+    selected_facts = [(field, filters[key]) for key, field in FACT_FILTERS.items() if filters.get(key)]
+    if selected_facts or filters.get("age_min") or filters.get("age_max"):
+        matches = []
+        for row in rows:
+            facts = player_facts(data, row)
+            if within_range(facts.get("age"), filters.get("age_min"), filters.get("age_max")) and all(
+                str(facts.get(field) or "unknown") == value for field, value in selected_facts
+            ):
+                matches.append(row)
+        rows = matches
     position = filters["position"]
     if position:
         eligible = OUTFIELD_POSITIONS if position == "OF" else PITCHER_POSITIONS if position == "P" else {position}
@@ -276,7 +395,7 @@ def scout_history_date(iso_day):
 
 
 # A listing state never renumbers: "Ranked" keeps every ranked player, and the other states hold none.
-NARROWING_FILTERS = ("callups", "position", "role")
+NARROWING_FILTERS = ("callups", "position", "role", *EXTRA_LIST_FILTERS)
 
 
 def filtered_list_positions(data, filters, rows, fmt):
@@ -285,7 +404,7 @@ def filtered_list_positions(data, filters, rows, fmt):
     A name search finds players; it does not make a new list. So places are counted
     before the search is applied, and a searched player keeps his place.
     """
-    if not any(filters[key] for key in NARROWING_FILTERS):
+    if not any(filters.get(key) for key in NARROWING_FILTERS):
         return None
     if filters["search"]:
         rows = filtered(data, {**filters, "search": ""})
@@ -324,14 +443,43 @@ def odds_label(probability, whole):
     return f"{whole}%"
 
 
+def outcome_labels(established, regular, impact):
+    whole = outcome_percentages(established, regular, impact)
+    bands = (impact, regular - impact, established - regular, 1 - established)
+    return [odds_label(p, w) for p, w in zip(bands, whole)]
+
+
 def board_odds(row):
     """Full-time and impact odds as (label, bar width) pairs, in the Scout card's own figures."""
     if row.get("grade") is None:
         return None
     full, impact = row["p_regular"], row["p_star"]
-    # The card states full-time odds as f"{p:.0%}" and impact odds as its first outcome row.
-    whole = (int(f"{full:.0%}"[:-1]), outcome_percentages(row["p_established"], full, impact)[0])
+    bands = outcome_percentages(row["p_established"], full, impact)
+    whole = (bands[0] + bands[1], bands[0])
     return [(odds_label(p, w), max(w, 1) if p > 0 else 0) for p, w in zip((full, impact), whole)]
+
+
+def scout_list_path():
+    return "/prospects" if "public_scout" in current_app.extensions else url_for("scout_release.scout_list")
+
+
+def top_100_by_organization(data):
+    counts = dict.fromkeys(TEAM_NAMES, 0)
+    for row in data.board["players"]:
+        if within_range(row.get("clean_rank"), 1, 100):
+            code = player_facts(data, row)["team"] or "unknown"
+            counts[code] = counts.get(code, 0) + 1
+    rows = [(code, TEAM_NAMES.get(code, "Organization unavailable" if code == "unknown" else code), count)
+            for code, count in counts.items()]
+    return sorted(rows, key=lambda row: (-row[2], row[1]))
+
+
+@blueprint.get("/organizations")
+def organizations():
+    data = snapshot()
+    return render_template("scout_organizations.html", orgs=top_100_by_organization(data),
+                           board=data.board, list_path=scout_list_path(),
+                           can_share="scout_organizations_png" in current_app.view_functions)
 
 
 @blueprint.get("/")
@@ -346,12 +494,18 @@ def scout_list():
     settings = parse_league_settings(request.args)
     cutoff = settings.prospect_cutoff if filters["rank_by"] == "fantasy" and priced_format(fmt) else None
     partial = request.headers.get("HX-Target") == "rankings-container" and request.headers.get("HX-Request") == "true"
+    list_path = scout_list_path()
     share_args = {**filters, "format": fmt, "pool": filters["role"]}
     share_args.pop("role")
     publication_status, publication_note = publication()
     markup = render_template("scout_list_results.html" if partial else "scout_list.html",
                            board=data.board, price_date=price_date(data), filters=filters, positions=SCOUT_POSITIONS,
                            list_positions=list_positions,
+                           card_filter_keys=(*NARROWING_FILTERS, "state"),
+                           fact_options={} if partial else fact_filter_options(data, filters),
+                           rank_move_dates=current_app.config.get("SCOUT_RANK_CHANGES", ((), {}))[0],
+                           rank_moves=RANK_MOVES,
+                           range_labels=RANGES, availability=AVAILABILITY, chips=active_chips(filters), list_path=list_path,
                            settings=settings, cutoff=cutoff, divider_id=replacement_row(filtered_rows, data, fmt, cutoff),
                            publication_status=publication_status, publication_note=publication_note,
                            share_query=urlencode({k: v for k, v in share_args.items() if v}),
@@ -370,8 +524,8 @@ def scout_list():
             params["page"] = page
         if "position" in params:
             params["position"] = filters["position"]
-        path = "/prospects" if "public_scout" in current_app.extensions else url_for("scout_release.scout_list")
-        response.headers["HX-Replace-Url"] = path + ("?" + urlencode(params) if params else "")
+        params = {key: value for key, value in params.items() if key not in EXTRA_LIST_FILTERS or filters[key]}
+        response.headers["HX-Replace-Url"] = list_path + ("?" + urlencode(params) if params else "")
     return response
 
 
@@ -562,8 +716,14 @@ def card(pid, view_role=None):
     requested_role = view_role or request.args.get("view_role")
     view_role = requested_role if requested_role in {entry["role"] for entry in role_prices} else role
     facts = player_facts(data, row, view_role)
+    record_lookup = current_app.config.get("SCOUT_CARD_RECORD")
+    dated_record = None
+    if record_lookup and "public_scout" in current_app.extensions and publication()[0] == "qualified":
+        dated_record = record_lookup(pid, view_role, primary=view_role == role)
     measurements = current_app.config.get("SCOUT_CARD_MEASUREMENTS")
     evidence = measurements(pid, view_role) if measurements else {}
+    prior_lookup = current_app.config.get("SCOUT_PRIOR_MILB_SEASONS")
+    prior_milb = prior_lookup(pid, view_role, data.board["grading_season"]) if prior_lookup else []
     history = current_app.config.get("SCOUT_RANK_HISTORY")
     two_way = ""
     if len(role_prices) == 2:
@@ -574,11 +734,13 @@ def card(pid, view_role=None):
                            season_forecasts=season_forecasts,
                            facts=facts, native=native_row(pid, view_role), view_role=view_role,
                            outside=outside, list_place=card_list_place(data, row, fmt),
+                           dated_record=dated_record, prior_milb=prior_milb,
                            public_scout_actions="prospect_player_card_preview" in current_app.view_functions,
                            **evidence,
                            two_way=two_way, trend=history(pid) if history else None,
                            role=role, summary=record_summary(counted),
                            explanation=card_explanation(data.board, row, role, counted, season_line),
+                           outcome_labels=outcome_labels, board_odds=board_odds,
                            percentages=(outcome_percentages(row["p_established"], row["p_regular"], row["p_star"])
                                         if row["grade"] is not None else None),
                            counted_lines=stint_lines(counted),
@@ -608,6 +770,28 @@ def dynasty():
                            fmt=fmt, formats=format_options(data, fmt), rows=visible,
                            scout_price_ids=set(data.prices["players"].values()), total=len(rows),
                            page=page, pages=pages, page_size=PAGE_SIZE)
+
+
+@blueprint.get("/distribution")
+def value_distribution():
+    data = snapshot()
+    fmt = selected_format(data)
+    bands = [[0, 0] for _ in range(10)]
+    missing, outside = [0, 0], [0, 0]
+    for row in data.board["players"]:
+        price = price_pair(data, row, fmt).get("repriced") or {}
+        for column, value in enumerate((row["grade"], price.get("value"))):
+            if value is None:
+                missing[column] += 1
+            elif 0 <= value <= 100:
+                bands[min(int(value // 10), 9)][column] += 1
+            else:
+                outside[column] += 1
+    return render_template("scout_distribution.html", fmt=fmt, formats=format_options(data, fmt),
+                           priced=priced_format(fmt), total=len(data.board["players"]),
+                           board=data.board, price_date=price_date(data),
+                           preliminary=publication()[0] == "preliminary",
+                           bands=bands, missing=missing, outside=outside)
 
 
 @blueprint.get("/methodology")
@@ -660,9 +844,12 @@ def download():
                      "forecast_role", "scout_rank", "listing_state", "grade", "p_established", "p_regular", "p_star",
                      "dynasty_value", "fantasy_prospect_rank", "overall_dynasty_rank", "price_source", "price_source_rank",
                      "season_label", "Positions", "Age", "Level", "Team", "ETA", "Young for level", "MLB status",
-                     "Publication Status", "Publication Note"])
+                     "Publication Status", "Publication Note", "list_position"])
     publication_status, publication_note = publication()
-    for row in filtered(data):
+    filters = list_filters(data)
+    matches = filtered(data, filters)
+    positions = filtered_list_positions(data, filters, matches, fmt)
+    for row in matches:
         price = price_pair(data, row, fmt).get("repriced") or {}
         facts = player_facts(data, row)
         writer.writerow([data.board["grading_season"], fmt, row["mlbam_id"], csv_name(row), display_role(data, row),
@@ -672,7 +859,9 @@ def download():
                          price.get("source_rank"), f"Through the {data.board['grading_season']} season",
                          ", ".join(facts["positions"]), facts["age"], facts["level"], facts["team"], facts["eta"],
                          f"Young for {facts['level']}" if facts["young_for_level"] else "", facts["call_up_label"],
-                         publication_status, publication_note])
+                         publication_status, publication_note,
+                         positions.get(row["mlbam_id"]) if positions is not None else
+                         price.get("prospect_rank") if filters["rank_by"] == "fantasy" else row["clean_rank"]])
     return Response(output.getvalue(), mimetype="text/csv", headers={
         "Content-Disposition": f'attachment; filename="vc-scout-{data.board["grading_season"]}-{fmt}.csv"'})
 

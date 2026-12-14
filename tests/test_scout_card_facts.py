@@ -104,7 +104,8 @@ def test_why_this_price_explains_the_selected_format_and_winning_source(private_
     edition.dynasty_by_id[record["id"]] = record
     client = app.test_client()
     for fmt, expected in (("5x5", "29.85/100 in 5×5"), ("obp", "30.41/100 in OBP"),
-                          ("points", "MLB projection, worth more than his prospect-rank price")):
+                          ("points", "His MLB projection gives him a dynasty value of 34.50/100 in Points, "
+                                     "ranking #13 among prospects. That value is higher than the estimate from his Scout rank.")):
         url = "/player/101" if inline else "/players/101"
         response = client.get(url, query_string={"format": fmt}, headers={"HX-Request": "true"} if inline else {})
         assert response.status_code == 200
@@ -119,7 +120,7 @@ def test_why_this_price_explains_the_selected_format_and_winning_source(private_
             assert why == expected
         else:
             assert f"VC Scout rank #17 translates to {expected}" in why
-            assert "earned in fantasy" in why
+            assert "prospects ranked around No. 17 in past years went on to earn in fantasy" in why
 
 
 @pytest.mark.parametrize("inline", [False, True])
@@ -165,8 +166,9 @@ def test_scout_grade_and_outcomes_have_distinct_scales(private_site, inline):
         meter = outcome.meter
         assert [meter["min"], meter["max"], meter["aria-label"]] == ["0", "100", outcome.span.text]
         assert meter["aria-valuetext"] == outcome.b.text
-    assert [m["value"] for m in ranked.select(".odds meter")] == ["68", "26", "6", "0"]
-    assert ranked.select_one(".odds li:last-child b").text == "0%"
+    assert [m["value"] for m in ranked.select(".odds meter")] == ["68", "26", "5", "1"]
+    assert ranked.select_one(".odds li:last-child b").text == "1%"
+    assert "94%" in ranked.select_one(".odds + p").text
     row.update(grade=None, clean_rank=None, p_established=None, p_regular=None, p_star=None,
                listing_state="missed_season")
     blank = card()

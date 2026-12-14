@@ -17,6 +17,116 @@
     compare.setAttribute('aria-controls', 'compare-bar');
     compare.addEventListener('click', () => beginCompare(compare));
     const results = document.getElementById('rankings-container');
+    const savedViewsKey = 'vc.scout.savedViews.v1';
+
+    function initSavedViews() {
+        const box = document.querySelector('#rank-tools .scout-saved-views');
+        if (!box || box.dataset.ready) return;
+        const editor = box.querySelector('[data-view-save]');
+        const input = editor.querySelector('[name="view_name"]');
+        const save = editor.querySelector('[data-view-submit]');
+        const status = box.querySelector('[role="status"]');
+        function readViews() {
+            const raw = localStorage.getItem(savedViewsKey);
+            let stored;
+            try { stored = raw === null ? [] : JSON.parse(raw); } catch { /* Repair below. */ }
+            const valid = (Array.isArray(stored) ? stored : []).filter(view =>
+                typeof view?.name === 'string' && view.name.trim() && typeof view.query === 'string');
+            if (!Array.isArray(stored) || valid.length !== stored.length) {
+                input.disabled = save.disabled = true;
+                const reset = document.createElement('button');
+                reset.type = 'button';
+                reset.textContent = 'Reset damaged views';
+                reset.addEventListener('click', () => {
+                    if (!confirm('Reset unreadable views on this device? Readable views will be kept.')) return;
+                    try {
+                        if (localStorage.getItem(savedViewsKey) === raw)
+                            localStorage.setItem(savedViewsKey, JSON.stringify(valid));
+                        location.reload();
+                    } catch { status.textContent = 'This browser could not repair your views.'; }
+                });
+                status.replaceChildren('Some saved views could not be read.', reset);
+                return null;
+            }
+            return valid;
+        }
+        let views;
+        box.dataset.ready = 'true';
+        box.hidden = false;
+        try { views = readViews(); } catch {
+            input.disabled = save.disabled = true;
+            status.textContent = 'This browser has disabled saved views.';
+            return;
+        }
+        if (!views) return;
+        function render() {
+            const list = box.querySelector('ul');
+            list.replaceChildren();
+            for (const view of views) {
+                const item = document.createElement('li');
+                const link = document.createElement('a');
+                const url = new URL(box.dataset.listPath, location.origin);
+                url.search = view.query;
+                link.href = url.href;
+                link.textContent = view.name;
+                const remove = document.createElement('button');
+                remove.type = 'button';
+                remove.textContent = 'Remove';
+                remove.setAttribute('aria-label', 'Remove saved view ' + view.name);
+                remove.addEventListener('click', () => {
+                    persist(current => current.filter(entry => entry.name !== view.name), 'Removed ' + view.name + '.');
+                    input.focus();
+                });
+                item.append(link, remove);
+                list.append(item);
+            }
+        }
+        function persist(change, message) {
+            try {
+                const current = readViews();
+                if (!current) return false;
+                const next = change(current);
+                if (!next) return false;
+                localStorage.setItem(savedViewsKey, JSON.stringify(next));
+                views = next;
+            } catch {
+                status.textContent = 'This browser could not save your changes.';
+                return false;
+            }
+            render();
+            status.textContent = message;
+            return true;
+        }
+        // The Tools menu lives inside the filter form. Naming a view must never
+        // submit that form or change the board's search.
+        for (const type of ['input', 'change']) editor.addEventListener(type, event => event.stopPropagation());
+        input.addEventListener('keydown', event => {
+            if (event.key !== 'Enter' || event.isComposing) return;
+            event.preventDefault();
+            event.stopPropagation();
+            save.click();
+        });
+        save.addEventListener('click', () => {
+            const name = input.value.trim();
+            if (!name) {
+                status.textContent = 'Enter a view name.';
+                input.focus();
+                return;
+            }
+            const query = new URL(box.dataset.viewUrl, location.origin).search;
+            const saved = persist(current => {
+                if (current.some(view => view.name === name)) {
+                    status.textContent = 'Choose a different view name.';
+                    input.focus();
+                    return null;
+                }
+                return [...current, {name, query}];
+            }, 'Saved ' + name + ' on this device.');
+            if (saved) input.value = '';
+        });
+        render();
+    }
+    initSavedViews();
     document.getElementById('scout-main').toggleAttribute('data-expand-rows', !!window.htmx);
     let expanded;
 
@@ -47,7 +157,8 @@
     results.addEventListener('htmx:beforeSwap', event => {
         if (event.detail.target === results) closeCard();
     });
-    results.addEventListener('htmx:afterSwap', event => {
+    document.addEventListener('htmx:afterSwap', event => {
+        initSavedViews();
         if (event.detail.target !== results) return;
         const order = results.querySelector('[data-scout-order]');
         if (order) filters.elements.rank_by.value = order.dataset.scoutOrder;

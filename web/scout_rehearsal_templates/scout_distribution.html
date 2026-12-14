@@ -1,0 +1,31 @@
+{% extends "scout_base.html" %}
+{% from "scout_ui.html" import format_select with context %}
+{% block title %}Scout grade and Dynasty Value distribution · ValuCast{% endblock %}
+{% block scout_content %}
+<article class="scout-distribution">
+    <a href="{{ url_for('scout_release.scout_list', format=fmt) }}">Prospects</a>
+    <h1>Scout grades and Dynasty Values</h1>
+    {% with prospect_preliminary=preliminary %}{% include "partials/_prospect_notice.html" %}{% endwith %}
+    <p>Player counts across the full board of {{ "{:,}".format(total) }} prospects. Scout grades measure MLB potential for {{ board.forecast_window|join('–') }}. Dynasty Values measure long-term fantasy value in the selected format.</p>
+    <form method="get">
+        {{ format_select(formats, fmt) }}
+        <button type="submit">Apply</button>
+    </form>
+    {% if priced %}<p>Fantasy values as of {{ price_date }}.</p>
+    {% else %}<p>This format has no published prospect values.</p>{% endif %}
+    <table class="data distribution-table">
+        <caption class="sr">Number of prospects in each score range</caption>
+        <thead><tr><th scope="col">Score range</th><th scope="col">Scout grade</th><th scope="col">{{ format_label(fmt) }} Dynasty Value</th></tr></thead>
+        <tbody>
+        {% for counts in bands|reverse %}
+            {% set lo = (9 - loop.index0) * 10 %}
+            <tr data-band="{{ lo }}"><th scope="row">{{ lo }} to {% if lo < 90 %}&lt;{% endif %}{{ lo + 10 }}</th>
+                {% for count in counts %}<td>{% if loop.first or priced %}{{ "{:,}".format(count) }}<meter min="0" max="{{ total or 1 }}" value="{{ count }}" aria-hidden="true"></meter>{% else %}—{% endif %}</td>{% endfor %}
+            </tr>
+        {% endfor %}
+        <tr data-missing><th scope="row">Unavailable</th><td>{{ "{:,}".format(missing[0]) }}</td><td>{{ "{:,}".format(missing[1]) }}</td></tr>
+        {% if outside[0] or outside[1] %}<tr><th scope="row">Outside the scale</th><td>{{ outside[0] }}</td><td>{{ outside[1] }}</td></tr>{% endif %}
+        </tbody>
+    </table>
+</article>
+{% endblock %}

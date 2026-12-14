@@ -171,7 +171,7 @@ def test_grade_and_four_exclusive_outcomes_are_distinct_from_milestone_odds(page
     assert any("Each possible career falls into just one of the four rows." in p for p in paragraphs)
     example = next(p for p in paragraphs if "49% chance" in p)
     assert "21% chance" in example and "70% full-time odds" in example
-    assert "Rounding" in example
+    assert "round the milestone odds before splitting them into the four rows" in example
     assert "70% full-time odds" not in page
     assert any("The grade combines all three milestones." in p for p in paragraphs)
     explanation = next(p for p in paragraphs if "before testing the model" in p)

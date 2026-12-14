@@ -1,0 +1,25 @@
+<details class="share-builder">
+  <summary>Customize graphic</summary>
+  <nav aria-label="Choose a list">
+    {% for path, name in boards.items() %}
+    {% if path == board %}<strong aria-current="page">{{ name }}</strong>{% else %}<a href="{{ path }}?limit={{ limit }}">{{ name }}</a>{% endif %}
+    {% endfor %}
+  </nav>
+  <form method="get" action="{{ board }}">
+    {% for key, value in filters %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+    <div>
+      <label for="share-limit">List size</label>
+      <select id="share-limit" name="limit">
+        {% for size in ["10", "20", "50", "100", "200"] %}<option value="{{ size }}"{% if size == limit %} selected{% endif %}>Top {{ size }}</option>{% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="share-position">Position</label>
+      <select id="share-position" name="position">
+        <option value="">All positions</option>
+        {% for option in positions %}<option{% if option == position %} selected{% endif %}>{{ option }}</option>{% endfor %}
+      </select>
+    </div>
+    <button type="submit">Update graphic</button>
+  </form>
+</details>

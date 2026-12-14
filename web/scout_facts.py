@@ -48,9 +48,12 @@ def player_facts(edition, row, role=None):
         elif row.get("injury_status") in {"injured", "rehab"}:
             call_up_label = "MLB roster"
             call_up_note = "Listed on an MLB roster. See the dated availability record for his playing status."
+        elif pid not in debuted:
+            call_up_label = "On MLB roster · No debut recorded"
+            call_up_note = "A roster move alone does not count as an MLB appearance."
         else:
             call_up_label = "Called up" if move is not None else "In MLB · rookie-eligible"
-            call_up_note = "Listed on an MLB active roster and still eligible as a prospect."
+            call_up_note = "He has played in MLB, so he’s excluded from the Non-Debuted list."
         if move is not None and team:
             call_up_label += f" · {team}"
     elif pid in debuted:
