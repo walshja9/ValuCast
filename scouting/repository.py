@@ -14,7 +14,9 @@ from pathlib import Path
 
 from scouting import report_generator
 from scouting.mlb_read import build_mlb_scouting_read, is_scouting_performance_metric, stat_line_stats
-from scouting.voice import handedness_problems, sample_context_stale, supported_scouting_sentences, validate_report_text
+from scouting.voice import (
+    handedness_problems, projection_problems, supported_scouting_sentences, validate_report_text,
+)
 from web.statcast_store import StatcastStore
 from web.public_snapshot_store import PublicSnapshotStore
 from web import prospect_percentiles
@@ -497,6 +499,40 @@ def _env_optional_int(name: str, default: int) -> int | None:
         return default
 
 
+def current_mlb_writeup(report, row, groups, displayed):
+    """Only return the dated original if it still fits both the snapshot and card."""
+    llm = (report or {}).get("report_llm")
+    if not isinstance(llm, dict) or llm.get("valid") is not True or not llm.get("text"):
+        return None
+    if not isinstance(llm.get("text"), str) or llm.get("reused_against_updated_grounding"):
+        return None
+    if not isinstance(llm.get("written_at"), str) or not llm["written_at"]:
+        return None
+    if report.get("identity_key") != _identity_key(row):
+        return None
+    facts = _llm_grounding(row, {}, None, statcast_groups=_statcast_grounding_groups(groups))
+    if llm.get("grounding_hash") != report_generator.grounding_hash(facts):
+        return None
+    # The adjacent table can be newer or more precise than the snapshot.
+    # SLG is inferred from rounded OPS and OBP, so check it directly if cited.
+    line = facts["stat_line_stats"]
+    current = stat_line_stats({"stats": displayed})
+    for key, expected in line["stats"].items():
+        if key == "SLG":
+            continue
+        value = current.get(key)
+        if key in {"ERA", "WHIP"} and isinstance(value, (float, int)):
+            value = round(value, 2)
+        if value != expected:
+            return None
+    text = llm["text"]
+    if not validate_report_text(text, facts)["ok"]:
+        return None
+    if projection_problems(text, {"stat_line_stats": {**line, "stats": displayed}}):
+        return None
+    return supported_scouting_sentences(text, "mlb") or None
+
+
 def _llm_grounding(
     row,
     percentiles: dict,
@@ -509,6 +545,11 @@ def _llm_grounding(
     if getattr(row, "is_prospect", True) is False:
         stat_line = row.stat_line if isinstance(row.stat_line, dict) else {}
         source = stat_line.get("source")
+        stats = stat_line_stats(row.stat_line)
+        # Give the writer the precision the projection table actually displays.
+        for key in ("ERA", "WHIP"):
+            if isinstance(stats.get(key), (float, int)):
+                stats[key] = round(stats[key], 2)
         grounding = {
             "name": row.name,
             "role": row.role,
@@ -521,7 +562,7 @@ def _llm_grounding(
             "stat_line_stats": {
                 "label": "projection",
                 "source": source or "valucast_current_projection",
-                "stats": stat_line_stats(row.stat_line),
+                "stats": stats,
             },
         }
         return {key: value for key, value in grounding.items() if value not in (None, {}, [])}
@@ -620,7 +661,17 @@ def _attach_llm_reports(rows, reports, store) -> dict:
     entries = cache.get("entries") if isinstance(cache.get("entries"), dict) else {}
     generated = reused = reused_stale = flagged = errored = skipped_due_to_budget = 0
     fresh: dict = dict(entries)
-    for row, report in zip(rows, reports):
+
+    # Give uncovered MLB cards the first slots during the transition. Avoid
+    # starving the rest of the queue if early players change every day.
+    def priority(pair):
+        row, report = pair
+        entry = entries.get(report.get("identity_key"))
+        written = entry.get("written_at") if isinstance(entry, dict) else None
+        return (bool(written), str(written or ""), row.is_prospect)
+
+    for row, report in sorted(zip(rows, reports), key=priority):
+        report.pop("report_llm", None)
         key = report.get("identity_key")
         if not key:
             continue
@@ -647,6 +698,9 @@ def _attach_llm_reports(rows, reports, store) -> dict:
         if (
             isinstance(cached, dict)
             and cached.get("hash") == digest
+            and isinstance(cached.get("written_at"), str) and cached["written_at"]
+            and not cached.get("reused_against_updated_grounding")
+            and isinstance(cached.get("text"), str) and cached["text"]
             and cached.get("valid") is True
             and cached.get("model") == current_model
             and cached.get("prompt") == current_prompt
@@ -663,37 +717,8 @@ def _attach_llm_reports(rows, reports, store) -> dict:
                 reused += 1
             else:
                 fresh[key] = {**cached, "valid": False, "hard_ok": guard["hard_ok"], "problems": guard}
-        elif (
-            isinstance(cached, dict)
-            and cached.get("valid") is True
-            and cached.get("text")
-            and cached.get("model") == current_model
-            and cached.get("prompt") == current_prompt
-        ):
-            guard = validate_report_text(cached["text"], grounding)
-            # unsupported_numbers() alone lets a stale report through when the player's
-            # sample grew (e.g. into a multi-level pooled line): every number the old
-            # text cites still individually appears somewhere in the new grounding's
-            # per-level breakdown, so nothing looks "unsupported" even though the text
-            # now silently describes a narrower, outdated slice of the season as the
-            # whole thing. sample_context_stale() closes that gap.
-            # A traded/moved player must not keep prose about his old org — the
-            # numbers can all still validate while the narrative names the wrong
-            # team (7/2). Old cache entries without a team stay reusable.
-            cached_team = str(cached.get("team") or "").strip().upper()
-            grounding_team = str(grounding.get("team") or "").strip().upper()
-            team_changed = bool(cached_team and grounding_team and cached_team != grounding_team)
-            if guard["ok"] and not team_changed and not sample_context_stale(cached["text"], grounding):
-                result = {
-                    **cached,
-                    "hash": digest,
-                    "team": grounding_team or cached.get("team"),
-                    "valid": True,
-                    "hard_ok": guard["hard_ok"],
-                    "problems": guard,
-                    "reused_against_updated_grounding": True,
-                }
-                reused_stale += 1
+        # Never re-stamp old text with a new hash. Pre-migration hashes may
+        # already have been reassigned, so only dated originals can be reused.
         generated_now = False
         if result is None:
             # Attempts (success or failure) count against the budget, not just successes —
@@ -712,7 +737,7 @@ def _attach_llm_reports(rows, reports, store) -> dict:
                 continue
             result = {
                 "hash": digest, "text": gen["text"], "model": gen["model"],
-                "prompt": current_prompt,
+                "prompt": current_prompt, "written_at": datetime.now(timezone.utc).isoformat(),
                 "valid": gen["valid"], "hard_ok": gen["hard_ok"], "problems": gen["problems"],
             }
             generated += 1
@@ -724,6 +749,7 @@ def _attach_llm_reports(rows, reports, store) -> dict:
             flagged += 1
         report["report_llm"] = {
             "text": result["text"], "model": result["model"],
+            "written_at": result["written_at"], "grounding_hash": digest,
             "valid": result["valid"], "hard_ok": result.get("hard_ok"),
             "problems": result.get("problems"),
             "handedness_problems": (result.get("problems") or {}).get("handedness_problems"),

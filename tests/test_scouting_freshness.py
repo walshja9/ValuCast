@@ -1,0 +1,122 @@
+"""Offline regressions for cached MLB reads and projection-source switches."""
+from types import SimpleNamespace
+
+import pytest
+
+from scouting import report_generator, repository
+from scouting.voice import validate_report_text
+
+
+def _row():
+    return SimpleNamespace(
+        role="hitter", name="Example Player", team="SEA", player_type="mlb",
+        positions=["CF"], age=23, confidence="medium", mlbam_id="42", is_prospect=False,
+        stat_line={"stats": {"PA": 552, "HR": 14, "SB": 31, "AVG": .276,
+                             "OBP": .335, "OPS": .761}},
+    )
+
+
+def _facts(row):
+    return repository._llm_grounding(row, {}, None)
+
+
+@pytest.mark.parametrize("claim", [
+    "31 home runs and 14 steals.", "Fourteen stolen bases.", "Six projected home runs.",
+    "An OPS of .760.", "A .760 OPS.", ".276/.335/.761", "Over 337 PA.",
+    "Twenty-five stolen bases.", "Over 552 innings.",
+])
+def test_wrong_stat_is_a_hard_failure_even_when_the_number_is_present(claim):
+    guard = validate_report_text(claim, _facts(_row()))
+    assert guard["projection_problems"]
+    assert not guard["ok"] and not guard["hard_ok"]
+
+
+def test_projection_claims_do_not_cross_with_age_velocity_or_statcast():
+    text = ("Fourteen home runs projected at 23 years old. He runs at 29 ft/s. "
+            "An xSLG of .450 and a .761 OPS at 552 PA. Thirty-one steals. "
+            "His line is .276/.335/.426.")
+    assert not validate_report_text(text, _facts(_row()))["projection_problems"]
+
+
+def test_cache_keeps_the_original_date_and_rejects_stale_and_reassigned_hashes(tmp_path, monkeypatch):
+    row = _row()
+    report = {"identity_key": "42_hitter"}
+    store = SimpleNamespace(get_all=lambda: [])
+    monkeypatch.setattr(repository, "LLM_CACHE_PATH", tmp_path / "cache.json")
+    monkeypatch.setattr(report_generator, "default_client", lambda: object())
+    monkeypatch.setenv("VALUCAST_SCOUTING_LLM_MAX_GENERATE", "1")
+    text = "The speed plays with 31 steals over 552 PA."
+
+    def generate(grounding, client):
+        return {"valid": True, "text": text, "model": report_generator.DEFAULT_MODEL,
+                "hard_ok": True, "problems": {}}
+
+    monkeypatch.setattr(report_generator, "generate_report", generate)
+    attach = repository._attach_llm_reports
+    assert attach([row], [report], store)["generated"] == 1
+    original = report["report_llm"]["written_at"]
+    assert repository.current_mlb_writeup(report, row, [], row.stat_line["stats"]) == text
+    assert repository.current_mlb_writeup(report, row, [], {**row.stat_line["stats"], "PA": 333}) is None
+    report["report_llm"]["text"] = "The projection is 14 steals."
+    assert repository.current_mlb_writeup(report, row, [], row.stat_line["stats"]) is None
+    monkeypatch.setenv("VALUCAST_SCOUTING_LLM_MAX_GENERATE", "0")
+    copy = {"identity_key": "42_hitter"}
+    assert attach([row], [copy], store)["reused"] == 1
+    assert copy["report_llm"]["written_at"] == original
+    row.stat_line["stats"]["SB"] = 32
+    assert repository.current_mlb_writeup(copy, row, [], row.stat_line["stats"]) is None
+    assert attach([row], [{"identity_key": "42_hitter"}], store)["skipped_due_to_budget"] == 1
+    row.stat_line["stats"]["SB"] = 31
+    entries = repository._load_optional(repository.LLM_CACHE_PATH)["entries"]
+    entries["42_hitter"]["reused_against_updated_grounding"] = True
+    repository._save_llm_cache(entries)
+    assert attach([row], [{"identity_key": "42_hitter"}], store)["reused"] == 0
+
+
+def test_small_percentile_changes_invalidate_the_read():
+    assert report_generator.grounding_hash({"pct": 71}) != report_generator.grounding_hash({"pct": 73})
+
+
+def test_legacy_text_never_leaks_into_either_projection_summary():
+    from app import _projection_reads
+    row = _row()
+    report = {"published_report": "Stale.", "report_llm": {"valid": True, "text": "Stale."}}
+    reads = _projection_reads(
+        row.role, {"hitting": row.stat_line["stats"]}, {"hitting": {"PA": 398.2, "HR": 9}},
+        row=row, report=report,
+    )
+    assert "14 HR" in reads["steamer"]["text"] and "552.0 PA" in reads["steamer"]["text"]
+    assert reads["valucast"]["text"] == "Projects for 9 HR over 398.2 PA."
+    assert all(read["source"] == "deterministic" and read["date"] for read in reads.values())
+    assert not _projection_reads("hitter", {}, {}, row=row, report=report)
+
+
+def test_pitcher_rate_and_count_claims_are_bound_to_their_own_fields():
+    facts = {"stat_line_stats": {"label": "projection", "stats": {
+        "ERA": 3.27, "WHIP": 1.13, "IP": 136.3, "K": 147, "QS": 13,
+    }}}
+    valid = "A 3.27 ERA and 1.13 WHIP, with 147 strikeouts in 136.3 IP and 13 quality starts."
+    assert not validate_report_text(valid, facts)["projection_problems"]
+    for claim in ("A 3.28 ERA.", "A WHIP of 1.12.", "13 strikeouts.", "147 innings."):
+        assert validate_report_text(claim, facts)["projection_problems"]
+
+
+@pytest.mark.parametrize("selected, visible", [
+    ("steamer", ["steamer"]), ("hp", ["valucast"]), ("both", ["steamer", "valucast"]),
+])
+def test_initial_read_follows_card_choice(selected, visible):
+    from bs4 import BeautifulSoup
+    from flask import render_template_string
+    from app import app, _projection_reads
+    reads = _projection_reads(
+        "pitcher", {"pitching": {"IP": 136.3, "K": 147}}, {"pitching": {"IP": 120, "K": 134}}
+    )
+    with app.test_request_context("/?forecast=" + selected):
+        markup = render_template_string(
+            """{% from "partials/_card_numbers.html" import scouting_reads with context %}
+            {{ scouting_reads(reads) }}""", reads=reads,
+        )
+    soup = BeautifulSoup(markup, "html.parser")
+    assert [e["data-read-feed"] for e in soup.select("[data-read-feed]:not([hidden])")] == visible
+    assert "147 K" in soup.select_one("[data-read-feed=steamer]").text
+    assert "134 K" in soup.select_one("[data-read-feed=valucast]").text

@@ -128,7 +128,7 @@ def _metric_phrase(metric: dict) -> str:
     return phrase
 
 
-def _statcast_sentence(statcast_groups) -> str | None:
+def statcast_sentence(statcast_groups) -> str | None:
     metrics = _flatten_metrics(statcast_groups)
     if not metrics:
         return None
@@ -215,7 +215,23 @@ def build_mlb_scouting_read(
         if role == "pitcher"
         else _hitter_projection_sentence(stats)
     )
-    statcast = _statcast_sentence(statcast_groups)
+    statcast = statcast_sentence(statcast_groups)
     if statcast:
         return f"{statcast} {projection}"
     return f"With no current percentile card, the read leans on the projection. {projection}"
+
+
+def projection_summary(role: str, stats: dict, *, decimal_pa: bool = True) -> str:
+    """Summarize the displayed feed directly, without borrowing missing stats."""
+    pitching = role == "pitcher"
+    keys = ("K", "ERA", "WHIP", "QS", "SV") if pitching else ("AVG", "OBP", "OPS", "HR", "SB")
+    facts = [f"{_format_stat(k, float(stats[k]))} {k}" for k in keys if _number(stats, k) is not None]
+    if not facts:
+        return ""
+    volume = "IP" if pitching else "PA"
+    amount = _number(stats, volume)
+    suffix = ""
+    if amount is not None:
+        precision = 1 if pitching or decimal_pa else 0
+        suffix = f" over {amount:.{precision}f} {volume}"
+    return "Projects for " + ", ".join(facts) + suffix + "."

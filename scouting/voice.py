@@ -675,11 +675,85 @@ def handedness_problems(text: str, grounding: dict) -> list[str]:
     return []
 
 
+# Number membership alone cannot distinguish 25 HR from 25 SB, or .887
+# OPS from another rate rounding to .9. Bind explicit claims to the same
+# projected field. Statcast's xSLG, xBA and percentile ranks stay separate.
+_PROJECTION_LABELS = {
+    "PA": "pa|plate appearances?", "AB": "ab|at[- ]bats?",
+    "HR": "hr|home runs?|homers?", "SB": "sb|stolen bases?|steals?",
+    "RBI": "rbis?|runs batted in", "R": "r|runs(?: scored)?",
+    "AVG": "avg|batting average", "OBP": "obp|on-base percentage",
+    "SLG": "slg|slugging(?: percentage)?", "OPS": "ops", "ISO": "iso",
+    "IP": "ip|innings?(?: pitched)?", "K": "ks?|strikeouts?|punchouts?",
+    "W": "w|wins?", "SV": "sv|saves?", "QS": "qs|quality starts?",
+    "HLD": "hld|holds?", "ERA": "era", "WHIP": "whip",
+}
+_STAT = r"\b(?:" + "|".join(f"(?P<{k}>{v})" for k, v in _PROJECTION_LABELS.items()) + r")\b(?!/)"
+_UNITS = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
+_TENS = "twenty thirty forty fifty sixty seventy eighty ninety".split()
+_WORD_VALUES = {word: n for n, word in enumerate(_UNITS)}
+_WORD_VALUES.update({word: 10 * n for n, word in enumerate(_TENS, 2)})
+_SMALL = "(?:" + "|".join(_UNITS) + "|(?:" + "|".join(_TENS) + ")(?:[- ](?:" + "|".join(_UNITS[1:10]) + "))?)"
+_WORD_COUNT = rf"(?:{_SMALL} hundred(?: (?:and )?{_SMALL})?|{_SMALL})"
+_VALUE = rf"(?<![\w.])(?P<value>\d*\.\d+|\d+|{_WORD_COUNT})(?![\w%]|\.\d)"
+_STAT_CLAIMS = (
+    re.compile(_VALUE + r"(?:[- ](?:projected |expected )?|\s+)" + _STAT, re.I),
+    # Avoid treating the next fact as another claim about this stat, e.g.
+    # "an .827 OPS at 499 PA", "145 innings of 3.88 ERA" or "runs at 29 ft/s".
+    re.compile(
+        r"(?<!expected )(?<!\d )" + _STAT
+        + r"(?:\s+(?:of|at|is|sits at|holds at|projects to|projected at)|:)?\s+" + _VALUE
+        + r"(?!\s+(?:mph|ft/s|years? old|pa|ip|era|plate appearances?|innings?)\b)", re.I,
+    ),
+)
+_BATTING_LINE = re.compile(r"(?<![\d.])(\d?\.\d+)\s*/\s*(\d?\.\d+)\s*/\s*(\d?\.\d+)")
+
+
+def _claim_number(token: str) -> float:
+    if token[0].isdigit() or token.startswith("."):
+        return float(token)
+    result = 0
+    for part in token.lower().replace("-", " ").split():
+        if part == "hundred":
+            result *= 100
+        elif part != "and":
+            result += _WORD_VALUES[part]
+    return result
+
+
+def projection_problems(text: str, grounding: dict) -> list[str]:
+    line = (grounding or {}).get("stat_line_stats") or {}
+    if line.get("label") != "projection":
+        return []
+    stats = line.get("stats") or {}
+    problems = []
+
+    def check(key, token):
+        expected = stats.get(key)
+        digits = 3 if key in {"AVG", "OBP", "SLG", "OPS", "ISO"} else (
+            2 if key in {"ERA", "WHIP"} else 1 if key in {"PA", "IP"} and "." in token else 0
+        )
+        if not isinstance(expected, (float, int)) or _claim_number(token) != round(expected, digits):
+            problems.append(f"{token} {key} does not match the projected {key}")
+
+    for pattern in _STAT_CLAIMS:
+        for match in pattern.finditer(text or ""):
+            key = next(k for k in _PROJECTION_LABELS if match[k])
+            if pattern is _STAT_CLAIMS[1] and match[key].lower() in {"runs", "holds"}:
+                continue  # Also verbs in "he runs" and "his velocity holds".
+            check(key, match["value"])
+    for match in _BATTING_LINE.finditer(text or ""):
+        for key, token in zip(("AVG", "OBP", "SLG"), match.groups()):
+            check(key, token)
+    return problems
+
+
 def validate_report_text(text: str, grounding: dict) -> dict:
     """Post-gen guard. `banned` is a hard fail; `unsupported_numbers` is a soft flag
     (tolerant), surfaced for spot-check rather than auto-discarding on rounding noise."""
     banned = banned_phrase_hits(text)
     numbers = unsupported_numbers(text, grounding)
+    projections = projection_problems(text, grounding)
     derived = derived_word_number_problems(text)
     handedness = handedness_problems(text, grounding)
     slash = triple_slash_problems(text, grounding)
@@ -701,6 +775,7 @@ def validate_report_text(text: str, grounding: dict) -> dict:
     return {
         "banned": banned,
         "unsupported_numbers": numbers,
+        "projection_problems": projections,
         "derived_word_number_problems": derived,
         "handedness_problems": handedness,
         "triple_slash_problems": slash,
@@ -720,14 +795,14 @@ def validate_report_text(text: str, grounding: dict) -> dict:
         # fabricated strikeout count) -> gate hard_ok. league_average_scaffold (drift
         # variants) and pa_consistency are soft -> gate ok only.
         "ok": (
-            not banned and not numbers and not derived and not handedness
+            not projections and not banned and not numbers and not derived and not handedness
             and not slash and not style and not role_vocab
             and not projection_claims
             and not level_attribution and not count_role
             and not league_scaffold and not pa_consistency
         ),
         "hard_ok": (
-            not banned and not handedness and not slash and not role_vocab
+            not projections and not banned and not handedness and not slash and not role_vocab
             and not projection_claims
             and not level_attribution and not count_role
         ),
