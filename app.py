@@ -93,7 +93,8 @@ from prospects.availability import eta_window as prospect_eta_window
 from prospects.availability import eta_window_label
 from prospects.forward_scoreboard import scoreboard_verdict_label
 from prospects.universe import MINOR_TEAM_MLB_AFFILIATES
-from scouting.mlb_read import build_mlb_scouting_read, stat_line_stats
+from scouting.mlb_read import build_mlb_scouting_read, projection_summary, stat_line_stats, statcast_sentence
+from scouting.repository import current_mlb_writeup, current_prospect_writeup, reviewed_entry
 
 app = Flask(__name__)
 app.config["MLB_IMAGES"] = os.environ.get("VALUCAST_MLB_IMAGES", "on").strip().lower() not in {"0", "false", "off", "no"}
@@ -1287,6 +1288,30 @@ def _scout_pitching_line(pid, season):
     return None
 
 
+def _scout_player_report(native, *, debut=None):
+    if native is None or not native.is_prospect:
+        return None
+    line = prospect_percentiles.scouting_line(native, prospect_pool)
+    if not line:
+        return None
+    source, text = line
+    if prospect_percentiles.card_line(native).line:
+        report = reviewed_entry(native)
+        written = current_prospect_writeup(report, native, prospect_pool, debut=debut)
+        if not written:
+            report = _scouting_entry(native)
+            written = current_prospect_writeup(report, native, prospect_pool, debut=debut)
+        if written:
+            day = _editorial_date(report["report_llm"]["written_at"], short=True)
+            return {"source": f"{source} · AI summary written {day}", "text": written}
+    return {"source": f"{source} · Playing record", "text": text}
+
+
+def _scout_debut_note(pid, role, year):
+    from web.scout_debut import debut_note
+    return debut_note(pid, role, year, _appearance_ids().get(str(pid)), store, context_season())
+
+
 def _scout_card_measurements(pid, role):
     group_label = {"hitter": "Batting", "pitcher": "Pitching"}.get(role)
     groups = statcast.display_groups(pid) if group_label else ()
@@ -1313,6 +1338,8 @@ if SCOUT_MANIFEST:
         (_load_artifact(_ACTIVE_ROSTER_PULSE_PATH) or {}).get("by_identity") or {},
     )
     app.config["SCOUT_CARD_MEASUREMENTS"] = _scout_card_measurements
+    app.config["SCOUT_PLAYER_REPORT"] = _scout_player_report
+    app.config["SCOUT_DEBUT_NOTE"] = _scout_debut_note
     app.config["SCOUT_OUTSIDE_MEDIAN"] = _scout_outside_median
     app.config["SCOUT_PITCHING_LINE"] = _scout_pitching_line
     rank_history_store = scout_release.register(app, SCOUT_MANIFEST, scout_release.RELEASE_DIR)
@@ -6815,6 +6842,44 @@ def _scouting_display_report_text(report: dict | None) -> str:
     return _public_deterministic_scouting_text(report)
 
 
+def _projection_reads(role, steamer, hp, *, row=None, report=None, groups=None, paired=True, status=None):
+    """Build summaries only for available lines, with separate source and date labels."""
+    reads = {}
+    sides = (("hitter", "hitting"), ("pitcher", "pitching"))
+    for feed, lines in (("steamer", steamer), ("valucast", hp)):
+        parts = []
+        for kind, side in sides:
+            if role not in (kind, "two_way") or not (stats := (lines or {}).get(side)):
+                continue
+            summary = projection_summary(kind, stats, decimal_pa=paired)
+            if summary:
+                parts.append(summary)
+        if not parts:
+            continue
+        text = None
+        limited = False
+        if feed == "steamer" and row is not None and not getattr(row, "is_prospect", False) and role != "two_way":
+            stats = lines.get("pitching" if role == "pitcher" else "hitting")
+            for candidate in (reviewed_entry(row), report):
+                text = current_mlb_writeup(candidate, row, groups, stats)
+                if text:
+                    limited = round(stats.get("IP" if role == "pitcher" else "PA") or 0, 1) == 1
+                    break
+        # The date describes the write-up. H+P can be an earlier preseason estimate.
+        stamp = candidate["report_llm"]["written_at"] if text else datetime.now(timezone.utc).isoformat()
+        if feed == "steamer" and not text:
+            # Retain the measured context and availability from Redraft's existing read.
+            parts = [part for part in (statcast_sentence(groups), *parts, status) if part]
+        reads[feed] = {
+            "text": text or " ".join(parts),
+            "source": "llm" if text else "deterministic",
+            "date": _editorial_date(stamp, short=True),
+            "statcast": bool(feed == "steamer" and groups),
+            "limited": limited,
+        }
+    return reads
+
+
 def _scouting_display_report(report: dict | None) -> dict | None:
     if not isinstance(report, dict):
         return None
@@ -6921,6 +6986,16 @@ def _card_opportunity(row, matches, tracker, *, target, full_season, source="Ste
     return profile
 
 
+def _scouting_entry(row):
+    path = Path(__file__).parent / "data" / "models" / "valucast_scouting_reports.json"
+    payload = _load_artifact(path)
+    if not payload:
+        return None
+    return _indexed_artifact_rows(payload, "reports").get(
+        _identity_key(getattr(row, "mlbam_id", None), getattr(row, "role", None))
+    )
+
+
 def _artifact_context_for_row(row) -> dict:
     key = _row_identity_key(row)
     if not key:
@@ -6942,10 +7017,7 @@ def _artifact_context_for_row(row) -> dict:
         receipt = dict(ahead_of_consensus or {})
         receipt.update(consensus_gap)
         ahead_of_consensus = receipt
-    scouting = _indexed_artifact_rows(
-        _load_artifact(root / "valucast_scouting_reports.json"), "reports"
-    ).get(key)
-    scouting = _scouting_display_report(scouting)
+    scouting = _scouting_display_report(_scouting_entry(row))
     recent_signal = _indexed_artifact_rows(
         _load_artifact(root / "valucast_recent_signal_report.json"), "signals"
     ).get(key)
@@ -9948,6 +10020,17 @@ def _build_dynasty_player_detail_context(player_id, args, *, prospect_score_mode
     artifact_context = _artifact_context_for_row(dd_row)
     prospect_context = {}
     if dd_row.is_prospect:
+        # Legacy ranking rows have no verified side for joining MLB evidence.
+        read = None
+        if getattr(dd_row, "mlbam_id", None) and getattr(dd_row, "role", None) in ("hitter", "pitcher"):
+            debut = _scout_debut_note(dd_row.mlbam_id, dd_row.role, context_season())
+            read = _scout_player_report(dd_row, debut=debut)
+        if read:
+            artifact_context["scouting_report"] = {
+                "player_type": "prospect", "report": read["text"], "display_report": read["text"],
+                "display_report_source": "llm" if "AI summary" in read["source"] else "deterministic",
+                "source_label": read["source"],
+            }
         matches = find_outlook_projections(dd_row, match_index)
         if matches:
             extras = _card_extras(dd_row.name, matches[0].pool, matches[0].metadata)
@@ -10129,6 +10212,20 @@ def _build_dynasty_player_detail_context(player_id, args, *, prospect_score_mode
             for field in ("size", "label"):
                 key = f"{pool}_pool_{field}"
                 context[f"card_{key}"] = valuation[key]
+    if not dd_row.is_prospect:
+        reads = _projection_reads(
+            getattr(dd_row, "role", None), mlb_stats_split, context["vc_forecast_split"],
+            row=dd_row, report=artifact_context.get("scouting_report"),
+            groups=extras.get("statcast_groups"), paired=bool(vc_season),
+        )
+        context["projection_reads"] = reads
+        # Share graphics also consult this field. Do not let the raw published
+        # report bypass the freshness check when a line is absent or outdated.
+        selected = reads.get("valucast" if _card_forecast_choice(args) == "hp" else "steamer")
+        artifact_context["scouting_report"] = {
+            "player_type": "mlb", "report": selected["text"], "display_report": selected["text"],
+            "display_report_source": selected["source"],
+        } if selected else None
     context.update(prospect_context)
     context.update(artifact_context)
     context.update(extras)
@@ -10272,11 +10369,20 @@ def player_detail(player_id):
         "redraft_score": _redraft_scaled_value(result.total_value, ctx["redraft_value_scale"]) if result else None,
         "projection_format": {"cats": ctx["cats"], "pcats": ctx["pcats"]} if mode != "points" else None,
         "redraft_forecasts": forecasts, "source": ctx["source"],
+        "projection_reads": _projection_reads(
+            "two_way" if len(set(forecasts["steamer"]) | set(forecasts["valucast"])) > 1
+            else _watch_role_for_pool(player_proj.pool),
+            forecasts["steamer"], forecasts["valucast"], groups=extras.get("statcast_groups"),
+            row=row, report=_scouting_entry(row) if row and not row.is_prospect else None,
+            status=_snapshot_availability_status_sentence(row),
+        ) if forecasts else {},
         "projection_split": projection_split, "actual_split": actual_split, "ros_split": ros_split,
         "card_age": player_proj.metadata.get("age") or getattr(row, "age", None),
         "card_watch_key": _watch_identity_for_player(player_proj),
         "headline_rank": ctx["overall_ranks"].get(player_id), **_card_board_metadata(ctx, player_id),
-        "scouting_read": _redraft_card_read(player_proj, {**extras, "redraft_dynasty_row": row}), **extras,
+        "scouting_read": None if forecasts else _redraft_card_read(
+            player_proj, {**extras, "redraft_dynasty_row": row}
+        ), **extras,
     })
 
 

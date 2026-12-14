@@ -609,6 +609,39 @@ def season_evidence(row, role, counted, line):
     return f"{subject} {workload} {location({s[1] for s in current})} in {season}{sample}."
 
 
+def record_only_read(row, role, year):
+    """Use verified milestones for players without a current graded performance line."""
+    pick = draft_pick_for_card(row, require_signed=True)
+    state = row.get("listing_state")
+    if state == "signed_unranked" or row.get("forecast_source") == "pick, age and school type":
+        source = f"{pick[0]} draft · Pick {pick[1]}" if pick else "Draft record"
+        progress = draft_progress(row.get("games_since_draft"))
+        if state == "signed_unranked":
+            watch = "A Single-A appearance will give Scout its first eligible performance sample."
+        elif role == "pitcher":
+            watch = "Watch his strikeouts and walks as his workload grows. His draft grade does not measure either skill."
+        else:
+            watch = "Watch his contact and extra-base hits as his sample grows. His draft grade does not measure either skill."
+        return {"source": source, "text": f"{progress} {watch}".strip()}
+    records = [s for s in stint_records(row.get("counted_stints") or row.get("other_stints_2024_2026"))
+               if structured_stint(s)]
+    if role in ("pitcher", "hitter"):
+        records = [s for s in records if s[-1] == ("BF" if role == "pitcher" else "PA")]
+    latest = max((s[0] for s in records), default=None)
+    last = [s for s in records if s[0] == latest]
+    source = record_summary(last) if last else "Playing record"
+    if state == "ranked" and last:
+        text = "This sample is too short to judge his performance against other prospects."
+    elif state == "missed_season":
+        text = (f"Scout has no {year} appearances on file. The earlier workload tells us how much "
+                "he played, but we need a new sample to assess his current form.")
+    elif state == "age_ineligible_or_disputed":
+        text = "Age eligibility kept him out of this class. The recorded workload stands on its own without a grade."
+    else:
+        text = "The available record is too limited to compare his performance with other prospects."
+    return {"source": source, "text": text}
+
+
 def card_explanation(board, row, role, counted, line):
     probability = row.get("p_regular")
     if row.get("grade") is None or probability is None:
@@ -729,9 +762,18 @@ def card(pid, view_role=None):
     if len(role_prices) == 2:
         two_way = (f"Two-way player. VC Scout grades him as a {role}." if row["clean_rank"] is not None
                    else f"Two-way player. VC Scout lists him as an unranked {role}.")
+    lookup = current_app.config.get("SCOUT_PLAYER_REPORT")
+    debut_lookup = current_app.config.get("SCOUT_DEBUT_NOTE")
+    debut = debut_lookup(pid, view_role, data.board["grading_season"]) if debut_lookup else None
+    scouting_read = None
+    if lookup and row.get("forecast_source") == "clean" and view_role:
+        native = native_row(pid, view_role)
+        scouting_read = lookup(native, debut=debut) if debut else lookup(native)
+    if not scouting_read:
+        scouting_read = record_only_read(row, view_role, data.board["grading_season"])
     template = "scout_card_body.html" if request.headers.get("HX-Request") == "true" else "scout_card.html"
     return render_template(template, board=data.board, row=row, role_prices=role_prices,
-                           season_forecasts=season_forecasts,
+                           season_forecasts=season_forecasts, scouting_read=scouting_read, debut=debut,
                            facts=facts, native=native_row(pid, view_role), view_role=view_role,
                            outside=outside, list_place=card_list_place(data, row, fmt),
                            dated_record=dated_record, prior_milb=prior_milb,

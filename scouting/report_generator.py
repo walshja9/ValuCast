@@ -9,14 +9,57 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 
-from scouting.voice import VOICE_PROMPT, validate_report_text
+from scouting.voice import DEBUT_REPORT_PROMPT, SCOUT_REPORT_PROMPT, VOICE_PROMPT, validate_report_text
 
 DEFAULT_MODEL = os.environ.get("VALUCAST_SCOUTING_MODEL", "claude-sonnet-4-6")
+SHORT_MODEL = "claude-sonnet-5-5"
+# These words double as internal edition names on public Scout cards.
+# Keep this publication rule separate from factual validation.
+EDITION_WORD = re.compile(r"\b(?:clean|legacy)\b", re.I)
+SHORT_INSTRUCTIONS = (
+    "Write the scout's summary in three sentences, one paragraph. Aim for 45–60 words. "
+    "Give a concrete baseball judgment in the first line. Use no more than two stats. "
+    "Leave the reader with a role or a specific question for the next look. "
+    "Avoid 'is real', 'the next look', 'calling card' and 'outcome'. "
+    "Keep internal role labels in natural lowercase English."
+)
+SHORT_FIELDS = (
+    "name", "player_type", "role", "positions", "age", "team", "throws", "bats",
+    "card_display_line", "mlb_appearances", "stat_line_stats", "statcast_groups",
+)
+
+
+def short_writer_input(grounding: dict) -> dict:
+    """Limit outbound facts to the card. Local grades, model internals and risk stay private."""
+    facts = {k: grounding[k] for k in SHORT_FIELDS if k in grounding}
+    if facts.get("player_type") == "prospect":
+        detail = grounding.get("peak_projection_detail") or {}
+        if detail.get("role_ceiling"):
+            facts["role_ceiling"] = detail["role_ceiling"]
+        if detail.get("floor"):
+            facts["role_floor"] = detail["floor"]
+    return facts
+
+
+def _system_prompt(model: str, *, debut=False) -> str:
+    if model == SHORT_MODEL and debut:
+        return DEBUT_REPORT_PROMPT
+    return SCOUT_REPORT_PROMPT if model == SHORT_MODEL else VOICE_PROMPT
+
+
 # Fingerprint of the voice prompt, stored on every cache entry: editing VOICE_PROMPT
 # busts the cache the same way a model swap does. Before this, prompt edits shipped
 # invisibly — every entry whose grounding+model still matched was served verbatim.
-PROMPT_FINGERPRINT = hashlib.blake2s(VOICE_PROMPT.encode("utf-8"), digest_size=8).hexdigest()
+def prompt_fingerprint(model: str, *, debut=False) -> str:
+    prompt = _system_prompt(model, debut=debut)
+    if model == SHORT_MODEL:
+        prompt += "\n\n" + SHORT_INSTRUCTIONS + json.dumps(SHORT_FIELDS)
+    return hashlib.blake2s(prompt.encode("utf-8"), digest_size=8).hexdigest()
+
+
+PROMPT_FINGERPRINT = prompt_fingerprint(DEFAULT_MODEL)
 MAX_TOKENS = 320
 # 3 attempts now that retries carry the guard's rejection reasons (7/5) — a blind
 # re-roll repeated the same tell, a corrected retry usually lands on the next try.
@@ -24,32 +67,9 @@ MAX_ATTEMPTS = 3
 DEFAULT_TIMEOUT_SECONDS = 20.0
 
 
-def _coarsen_percentiles(obj):
-    """Copy of the grounding with Statcast percentile ``pct`` bucketed to the nearest 10,
-    so day-to-day population re-ranking (e.g. 71 -> 73) does not move the hash. Only ``pct``
-    is coarsened; raw/display/stat-line numbers (what the report actually cites) are kept."""
-    if isinstance(obj, dict):
-        out = {}
-        for key, value in obj.items():
-            if key == "pct" and isinstance(value, (int, float)) and not isinstance(value, bool):
-                out[key] = int(round(value / 10.0)) * 10
-            else:
-                out[key] = _coarsen_percentiles(value)
-        return out
-    if isinstance(obj, list):
-        return [_coarsen_percentiles(value) for value in obj]
-    return obj
-
-
 def grounding_hash(grounding: dict) -> str:
-    """Stable hash of the grounding so the daily build only re-calls changed reports.
-
-    Statcast percentiles are bucketed (nearest 10) before hashing so daily population
-    re-ranking does not force a regen; the full-precision grounding is still what the
-    LLM writer and the number-grounding validator see (this only coarsens the cache key).
-    """
-    stable = _coarsen_percentiles(grounding)
-    blob = json.dumps(stable, sort_keys=True, separators=(",", ":"), default=str)
+    """Bind a write-up to the exact facts supplied to the writer, including percentiles."""
+    blob = json.dumps(grounding, sort_keys=True, separators=(",", ":"), default=str)
     return hashlib.blake2s(blob.encode("utf-8"), digest_size=16).hexdigest()
 
 
@@ -103,16 +123,36 @@ def generate_report(
         return None
     attempts = max(1, int(max_attempts or 1))
     last: dict | None = None
-    messages = [{"role": "user", "content": build_prompt(grounding)}]
+    debut = model == SHORT_MODEL and bool(grounding.get("mlb_appearances"))
+    prompt = (json.dumps(short_writer_input(grounding), sort_keys=True, ensure_ascii=False, default=str)
+              if model == SHORT_MODEL else build_prompt(grounding))
+    options = {}
+    if model == SHORT_MODEL:
+        prompt += "\n\n" + SHORT_INSTRUCTIONS
+        options["thinking"] = {"type": "between_tools"}
+    messages = [{"role": "user", "content": prompt}]
     for _ in range(attempts):
         response = client.messages.create(
             model=model,
-            max_tokens=MAX_TOKENS,
-            system=VOICE_PROMPT,
+            max_tokens=180 if debut else MAX_TOKENS,
+            system=_system_prompt(model, debut=debut),
             messages=messages,
+            **options,
         )
         text = _extract_text(response)
         guard = validate_report_text(text, grounding)
+        if grounding.get("player_type") == "prospect" and EDITION_WORD.search(text or ""):
+            guard.update(ok=False, public_label=["Rephrase without the words 'clean' or 'legacy'."])
+        # The numeric guard alone can approve a partial sentence or an empty refusal.
+        # Older test doubles omit stop_reason. A real non-final stop must fail closed.
+        stop = getattr(response, "stop_reason", "end_turn")
+        if stop != "end_turn" or not text or not re.search(r"""[.!?]["'”’)]*$""", text):
+            guard.update(ok=False, hard_ok=False, completion=["Return a complete, punctuated report."])
+        elif model == SHORT_MODEL and (
+            len(re.findall(r"[.!?](?=\s|$)", text)) != 3
+            or len(text.split()) > 80 or "\n" in text
+        ):
+            guard.update(ok=False, short_format=["Use three sentences in one paragraph, at most 80 words."])
         last = {
             "text": text,
             "model": model,
@@ -129,6 +169,10 @@ def generate_report(
             for key, value in guard.items()
             if value and key not in ("ok", "hard_ok")
         }
+        if not text:
+            # Empty assistant turns are invalid on the Messages API.
+            messages = messages[:1]
+            continue
         messages = messages[:1] + [
             {"role": "assistant", "content": text},
             {

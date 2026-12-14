@@ -14,7 +14,7 @@ from web.public_snapshot_models import PublicSnapshotRow
 @pytest.fixture
 def card(monkeypatch):
     row = PublicSnapshotRow.from_snapshot({
-        "id": "card-fixture", "name": "Card Fixture", "player_type": "mlb",
+        "id": "card-fixture", "name": "Card Fixture", "player_type": "mlb", "role": "hitter",
         "positions": ["3B"], "rank": 12, "value": 94.7, "updated_at": "2026-12-03",
         "value_source": "mlb_dynasty", "value_scale": "0-100",
         "value_by_preset": {"5x5": 94.7, "7x7_ops": 86.3},
@@ -34,6 +34,9 @@ def card(monkeypatch):
 def test_scouting_prose_is_separate_from_workload_evidence(card, monkeypatch):
     monkeypatch.setattr(app.store, "_target_season", 2026)
     monkeypatch.setattr(app.store, "_projection_phase", "in_season_outlook")
+    monkeypatch.setattr(app, "find_season_outlook_split", lambda *_: (
+        {"hitting": {"PA": 552, "HR": 14}}, {}, {},
+    ))
     monkeypatch.setattr(app, "_artifact_context_for_row", lambda _: {
         "scouting_report": {"report": "Contact quality was strong."},
         "role_profile": {"in_house_season": 2026, "projected_volume": 418, "projected_volume_unit": "PA"},
@@ -41,8 +44,9 @@ def test_scouting_prose_is_separate_from_workload_evidence(card, monkeypatch):
     detail = card.get("/player/card-fixture?mode=dd_dynasty", headers={"HX-Request": "true"})
     assert detail.status_code == 200
     html = detail.get_data(as_text=True)
-    assert html.index("<h4>Scouting read</h4>") < html.index("Contact quality was strong.")
-    assert html.index("Contact quality was strong.") < html.index('<h4>Opportunity <a')
+    assert "Contact quality was strong." not in html  # undated legacy prose
+    assert html.index("<h4>Scouting read · Steamer") < html.index("14 HR")
+    assert html.index("14 HR") < html.index('<h4>Opportunity <a')
     assert html.index('<h4>Opportunity <a') < html.index("418 PA")
     assert "Remaining 2026 season" in html
     assert 'href="/methodology#opportunity"' in html and 'href="/scouting?' not in html

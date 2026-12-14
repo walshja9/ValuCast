@@ -39,7 +39,7 @@
     {% endif %}
     {% block page_styles %}{% endblock %}
     <link rel="stylesheet" href="{{ url_for('static', filename='forecast-pair.css') }}">
-    <script src="{{ url_for('static', filename='forecast-pair.js') }}" defer></script>
+    <script src="{{ url_for('static', filename='forecast-pair.js', v='reads1') }}" defer></script>
     <link rel="stylesheet" href="{{ url_for('static', filename='club-shell.css', v='20261212b') }}">
     <script src="{{ url_for('static', filename='htmx.min.js') }}"></script>
     <script src="{{ url_for('static', filename='metrics.js') }}" defer></script>

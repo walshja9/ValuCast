@@ -313,7 +313,7 @@ def test_draft_estimate_has_no_scouting_report_and_preserves_modeled_coverage(tm
     assert payload["validation"]["ready_for_repository"]
 
 
-def test_scouting_repository_default_covers_deeper_prospect_cards(tmp_path):
+def test_scouting_repository_covers_all_ranks_unless_explicitly_limited(tmp_path):
     snapshot_path = _write_snapshot(tmp_path)
     data = json.loads(snapshot_path.read_text(encoding="utf-8"))
     deep_card = json.loads(json.dumps(data["players"][0]))
@@ -347,9 +347,11 @@ def test_scouting_repository_default_covers_deeper_prospect_cards(tmp_path):
     )
 
     names = {report["name"] for report in payload["reports"]}
-    assert payload["summary"]["max_prospect_rank"] == 500
-    assert "Deep Card" in names
-    assert "Outside Coverage" not in names
+    assert payload["summary"]["max_prospect_rank"] is None
+    assert payload["summary"]["max_dynasty_rank"] is None
+    assert {"Deep Card", "Outside Coverage"} <= names
+    capped = build_scouting_repository(snapshot_path=snapshot_path, max_prospect_rank=500)
+    assert "Outside Coverage" not in {r["name"] for r in capped["reports"]}
 
 
 def test_scouting_repository_builds_guarded_mlb_reports(tmp_path):
@@ -881,7 +883,7 @@ def test_scouting_repository_reuses_cached_llm_when_generation_budget_is_zero(
                 "artifact": "valucast_scouting_llm_cache",
                 "entries": {
                     "1_hitter": {
-                        "hash": "same",
+                        "hash": "same", "written_at": "2026-06-15T12:00:00+00:00",
                         "text": "A cached LLM read on Model Strong, a left-handed AA bat.",
                         "model": "test",
                         "prompt": report_generator.PROMPT_FINGERPRINT,
@@ -916,7 +918,7 @@ def test_scouting_repository_reuses_cached_llm_when_generation_budget_is_zero(
     assert pitcher["published_report_source"] == "deterministic"
 
 
-def test_scouting_repository_reuses_stale_cache_only_when_it_still_validates(
+def test_scouting_repository_rejects_changed_inputs_even_when_text_still_validates(
     tmp_path, monkeypatch
 ):
     from scouting import report_generator, repository
@@ -936,7 +938,7 @@ def test_scouting_repository_reuses_stale_cache_only_when_it_still_validates(
                 "artifact": "valucast_scouting_llm_cache",
                 "entries": {
                     "1_hitter": {
-                        "hash": "old",
+                        "hash": "old", "written_at": "2026-06-15T12:00:00+00:00",
                         "text": (
                             "A left-handed AA hitter running a .976 OPS "
                             "over 224 PA."
@@ -948,7 +950,7 @@ def test_scouting_repository_reuses_stale_cache_only_when_it_still_validates(
                         "problems": {"ok": True, "hard_ok": True},
                     },
                     "2_pitcher": {
-                        "hash": "old",
+                        "hash": "old", "written_at": "2026-06-15T12:00:00+00:00",
                         "text": (
                             "A left-handed pitcher with a made-up "
                             "99.9 K/9."
@@ -979,11 +981,12 @@ def test_scouting_repository_reuses_stale_cache_only_when_it_still_validates(
 
     assert payload["summary"]["llm_shadow"]["generated"] == 0
     assert payload["summary"]["llm_shadow"]["reused"] == 0
-    assert payload["summary"]["llm_shadow"]["reused_stale"] == 1
-    assert payload["summary"]["llm_shadow"]["skipped_due_to_budget"] == 1
+    assert payload["summary"]["llm_shadow"]["reused_stale"] == 0
+    assert payload["summary"]["llm_shadow"]["skipped_due_to_budget"] == 2
+    assert json.loads(cache_path.read_text())["entries"]["1_hitter"]["hash"] == "old"
     hitter = next(report for report in payload["reports"] if report["name"] == "Model Strong")
     pitcher = next(report for report in payload["reports"] if report["name"] == "Starter Arm")
-    assert hitter["published_report_source"] == "llm"
+    assert hitter["published_report_source"] == "deterministic"
     assert pitcher["published_report_source"] == "deterministic"
 
 
@@ -1011,7 +1014,7 @@ def test_scouting_repository_rejects_stale_reuse_when_sample_size_changed(tmp_pa
                 "artifact": "valucast_scouting_llm_cache",
                 "entries": {
                     "1_hitter": {
-                        "hash": "old",
+                        "hash": "old", "written_at": "2026-06-15T12:00:00+00:00",
                         "text": (
                             # Current combined_season_stat_line.sample is 224 PA --
                             # this stale text describes an earlier, smaller sample.
@@ -1207,7 +1210,7 @@ def test_scouting_repository_prompt_change_busts_llm_cache(tmp_path, monkeypatch
                 "artifact": "valucast_scouting_llm_cache",
                 "entries": {
                     "1_hitter": {
-                        "hash": "same",
+                        "hash": "same", "written_at": "2026-06-15T12:00:00+00:00",
                         "text": "A cached LLM read on Model Strong, a left-handed AA bat.",
                         "model": "test",
                         "prompt": "stale-prompt-fingerprint",
@@ -1267,7 +1270,7 @@ def test_scouting_repository_reuse_branch_revalidates_against_current_guard(
                 "artifact": "valucast_scouting_llm_cache",
                 "entries": {
                     "1_hitter": {
-                        "hash": "same",
+                        "hash": "same", "written_at": "2026-06-15T12:00:00+00:00",
                         "text": (
                             "A left-handed AA bat pairing 22 walks against 50 strikeouts "
                             "over 224 PA, the approach carries the profile."

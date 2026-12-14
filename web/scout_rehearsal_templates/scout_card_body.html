@@ -71,6 +71,7 @@
 {% set has_track_record = dated_record %}
 {% set sections = [
     ('scout-forecast', 'Scout forecast', row.grade is not none),
+    ('scout-report', 'Scouting report', scouting_read),
     ('scout-stats', 'Playing record', has_stats),
     ('scout-measurements', 'Statcast', measurements|trim),
     ('scout-projections', 'MLB projections', season_forecasts),
@@ -132,6 +133,23 @@
 <p class="fine">From top to bottom, the outcomes count as 3, 2, 1 and 0 milestones. Multiply each unrounded percentage by its milestone count, add the results and divide by 3 to get the grade.</p>
 {% if role=='pitcher' or not role %}<p class="fine">Starting and relief innings both count toward the workload thresholds.</p>{% endif %}
 </div></section>
+{% endif %}
+{% if scouting_read %}
+<section class="card-section" id="scout-report{{id_suffix}}" tabindex="-1">
+    <h2>Scouting report</h2>
+    <p class="fine">{{ scouting_read.source }}</p>
+    <p class="scouting-card-read">{{ scouting_read.text }}</p>
+    {% if debut %}
+    <div class="scout-debut">
+        <strong>MLB debut · <time datetime="{{ debut.date }}">{{ debut.label }}</time></strong>
+        {% for season, stats in debut.lines %}
+        <div class="scout-mlb-line"><b>{{ season }} MLB</b>{% for stat in stats %}<span>{{ stat }}</span>{% endfor %}</div>
+        {% else %}
+        <p class="fine">No MLB {{ 'pitching' if view_role == 'pitcher' else 'batting' }} line available for this record.</p>
+        {% endfor %}
+    </div>
+    {% endif %}
+</section>
 {% endif %}
 {% include "scout_comps.html" %}
 </div>

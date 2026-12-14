@@ -7,6 +7,9 @@ document.addEventListener('click', event => {
     event.stopPropagation();
     const feed = choice.dataset.pickFeed;
     card.dataset.projectionSource = feed;
+    card.closest('.player-detail')?.querySelectorAll('[data-read-feed]:not([data-only-read])').forEach(read => {
+        read.hidden = feed !== 'both' && read.dataset.readFeed !== feed;
+    });
     const share = card.closest('.player-detail')?.querySelector(
         'a[href^="/dynasty/player-card/"], a[href^="/redraft/player-card/"]'
     );

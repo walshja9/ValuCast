@@ -56,6 +56,19 @@
 {% endif %}
 {% endmacro %}
 
+{% macro scouting_reads(reads, paired=true) %}
+{% set picked = {'hp': 'valucast', 'both': 'both'}.get(request.args.get('forecast'), 'steamer') if paired else 'steamer' %}
+{% for feed, read in reads.items() %}
+<section class="detail-section scouting-context-card" data-read-feed="{{ feed }}"{% if reads|length == 1 %} data-only-read{% elif picked not in (feed, 'both') %} hidden{% endif %}>
+    <h4>Scouting read · {{ "Steamer" if feed == "steamer" else "ValuCast H+P" }}{% if read.statcast %} + Statcast{% endif %}</h4>
+    {% if paired and reads|length == 1 %}<p class="sample-context-note">Only {{ "Steamer" if feed == "steamer" else "H+P" }} has a projection for this player.</p>{% endif %}
+    <p class="sample-context-note">{{ "AI summary written" if read.source == "llm" else "Summary calculated" }} {{ read.date }}</p>
+    {% if read.limited %}<p class="sample-context-note">Steamer projects minimal playing time. Treat the rates as a rough guide.</p>{% endif %}
+    <p class="scouting-card-read">{{ read.text }}</p>
+</section>
+{% endfor %}
+{% endmacro %}
+
 {% macro dynasty_forecasts(target, role, vc, steamer, actual, actual_season, scout=false, redraft=false, mlbam_id=none, rest=none) %}
 {% set sides = ['hitting', 'pitching'] if role == 'two_way' else ['pitching' if role == 'pitcher' else 'hitting'] %}
 {% set picked = {'hp': 'valucast', 'both': 'both'}.get(request.args.get('forecast'), 'steamer') %}
