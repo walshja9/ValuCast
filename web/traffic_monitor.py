@@ -1,9 +1,10 @@
-"""Observation only. Never block, challenge, sleep, or persist a client address."""
+"""Traffic observation and opt-in bulk crawler filtering. No stored addresses."""
 from collections import OrderedDict, deque
 from dataclasses import dataclass
 from hashlib import blake2s
 from ipaddress import ip_address, ip_network, IPv6Address
 import logging
+import re
 import secrets
 import threading
 import time
@@ -24,6 +25,21 @@ _UA_GROUPS = (
 )
 
 
+# Match declared product names, not generic "bot" strings, script clients or
+# rate signals. Search, link previews and user-initiated fetches remain available.
+_BULK_PRODUCTS = (
+    "Amazonbot", "meta-externalagent", "GPTBot", "ClaudeBot", "CCBot",
+    "Bytespider", "AhrefsBot", "SemrushBot", "MJ12bot", "DotBot",
+)
+_BULK_AGENT = re.compile(
+    r"(?:^|[\s(;])(?:" + "|".join(map(re.escape, _BULK_PRODUCTS)) + r")(?=$|[/\s;)])",
+    re.IGNORECASE | re.ASCII,
+)
+_BULK_ROBOTS = "".join(f"User-agent: {name}\n" for name in _BULK_PRODUCTS) + (
+    "Disallow: /\n\nUser-agent: *\nAllow: /\n"
+)
+
+
 def _address(value):
     if not value or "%" in value:
         return None
@@ -36,14 +52,16 @@ def _address(value):
     return address
 
 
-def _surface(req):
+def _surface(req, *, include_head=False):
     rule = req.url_rule
     if rule is None or req.endpoint == "static":
         return None
     path = rule.rule
     if req.method == "POST" and path == "/metrics/event":
         return "beacon"
-    if req.method != "GET" or path.startswith("/health") or path == "/robots.txt":
+    if req.method != "GET" and not (include_head and req.method == "HEAD"):
+        return None
+    if path.startswith("/health") or path == "/robots.txt":
         return None
     if path == "/metrics/summary":
         return "summary"
@@ -65,12 +83,17 @@ class Observation:
     over: bool = False
 
     @property
+    def blocked(self):
+        return self.signal == "blocked_bulk"
+
+    @property
     def excluded(self):
         return self.signal in ("local", "unresolved")
 
 
 class Monitor:
-    def __init__(self, *, render, networks=(), capacity=4096):
+    def __init__(self, *, render, networks=(), capacity=4096, block_bulk=False):
+        self.block_bulk = block_bulk
         self.render = render
         self.networks = tuple(networks)
         self.capacity = capacity
@@ -80,7 +103,8 @@ class Monitor:
 
     @classmethod
     def configured(cls, env, store):
-        if env.get("VALUCAST_TRAFFIC_MODE") != "monitor" or not store.enabled:
+        mode = env.get("VALUCAST_TRAFFIC_MODE")
+        if mode not in ("monitor", "block_bulk") or not store.enabled:
             return None
         try:
             render = env.get("RENDER") == "true"
@@ -93,12 +117,16 @@ class Monitor:
                         n.prefixlen < (32 if n.version == 4 else 64)):
                     raise ValueError
             store.prepare_monitor()
-            return cls(render=render, networks=networks)
+            return cls(render=render, networks=networks, block_bulk=mode == "block_bulk")
         except Exception:
             # Never echo configuration or exception text containing a home IP.
             logging.getLogger(__name__).warning(
                 "Traffic monitoring inactive. Check home networks and metrics storage.")
             return None
+
+    @property
+    def robots_policy(self):
+        return _BULK_ROBOTS if self.block_bulk else None
 
     def _over(self, address, surface):
         # An ephemeral process key, bounded entries, no IP or digest in SQLite.
@@ -120,7 +148,7 @@ class Monitor:
             return over
 
     def observe(self, req):
-        surface = _surface(req)
+        surface = _surface(req, include_head=self.block_bulk)
         if not surface:
             return None
         # Render public ingress supplies this single header. Private service
@@ -139,6 +167,8 @@ class Monitor:
         if any(addr in n for n in self.networks):
             return Observation(surface, "local")
         ua = (req.user_agent.string or "").strip().lower()
+        if self.block_bulk and _BULK_AGENT.search(ua):
+            return Observation(surface, "blocked_bulk")
         signal = next((name for name, tokens in _UA_GROUPS if any(t in ua for t in tokens)),
                       "unflagged" if ua else "no_agent")
         return Observation(surface, signal, self._over(addr, surface))
