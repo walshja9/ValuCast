@@ -60,6 +60,7 @@ from web.public_snapshot_store import PublicSnapshotStore
 from web.trade_dollars import dollar_trade_totals, player_contribution
 from web.roster_event_display import qualified_appearance_display, qualified_roster_display, roster_event_badges
 from web.site_metrics import SiteMetricsStore
+from web.traffic_monitor import Monitor
 from web.valucast_buy_store import ValuCastBuyStore
 from web.league_settings import (
     _BOUNDS, DEFAULT_REDRAFT_SETTINGS, RedraftSettings,
@@ -316,6 +317,16 @@ def _png_cache_key():
 
 
 @app.before_request
+def _observe_traffic():
+    # Run before the PNG cache. No return value can short-circuit a request.
+    if traffic_monitor is not None and site_metrics.enabled:
+        try:
+            request.environ["vc.observation"] = traffic_monitor.observe(request)
+        except Exception:
+            pass
+
+
+@app.before_request
 def _serve_cached_png():
     if request.url_rule is None or app.config.get("TESTING"):
         return None
@@ -400,6 +411,7 @@ def _security_headers(response):
 # at the persistent disk — without durable storage "returning visitor" would
 # be knowingly false after every deploy.
 site_metrics = SiteMetricsStore(os.environ.get("VALUCAST_ANALYTICS_DB"))
+traffic_monitor = Monitor.configured(os.environ, site_metrics)
 
 _METRICS_COOKIE = "vc_vid"
 _METRICS_COOKIE_MAX_AGE = 60 * 60 * 24 * 365
@@ -441,6 +453,9 @@ def _record_site_metrics(response):
     try:
         if not site_metrics.enabled:
             return response
+        observation = request.environ.get("vc.observation")
+        if observation and observation.excluded:
+            return response
         if request.method != "GET" or response.status_code != 200:
             return response
         if response.mimetype != "text/html":
@@ -477,6 +492,7 @@ def _record_site_metrics(response):
             or (utm_source or "").lower() in _X_UTM_SOURCES
         )
         site_metrics.record_pageview(
+            observation=request.environ.pop("vc.observation", None),
             route=rule.rule,
             vid=vid,
             is_new_visitor=is_new,
@@ -488,6 +504,14 @@ def _record_site_metrics(response):
         )
     except Exception:
         pass   # metrics must never break a page
+    finally:
+        # Other requests (e.g. images, fragments, known bots) get counts only.
+        observation = request.environ.pop("vc.observation", None)
+        if observation is not None:
+            try:
+                site_metrics.record_observation(observation)
+            except Exception:
+                pass  # monitor failure must leave the original response intact
     return response
 
 
@@ -497,7 +521,8 @@ def metrics_event():
     endpoint is not an oracle for probing the allowlist, and a metrics
     failure must never surface client-side."""
     try:
-        if site_metrics.enabled:
+        observation = request.environ.get("vc.observation")
+        if site_metrics.enabled and not (observation and observation.excluded):
             payload = request.get_json(silent=True) or {}
             metric = payload.get("metric")
             if metric in _METRICS_CLICK_ALLOWED:
@@ -511,6 +536,7 @@ def metrics_event():
                 if not (vid and _METRICS_VID_RE.match(vid)):
                     vid = None
                 site_metrics.record_click(
+                    observation=request.environ.pop("vc.observation", None),
                     metric=metric, target_domain=target_domain, vid=vid,
                 )
     except Exception:

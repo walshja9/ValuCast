@@ -48,6 +48,41 @@ CREATE TABLE IF NOT EXISTS events (
 CREATE INDEX IF NOT EXISTS idx_events_kind_ts ON events(kind, ts);
 """
 
+# Side tables keep historical events unchanged. Aggregate-only traffic (including
+# crawlers omitted by the legacy counter) never receives an analytics ID.
+_MONITOR_SCHEMA = """
+CREATE TABLE IF NOT EXISTS traffic_tags (
+    event_id INTEGER PRIMARY KEY,
+    signal TEXT NOT NULL,
+    over_limit INTEGER NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS traffic_prune AFTER DELETE ON events
+BEGIN
+    DELETE FROM traffic_tags WHERE event_id=OLD.id;
+END;
+CREATE TABLE IF NOT EXISTS traffic_counts (
+    minute TEXT NOT NULL,
+    surface TEXT NOT NULL,
+    signal TEXT NOT NULL,
+    over_limit INTEGER NOT NULL,
+    hits INTEGER NOT NULL,
+    PRIMARY KEY (minute, surface, signal, over_limit)
+) WITHOUT ROWID;
+"""
+
+
+def _observe(con, observation, stamp, event_id=None):
+    if observation is None or observation.signal == "local":
+        return
+    if event_id is not None:
+        con.execute("INSERT INTO traffic_tags VALUES (?,?,?)",
+                    (event_id, observation.signal, observation.over))
+    con.execute(
+        "INSERT INTO traffic_counts VALUES (?,?,?,?,1) "
+        "ON CONFLICT(minute, surface, signal, over_limit) DO UPDATE SET hits=hits+1",
+        (stamp[:16], observation.surface, observation.signal, observation.over),
+    )
+
 
 def _utc_now_iso() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -94,6 +129,19 @@ class SiteMetricsStore:
                 yield con
 
     # -- writers ------------------------------------------------------------
+    def prepare_monitor(self):
+        with self._connect() as con:
+            con.executescript(_MONITOR_SCHEMA)
+
+    def record_observation(self, observation):
+        if not self.enabled or observation is None or observation.signal == "local":
+            return
+        try:
+            with self._connect() as con:
+                _observe(con, observation, _utc_now_iso())
+        except Exception:
+            pass
+
     def record_pageview(
         self,
         *,
@@ -106,17 +154,19 @@ class SiteMetricsStore:
         utm_campaign: str | None = None,
         from_x: bool = False,
         ts: str | None = None,
+        observation=None,
     ) -> None:
         if not self.enabled:
             return
         try:
             with self._connect() as con:
-                con.execute(
+                stamp = ts or _utc_now_iso()
+                event = con.execute(
                     "INSERT INTO events (ts, kind, route, vid, is_new,"
                     " referrer_domain, utm_source, utm_medium, utm_campaign,"
                     " from_x) VALUES (?,?,?,?,?,?,?,?,?,?)",
                     (
-                        ts or _utc_now_iso(),
+                        stamp,
                         "pageview",
                         _clip(route, _MAX_ROUTE),
                         _clip(vid, _MAX_FIELD),
@@ -128,6 +178,7 @@ class SiteMetricsStore:
                         1 if from_x else 0,
                     ),
                 )
+                _observe(con, observation, stamp, event.lastrowid)
         except Exception:
             pass
 
@@ -138,22 +189,25 @@ class SiteMetricsStore:
         target_domain: str | None = None,
         vid: str | None = None,
         ts: str | None = None,
+        observation=None,
     ) -> None:
         if not self.enabled:
             return
         try:
             with self._connect() as con:
-                con.execute(
+                stamp = ts or _utc_now_iso()
+                event = con.execute(
                     "INSERT INTO events (ts, kind, metric, target_domain, vid)"
                     " VALUES (?,?,?,?,?)",
                     (
-                        ts or _utc_now_iso(),
+                        stamp,
                         "click",
                         _clip(metric, _MAX_FIELD),
                         _clip(target_domain, _MAX_FIELD),
                         _clip(vid, _MAX_FIELD),
                     ),
                 )
+                _observe(con, observation, stamp, event.lastrowid)
         except Exception:
             pass
 
@@ -166,6 +220,9 @@ class SiteMetricsStore:
             ).strftime("%Y-%m-%dT%H:%M:%SZ")
             with self._connect() as con:
                 con.execute("DELETE FROM events WHERE ts < ?", (cutoff,))
+                if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' "
+                               "AND name='traffic_counts'").fetchone():
+                    con.execute("DELETE FROM traffic_counts WHERE minute < ?", (cutoff[:16],))
         except Exception:
             pass
 
