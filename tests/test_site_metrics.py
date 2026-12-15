@@ -345,3 +345,65 @@ def test_disabled_store_sets_no_cookie(tmp_path, monkeypatch):
             c.startswith("vc_vid=") for c in resp.headers.getlist("Set-Cookie")
         )
         assert client.get("/metrics/summary").get_json() == {"enabled": False}
+
+
+def test_monitor_exempts_home_and_keeps_serving_requests(metrics_client, monkeypatch):
+    from contextlib import closing
+    import sqlite3
+    from types import SimpleNamespace
+    from web import traffic_monitor
+
+    client, store = metrics_client
+    mon = traffic_monitor.Monitor.configured(
+        {"VALUCAST_TRAFFIC_MODE": "monitor", "VALUCAST_HOME_NETWORKS": "8.8.8.8",
+         "RENDER": "true"}, store)
+    assert mon is not None
+    monkeypatch.setattr(app_module, "traffic_monitor", mon)
+    monkeypatch.setattr(traffic_monitor, "time", SimpleNamespace(monotonic=lambda: 1))
+    home = {"CF-Connecting-IP": "8.8.8.8"}
+    remote = {"CF-Connecting-IP": "1.1.1.1", "X-Forwarded-For": "8.8.8.8",
+              "User-Agent": "Example client private marker"}
+    assert "vc_vid" not in client.get("/methodology", headers=home).headers.get("Set-Cookie", "")
+    assert client.post("/metrics/event", json={"metric": "outbound"}, headers=home).status_code == 204
+    assert not mon._recent
+    with closing(sqlite3.connect(store.db_path)) as con:
+        assert con.execute("SELECT count(*) FROM traffic_counts").fetchone()[0] == 0
+    responses = [client.get("/methodology", headers=remote) for _ in range(42)]
+    assert all(r.status_code == 200 and "Retry-After" not in r.headers for r in responses)
+    assert "vc_vid" in responses[0].headers.get("Set-Cookie", "")
+    assert client.get("/methodology", headers=home).status_code == 200
+    for ua in ("Googlebot", "Twitterbot", "GPTBot"):
+        assert client.get("/methodology", headers={**remote, "User-Agent": ua}).status_code == 200
+    client.get("/methodology", headers={**remote, "HX-Request": "true"})
+    client.get("/methodology")  # missing ingress, no client bucket
+    assert client.post("/metrics/event", json={"metric": "share_card"}, headers=remote).status_code == 204
+    public = client.get("/metrics/summary?days=7", headers=remote).get_json()
+    assert public["visitors"]["unique"] == 1
+    assert public["pageviews"]["total"] == 42
+    assert public["clicks"] == {"share_card": 1}
+    assert "traffic" not in json.dumps(public)
+    with closing(sqlite3.connect(store.db_path)) as con:
+        assert con.execute("SELECT sum(over_limit) FROM traffic_tags").fetchone()[0] == 2
+        assert con.execute("SELECT sum(hits) FROM traffic_counts").fetchone()[0] == 49
+        dump = " ".join(con.iterdump())
+        for secret in ("8.8.8.8", "1.1.1.1", "private marker", "Googlebot"):
+            assert secret not in dump
+        assert "unresolved" in dump
+
+
+def test_monitor_failures_do_not_interrupt_requests(metrics_client, monkeypatch):
+    from types import SimpleNamespace
+
+    def broken(*args):
+        raise RuntimeError("simulated failure")
+
+    client, store = metrics_client
+    monkeypatch.setattr(app_module, "traffic_monitor", SimpleNamespace(observe=broken))
+    assert client.get("/methodology").status_code == 200
+    assert client.post("/metrics/event", json={"metric": "share_card"}).status_code == 204
+    assert store.summary()["pageviews"]["total"] == 1
+    monitor = app_module.Monitor(render=False)
+    monkeypatch.setattr(app_module, "traffic_monitor", monitor)
+    monkeypatch.setattr(store, "record_observation", broken)
+    assert client.get("/methodology", headers={"HX-Request": "true"},
+                      environ_overrides={"REMOTE_ADDR": "1.1.1.1"}).status_code == 200
