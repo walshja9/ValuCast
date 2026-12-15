@@ -148,3 +148,36 @@ def test_report_cannot_create_database(tmp_path):
     with pytest.raises(FileNotFoundError):
         report(path)
     assert not path.exists()
+
+
+@pytest.mark.parametrize("agent", [
+    "Mozilla/5.0 (compatible; Amazonbot/0.1; +https://developer.amazon.com/support/amazonbot)",
+    "Mozilla/5.0 (compatible; meta-externalagent/1.1 (+https://example.org/crawler))",
+    "GPTBot/1.1", "ClaudeBot", "CCBot/2.0", "Bytespider", "AhrefsBot",
+    "SemrushBot", "MJ12bot", "DotBot",
+])
+def test_bulk_mode_is_explicit_and_external_only(store, agent):
+    guard = Monitor.configured(dict(ENV, VALUCAST_TRAFFIC_MODE="block_bulk"), store)
+    assert guard is not None
+    assert guard.observe(req(ua=agent)).blocked
+    assert guard.observe(req(ua=agent, method="HEAD")).blocked
+    assert not Monitor.configured(ENV, store).observe(req(ua=agent)).blocked
+    for addr in ("8.8.8.8", "::ffff:8.8.8.8", "2606:4700:4700::a", None, "invalid"):
+        obs = guard.observe(req(addr=addr, ua=agent))
+        assert obs.excluded and not obs.blocked
+    for path in ("/health", "/health/ready", "/robots.txt"):
+        assert guard.observe(req(path=path, ua=agent)) is None
+
+
+@pytest.mark.parametrize("agent", [
+    "Googlebot/2.1", "Bingbot", "DuckDuckBot", "OAI-SearchBot", "Amzn-SearchBot",
+    "Amzn-User", "Meta-ExternalFetcher", "facebookexternalhit", "Twitterbot/1.0",
+    "Discordbot", "Slackbot", "LinkedInBot", "WhatsApp", "Claude-User", "ChatGPT-User",
+    "Mozilla/5.0", "ValuCast-Owner-QA", "curl/8", "python-requests/2", "Render/1.0",
+    "NotAmazonbot", "fictional-gptbot-agent", "OtherBot", "",
+])
+def test_bulk_mode_does_not_enforce_rate_or_generic_signals(store, agent):
+    guard = Monitor.configured(dict(ENV, VALUCAST_TRAFFIC_MODE="block_bulk"), store)
+    assert guard is not None
+    assert all(not guard.observe(req(ua=agent)).blocked for _ in range(24))
+    assert guard.observe(req(ua=agent)).over

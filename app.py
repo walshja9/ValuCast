@@ -318,12 +318,17 @@ def _png_cache_key():
 
 @app.before_request
 def _observe_traffic():
-    # Run before the PNG cache. No return value can short-circuit a request.
+    # Check before serving cached graphics or doing any rendering. The
+    # after-request hook records denials in private request counts only.
     if traffic_monitor is not None and site_metrics.enabled:
         try:
-            request.environ["vc.observation"] = traffic_monitor.observe(request)
+            observation = traffic_monitor.observe(request)
         except Exception:
-            pass
+            return None
+        request.environ["vc.observation"] = observation
+        if observation is not None and observation.blocked:
+            return "Forbidden\n", 403, {"Cache-Control": "private, no-store",
+                                         "Content-Type": "text/plain; charset=utf-8"}
 
 
 @app.before_request
@@ -952,6 +957,10 @@ def _handle_unavailable(error):
 
 @app.route("/robots.txt")
 def robots_txt():
+    if traffic_monitor is not None and traffic_monitor.robots_policy:
+        return traffic_monitor.robots_policy, 200, {
+            "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-cache",
+        }
     return app.send_static_file("robots.txt")
 
 

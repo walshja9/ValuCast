@@ -407,3 +407,41 @@ def test_monitor_failures_do_not_interrupt_requests(metrics_client, monkeypatch)
     monkeypatch.setattr(store, "record_observation", broken)
     assert client.get("/methodology", headers={"HX-Request": "true"},
                       environ_overrides={"REMOTE_ADDR": "1.1.1.1"}).status_code == 200
+
+
+def test_bulk_rejection_precedes_cache_and_stays_out_of_visitors(metrics_client, monkeypatch):
+    from contextlib import closing
+    import sqlite3
+    from web.traffic_monitor import Monitor
+
+    client, store = metrics_client
+    env = {"RENDER": "true", "VALUCAST_TRAFFIC_MODE": "block_bulk",
+           "VALUCAST_HOME_NETWORKS": "8.8.8.8"}
+    mon = Monitor.configured(env, store)
+    assert mon is not None
+    monkeypatch.setattr(app_module, "traffic_monitor", mon)
+    external = {"CF-Connecting-IP": "1.1.1.1", "X-Forwarded-For": "8.8.8.8",
+                "User-Agent": "Amazonbot/0.1"}
+    home = {**external, "CF-Connecting-IP": "8.8.8.8"}
+    robots = client.get("/robots.txt", headers=external)
+    assert robots.status_code == 200
+    assert b"User-agent: Amazonbot" in robots.data
+    assert b"User-agent: meta-externalagent" in robots.data
+    assert b"Disallow: /" in robots.data and b"User-agent: *\nAllow: /" in robots.data
+    assert client.get("/methodology", headers=home).status_code == 200
+    assert client.get("/methodology", headers={**external, "User-Agent": "Twitterbot"}).status_code == 200
+    for method in ("GET", "HEAD"):
+        response = client.open("/methodology", headers=external, method=method)
+        assert response.status_code == 403
+        assert response.cache_control.no_store
+        assert "Set-Cookie" not in response.headers
+    with closing(sqlite3.connect(store.db_path)) as con:
+        assert con.execute("SELECT sum(hits) FROM traffic_counts WHERE signal='blocked_bulk'").fetchone() == (2,)
+        assert con.execute("SELECT count(*) FROM events").fetchone() == (0,)
+    assert "blocked_bulk" not in json.dumps(store.summary())
+    assert client.get("/methodology", headers={**external, "User-Agent": "Browser"}).status_code == 200
+    assert store.summary()["visitors"]["unique"] == 1
+    monkeypatch.setattr(app_module, "traffic_monitor", Monitor.configured(
+        dict(env, VALUCAST_TRAFFIC_MODE="monitor"), store))
+    assert client.get("/methodology", headers=external).status_code == 200
+    assert b"Disallow: /" not in client.get("/robots.txt", headers=external).data
