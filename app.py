@@ -1088,7 +1088,7 @@ def _native_prospect_movers_strip(limit: int = 8, path: Path = VALUCAST_MOVERS_P
     return strip[:limit]
 
 
-from web import scout_release, scout_rehearsal_views as scout_views
+from web import scout_org_share, scout_release, scout_rehearsal_views as scout_views
 
 SCOUT_MANIFEST = scout_release.selected_manifest(
     scout_release.SELECTOR, scout_release.RELEASE_DIR, legacy_path=PUBLIC_SNAPSHOT_PATH)
@@ -2606,6 +2606,8 @@ def _scout_grade_share_svg(rows, valuation, position, search):
 
 def _prospect_graphic_svg(rows, *, limit, position=None, search=None, noun="Prospects", footer_note=None, valuation=None):
     """Render a stand-alone Day-theme board graphic."""
+    if guide := (valuation or {}).get("org_guide"):
+        return guide.svg(rows)
     if limit == 10 and (valuation or {}).get("scout_grade_date"):
         return _scout_grade_share_svg(rows, valuation, position, search)
     width = 1080
@@ -3005,6 +3007,8 @@ def _prospect_graphic_png(
     """
     from PIL import Image, ImageDraw
 
+    if guide := (valuation or {}).get("org_guide"):
+        return guide.png(rows)
     if "scout_release_date" in (valuation or {}):
         return _scout_grade_share_png(rows, valuation, limit)
 
@@ -10735,7 +10739,19 @@ def _prospect_share_rows(args, limit, position, search, row_filter):
                 scout_grade=row.get("grade") if row["clean_rank"] is not None else None,
                 share_rank=positions.get(pid) if positions is not None else
                            price.get("prospect_rank") if fantasy else row["clean_rank"]))
+        guide = None
+        window = edition.board.get("forecast_window")
+        if (window and scout_org_share.eligible(filters, limit, rows)
+                and _prospect_publication_status() != "preliminary"):
+            date_label = _editorial_date(SCOUT_MANIFEST["release_date"], short=True)
+            guide = scout_org_share.Guide(filters["org"], date_label, window[0], window[-1])
+            for item, record in zip(rows, visible):
+                native = scout_views.native_row(item.id, scout_views.display_role(edition, record))
+                item.guide_position = scout_org_share.position(item, getattr(native, "throws", None))
+                pick = scout_views.draft_pick_for_card(record, require_signed=True)
+                item.guide_level = scout_org_share.level(item, pick)
         return rows, order, {"preset": fmt if scout_views.priced_format(fmt) else None, "label": label, "rows": prices,
+                             "org_guide": guide,
                              "prospect_rank_label": "Fantasy prospect rank", "scout_share_filters": filters,
                              "scout_match_count": len(matches),
                              "scout_release_date": SCOUT_MANIFEST["release_date"],
@@ -10848,6 +10864,8 @@ def _prospect_graphic_payload():
     rows, order_label, valuation = _prospect_share_rows(request.args, limit, position, search, row_filter)
     noun = _prospect_share_heading(debut_view, order_label, valuation)
     svg = _prospect_graphic_svg(rows, limit=limit, position=position, search=search, noun=noun, valuation=valuation)
+    if guide := valuation.get("org_guide"):
+        return svg, guide.filename + ".svg", limit, position, search
     scope = (request.args.get("position") or "all").lower()
     view_slug = f"-{debut_view}" if debut_view else ""
     filename = f"valucast-top-{limit}-{scope}{view_slug}-prospects.svg"
@@ -10855,6 +10873,8 @@ def _prospect_graphic_payload():
 
 
 def _prospect_share_png_filename(limit, debut_view, order_label, valuation):
+    if guide := valuation.get("org_guide"):
+        return guide.filename + ".png"
     position = _share_player_slug(request.args.get("position"), fallback="all")
     scope = f"-{position}" if position != "all" or debut_view else ""
     view = f"-{debut_view}" if debut_view else ""
@@ -10890,12 +10910,19 @@ def prospects_share_card():
     png_url = "/prospects/share-card.png?" + query
     back_query = urlencode([(key, value) for key, value in request.args.items(multi=True)
                             if key in params and key != "limit"])
-    rows, order_label, valuation = _prospect_share_rows(request.args, 3, position, search, row_filter)
+    # Check all ten places before using a club title or a club-specific download name.
+    preview_limit = 10 if limit == 10 and request.args.get("org") else 3
+    rows, order_label, valuation = _prospect_share_rows(request.args, preview_limit, position, search, row_filter)
+    if not valuation.get("org_guide"):
+        rows = rows[:3]
     filename = _prospect_share_png_filename(limit, debut_view, order_label, valuation)
     if "scout_release_date" in valuation:
         fantasy = valuation["scout_share_filters"]["rank_by"] == "fantasy"
         count = min(limit, valuation["scout_match_count"])
         title, caption_parts, _, _ = _scout_share_png_labels(valuation, limit, count, fantasy)
+        if guide := valuation.get("org_guide"):
+            title = guide.title
+            caption_parts = ["VC Scout grade out of 100", "Includes players with MLB experience", guide.date]
         caption = " · ".join(caption_parts)
         order = f"fantasy value ({valuation['label']})" if fantasy else "VC Scout grade"
         date = _editorial_date(valuation["scout_release_date"], short=True)
