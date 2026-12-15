@@ -712,3 +712,36 @@ def test_share_svg_of_unranked_players_makes_no_claim_about_ranks(client, limit,
     svg = client.get(f"/prospects/share-card.svg?limit={limit}&state=signed_unranked&callups=undebuted").get_data(as_text=True)
     assert "Example Draftee" in svg
     assert "Ranked among" not in svg and "filtered list" not in svg and "full board" not in svg
+
+
+def test_club_guide_preview_and_downloads_use_the_same_edition(client, monkeypatch):
+    from xml.etree import ElementTree
+
+    edition = site.app.extensions["public_scout"]
+    players = [dict(edition.board["players"][0], mlbam_id=100 + n, name=f"Prospect {n}",
+                    clean_rank=n * 3, grade=71.25 - n) for n in range(1, 11)]
+    edition.board["players"] = players
+    edition.by_id = {row["mlbam_id"]: row for row in players}
+    sources = {(str(row["mlbam_id"]), "hitter"): SimpleNamespace(team="MIA", positions=("SS",), level="AA")
+               for row in players}
+    monkeypatch.setitem(site.app.config, "SCOUT_FACT_SOURCES", lambda: (sources, {}))
+    monkeypatch.setattr(site, "_prospect_publication_status", lambda: "qualified")
+    query = "?limit=10&org=MIA&rank_by=default&format=5x5"
+    path = "/prospects/share-card"
+    preview = client.get(path + query).get_data(as_text=True)
+    assert "Miami Marlins Top 10 prospects" in preview
+    assert "Prospect 10 61.25" in preview
+    assert "org=MIA" in preview
+    for ext in ("svg", "png"):
+        response = client.get(f"{path}.{ext}{query}")
+        assert response.status_code == 200
+        assert f"valucast-2027-mia-top-10-prospects-scout.{ext}" in response.headers["Content-Disposition"]
+        if ext == "svg":
+            canvas = ElementTree.fromstring(response.data)
+            assert canvas.find("{*}g/{*}text[@class='grade']").text == "70.25"
+            assert canvas.find("{*}g/{*}text[@class='level']").text == "Double-A"
+        else:
+            assert Image.open(BytesIO(response.data)).size == (1080, 1350)
+    assert "Miami Marlins Top 10 prospects" not in client.get(path + query + "&q=Prospect").get_data(as_text=True)
+    monkeypatch.setattr(site, "_prospect_publication_status", lambda: "preliminary")
+    assert "Miami Marlins Top 10 prospects" not in client.get(path + query).get_data(as_text=True)
