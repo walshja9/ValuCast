@@ -347,19 +347,79 @@ main { max-width: 1600px; margin: 0 auto; padding: 1rem 1.5rem; }
 .methodology-sections :is(p + p, ul, ol) { margin-block-start: 1.05rem; }
 .methodology-sections :is(dl, details, ul, ol, table) + p { margin-block-start: 1rem; }
 .methodology .methodology-measures { margin-block: .95rem; }
-.methodology .rate-definitions { table-layout: fixed; }
-.methodology .rate-definitions :is(th, td) { vertical-align: top; overflow-wrap: anywhere; }
-.methodology .rate-definitions th:first-child { width: 24%; }
-.methodology :is(.rate-definitions, .scout-milestones) tbody th { color: var(--c-text); }
-.methodology .scout-milestones caption { text-align: left; margin-bottom: .4rem; }
-.methodology .scout-milestones :is(th, td) { vertical-align: top; padding-inline: clamp(.2rem, 1vw, .7rem); }
-.methodology .provenance-table:not(.scout-trials, .ledger) :is(th, td) { padding-block: .72rem; }
-@media (min-width: 641px) {
-    .methodology .ledger :is(th, td) { padding-block: .72rem; }
-    .methodology #projection-sources td:first-child { width: 32%; white-space: normal; }
+/* Methodology comparisons share a reading edge, including multiline rows. */
+.methodology .provenance-table {
+    font-size: .9375rem;
+    line-height: 1.5;
+    margin-block: 1rem;
 }
-.methodology .provenance-table:not(.scout-trials) th { background: var(--surface-2); }
-.methodology .provenance-table:not(.scout-trials) tbody th[scope="row"] { background: none; }
+.methodology .provenance-table :is(th, td) {
+    vertical-align: top;
+    padding: .8rem clamp(.5rem, 1.25vw, 1rem);
+    overflow-wrap: break-word;
+}
+.methodology .provenance-table :is(thead th, .ledger tr:first-child th) {
+    padding-block: .6rem;
+    background: var(--surface-2);
+    font: 650 .8125rem/1.4 var(--font-body);
+    letter-spacing: normal;
+    text-transform: none;
+}
+.methodology .provenance-table :is(th[scope="row"], td:first-child) {
+    color: var(--c-text);
+    font-weight: 650;
+}
+.methodology .provenance-table caption {
+    text-align: left;
+    margin-bottom: .55rem;
+}
+.methodology :is(.scout-milestones, .rate-definitions) {
+    table-layout: fixed;
+}
+.methodology .scout-milestones th:first-child { width: 26%; }
+.methodology .rate-definitions th:first-child { width: 21%; }
+.methodology .rate-definitions tbody th { white-space: nowrap; }
+.methodology .ledger td:first-child br { display: none; }
+.methodology .ledger .methodology-version {
+    display: block;
+    font-size: .875rem;
+    margin: .25rem 0 0;
+}
+.methodology .ledger td:last-child br + strong {
+    display: inline-block;
+    margin-top: .55rem;
+}
+@media (max-width: 32rem) {
+    /* Give each metric its own full-width label and keep the pair underneath. */
+    .methodology :is(.rate-definitions, .scout-milestones) :is(thead, tbody) {
+        display: block;
+    }
+    .methodology :is(.rate-definitions, .scout-milestones) tr {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .methodology :is(.rate-definitions, .scout-milestones) thead th:first-child {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        clip-path: inset(50%);
+    }
+    .methodology :is(.rate-definitions, .scout-milestones) tbody th:first-child {
+        grid-column: 1 / -1;
+        width: auto;
+        border: none;
+        padding: .75rem .4rem .25rem;
+        color: var(--c-signal);
+    }
+    .methodology :is(.rate-definitions, .scout-milestones) td {
+        padding: 0 .4rem .75rem;
+        font-size: .875rem;
+    }
+    .methodology :is(.rate-definitions, .scout-milestones) td + td {
+        padding-left: .6rem;
+    }
+}
 .methodology #scout-top-100-studies h3 { margin: 1.5rem 0 .4rem; font-size: 1.12rem; }
 .methodology :is(.scout-trials, .scout-point-results) {
     margin-top: 1.25rem;
@@ -368,16 +428,16 @@ main { max-width: 1600px; margin: 0 auto; padding: 1rem 1.5rem; }
 .methodology :is(.scout-trials, .scout-point-results) thead { background: var(--surface-2); }
 .methodology :is(.scout-trials, .scout-point-results) tbody th { color: var(--c-text); }
 .methodology .scout-trials tbody :is(th, td) { vertical-align: top; padding-block: .8rem; font-size: 1rem; }
-.methodology .scout-trials th span { display: block; margin-top: .2rem; font-size: .92rem; font-weight: 400; }
+.methodology .scout-trials th span { display: block; margin-top: .2rem; font-size: .92rem; font-weight: 400; color: var(--c-muted); }
 .methodology .scout-trials :last-child:is(th, td),
 .methodology .scout-point-results :is(th, td):not(:first-child) { text-align: right; white-space: nowrap; }
 .methodology .scout-trials td { font-weight: 650; }
 .methodology .scout-trial-key { font-size: .9rem; color: var(--c-muted); }
-.methodology .scout-point-results caption { text-align: left; font-weight: 600; margin-bottom: .4rem; }
+.methodology .scout-point-results caption { font-weight: 600; }
 @media (max-width: 38rem) {
     .methodology .scout-trials :is(th, td) { padding-inline: .35rem; }
     .methodology .scout-point-results :is(th, td) { padding-inline: .15rem; font-size: .82rem; overflow-wrap: anywhere; }
-    .methodology .scout-point-results td:last-child { white-space: normal; width: 34%; }
+    .methodology .scout-point-results :is(th, td):not(:first-child) { width: 1%; white-space: nowrap; padding-inline-start: .5rem; }
 }
 @supports (grid-template-columns: subgrid) {
   @media (max-width: 38rem) {
@@ -400,11 +460,11 @@ main { max-width: 1600px; margin: 0 auto; padding: 1rem 1.5rem; }
 .methodology-sections a { color: var(--c-blue); text-decoration: underline; text-underline-offset: .18em; }
 .methodology dl {
     display: grid;
-    grid-template-columns: minmax(7rem, 24%) minmax(0, 1fr);
+    grid-template-columns: minmax(9.5rem, 30%) minmax(0, 1fr);
     border-bottom: 1px solid var(--c-border);
 }
 .methodology :is(dt, dd) { border-top: 1px solid var(--c-border); padding-block: 1rem; }
-.methodology dt { padding-right: 1rem; font-weight: 650; }
+.methodology dt { padding-right: 1.3rem; font-weight: 650; overflow-wrap: break-word; }
 .methodology dd { margin: 0; color: var(--c-muted); }
 .methodology dt:target { color: var(--c-signal); box-shadow: inset 3px 0 var(--c-signal); padding-inline-start: .65rem; }
 .methodology-version { color: var(--c-muted); font: .82rem/1.6 var(--font-body); margin-bottom: 1rem; }
@@ -468,7 +528,7 @@ main { max-width: 1600px; margin: 0 auto; padding: 1rem 1.5rem; }
 .methodology .ledger :is(th, td) { white-space: normal; overflow-wrap: anywhere; }
 @media (min-width: 641px) {
     .methodology .ledger { table-layout: fixed; }
-    .methodology .ledger th:first-child { width: 35%; }
+    .methodology .ledger th:first-child { width: 32%; }
 }
 .provenance-table { border-collapse: collapse; width: 100%; margin-top: 0.5rem; font-size: 0.9rem; }
 .provenance-table th, .provenance-table td { text-align: left; padding: 0.4rem 0.7rem; border-bottom: 1px solid var(--c-border); }
@@ -490,7 +550,7 @@ main { max-width: 1600px; margin: 0 auto; padding: 1rem 1.5rem; }
     }
     .methodology .ledger td { border: none; padding: 0; }
     .methodology .ledger td:first-child { white-space: normal; margin-bottom: 0.35rem; }
-    .methodology .ledger td:last-child { font-size: 0.85rem; }
+    .methodology .ledger td:last-child { font-size: .9rem; }
 }
 
 .setup-panel {
