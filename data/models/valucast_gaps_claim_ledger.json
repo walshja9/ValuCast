@@ -3750,13 +3750,28 @@
       "claim_date": "2026-12-15",
       "claim_divergence": 130,
       "claim_valucast_rank": 120,
+      "consensus_move_spots": -34,
       "identity_key": "800724_hitter",
       "mlbam_id": "800724",
       "name": "Eric Bitonti",
-      "outcome": "open",
+      "outcome": "resolved_by_consensus_move",
+      "resolved_date": "2026-12-16",
       "role": "hitter",
       "side": "higher",
       "team": "MIL"
+    },
+    {
+      "claim_consensus_rank": 293,
+      "claim_date": "2026-12-16",
+      "claim_divergence": 137,
+      "claim_valucast_rank": 156,
+      "identity_key": "800624_pitcher",
+      "mlbam_id": "800624",
+      "name": "Ben Jacobs",
+      "outcome": "open",
+      "role": "pitcher",
+      "side": "higher",
+      "team": "DET"
     },
     {
       "age_days": 60,
@@ -8006,7 +8021,7 @@
     "launch_date": "2026-06-16",
     "model_move_floor_spots": 10
   },
-  "generated_at": "2026-12-15T12:33:50.531921+00:00",
+  "generated_at": "2026-12-16T12:26:39.659727+00:00",
   "generated_by": "valucast",
   "signal_name": "ValuCast Gaps Claim Ledger",
   "signal_version": "0.1.0",
@@ -8029,9 +8044,9 @@
       "expired_unresolved": 50,
       "open": 4,
       "resolved_by_callup": 10,
-      "resolved_by_consensus_move": 53,
+      "resolved_by_consensus_move": 54,
       "retracted_by_model_move": 134,
-      "total": 251
+      "total": 252
     },
     "lower": {
       "expired_unresolved": 70,
