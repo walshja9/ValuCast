@@ -181,3 +181,48 @@ def test_bulk_mode_does_not_enforce_rate_or_generic_signals(store, agent):
     assert guard is not None
     assert all(not guard.observe(req(ua=agent)).blocked for _ in range(24))
     assert guard.observe(req(ua=agent)).over
+
+
+def test_actions_deduplicate_ids_and_exclude_mixed_or_flagged_activity(store):
+    store.prepare_monitor()
+    now = datetime(2026, 12, 16, 11, tzinfo=timezone.utc)
+    stamp = "2026-12-16T10:00:00Z"
+    clear = Observation("page", "unflagged")
+    for key, obs in (("a", clear), ("b", None), ("c", clear)):
+        store.record_pageview(route="/", vid=key*32, is_new_visitor=True, observation=obs, ts=stamp)
+    for key in "aabcd":
+        store.record_click(metric="player_search", vid=key*32, observation=clear, ts=stamp)
+    store.record_click(metric="card_open", vid="c"*32, observation=Observation("beacon","script"), ts=stamp)
+    data = report(store.db_path, days=1, now=now)
+    assert data["unflagged_actions"] == [{"metric": "player_search", "ids": 1, "events": 2}]
+    assert data["breakdown"]["unflagged"]["engaged"] == 1
+    assert data["audience"]["ids"] == 3
+    assert store.summary()["clicks"] == {}
+    assert "a"*32 not in json.dumps(data)
+
+
+def test_owner_view_offline_empty_and_legacy_snapshots(store):
+    from web.owner_dashboard import render
+
+    store.prepare_monitor()
+    data = report(store.db_path)
+    assert "No monitored requests recorded" in render([data])
+    del data["unflagged_actions"]
+    assert "predates the action breakdown" in render([data])
+
+
+def test_owner_view_uses_only_aggregate_fields(store):
+    from web.owner_dashboard import render
+
+    store.prepare_monitor()
+    stamp = "2026-12-15T19:00:00Z"
+    store.record_pageview(route="/hidden-route", vid="x"*32, is_new_visitor=True,
+                          observation=Observation("page", "unflagged"), ts=stamp)
+    store.record_click(metric="card_open", vid="x"*32,
+                       observation=Observation("beacon", "unflagged"), ts=stamp)
+    data = report(store.db_path, now=datetime(2026, 12, 15, 20, tzinfo=timezone.utc))
+    assert data["coverage"]["active_minutes"] == 1
+    data["unflagged_actions"].append(dict(metric="private-name", ids=1, events=1))
+    html = render([data])
+    assert "Player rows opened</td><td>1</td><td>1" in html
+    assert all(key not in html for key in ("private-name", "/hidden-route", "x"*32, "<script"))

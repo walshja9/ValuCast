@@ -34,7 +34,7 @@ def report(path, days=7, now=None):
                 "SELECT NULL event_id, NULL signal, NULL over_limit WHERE 0")
         base = f"""
         WITH marks AS ({tags}), records AS (
-          SELECT e.ts, e.vid, e.kind, m.event_id IS NOT NULL tagged,
+          SELECT e.ts, e.vid, e.kind, e.metric, m.event_id IS NOT NULL tagged,
                  coalesce(m.signal='unflagged' AND m.over_limit=0,0) clear
           FROM events e LEFT JOIN marks m ON m.event_id=e.id
           WHERE e.vid IS NOT NULL AND e.ts<:end
@@ -43,10 +43,10 @@ def report(path, days=7, now=None):
         )"""
         # The three groups partition IDs. Do not count an ordinary first view
         # as clean when it was followed by an observed burst on the same ID.
-        audience = db.execute(base + """
+        grouped = base + """
         , activity AS (
           SELECT vid, min(tagged) complete, min(clear) unflagged,
-                 max(tagged AND NOT clear) flagged, max(kind='click') clicked,
+                 max(tagged AND NOT clear) flagged, max(kind IN ('click','engagement')) clicked,
                  count(*) FILTER (WHERE kind='pageview') views,
                  count(DISTINCT date(ts)) FILTER (WHERE kind='pageview') dates,
                  max(strftime('%s',ts)) FILTER (WHERE kind='pageview') -
@@ -58,6 +58,14 @@ def report(path, days=7, now=None):
                          ELSE 'unclassified' END bucket
           FROM activity JOIN first_seen USING(vid) WHERE views>0
         )
+        """
+        actions = [dict(row) for row in db.execute(grouped + """
+        SELECT metric, count(*) events, count(DISTINCT r.vid) ids
+        FROM records r JOIN groups g USING(vid)
+        WHERE g.bucket='unflagged' AND r.ts>=:start AND r.kind IN ('engagement','click')
+        GROUP BY metric ORDER BY ids DESC, metric
+        """, args)]
+        audience = db.execute(grouped + """
         SELECT bucket, count(*) ids, sum(views) views, sum(views=1) one_view,
                sum(first_view<:start) seen_before_window,
                sum(dates>=2) multiple_utc_dates, sum(span>=86400) span_at_least_24h,
@@ -92,16 +100,22 @@ def report(path, days=7, now=None):
                coalesce(sum(clear_start AND clear_return),0) unflagged_returned
         FROM followup""", args).fetchone())
         counts = []
+        coverage = {}
         if have_monitor:
+            coverage = dict(db.execute("""
+                SELECT min(minute) first_minute, max(minute) last_minute,
+                       count(DISTINCT minute) active_minutes
+                FROM traffic_counts WHERE minute>=? AND minute<?
+            """, (args["start"][:16], args["end"][:16])).fetchone())
             counts = [dict(row) for row in db.execute("""
                 SELECT surface, signal, sum(hits) requests,
                        sum(over_limit*hits) would_limit
                 FROM traffic_counts WHERE minute>=? AND minute<?
                 GROUP BY surface,signal ORDER BY surface,signal
             """, (args["start"][:16], args["end"][:16]))]
-        return {**args, "end_exclusive": True, "audience": total, "breakdown": groups,
+        return {**args, "end_exclusive": True, "audience": total, "breakdown": groups, "unflagged_actions": actions,
                 "first_visit_return_24h_to_7d": cohort, "requests": counts,
-                "observations_present": bool(counts)}
+                "coverage": coverage, "observations_present": bool(counts)}
 
 
 if __name__ == "__main__":
