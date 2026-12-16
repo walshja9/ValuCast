@@ -1,0 +1,61 @@
+{% from 'partials/_editorial_date.html' import editorial_date %}
+{% from 'partials/_card_rate_bars.html' import rate_row, peer_count %}
+{% from 'partials/_percentile_row.html' import bubble_heading %}
+{% for s in level_tracking %}
+<section class="detail-section aaa-statcast-card vc-tracking" data-level="{{ s.level }}">
+{% if s.level == 'A-est' %}
+    <div class="aa-heading">
+        <div><div class="aa-kicker">Single-A · Pitch chart · {{ s.season }}</div>
+        <h4>Estimated chase rate</h4></div>
+        <a class="measurement-link" href="/methodology#aaa-statcast">How this is measured</a>
+    </div>
+    <div class="vc-rates"><div class="vc-context"><span>Chase% · estimated</span><strong>{{ s.rate }}</strong></div></div>
+    <div class="aa-sample">{{ s.chase }} swings on {{ s.outside }} pitches estimated outside the zone.</div>
+    <p class="aa-sample aa-coverage">Based on {{ s.n }} charted pitches in {{ s.games }} games. No measured zone or exit velocity in this sample.</p>
+{% else %}
+    {% set pitcher = s.role == 'pitcher' %}
+    <div class="aa-heading">
+        <div><div class="aa-kicker">{{ s.name }} · {{ s.season }}</div>
+        <h4>{{ 'Chase and contact allowed' if pitcher else 'Contact and swing decisions' }}</h4></div>
+        <a class="measurement-link" href="/methodology#aaa-statcast">How this is measured</a>
+    </div>
+    <div class="aa-subhead">
+        <span class="aa-n">{{ '{:,}'.format(s.n) }} tracked {{ 'pitch' if s.n == 1 else 'pitches' }} · {{ s.games }} {{ 'game' if s.games == 1 else 'games' }}</span>
+        <span>Exit velocity on {{ s.ev_n }} of {{ s.bip }} batted {{ "ball" if s.bip == 1 else "balls" }}</span>
+    </div>
+    {% if s.peers %}
+    <p class="rate-note">Compared with {{ peer_count(s.peers) }} {{ s.role }}s in this league{% if s.peers.values()|map(attribute='n')|unique|list|length > 1 %}, depending on the metric{% endif %}. {% if pitcher %}More chases and softer contact score higher.{% else %}Fewer chases and harder contact score higher.{% endif %}{% if s.peers.values()|selectattr('neutral')|list %} Gray bars show context only.{% endif %}{% if s.peers|length < s.rows|length %} Rows without bars have fewer than 20 qualifying peers.{% endif %}</p>
+    {% elif s.rows %}
+    <p class="rate-note">{% if s.n < s.floor %}Small sample. Percentiles require {{ s.floor }} tracked pitches.{% else %}Fewer than 20 qualifying {{ s.role }}s in this league. Rates shown without percentiles.{% endif %}</p>
+    {% endif %}
+    {% if s.rows %}
+    <div class="vc-rates">
+        {% if s.peers %}{{ bubble_heading() }}{% endif %}
+        {% for r in s.rows %}
+        {{ rate_row(r.label, r.value, s.peers.get(r.key), s.season ~ ' ' ~ s.name ~ ' ' ~ s.role ~ 's', r.opportunities|default('')) }}
+        {% endfor %}
+    </div>
+    {% endif %}
+    {% if s.outside < 25 or s.ev_n < 25 %}
+    <div class="aa-sample aa-coverage">
+        {% if s.outside < 25 %}{{ s.chase }} {{ 'swing' if s.chase == 1 else 'swings' }} on {{ s.outside }} out-of-zone {{ 'pitch' if s.outside == 1 else 'pitches' }}. Chase rate needs 25 outside pitches.{% endif %}
+        {% if s.ev_n < 25 %}{% if s.ev_n %}{{ s.hard }} of {{ s.ev_n }} tracked batted {{ "ball" if s.ev_n == 1 else "balls" }} reached 95 mph.{% endif %} Contact quality needs 25 exit velocity readings.{% endif %}
+    </div>
+    {% endif %}
+    {% if s.splits %}
+    <details class="aa-compare">
+        <summary>Chase by pitch type</summary>
+        <table class="aa-pair"><caption>Pitch types with 25+ out-of-zone pitches</caption>
+        <thead><tr><th scope="col">Pitch</th><th scope="col">Swings / pitches</th><th scope="col">Chase%</th></tr></thead>
+        <tbody>{% for pitch in s.splits %}<tr><th scope="row">{{ pitch.name }}</th><td>{{ pitch.count }} / {{ pitch.total }}</td><td>{{ pitch.rate }}</td></tr>{% endfor %}</tbody></table>
+    </details>
+    {% endif %}
+    {% if s.pitch_types %}<div class="aa-caption">Pitch shape</div>{{ pitch_table(s) }}{% endif %}
+    {% if not pitcher %}
+        {% set same_level = (plate_discipline or []) | selectattr('level', 'equalto', s.level) | first %}
+        {% if same_level %}{{ compare_pitches(s.rows | selectattr('key', 'in', ['whiff_pct','chase_pct']) | list, same_level, s.n, s.name) }}{% endif %}
+    {% endif %}
+    <div class="aa-source">{{ 'Baseball Savant and MLB' if s.level == 'AAA' and s.season == 2026 else 'MLB game feeds' }} · Games with tracking only<br>Last tracked game {{ editorial_date(s.through) }} · Checked {{ editorial_date(s.checked) }}</div>
+{% endif %}
+</section>
+{% endfor %}

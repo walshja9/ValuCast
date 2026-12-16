@@ -19,6 +19,8 @@ LABELING: these are MEASURED AAA Statcast values (Savant) -- rendered WITHOUT an
 from __future__ import annotations
 
 import json
+from functools import cached_property
+from web.card_rate_context import tracked_context, tracked_pool
 from pathlib import Path
 
 _DEFAULT_PATH = (
@@ -81,6 +83,21 @@ def _chase_opportunities(record: dict) -> str:
     return "Opportunity counts unavailable"
 
 
+def _other_usage(total, cards):
+    """Account for pitches outside the displayed types using counts before rounding."""
+    if type(total) is not int or total <= 0 or not cards:
+        return None
+    counts = [card.get("n") for card in cards]
+    if any(type(n) is not int or n <= 0 for n in counts):
+        return None
+    other = total - sum(counts)
+    if other <= 0:
+        return None
+    share = 100 * other / total
+    percent = f"{share:.1f}%" if share >= 0.05 else "<0.1%"
+    return f"{other:,} of {total:,} ({percent})"
+
+
 class AaaStatcastStore:
     """Lazy, fail-soft reader of the committed AAA-Statcast feature artifact."""
 
@@ -119,6 +136,16 @@ class AaaStatcastStore:
         self._ensure_loaded()
         return self._as_of
 
+    @cached_property
+    def _pitcher_peers(self):
+        self._ensure_loaded()
+        return tracked_pool(self._pitchers.values(), "pitcher")
+
+    @cached_property
+    def _hitter_peers(self):
+        self._ensure_loaded()
+        return tracked_pool(self._hitters.values(), "hitter")
+
     def pitch_shape_for(self, mlbam_id: str | int | None) -> dict:
         """Card-ready pitch-shape section for a pitcher, {} when unavailable.
 
@@ -137,7 +164,9 @@ class AaaStatcastStore:
             "season": self._season,
             "n_pitches": record.get("n_pitches"),
             "pitch_types": pitch_types,
+            "other_usage": _other_usage(record.get("n_pitches"), pitch_types),
             "outcomes": outcomes,
+            "peers": tracked_context(self._pitcher_peers, record.get("overall"), "pitcher"),
         }
 
     def contact_quality_for(self, mlbam_id: str | int | None) -> dict:
@@ -163,6 +192,7 @@ class AaaStatcastStore:
             # the n_bip-only wording rather than a blank EV-sample fragment.
             "ev_n": record.get("ev_n"),
             "rows": rows,
+            "peers": tracked_context(self._hitter_peers, record, "hitter"),
         }
 
     # --- internals ---------------------------------------------------------

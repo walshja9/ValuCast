@@ -744,8 +744,15 @@ def card(pid, view_role=None):
     season_forecasts = None
     if forecast_lookup and forecast_roles:
         pair = forecast_lookup(pid, forecast_roles, data.board["forecast_window"][0])
-        if pair and any(stats for provider in pair.values() for stats in provider.values()):
-            season_forecasts = pair
+        if pair:
+            # Suppress placeholder lines only in the prospect card presentation.
+            visible = {
+                provider: {side: stats for side, stats in lines.items()
+                           if stats and (stats.get("IP" if side == "pitching" else "PA") or 0) > 1}
+                for provider, lines in pair.items()
+            }
+            if any(visible.values()):
+                season_forecasts = visible
     requested_role = view_role or request.args.get("view_role")
     view_role = requested_role if requested_role in {entry["role"] for entry in role_prices} else role
     facts = player_facts(data, row, view_role)

@@ -1,0 +1,136 @@
+/* Shared by inline, standalone and Scout cards. Only percentile rows use a track. */
+.detail-section.aaa-statcast-card {
+    container: aaa / inline-size;
+    min-width: 0;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.4;
+    text-align: left;
+}
+:is(.aaa-statcast-card,.plate-discipline-card,.prospect-statcast) :is(.aa-heading, .aa-source) {
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:.35rem 1rem;
+    flex-wrap:wrap;
+}
+.aaa-statcast-card .aa-heading { margin: .15rem 0 .8rem; }
+:is(.aaa-statcast-card,.plate-discipline-card,.prospect-statcast) :is(.aa-kicker, .aa-caption) {
+    font-size:.72rem; font-weight:750; letter-spacing:.075em;
+    text-transform:uppercase; color:var(--muted);
+}
+:is(.aaa-statcast-card,.plate-discipline-card,.prospect-statcast) .aa-kicker { color:var(--accent-green); }
+.detail-section:is(.aaa-statcast-card,.plate-discipline-card,.prospect-statcast) .aa-heading h4 {
+    font-size:1.16rem; font-weight:720; color:var(--ink);
+    letter-spacing:-.02em; text-transform:none; margin:.16rem 0 0;
+}
+:is(.aaa-statcast-card,.plate-discipline-card,.prospect-statcast) :is(.aa-n,.aa-sample,.aa-source) {
+    color:var(--muted); font-size:.8rem;
+}
+.aaa-statcast-card .aa-n { font-weight:600; }
+.aaa-statcast-card .aa-sample { margin-top:.42rem; }
+.aaa-statcast-card .aa-caption { margin:1.2rem 0 .2rem; }
+
+.detail-section.aaa-statcast-card .aa-pair {
+    width:100%; min-width:0; table-layout:fixed; border-collapse:collapse;
+    font-size:.88rem; color:var(--ink); margin:1.1rem 0 .3rem;
+}
+.detail-section.aaa-statcast-card .aa-pair caption {
+    color:var(--ink); text-align:left; font-size:.94rem; font-weight:700; padding:0 0 .3rem;
+}
+.detail-section.aaa-statcast-card .aa-pair :is(th,td) {
+    font:inherit; text-transform:none; letter-spacing:normal; color:inherit;
+    text-align:right; padding:.4rem 0 .4rem .25rem; white-space:normal;
+    border:0; border-bottom:1px solid var(--line); background:transparent;
+}
+.detail-section.aaa-statcast-card .aa-pair th:first-child { text-align:left; padding-left:0; width:34%; }
+.detail-section.aaa-statcast-card .aa-pair tbody td { font-weight:650; }
+.detail-section.aaa-statcast-card .aa-pair thead, .detail-section.aaa-statcast-card .aa-pair tbody .aa-denom { color:var(--muted); font-size:.79rem; }
+.detail-section.aaa-statcast-card .aa-pair thead th { vertical-align:bottom; font-weight:600; }
+.detail-section.aaa-statcast-card .aa-pair small { display:block; font-weight:400; font-size:.76rem; }
+.detail-section.aaa-statcast-card .aa-pair .aa-denom td { font-weight:500; }
+.aaa-statcast-card .aa-pair a { font-size:.72rem; color:var(--muted); }
+.plate-discipline-card .plate-discipline-level-head { margin-top:.95rem; }
+.detail-section:is(.plate-discipline-card,.prospect-statcast,.aaa-statcast-card) .aa-heading {
+    margin:.65rem 0 .65rem; padding-top:1rem; border-top:1px solid var(--line);
+}
+.aaa-statcast-card .aa-source { margin-top:.8rem; font-size:.75rem; }
+:is(.aaa-statcast-card,.plate-discipline-card,.prospect-statcast) a.measurement-link { margin:0; font-size:inherit; color:var(--accent-green); text-decoration:underline; text-underline-offset:.16em; }
+.plate-discipline-card .plate-discipline-level-head { display:flex; flex-wrap:wrap; justify-content:space-between; gap:.2rem .55rem; }
+.aaa-statcast-card .aa-unit { display:none; }
+.detail-section.aaa-statcast-card .aaa-pitch-table { width:100%; min-width:0; }
+.detail-section.aaa-statcast-card .aaa-pitch-table :is(th,td) { padding:.46rem .32rem; font-size:.82rem; text-align:right; }
+.detail-section.aaa-statcast-card .aaa-pitch-table th:first-child { text-align:left; }
+@container aaa (max-width: 36rem) {
+    .aaa-statcast-card .aa-heading { align-items:baseline; }
+    .aaa-statcast-card .aa-n { display:block; margin-top:.2rem; }
+    .aaa-statcast-card .aaa-pitch-table thead {
+        position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden;
+    }
+    .detail-section.aaa-statcast-card .aaa-pitch-table, .aaa-statcast-card .aaa-pitch-table tbody { display:block; }
+    .aaa-statcast-card .aaa-pitch-table tbody tr {
+        display:grid; grid-template-columns:1.12fr 1fr 1fr 1fr .88fr;
+        padding:.45rem 0; border-top:1px solid var(--line);
+    }
+    .detail-section.aaa-statcast-card .aaa-pitch-table tbody :is(th,td) {
+        display:block; background:transparent; padding:.15rem 0; border:0; text-align:center; white-space:normal;
+    }
+    .detail-section.aaa-statcast-card .aaa-pitch-table tbody th { grid-column:1/4; text-align:left; font-weight:700; }
+    .detail-section.aaa-statcast-card .aaa-pitch-table td.aa-use { grid-column:4/6; text-align:right; font-weight:650; }
+    .aaa-statcast-card .aa-use::before { content:"Use "; color:var(--muted); font-weight:400; }
+    .aaa-statcast-card .aa-unit { display:block; color:var(--muted); font-size:.7rem; white-space:nowrap; }
+}
+@container aaa (max-width: 20rem) {
+    .aaa-statcast-card .aaa-pitch-table tbody tr { grid-template-columns:repeat(3, minmax(0,1fr)); }
+    .detail-section.aaa-statcast-card .aaa-pitch-table tbody th { grid-column:1/3; }
+    .detail-section.aaa-statcast-card .aaa-pitch-table td.aa-use { grid-column:3/4; }
+}
+
+.vc-rates { margin-block:.45rem; font-variant-numeric:tabular-nums; container: rates / inline-size; }
+.night-game-card .vc-rates .pct-row { row-gap:.1rem; }
+.night-game-card .vc-rates :is(.pct-row,.pct-heading) { grid-template-columns:minmax(65px,104px) minmax(46px,1fr) 56px 74px; }
+.night-game-card .vc-rates .pct-heading span { overflow-wrap:normal; word-break:normal; }
+.vc-rates .pct-caption, .rate-note, .vc-rates .vc-context {
+    color:var(--muted); font-size:.79rem; line-height:1.4;
+}
+.detail-section .rate-note { margin:.3rem 0 .55rem; }
+.vc-rates .vc-context { display:flex; justify-content:space-between; padding:.3rem 0; gap:.75rem; }
+.vc-rates .vc-context strong { color:var(--ink); }
+.vc-rates .pct-caption { margin-bottom:.28rem; }
+.aaa-statcast-card .aa-compare summary {
+    font-size:.84rem; color:var(--accent-green); font-weight:650; cursor:pointer; padding-block:.62rem;
+}
+.detail-section.aaa-statcast-card .aa-compare .aa-pair { margin-top:0; }
+@container rates (max-width: 24rem) {
+    .night-game-card .vc-rates :is(.pct-row,.pct-heading) {
+        grid-template-columns:minmax(58px, 25%) minmax(40px,1fr) 56px 68px;
+        column-gap:5px;
+    }
+    .vc-rates .pct-label { font-size:.76rem; line-height:1.25; }
+    .night-game-card .vc-rates .pct-raw { font-size:.78rem; }
+}
+
+/* Graded bars have a colored midpoint. Neutral bars also carry a text label. */
+.vc-player :is(.vc-rates,.plate-discipline-card) .pct-row:not([data-rate-context]) .pct-track {
+    --mid:var(--accent-green);
+}
+.vc-player .pct-row[data-rate-context] .pct-num { color:var(--muted); font-weight:500; }
+.rate-context-tag {
+    display:block; width:fit-content; margin-top:.1rem;
+    padding:.05rem .33rem; color:var(--muted); border:1px solid var(--line-strong);
+    font:600 .66rem/1.2 var(--font-body); border-radius:4px;
+}
+.vc-player .plate-discipline-card .pct-row { row-gap:.16rem; }
+.vc-player .plate-discipline-card .pct-heading { margin-block:.55rem .2rem; }
+.vc-player :is(.aaa-statcast-card,.plate-discipline-card) .aa-heading .measurement-link {
+    display:inline-flex; font-size:.78rem; align-items:center; min-height:32px;
+}
+.vc-player .aa-subhead {
+    display:flex; align-items:baseline; justify-content:space-between;
+    flex-wrap:wrap; gap:.15rem .6rem; margin-bottom:.55rem;
+    font-size:.78rem; color:var(--muted);
+}
+.vc-player .aa-coverage { border-left:2px solid var(--accent-green); padding-left:.65rem; margin:.7rem 0 0; }
+.vc-player .aa-compare summary { min-height:44px; }
+.vc-player .vc-rates .pct-caption { font-size:.8rem; }
+.vc-player .translated-section .pct-chip { text-transform:none; }

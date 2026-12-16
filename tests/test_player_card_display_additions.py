@@ -219,19 +219,20 @@ def test_aaa_sample_line_shows_ev_sample_when_present():
         _prospect_row(), aaa_contact_quality=_contact_quality(ev_n=110)
     )
     assert "120 balls in play" in html
-    assert "110 with tracked EV" in html
+    assert "Exit velocity tracked on 110 of 120 balls in play." in html
 
 
 def test_aaa_card_shows_artifact_as_of():
     html = _render_detail(_prospect_row(), aaa_contact_quality=_contact_quality())
-    assert 'AAA Statcast, 2026 · Updated <time datetime="2026-07-14">Jul 14, 2026</time>' in html
+    assert "Triple-A Statcast · 2026" in html
+    assert 'Baseball Savant · Updated <time datetime="2026-07-14">Jul 14, 2026</time>' in html
 
 
 def test_aaa_card_omits_as_of_when_absent():
     html = _render_detail(
         _prospect_row(), aaa_contact_quality=_contact_quality(as_of=None)
     )
-    assert '<p class="profile-note">AAA Statcast, 2026</p>' in html
+    assert "Triple-A Statcast · 2026" in html and "Baseball Savant · Updated" not in html
 
 
 def test_aaa_chase_counts_render_beside_the_rate_for_each_role():
@@ -253,10 +254,10 @@ def test_aaa_sample_note_only_compares_rates_shown_in_both_triple_a_feeds():
     page = _render_detail(_prospect_row(), plate_discipline=[discipline], aaa_contact_quality=contact)
     assert "27.2%" in page and "184/677 out-of-zone pitches" in page
     assert "28.4%" in page and "178 swings / 627 out-of-zone pitches" in page
-    assert "Plate Discipline uses MLB play-by-play. Statcast can cover a different set" in page
-    assert "Whiff% and Chase% may differ." in page
+    assert "Tracking covers 1,066 pitches here. Plate Discipline uses 1,158 from MLB play-by-play." in page
+    assert "Pitch samples or zone definitions can differ." in page
 
     for groups, quality in (([], contact), ([dict(discipline, level="AA")], contact),
                             ([discipline], _contact_quality())):
         page = _render_detail(_prospect_row(), plate_discipline=groups, aaa_contact_quality=quality)
-        assert "Plate Discipline uses MLB play-by-play." not in page
+        assert "Compare with MLB play-by-play" not in page

@@ -592,9 +592,9 @@ def test_player_share_download_preview_and_forecast_use_the_same_edition(client,
     url = "/prospects/player-card/vc_prospect_1101_hitter"
     preview = BeautifulSoup(client.get(url + "?format=custom").data, "html.parser")
     image = preview.select_one("main img")
-    nav = preview.select_one("nav")
+    nav = preview.select_one("nav.save-actions")
     assert nav and nav.select_one("a[download]")["href"] == image["src"]
-    assert "format=custom" in nav.select_one("a:not([download])")["href"]
+    assert "format=custom" in preview.select_one("main > a")["href"]
     assert "Example Hitter" in preview.h1.get_text()
     assert image["alt"] == preview.select_one("meta[property='og:image:alt']")["content"]
     labels = ("Impact season", "Full-time, no impact", "Part-time only", "No part-time season")
@@ -639,6 +639,8 @@ def test_scout_player_png_cache_uses_the_rendered_format_and_role(client):
         with site.app.test_request_context(f"/prospects/player-card/vc_prospect_1101_{role}.png?{query}"):
             return site._png_cache_key()
 
+    assert key("") == key("style=standard") == key("style=invalid")
+    assert key("style=detailed") != key("style=standard")
     assert key("format=custom") != key("format=typo")
     assert key("format=obp&format=5x5") == key("preset=obp")
     assert key("format=5x5&format=obp") == key("format=typo") == key("")
