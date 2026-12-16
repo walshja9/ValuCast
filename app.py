@@ -1132,7 +1132,7 @@ def _native_prospect_movers_strip(limit: int = 8, path: Path = VALUCAST_MOVERS_P
     return strip[:limit]
 
 
-from web import scout_org_share, scout_release, scout_rehearsal_views as scout_views
+from web import scout_org_share, scout_release, scout_rehearsal_views as scout_views, site_discovery
 
 SCOUT_MANIFEST = scout_release.selected_manifest(
     scout_release.SELECTOR, scout_release.RELEASE_DIR, legacy_path=PUBLIC_SNAPSHOT_PATH)
@@ -1387,6 +1387,9 @@ if SCOUT_MANIFEST:
     app.config["SCOUT_OUTSIDE_MEDIAN"] = _scout_outside_median
     app.config["SCOUT_PITCHING_LINE"] = _scout_pitching_line
     rank_history_store = scout_release.register(app, SCOUT_MANIFEST, scout_release.RELEASE_DIR)
+
+# Only published snapshot rows and the default public Redraft store are eligible.
+site_discovery.register(app, public_snapshot_store if dd_store is public_snapshot_store else None, store)
 
 _DYNASTY_SNAPSHOT_IDENTITY_INDEX_CACHE = {}
 

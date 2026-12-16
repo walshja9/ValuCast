@@ -9,21 +9,33 @@
     {% include "partials/_theme_head.html" %}
     <link rel="manifest" href="{{ url_for('static', filename='app.webmanifest') }}">
     <title>{% block title %}ValuCast | Fantasy baseball values, projections and prospect grades{% endblock %}</title>
-    <meta name="description" content="Dynasty, prospect and redraft rankings with league settings, player values and the methods behind them.">
+    {% set page_path = none %}
+    {% set description = "Dynasty, prospect and redraft rankings with league settings, player values and the methods behind them." %}
+    {% if vc_metadata is defined %}
+        {% if discovery_scout %}
+            {% set page_path, description = vc_metadata(request.path, "prospects", display_name(row), row.mlbam_id) %}
+        {% elif discovery_player %}
+            {% set page_path, description = vc_metadata(request.path, horizon, player_name, request.view_args.player_id, mode) %}
+        {% else %}
+            {% set page_path, description = vc_metadata(request.path, horizon|default(""), mode=mode|default("")) %}
+        {% endif %}
+    {% endif %}
+    <meta name="description" content="{{ description }}">
+    {% if page_path %}<link rel="canonical" href="https://valucast.app{{ page_path }}">{% endif %}
     <link rel="icon" href="{{ url_for('static', filename='favicon.ico') }}" sizes="16x16 24x24 32x32 48x48">
     <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}" type="image/svg+xml" sizes="any">
     <link rel="apple-touch-icon" href="{{ url_for('static', filename='apple-touch-icon.png') }}" sizes="180x180">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="ValuCast">
     <meta property="og:title" content="{% block og_title %}{{ self.title() }}{% endblock %}">
-    <meta property="og:description" content="{% block og_description %}Dynasty, prospect and redraft rankings with league settings, player values and the methods behind them.{% endblock %}">
-    <meta property="og:url" content="{% block og_url %}https://valucast.app{{ request.path }}{% endblock %}">
+    <meta property="og:description" content="{% block og_description %}{{ description }}{% endblock %}">
+    <meta property="og:url" content="{% block og_url %}https://valucast.app{{ page_path or request.path }}{% endblock %}">
     <meta property="og:image" content="{% block og_image %}{{ default_social_image }}{% endblock %}">
     <meta property="og:image:width" content="{% block og_image_width %}1200{% endblock %}">
     <meta property="og:image:height" content="{% block og_image_height %}630{% endblock %}">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="{% block twitter_title %}{{ self.og_title() }}{% endblock %}">
-    <meta name="twitter:description" content="{% block twitter_description %}Dynasty, prospect and redraft rankings with league settings, player values and the methods behind them.{% endblock %}">
+    <meta name="twitter:description" content="{% block twitter_description %}{{ description }}{% endblock %}">
     <meta name="twitter:image" content="{% block twitter_image %}{{ self.og_image() }}{% endblock %}">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
     <script src="{{ url_for('static', filename='dynasty-theme.js') }}" defer></script>

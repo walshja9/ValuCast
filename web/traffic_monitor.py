@@ -36,7 +36,7 @@ _BULK_AGENT = re.compile(
     re.IGNORECASE | re.ASCII,
 )
 _BULK_ROBOTS = "".join(f"User-agent: {name}\n" for name in _BULK_PRODUCTS) + (
-    "Disallow: /\n\nUser-agent: *\nAllow: /\n"
+    "Disallow: /\n\nUser-agent: *\nAllow: /\n\nSitemap: https://valucast.app/sitemap.xml\n"
 )
 
 
