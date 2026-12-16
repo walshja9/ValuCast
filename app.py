@@ -59,7 +59,7 @@ from web.public_snapshot_models import sort_dynasty_preset_rows
 from web.public_snapshot_store import PublicSnapshotStore
 from web.trade_dollars import dollar_trade_totals, player_contribution
 from web.roster_event_display import qualified_appearance_display, qualified_roster_display, roster_event_badges
-from web.site_metrics import SiteMetricsStore
+from web.site_metrics import PRIVATE_ACTIONS, SiteMetricsStore
 from web.traffic_monitor import Monitor
 from web.valucast_buy_store import ValuCastBuyStore
 from web.league_settings import (
@@ -410,7 +410,7 @@ def _security_headers(response):
 # --- First-party site metrics (owner-scoped, 2026-07-30) ---------------------
 # Narrow by design: pageviews by route pattern, anonymous unique/returning
 # visitors (random first-party vc_vid cookie), referrer domain + UTM, X-visit
-# classification, and five named click events. No raw IP, no stored user
+# classification, five click events and private engagement counts. No raw IP, no stored user
 # agent, no fingerprinting; the CSP is untouched (same-origin script + beacon).
 # Disabled entirely (no cookie, no writes) unless VALUCAST_ANALYTICS_DB points
 # at the persistent disk — without durable storage "returning visitor" would
@@ -522,7 +522,7 @@ def _record_site_metrics(response):
 
 @app.route("/metrics/event", methods=["POST"])
 def metrics_event():
-    """Beacon target for the five named click events. Always 204 — the
+    """Beacon target for the named interaction events. Always 204 — the
     endpoint is not an oracle for probing the allowlist, and a metrics
     failure must never surface client-side."""
     try:
@@ -530,7 +530,16 @@ def metrics_event():
         if site_metrics.enabled and not (observation and observation.excluded):
             payload = request.get_json(silent=True) or {}
             metric = payload.get("metric")
-            if metric in _METRICS_CLICK_ALLOWED:
+            if metric in PRIVATE_ACTIONS:
+                # Never create a visitor from a beacon or save its payload.
+                vid = request.cookies.get(_METRICS_COOKIE, "")
+                if (observation and observation.signal == "unflagged" and not observation.over
+                        and request.headers.get("Sec-Fetch-Site", "same-origin") == "same-origin"
+                        and _METRICS_VID_RE.fullmatch(vid) and not _metrics_is_bot()):
+                    site_metrics.record_click(
+                        observation=request.environ.pop("vc.observation"), metric=metric, vid=vid,
+                    )
+            elif metric in _METRICS_CLICK_ALLOWED:
                 target = payload.get("target")
                 target_domain = None
                 if metric not in {"watch_player", "unwatch_player"} and isinstance(target, str) and target:

@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';base-uri 'none';form-action 'none'">
+<title>ValuCast · Audience</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#193231;background:#f5f4ef;font:15px/1.5 'Segoe UI',sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1120px;padding:0 32px 48px;margin:auto}header,.row,.nav,.brand{display:flex;align-items:center;justify-content:space-between;gap:10px}
+header{height:76px;border-bottom:1px solid #ccd5cc}.brand{font-size:24px;letter-spacing:-1px;font-weight:760}
+small,.intro{font-size:12px;font-weight:700;letter-spacing:1.3px;text-transform:uppercase}small{color:#3b6861}
+h1{font-size:clamp(36px,5vw,48px);line-height:1.1;margin:0;letter-spacing:-1.8px}h2{font-size:20px;margin:0 0 8px;letter-spacing:-.5px}
+.nav{margin:28px 0 20px;flex-wrap:wrap}.switch{display:flex;background:#e2e7e1;padding:4px;border-radius:10px}
+label{cursor:pointer;font-weight:650;font-size:14px;padding:8px 18px;border-radius:7px}
+input{position:absolute;opacity:0;width:1px;height:1px}
+section{display:none}
+{% for p in periods %}
+#r{{loop.index}}:checked~section.s{{loop.index}}{display:block}
+#r{{loop.index}}:checked~.nav label[for=r{{loop.index}}]{background:#174e42;color:white}
+#r{{loop.index}}:focus-visible~.nav label[for=r{{loop.index}}]{outline:3px solid #df7146}
+{% endfor %}
+.banner{border-left:4px solid #c47839;background:#fcf0da;padding:10px 16px;margin-bottom:16px;color:#643918}
+.hero{background:#153839;color:#fff;border-radius:16px;padding:22px 26px}
+.hero .row{color:#b7dbcf;font-size:14px;flex-wrap:wrap}.intro{color:#90e1c2}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);margin:18px 0;gap:16px}
+.stats div{border-left:1px solid #41605d;padding-left:20px;color:#d7e8e4;font-size:14px}
+.stats div:first-child{padding:0;border:0}strong{display:block;color:white;font-size:40px;font-weight:650;line-height:1.22;letter-spacing:-1px}
+.stats div:nth-child(2) strong{color:#91ebbf}.foot{font-size:14px;color:#c2d7d1;border-top:1px solid #41605d;padding-top:12px}
+.grid{display:grid;grid-template-columns:1.15fr 1fr;gap:16px;margin:16px 0}
+article{background:#fff;border:1px solid #dce0da;border-radius:16px;padding:22px;min-width:0}
+p{margin:6px 0 0;color:#49615f;font-size:14px}table{width:100%;border-collapse:collapse;text-align:right;font-weight:600;margin:12px 0}
+td,th{padding:7px 0;border-bottom:1px solid #e8ece8}td:first-child,th:first-child{text-align:left;font-weight:500}th{color:#456260;font-size:13px}
+td+td{padding-left:8px}td:first-child{width:56%}.bar{margin:14px 0}.bar .row span:last-child{width:60px;text-align:right;color:#526a68}
+.bar b{margin-left:auto}i{display:block;height:7px;background:#edf0ed;border-radius:3px;overflow:hidden;margin-top:6px}i span{background:#749794;display:block;height:100%}
+.blocked_bulk span{background:#c06847}.unflagged span{background:#13825e}.right{display:grid;gap:16px}
+details{padding:12px 4px}summary{cursor:pointer;font-weight:650}
+@media(max-width:790px){.grid{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}.stats div{padding:0;border:none}main{padding:0 16px 26px}.nav{margin:20px 0}.hero,article{padding:18px}strong{font-size:34px}}
+@media(max-width:450px){.brand{font-size:21px}header{height:60px}small{font-size:10px}.stats div{font-size:13px}body{font-size:14px}.hero,article{padding:15px}.stats{gap:14px 6px}th{font-size:12px}td:first-child{width:50%}}
+</style></head>
+<body><main>
+<header><div class="brand"><svg width="28" height="30" viewBox="0 0 30 30" aria-hidden="true"><path d="M2 4Q6 16 15 26Q24 16 28 4" stroke="#eb414a" stroke-width="3" fill="none"/><path d="M2 11l6-3M5 16l6-3M9 21l6-3M28 11l-6-3M25 16l-6-3M21 21l-6-3" stroke="#eb414a" stroke-width="1.6"/></svg>ValuCast</div><small>Private · Owner view</small></header>
+{% for p in periods %}<input type="radio" name="range" id="r{{loop.index}}" {% if loop.first %}checked{% endif %}>{% endfor %}
+<div class="nav"><h1>Audience</h1><div class="switch">{% for p in periods %}<label for="r{{loop.index}}">{{p.title}}</label>{% endfor %}</div></div>
+{% if demo %}<div class="banner"><b>Example only.</b> Synthetic activity for testing the new counters.</div>{% elif baseline %}<div class="banner"><b>Before crawler blocking.</b> Monitoring covered only the last 4 hours 20 minutes of both windows. The new interaction counters were unavailable.</div>{% endif %}
+{% for p in periods %}
+<section class="s{{loop.index}}">
+<div class="hero"><div class="row"><span class="intro">Unflagged audience</span><span>{{p.start}} – {{p.end}}</span></div>
+<div class="stats"><div><strong>{{p.ids|n}}</strong>Browser IDs</div><div><strong>{{p.engaged|n if p.ids else '—'}}</strong>Engaged IDs</div><div><strong>{{p.views|n}}</strong>Pageviews</div><div><strong>{{p.prior|n if p.ids else '—'}}</strong>Seen before window</div></div>
+<div class="foot">{{p.total|n}} total browser IDs · {{p.flagged|n}} flagged · {{p.unknown|n}} with incomplete monitoring. Browser IDs can include automation.</div></div>
+<div class="grid">
+<article><h2>What readers did</h2><p>Each browser ID counts once per action. A single ID can appear in several rows.</p>
+<table><thead><tr><th>Action</th><th>IDs</th><th>Events</th></tr></thead><tbody>
+{% for name,a in p.actions %}<tr><td>{{name}}</td><td>{{a.ids|n if a else '—'}}</td><td>{{a.events|n if a else '—'}}</td></tr>{% endfor %}
+</tbody></table>
+<p>{% if not p.tracked %}This snapshot predates the action breakdown.{% else %}A dash means no recorded events or no coverage. Clicks alone cannot confirm a loaded card, saved player or completed share.{% endif %}</p>
+<p>{{p.single|n}} unflagged IDs had one pageview. Engagement counts a recorded action or two pageviews at least one minute apart.</p></article>
+<div class="right"><article><h2>Request mix</h2>
+{% if p.requests %}<p>{{p.requests|n}} requests · {{p.over|n}} above rate thresholds</p>
+{% for k,label,n in p.mix %}<div class="bar"><div class="row"><span>{{label}}</span><b>{{n|n}}</b><span>{{n|pct(p.requests)}}</span></div><i class="{{k}}"><span style="width:{{n|pct(p.requests)}}"></span></i></div>{% endfor %}
+{% if p.coverage %}<p>First count at {{p.coverage.first_minute|replace('T',' ')}} UTC. Activity in {{p.coverage.active_minutes|n}} minutes.</p>{% endif %}
+{% else %}<p>No monitored requests recorded.</p>{% endif %}
+<p>Requests include files and repeated loads. Bot labels rely on the declared client.</p></article>
+<article><h2>Did they come back?</h2>
+{% if p.eligible %}<b>{{p.returned|n}} of {{p.eligible|n}} · {{p.returned|pct(p.eligible)}}</b><p>Unflagged first visits one week earlier with an unflagged return 24 hours to seven days later.</p>{% else %}<p>No monitored first visits with a complete seven-day follow-up in this snapshot.</p>{% endif %}
+<p>Across all IDs, {{p.all_prior|n}} had an earlier visit on record. That includes IDs with incomplete monitoring.</p></article></div></div>
+<details><summary>How to read these counts</summary><p>Unflagged IDs had a pageview and complete, clear tags on every recorded event in this window. A single flagged event moves an ID to the flagged group. Missing tags leave the rest unclassified. Exempt traffic is excluded while monitoring is active.</p><p>A browser can reset its cookie or share one across people. A 30-second event counts visible time after an interaction once per page. The page can remain open unattended. None of these measures verifies a person.</p></details>
+</section>{% endfor %}
+</main></body></html>

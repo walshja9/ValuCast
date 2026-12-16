@@ -3,7 +3,7 @@
 Narrow by design — NOT an analytics platform. Tracks ONLY what the owner
 authorized: pageviews by ROUTE PATTERN (never raw paths), anonymous
 unique/returning visitors via the random first-party vc_vid cookie, referrer
-domain + UTM fields, X-visit classification, and five named click events
+domain + UTM fields, X-visit classification, private engagement counts and five named click events
 (share_card, trade_analyzer, outbound, watch_player, unwatch_player). NO raw IP, NO stored user agent, NO
 fingerprinting — the schema has no column that could hold them, and the
 public summary is aggregates only.
@@ -22,6 +22,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 # Bounded field widths: this store aggregates, it does not archive payloads.
+PRIVATE_ACTIONS = frozenset({"player_search", "card_open", "board_filter", "active_30s"})
 _MAX_ROUTE = 120
 _MAX_FIELD = 100
 
@@ -201,9 +202,9 @@ class SiteMetricsStore:
                     " VALUES (?,?,?,?,?)",
                     (
                         stamp,
-                        "click",
+                        "engagement" if metric in PRIVATE_ACTIONS else "click",
                         _clip(metric, _MAX_FIELD),
-                        _clip(target_domain, _MAX_FIELD),
+                        None if metric in PRIVATE_ACTIONS else _clip(target_domain, _MAX_FIELD),
                         _clip(vid, _MAX_FIELD),
                     ),
                 )

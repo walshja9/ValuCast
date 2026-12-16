@@ -2,8 +2,8 @@
 
 Scope is the contract (owner decision, 2026-07-30): pageviews by ROUTE
 PATTERN, anonymous unique/returning visitors via the first-party vc_vid
-cookie, referrer domain + UTM fields, X-visit classification, and the five
-named click events — nothing else. NO raw IP, NO stored user agent, NO
+cookie, referrer domain + UTM fields, X-visit classification, the five
+named click events and four private engagement counters. NO raw IP, NO stored user agent, NO
 fingerprinting; the public summary endpoint serves aggregates only. These
 tests lock both what is collected and what is refused.
 """
@@ -445,3 +445,35 @@ def test_bulk_rejection_precedes_cache_and_stays_out_of_visitors(metrics_client,
         dict(env, VALUCAST_TRAFFIC_MODE="monitor"), store))
     assert client.get("/methodology", headers=external).status_code == 200
     assert b"Disallow: /" not in client.get("/robots.txt", headers=external).data
+
+
+def test_private_actions_require_externally_monitored_visitor(metrics_client, monkeypatch):
+    from contextlib import closing
+    import sqlite3
+
+    client, store = metrics_client
+    mon = app_module.Monitor.configured(
+        {"RENDER": "true", "VALUCAST_HOME_NETWORKS": "8.8.8.8",
+         "VALUCAST_TRAFFIC_MODE": "block_bulk"}, store)
+    monkeypatch.setattr(app_module, "traffic_monitor", mon)
+    other = {"CF-Connecting-IP": "1.1.1.1", "User-Agent": "Example Browser"}
+
+    def signal(headers, metric="player_search"):
+        return client.post("/metrics/event", headers=headers, json={
+            "metric": metric, "target": "private.example", "query": "private name",
+        }).status_code
+
+    assert signal(other) == 204  # no page cookie
+    assert client.get("/methodology", headers=other).status_code == 200
+    assert signal({**other, "CF-Connecting-IP": "8.8.8.8"}) == 204
+    assert signal({}) == 204
+    assert signal({**other, "Sec-Fetch-Site": "cross-site"}) == 204
+    assert signal({**other, "User-Agent": "Twitterbot"}) == 204
+    assert signal({**other, "User-Agent": "Amazonbot"}) == 403
+    for metric in ("player_search", "card_open", "board_filter", "active_30s"):
+        assert signal(other, metric) == 204
+    assert store.summary()["clicks"] == {}
+    with closing(sqlite3.connect(store.db_path)) as db:
+        assert db.execute("SELECT count(*) FROM events WHERE kind='engagement'").fetchone() == (4,)
+        dump = " ".join(db.iterdump())
+        assert "private.example" not in dump and "private name" not in dump
