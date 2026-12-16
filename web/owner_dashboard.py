@@ -7,7 +7,7 @@ import sys
 from jinja2 import Environment, StrictUndefined
 
 ACTIONS = {
-    "card_open": "Player rows opened",
+    "card_open": "Card open requests",
     "player_search": "Searches",
     "board_filter": "Filter changes",
     "active_30s": "30 seconds in view",

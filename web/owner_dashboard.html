@@ -50,7 +50,7 @@ details{padding:12px 4px}summary{cursor:pointer;font-weight:650}
 <table><thead><tr><th>Action</th><th>IDs</th><th>Events</th></tr></thead><tbody>
 {% for name,a in p.actions %}<tr><td>{{name}}</td><td>{{a.ids|n if a else '—'}}</td><td>{{a.events|n if a else '—'}}</td></tr>{% endfor %}
 </tbody></table>
-<p>{% if not p.tracked %}This snapshot predates the action breakdown.{% else %}A dash means no recorded events or no coverage. Clicks alone cannot confirm a completed save or share.{% endif %}</p>
+<p>{% if not p.tracked %}This snapshot predates the action breakdown.{% else %}A dash means no recorded events or no coverage. Clicks alone cannot confirm a loaded card, saved player or completed share.{% endif %}</p>
 <p>{{p.single|n}} unflagged IDs had one pageview. Engagement counts a recorded action or two pageviews at least one minute apart.</p></article>
 <div class="right"><article><h2>Request mix</h2>
 {% if p.requests %}<p>{{p.requests|n}} requests · {{p.over|n}} above rate thresholds</p>

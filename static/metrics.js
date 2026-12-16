@@ -29,7 +29,7 @@
         var field = ev.target;
         if (!ev.isTrusted || !field.form || field.form.id !== "league-setup") return;
         if (field.id === "board-sort" || field.id === "prospect-preset" ||
-            /^(position|pool|rank_by|callups|universe|limit|mode|forecast|source)$/.test(field.name)) {
+            /^(position|pool|rank_by|callups|universe|limit|mode|forecast|source|format|role|state|org|level|eta|availability|rank_move|draft_year|age_min|age_max|rank_min|rank_max|preset)$/.test(field.name)) {
             send("board_filter");
         }
     }, true);
@@ -72,6 +72,14 @@
         var tagged = ev.target.closest("[data-metric]");
         if (tagged) {
             send(tagged.getAttribute("data-metric"), tagged.hostname || null);
+            return;
+        }
+        // Scout uses an in-page card link. Board names navigate to full cards.
+        // Count the request to open, without collecting the destination.
+        var card = ev.target.closest("a[data-player-card], a.player-name-link");
+        if (card && card.origin === location.origin &&
+            /^\/(scout\/players|player)\//.test(card.pathname)) {
+            send("card_open");
             return;
         }
         // Observe the actual expansion after the row or chevron handler.

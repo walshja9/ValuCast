@@ -224,5 +224,5 @@ def test_owner_view_uses_only_aggregate_fields(store):
     assert data["coverage"]["active_minutes"] == 1
     data["unflagged_actions"].append(dict(metric="private-name", ids=1, events=1))
     html = render([data])
-    assert "Player rows opened</td><td>1</td><td>1" in html
+    assert "Card open requests</td><td>1</td><td>1" in html
     assert all(key not in html for key in ("private-name", "/hidden-route", "x"*32, "<script"))
