@@ -147,7 +147,7 @@
         <div><div class="aa-kicker">Plate discipline{% if plate_discipline[0].season %} · {{ plate_discipline[0].season }}{% endif %}</div><h4>How he handles the zone</h4></div>
         <a class="measurement-link" href="/methodology#plate-discipline">How this is measured</a>
     </div>
-    <div class="aa-sample">Lower whiff, swinging-strike and chase rates score higher. Gray bars marked Context show relative position only.</div>
+    <div class="aa-sample">Computed from MLB play-by-play feeds. Lower whiff, swinging-strike and chase rates score higher. Gray bars marked Context show relative position only.</div>
     {% for group in plate_discipline %}
     <div class="plate-discipline-level">
         <div class="plate-discipline-level-head">
@@ -172,7 +172,7 @@
 
 {% macro mlb_percentiles(statcast_groups, statcast_asof) %}
 {% if statcast_groups %}
-<div class="detail-section prospect-statcast">
+<div class="detail-section prospect-statcast" role="region" aria-label="Player vs MLB league percentiles">
     <div class="aa-heading">
         <div><div class="aa-kicker">MLB Statcast</div><h4>Major league percentiles</h4></div>
         <span class="aa-n">Baseball Savant{% if statcast_asof %} · <time datetime="{{ statcast_asof }}">{{ editorial_date(statcast_asof) }}</time>{% endif %}</span>

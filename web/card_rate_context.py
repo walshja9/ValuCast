@@ -14,7 +14,7 @@ def _number(v):
 
 
 def _eligible(row, translated):
-    role = row.role
+    role = getattr(row, "role", None)
     if not row.is_prospect or role not in ("pitcher", "hitter"):
         return None
     if translated:
@@ -67,7 +67,7 @@ class CardRateContext:
     def __init__(self, index):
         samples = defaultdict(list)
         for (_, role), row in index.items():
-            if role != row.role:
+            if role != getattr(row, "role", None):
                 continue
             for translated in (False, True):
                 group = _eligible(row, translated)

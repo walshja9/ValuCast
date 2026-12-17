@@ -3583,9 +3583,9 @@ class TestPlateDisciplineCard(unittest.TestCase):
             html = self._render(store).data.decode("utf-8", "replace")
             self.assertNotIn("plate-discipline-card", html)
 
-    def _share_png(self, store):
+    def _share_png(self, store, style="detailed"):
         with patch.object(app_module, "pitch_discipline_store", store):
-            return self.client.get(f"/prospects/player-card/{self.prospect_id}.png")
+            return self.client.get(f"/prospects/player-card/{self.prospect_id}.png?style={style}")
 
     def test_share_png_renders_without_discipline_data(self):
         # Empty store path: the share PNG renders exactly as before the strip

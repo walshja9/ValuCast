@@ -10101,7 +10101,9 @@ def _build_dynasty_player_detail_context(player_id, args, *, prospect_score_mode
     if dd_row.is_prospect:
         # Legacy ranking rows have no verified side for joining MLB evidence.
         read = None
+        level_tracking = []
         if getattr(dd_row, "mlbam_id", None) and getattr(dd_row, "role", None) in ("hitter", "pitcher"):
+            level_tracking = level_tracking_store.for_card(dd_row.mlbam_id, dd_row.role)
             debut = _scout_debut_note(dd_row.mlbam_id, dd_row.role, context_season())
             read = _scout_player_report(dd_row, debut=debut)
         if read:
@@ -10159,7 +10161,7 @@ def _build_dynasty_player_detail_context(player_id, args, *, prospect_score_mode
             "plate_discipline": pitch_discipline_store.groups_for(
                 getattr(dd_row, "mlbam_id", None)
             ),
-            "level_tracking": level_tracking_store.for_card(dd_row.mlbam_id, dd_row.role),
+            "level_tracking": level_tracking,
             # AAA-Statcast (Baseball Savant): MEASURED pitch shape for pitchers,
             # contact quality for hitters. AAA only, no est. tag. Empty dict ->
             # the template renders no section. Observe-only card context: never a
