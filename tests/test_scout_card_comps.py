@@ -179,9 +179,6 @@ def test_registered_native_card_uses_verified_local_comps_for_ranked_and_unranke
         "the same four Scout outcomes. It is history and plays no part in Scout grading."
     ) in " ".join(section.get_text(" ", strip=True).split())
     draft = BeautifulSoup(app.test_client().get("/scout/players/12").data, "html.parser")
-    assert draft.select_one(".comp-empty").text == (
-        "No playing-record comparison is made for a draft-pick grade. A comparison needs a season of "
-        "150 plate appearances or batters faced at Single-A or above."
-    )
+    assert draft.select_one(".comp-empty, [id^=scout-comps]") is None
     with pytest.raises(FileNotFoundError):
         scout_release.register(Flask(__name__), manifest, release_dir)

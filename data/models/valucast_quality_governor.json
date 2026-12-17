@@ -160,7 +160,7 @@
               "SP"
             ],
             "rank": 24,
-            "value": 66.13
+            "value": 66.09
           }
         ],
         "reliever_count": 0,
@@ -183,14 +183,14 @@
             "name": "Kade Anderson",
             "rank": 4,
             "role": "pitcher",
-            "score": 51.04
+            "score": 51.09
           },
           {
             "mlbam_id": 815549,
             "name": "Ryan Sloan",
             "rank": 14,
             "role": "pitcher",
-            "score": 41.2
+            "score": 41.15
           },
           {
             "mlbam_id": 803285,
@@ -231,9 +231,9 @@
       "id": "prospect_transition_continuity",
       "message": "Prospect transition calibration is continuous across the latest vintages.",
       "metrics": {
-        "baseline_date": "2026-12-14",
+        "baseline_date": "2026-12-16",
         "bucket_step_threshold": 6.0,
-        "current_date": "2026-12-15",
+        "current_date": "2026-12-17",
         "evaluated_matched_row_count": 3226,
         "hitter_count": 0,
         "incident_count": 0,
@@ -485,7 +485,7 @@
       "id": "recent_signal_report",
       "message": "Recent movement signal is available for cards and scouting reports.",
       "metrics": {
-        "archive_day_span": 158,
+        "archive_day_span": 160,
         "blockers": [],
         "report_present": true,
         "report_status": "candidate_ready",
@@ -571,14 +571,14 @@
             "name": "Kade Anderson",
             "rank": 4,
             "role": "pitcher",
-            "score": 51.04
+            "score": 51.09
           },
           {
             "mlbam_id": 815549,
             "name": "Ryan Sloan",
             "rank": 14,
             "role": "pitcher",
-            "score": 41.2
+            "score": 41.15
           },
           {
             "mlbam_id": 803285,
@@ -661,7 +661,7 @@
         "public_board_ready": true,
         "review_ready": true,
         "review_status": "candidate_ready",
-        "row_count": 165
+        "row_count": 172
       },
       "status": "passed"
     },
@@ -670,7 +670,7 @@
       "message": "ValuCast Prospect Movers artifact is ready for public display.",
       "metrics": {
         "cooling_count": 0,
-        "generated_at": "2026-12-15T00:00:00+00:00",
+        "generated_at": "2026-12-17T00:00:00+00:00",
         "movers_artifact_present": true,
         "policy_ok": true,
         "rising_count": 0
@@ -719,21 +719,21 @@
     "mlb_stability_top_n": 25,
     "two_way_policy_rank_limit": 200
   },
-  "generated_at": "2026-12-15T12:23:01.145655+00:00",
+  "generated_at": "2026-12-17T12:15:29.666521+00:00",
   "governor_name": "ValuCast Quality Governor",
   "governor_version": "0.2.5",
   "metrics": {
     "generated_dates": {
-      "buy_review": "2026-12-15",
-      "buy_signals": "2026-12-15",
-      "milb_stat_freshness_audit": "2026-12-15",
-      "mlb_layer": "2026-12-15",
-      "movers": "2026-12-15",
-      "prospect_card_data_audit": "2026-12-15",
-      "prospect_coverage_audit": "2026-12-15",
-      "prospect_rank": "2026-12-15",
-      "public_snapshot": "2026-12-15",
-      "recent_signal_report": "2026-12-15"
+      "buy_review": "2026-12-17",
+      "buy_signals": "2026-12-17",
+      "milb_stat_freshness_audit": "2026-12-17",
+      "mlb_layer": "2026-12-17",
+      "movers": "2026-12-17",
+      "prospect_card_data_audit": "2026-12-17",
+      "prospect_coverage_audit": "2026-12-17",
+      "prospect_rank": "2026-12-17",
+      "public_snapshot": "2026-12-17",
+      "recent_signal_report": "2026-12-17"
     },
     "mlb_count": 1271,
     "prospect_count": 3226,

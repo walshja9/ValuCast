@@ -1,0 +1,28 @@
+{% from 'partials/_percentile_row.html' import bubble_heading, bubble_row %}
+{% macro peer_count(peers) -%}
+{% set sizes = peers.values()|map(attribute='n')|list %}
+{{ '{:,}'.format(sizes|min) }}{% if sizes|max != sizes|min %}–{{ '{:,}'.format(sizes|max) }}{% endif %}
+{%- endmacro %}
+
+{% macro rate_row(label, value, peer, group, caption='') %}
+{% if peer %}
+    {{ bubble_row(label, peer.pct, value, 'percentile ' ~ peer.pct ~ ' among ' ~ peer.n ~ ' ' ~ group ~ (' by value only' if peer.neutral else ''), positional=peer.neutral, caption=caption, mark_context=true) }}
+{% else %}
+    <div class="vc-context"><span>{{ label }}</span><strong>{{ value }}</strong></div>
+    {% if caption %}<div class="pct-caption">{{ caption }}</div>{% endif %}
+{% endif %}
+{% endmacro %}
+
+{% macro tracked_bars(rows, peers, role) %}
+{% set labels = {'avg_ev':'Avg EV', 'max_ev':'Max EV', 'hardhit_pct':'Hard-hit%', 'avg_la':'Launch angle', 'gb_pct':'GB%'} %}
+{% set group = 'tracked Triple-A ' ~ role %}
+{% if peers %}
+<p class="rate-note">Compared with {{ peer_count(peers) }} {{ group }}{% if peers.values()|map(attribute="n")|unique|list|length > 1 %}, depending on the metric{% endif %}. {% if role == "hitters" %}Lower whiff and chase rates score higher.{% else %}Higher whiff and chase rates score higher.{% endif %} Gray bars marked Context show where the player falls on the scale.</p>
+{% endif %}
+<div class="vc-rates">
+    {% if peers %}{{ bubble_heading() }}{% endif %}
+    {% for r in rows %}
+    {{ rate_row(labels.get(r.key, r.label), r.value, peers.get(r.key), group, r.opportunities|default('')) }}
+    {% endfor %}
+</div>
+{% endmacro %}

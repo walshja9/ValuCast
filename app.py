@@ -77,6 +77,7 @@ from web.season_outlook import (
 from web.statcast_store import StatcastStore
 from web.pitch_discipline_store import PitchDisciplineStore
 from web.aaa_statcast_store import AaaStatcastStore
+from web.level_tracking import LevelTracking
 from web.rank_history_store import RankHistoryStore
 from web.player_links import build_player_links
 from web.search_fold import fold as fold_search
@@ -279,9 +280,15 @@ def _png_cache_key():
         if "public_scout" not in app.extensions:
             return None
         return (_png_cache_generation(), request.path, SCOUT_MANIFEST["files"]["board.json"])
-    if request.endpoint == "prospect_player_card_png" and _scout_share_player(request.view_args["player_id"]):
-        return (_png_cache_generation(), request.path, "clean", SCOUT_MANIFEST["release_date"],
-                scout_views.selected_format(app.extensions["public_scout"]))
+    if request.endpoint == "prospect_player_card_png":
+        player = _scout_share_player(request.view_args["player_id"])
+        if player:
+            row, requested = player
+            edition = app.extensions["public_scout"]
+            role = scout_views.display_role(edition, row) if requested in (None, "scout") else requested
+            _, tracking_key = _scout_share_tracking(row["mlbam_id"], role)
+            return (_png_cache_generation(), request.path, "clean", SCOUT_MANIFEST["release_date"],
+                    scout_views.selected_format(edition), _scout_share_style(), tracking_key)
     if request.endpoint == "prospects_share_card_png" and SCOUT_MANIFEST:
         edition = app.extensions["public_scout"]
         filters = scout_views.list_filters(edition)
@@ -880,6 +887,7 @@ pitch_discipline_store = PitchDisciplineStore()
 # labeled source alongside pitch_discipline (which ESTIMATES zone at AAA): this one
 # measures it. Observe-only; missing artifact -> no AAA-Statcast section.
 aaa_statcast_store = AaaStatcastStore()
+level_tracking_store = LevelTracking(os.environ.get("VC_LEVEL_TRACKING"), context_season())
 
 # Committed FanGraphs FV + tool-grade snapshot (The Board) for player cards.
 # Display-only scouting reference; never feeds rank/value/score (independence).
@@ -1363,6 +1371,7 @@ def _scout_card_measurements(pid, role):
         "statcast_groups": [group for group in groups if group["label"] == group_label],
         "statcast_asof": statcast.as_of,
         "plate_discipline": pitch_discipline_store.groups_for(pid) if role == "hitter" else [],
+        "level_tracking": level_tracking_store.for_card(pid, role),
         "aaa_pitch_shape": aaa_statcast_store.pitch_shape_for(pid) if role == "pitcher" else {},
         "aaa_contact_quality": aaa_statcast_store.contact_quality_for(pid) if role == "hitter" else {},
     }
@@ -1422,6 +1431,19 @@ def _dynasty_snapshot_identity_index(snapshot_store=None):
         _DYNASTY_SNAPSHOT_IDENTITY_INDEX_CACHE.clear()
     _DYNASTY_SNAPSHOT_IDENTITY_INDEX_CACHE[signature] = index
     return index
+
+
+@lru_cache(maxsize=1)
+def _display_rate_pools(snapshot, generated_at):
+    from web.card_rate_context import CardRateContext
+    return CardRateContext(_dynasty_snapshot_identity_index(snapshot))
+
+
+@app.template_global()
+def card_rate_peers(row, translated=False):
+    if not getattr(row, "is_prospect", False):
+        return {}
+    return _display_rate_pools(dd_store, getattr(dd_store, "generated_at", None)).for_card(row, translated)
 
 
 def _dynasty_snapshot_row_for(mlbam_id, role):
@@ -4403,11 +4425,11 @@ def _discipline_panel_height(rows):
     return 50 + sum(52 + 64 * len(row["metrics"]) for row in rows) + (30 if any(row["any_est"] for row in rows) else 0)
 
 
-def _draw_prospect_discipline(img, draw, top, bottom, discipline_rows):
+def _draw_prospect_discipline(img, draw, top, bottom, discipline_rows, *, tracked=False):
     muted = _GRAPHIC_PALETTE["muted"]
     _graphic_glass_panel(img, draw, (48, top, 1032, bottom), radius=12)
     draw.text((74, top + 12), "PLATE DISCIPLINE", fill=muted, font=_graphic_font(20, bold=True))
-    prov_font = _graphic_font(13, bold=True, mono=True)
+    prov_font = _graphic_font(20 if tracked else 13, bold=True, mono=True)
     prov = "FROM MLB PLAY-BY-PLAY"
     draw.text((1006 - _graphic_text_width(draw, prov, prov_font), top + 18), prov, fill=muted, font=prov_font)
     pd_row_y = top + 60
@@ -4416,13 +4438,21 @@ def _draw_prospect_discipline(img, draw, top, bottom, discipline_rows):
         if pd_row.get("pitches"):
             heading += f" · {pd_row['pitches']} pitches"
         draw.text((74, pd_row_y), heading, anchor="lm", fill=muted, font=_graphic_font(24, bold=True))
+        if tracked:
+            for x, col in ((831, "Percentile"), (1026, "Rate")):
+                draw.text((x, pd_row_y), col, anchor="rm", fill=muted, font=_graphic_font(22, bold=True))
         pd_row_y += 52
         for metric in pd_row["metrics"]:
             value = metric["value"] + (" est." if metric["est"] else "")
             _share_bubble_row(img, pd_row_y, metric["label"], metric["pct"], value,
-                              positional=metric["positional"], sample=metric["sample"])
+                              positional=metric["positional"], sample=metric["sample"], tracked=tracked)
             pd_row_y += 64
-    if any(r["any_est"] for r in discipline_rows):
+    if tracked:
+        note = "Gray bars show frequency only."
+        if any(r["any_est"] for r in discipline_rows):
+            note = "Est. uses pitch chart locations · " + note
+        draw.text((74, pd_row_y - 16), note, fill=muted, font=_graphic_font(22))
+    elif any(r["any_est"] for r in discipline_rows):
         draw.text(
             (74, pd_row_y - 16),
             "zone metrics estimated from pixel calibration - see valucast.app/methodology",
@@ -5460,7 +5490,7 @@ def _share_percentile_ball():
         return ball.convert("RGBA")
 
 
-def _share_bubble_row(image, y, label, pct, value, *, positional=False, sample=None):
+def _share_bubble_row(image, y, label, pct, value, *, positional=False, sample=None, tracked=False):
     from PIL import ImageDraw
     from web.statcast_store import percentile_color
 
@@ -5470,20 +5500,21 @@ def _share_bubble_row(image, y, label, pct, value, *, positional=False, sample=N
     draw.text((54, y - (10 if sample else 0)), _graphic_fit_text(draw, label, label_font, 248),
               anchor="lm", fill=colors["text"], font=label_font)
     if sample:
-        draw.text((54, y + 17), sample, anchor="lm", fill=colors["muted"], font=_graphic_font(16))
+        sample_font = _graphic_font(_scout_share_font_size(sample, 22, 260, "body") if tracked else 16)
+        draw.text((54, y + (18 if tracked else 17)), sample, anchor="lm", fill=colors["muted"], font=sample_font)
     if pct is None:
         draw.text((337, y), "Not ranked", anchor="lm", fill=colors["muted"], font=_graphic_font(23))
     else:
         scale = (colors["cold"], colors["mid"], colors["hot"])
         tone = colors["mid"] if positional else percentile_color(pct, scale)
-        start, end = 335, 745
+        start, end = (335, 713) if tracked else (335, 745)
         center = start + round((end - start) * pct / 100)
         draw.line((start, y, end, y), fill=colors["track"], width=6)
         if center > start:
             draw.line((start, y, center, y), fill=tone, width=6)
         ball = _share_percentile_ball()
         image.paste(ball, (center - ball.width // 2, y - ball.height // 2), ball)
-        draw.text((847, y), str(pct), anchor="rm", fill=colors["text"], font=_graphic_font(24, bold=True))
+        draw.text((831 if tracked else 847, y), str(pct), anchor="rm", fill=colors["text"], font=_graphic_font(24, bold=True))
     raw_value = value or "—"
     raw_font = _graphic_font(_scout_share_font_size(raw_value, 28, 168, family="body"))
     draw.text((1026, y), raw_value, anchor="rm", fill=colors["muted"], font=raw_font)
@@ -10073,7 +10104,9 @@ def _build_dynasty_player_detail_context(player_id, args, *, prospect_score_mode
     if dd_row.is_prospect:
         # Legacy ranking rows have no verified side for joining MLB evidence.
         read = None
+        level_tracking = []
         if getattr(dd_row, "mlbam_id", None) and getattr(dd_row, "role", None) in ("hitter", "pitcher"):
+            level_tracking = level_tracking_store.for_card(dd_row.mlbam_id, dd_row.role)
             debut = _scout_debut_note(dd_row.mlbam_id, dd_row.role, context_season())
             read = _scout_player_report(dd_row, debut=debut)
         if read:
@@ -10131,6 +10164,7 @@ def _build_dynasty_player_detail_context(player_id, args, *, prospect_score_mode
             "plate_discipline": pitch_discipline_store.groups_for(
                 getattr(dd_row, "mlbam_id", None)
             ),
+            "level_tracking": level_tracking,
             # AAA-Statcast (Baseball Savant): MEASURED pitch shape for pitchers,
             # contact quality for hitters. AAA only, no est. tag. Empty dict ->
             # the template renders no section. Observe-only card context: never a
@@ -11082,6 +11116,153 @@ def _scout_share_player(player_id):
     return None
 
 
+_TRACKING_CAPTION = "These measurements don’t affect the Scout grade."
+
+
+def _scout_share_style():
+    return "detailed" if request.args.get("style") == "detailed" else "standard"
+
+
+def _scout_share_tracking(pid, role):
+    """Freeze one card's display rows for the PNG cache lookup, render and insert."""
+    memo = request.environ.setdefault("vc.share_tracking", {})
+    detailed = _scout_share_style() == "detailed"
+    key = (pid, role, detailed)
+    if key in memo:
+        return memo[key]
+    panels = []
+    for s in level_tracking_store.for_card(pid, role):
+        if not detailed and not s.get("primary"):
+            continue
+        n = s["n"]
+        if s["level"] == "A-est":
+            line = f"Single-A · Estimated chase {s['rate']} · No exit velocity data"
+            detail = f"{s['chase']} swings on {s['outside']} pitches estimated outside the zone · {n:,} charted pitches"
+            panels.append(dict(estimate=line, detail=detail, height=87, description=f"{line}. {detail}"))
+            continue
+        pitcher = s["role"] == "pitcher"
+        games = s["games"]
+        volume = f"{n:,} tracked {'pitch' if n == 1 else 'pitches'} · {games} {'game' if games == 1 else 'games'}"
+        rows = {r["key"]: r["value"] for r in s["rows"]}
+        cells, missing = [], []
+        minimum = s["min_peers"]
+        for metric, label, counts in (
+            ("chase_pct", "Chase induced" if pitcher else "Chase rate",
+             f"{s['chase']:,} swings / {s['outside']:,} outside"),
+            ("hardhit_pct", "Hard-hit allowed" if pitcher else "Hard-hit rate",
+             f"{s['hard']:,} of {s['ev_n']:,} at 95+ mph"),
+            ("avg_ev", "Avg EV allowed" if pitcher else "Avg exit velocity",
+             f"{s['ev_n']:,} of {s['bip']:,} tracked"),
+        ):
+            peer = s["peers"].get(metric)
+            value = rows.get(metric, "—")
+            reason = ""
+            if metric not in rows:
+                # Keep the rate floor meaningful on a detached image.
+                counts = (f"{s['outside']} outside · need 25" if metric == "chase_pct"
+                          else f"{s['ev_n']} tracked · need 25")
+                reason = "Small sample"
+            elif not peer and n >= s["floor"]:
+                count = s["peer_counts"][metric]
+                reason = f"Only {count} qualify" if count < minimum else "All rates tied"
+            cells.append((label, value, counts, peer["pct"] if peer else None))
+            missing.append(reason)
+        splits = [(p["name"], p["rate"], p["count"], p["total"]) for p in s["splits"]] if pitcher and detailed else []
+        bars = any(pct is not None for *_, pct in cells)
+        group = s["role"] + "s"
+        if bars:
+            note = f"Higher percentiles are better · Compared with {minimum}+ {group} at this level"
+        elif n < s["floor"]:
+            note = f"Percentiles require {s['floor']} tracked pitches for {group}."
+        else:
+            chase = s["peer_counts"].get("chase_pct", 0)
+            contact = s["peer_counts"].get("avg_ev", 0)
+            if max(chase, contact) < minimum:
+                note = f"Percentiles need {minimum} {group} · {chase} qualify for chase and {contact} for contact."
+            else:
+                note = f"Percentiles need {minimum} qualifying {group} and a spread of rates per stat."
+        height = 235 + 46 * bars + 98 * ((len(splits) + 4) // 5)
+        title = f"{s['name']} · {s['season']}"
+        info = [title, volume]
+        for (key_name, value, counts, pct), reason in zip(cells, missing):
+            context = f"percentile {pct}" if pct is not None else (reason.lower() if bars else "")
+            info.append(f"{key_name} {value} ({counts})" + (f", {context}" if context else ""))
+        info.append(note.rstrip("."))
+        if splits:
+            info.append("Chase by pitch " + ", ".join(
+                f"{name} {rate} ({count} of {total} outside)" for name, rate, count, total in splits))
+        panels.append(dict(title=title, volume=volume, cells=cells, splits=splits,
+                           missing=missing, note=note, bars=bars, height=height,
+                           description=". ".join(info)))
+    token = hashlib.sha256(json.dumps(panels, sort_keys=True).encode()).hexdigest()[:16] if panels else ""
+    memo[key] = panels, token
+    return memo[key]
+
+
+def _draw_share_tracking(image, draw, top, panels):
+    """Keep separate levels and chart estimates visibly distinct on a detached image."""
+    if not panels:
+        return
+    colors = _GRAPHIC_PALETTE
+
+    def label(x, y, value, size, space, color="text", bold=False, anchor="mm"):
+        font = _graphic_font(size, bold=bold)
+        if font.getlength(value) > space:
+            font = _graphic_font(int(size * space / font.getlength(value)), bold=bold)
+        draw.text((x, y), value, font=font, fill=colors[color], anchor=anchor)
+
+    draw.line((54, top, 1026, top), fill=colors["border"], width=2)
+    label(54, top + 38, "Pitch tracking", 31, 295, bold=True, anchor="lm")
+    label(1026, top + 38, _TRACKING_CAPTION, 25, 670, "muted", anchor="rm")
+    top += 62
+    for i, panel in enumerate(panels):
+        if i:
+            draw.line((54, top, 1026, top), fill=colors["border"], width=2)
+        if "estimate" in panel:
+            label(54, top + 26, panel["estimate"], 26, 972, bold=True, anchor="lm")
+            label(54, top + 58, panel["detail"], 24, 972, "muted", anchor="lm")
+            top += panel["height"]
+            continue
+        label(54, top + 29, panel["title"], 28, 559, "green", True, "lm")
+        label(1026, top + 29, panel["volume"], 24, 403, "muted", anchor="rm")
+        y = top + 57
+        block = 120 + (46 if panel["bars"] else 0)
+        draw.rounded_rectangle((54, y, 1026, y + block), radius=10, fill=colors["card"])
+        for index, (key, value, sample, pct) in enumerate(panel["cells"]):
+            x = 216 + index * 324
+            if index:
+                draw.line((x-162, y+13, x-162, y+block-13), fill=colors["border"], width=2)
+            label(x, y + 26, key, 25, 301, bold=True)
+            label(x, y + 64, value, 37, 300, "green" if value != "—" else "muted", True)
+            label(x, y + 99, sample, 25, 302, "muted")
+            if pct is not None:
+                start = x - 137
+                marker = start + round(146 * pct / 100)
+                draw.line((start, y+138, start+146, y+138), width=5, fill=colors["track"])
+                draw.line((start, y+138, marker, y+138), width=5, fill=colors["green"])
+                ball = _share_percentile_ball().resize((24, 24))
+                image.paste(ball, (marker-12, y+126), ball)
+                suffix = "th" if 10 < pct % 100 < 14 else {1:"st", 2:"nd", 3:"rd"}.get(pct % 10, "th")
+                label(x+142, y+138, f"{pct}{suffix} pct.", 23, 114, "muted", anchor="rm")
+            elif panel["bars"]:
+                label(x, y+138, "— " + panel["missing"][index], 23, 300, "muted")
+        y += block
+        label(54, y+28, panel["note"], 24, 972, "muted", anchor="lm")
+        y += 47
+        for offset in range(0, len(panel["splits"]), 5):
+            group = panel["splits"][offset:offset+5]
+            if not offset:
+                label(54, y+31, "Chase by pitch", 24, 179, bold=True, anchor="lm")
+                label(54, y+60, "Swings / outside", 22, 179, "muted", anchor="lm")
+            for index, (name, rate, count, total) in enumerate(group):
+                x = 315 + 158 * index
+                label(x, y+18, name, 23, 151, "muted")
+                label(x, y+49, rate, 27, 151, bold=True)
+                label(x, y+79, f"{count} / {total}", 23, 151, "muted")
+            y += 98
+        top += panel["height"]
+
+
 def _scout_share_summary(player_id):
     player = _scout_share_player(player_id)
     if player is None:
@@ -11153,16 +11334,22 @@ def _scout_share_summary(player_id):
             date_label = app.config.get("SCOUT_PRICING_DATE")
             when = f" at its {date_label} value" if date_label else ""
             price_notes.append(f"Price held{when} until he gets a VC Scout grade for this role.")
+    tracking, tracking_key = _scout_share_tracking(row["mlbam_id"], selected)
     grade_label = f"VC Scout grade {grade:.2f}/100" if grade is not None else state
     description = ". ".join(part.rstrip(".") for part in (
         name, meta_text, status_text, rank_label, grade_label,
         f"Best MLB season within six years ({years} forecast)" if outcomes else "",
-        *(f"{label} {outcome_text[i]}" for i, (label, _) in enumerate(outcomes)), *notes, price_title,
+        *(f"{label} {outcome_text[i]}" for i, (label, _) in enumerate(outcomes)), *notes,
+        "Pitch tracking. " + _TRACKING_CAPTION if tracking else "",
+        *(panel["description"] for panel in tracking),
+        "Chase rates can differ across tracked and play-by-play samples" if tracking and selected == "hitter" and _scout_share_style() == "detailed" else "",
+        price_title,
         *(f"{label} {number}" for label, number in values), "No published price" if not price else "", *price_notes,
     ) if part) + "."
     return SimpleNamespace(pid=row["mlbam_id"], name=name, role=selected, fmt=fmt, year=edition.board["grading_season"],
                            rank_label=rank_label, grade=grade, state=state, team_color=team["color"] if facts["team"] else None,
                            meta=meta_text, status=status_text, years=years, outcomes=outcomes, outcome_text=outcome_text if outcomes else (), notes=notes,
+                           tracking=tracking, tracking_key=tracking_key, style=_scout_share_style(),
                            price_title=price_title, values=values, price_notes=price_notes, description=description)
 
 
@@ -11181,10 +11368,15 @@ def _scout_summary_png(card):
     price_notes = wrapped(card.price_notes)
     forecast_top = 441 + (40 if card.status else 0)
     notes_top = forecast_top + (313 if card.outcomes else 34)
-    price_top = notes_top + len(notes) * 33 + 25
+    tracking_top = notes_top + len(notes) * 33 + 25
+    price_top = tracking_top + (62 if card.tracking else 0) + sum(panel["height"] for panel in card.tracking)
     panel_top = price_top + (170 if card.values else 82) + len(price_notes) * 33 + 16
-    discipline = _prospect_discipline_card_rows(pitch_discipline_store.groups_for(card.pid)) if card.role == "hitter" else ()
+    discipline = _prospect_discipline_card_rows(pitch_discipline_store.groups_for(card.pid)) if card.role == "hitter" and card.style == "detailed" else ()
+    if discipline and card.tracking:
+        panel_top += 45
     bottom = panel_top + _discipline_panel_height(discipline)
+    if discipline and card.tracking and not any(r["any_est"] for r in discipline):
+        bottom += 30
     image = Image.new("RGB", (1080, bottom + 100), colors["bg"])
     draw = ImageDraw.Draw(image)
 
@@ -11232,6 +11424,7 @@ def _scout_summary_png(card):
 
     for index, line in enumerate(notes):
         text(54, notes_top + index * 33, line, note_font, color="muted")
+    _draw_share_tracking(image, draw, tracking_top, card.tracking)
     text(54, price_top + 18, card.price_title, _graphic_font(28, bold=True))
     if card.values:
         for x, (label, number) in zip((54, 381, 708), card.values):
@@ -11243,7 +11436,10 @@ def _scout_summary_png(card):
     else:
         text(1026, price_top + 27, "No published price", note_font, color="muted", anchor="rt")
     if discipline:
-        _draw_prospect_discipline(image, draw, panel_top, bottom, discipline)
+        if card.tracking:
+            text(54, panel_top - 26, "Play-by-play can cover different pitches, so chase rates may differ.",
+                 _graphic_font(24), color="muted", anchor="lm")
+        _draw_prospect_discipline(image, draw, panel_top, bottom, discipline, tracked=bool(card.tracking))
     draw.line((54, bottom + 16, 1026, bottom + 16), fill=colors["border"], width=2)
     footer = "valucast.app · Preliminary" if _prospect_publication_status() == "preliminary" else "valucast.app"
     text(54, bottom + 50, footer, _graphic_font(24), color="muted", anchor="lm")
@@ -11257,12 +11453,14 @@ def _scout_summary_png(card):
 def prospect_player_card_preview(player_id):
     summary = _scout_share_summary(player_id)
     if summary:
-        png_url = url_for("prospect_player_card_png", player_id=player_id, format=summary.fmt,
-                          v=f"scout-outcomes-{SCOUT_MANIFEST['release_date']}")
+        version = f"scout-outcomes-{SCOUT_MANIFEST['release_date']}"
+        if summary.tracking_key:
+            version += f"-tracking-{summary.tracking_key}"
+        png_url = url_for("prospect_player_card_png", player_id=player_id, format=summary.fmt, style=summary.style, v=version)
         return render_template("scout_share_preview.html", card=summary, png_url=png_url,
-                               public_png_url=_public_url(png_url), filename=f"valucast-{player_id}.png",
+                               public_png_url=_public_url(png_url), filename=f"valucast-{player_id}-{summary.style}.png",
                                public_page_url=_public_url(url_for("prospect_player_card_preview", player_id=player_id,
-                                                                  format=summary.fmt)),
+                                                                  format=summary.fmt, style=summary.style)),
                                back_url=url_for("player_detail", player_id=player_id, mode="prospects", format=summary.fmt),
                                preliminary=_prospect_publication_status() == "preliminary")
     if not dd_store.is_available:
@@ -11311,7 +11509,7 @@ def prospect_player_card_png(player_id):
     if summary:
         response = make_response(_scout_summary_png(summary))
         response.headers["Content-Type"] = "image/png"
-        response.headers["Content-Disposition"] = f'inline; filename="valucast-{player_id}.png"'
+        response.headers["Content-Disposition"] = f'inline; filename="valucast-{player_id}-{summary.style}.png"'
         return response
     if not dd_store.is_available:
         return "", 503

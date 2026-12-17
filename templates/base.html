@@ -51,6 +51,10 @@
     {% endif %}
     {% block page_styles %}{% endblock %}
     <link rel="stylesheet" href="{{ url_for('static', filename='forecast-pair.css') }}">
+    {% if request.endpoint in ('index', 'player_detail') or scout_shell is defined %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='aaa-measurements.css', v='6') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='scout-summary.css', v='3') }}">
+    {% endif %}
     <script src="{{ url_for('static', filename='forecast-pair.js', v='reads1') }}" defer></script>
     <link rel="stylesheet" href="{{ url_for('static', filename='club-shell.css', v='20261212b') }}">
     <script src="{{ url_for('static', filename='htmx.min.js') }}"></script>

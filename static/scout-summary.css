@@ -1,0 +1,138 @@
+/* Local Dynasty and Scout detail cards. Keep board and Redraft styles independent. */
+.night-game-card.vc-player {
+    container: player / inline-size;
+    min-width:0;
+    font-variant-numeric:tabular-nums;
+}
+.night-game-card.vc-player > .card-hero {
+    display:grid;
+    grid-template-columns:auto minmax(0,1fr) minmax(32rem,57%);
+    grid-template-areas:"avatar name scores" "actions actions scores";
+    align-items:center;
+    gap:.9rem 1rem;
+    padding:1.25rem 1.45rem;
+}
+.night-game-card.vc-player.scout-report > .card-hero { grid-template-columns:auto minmax(0,1fr) minmax(24rem,41%); }
+.vc-player .card-hero .mlb-headshot { grid-area:avatar; align-self:start; }
+.vc-player .card-hero .card-identity { grid-area:name; min-width:0; }
+.vc-player .card-hero .card-kpis { grid-area:scores; min-width:0; }
+.vc-player .card-hero .profile-card-badges { grid-area:actions; }
+.night-game-card.vc-player .card-hero .card-identity :is(h1,h3) {
+    font:800 clamp(1.65rem,3cqi,2.4rem)/1.08 var(--font-body);
+    letter-spacing:-.035em; color:var(--ink); text-transform:none; margin:.2rem 0 .35rem;
+}
+.vc-player .card-hero .card-identity .eyebrow, .vc-player .vc-label {
+    font:750 .7rem/1.3 var(--font-body); text-transform:uppercase; letter-spacing:.085em; color:var(--accent-green); margin:0;
+}
+.vc-player .card-hero .card-identity .detail-meta { font-size:.88rem; }
+.vc-player .card-hero .card-identity .fine { font-size:.78rem; color:var(--muted); }
+.vc-player .card-hero .card-identity .scout-player-facts { flex-wrap:wrap; font-size:.85rem; }
+.night-game-card.vc-player .card-hero .profile-card-badges :is(a,button):not([hidden]) {
+    min-height:2.35rem; padding:.4rem .8rem; font-size:.83rem; border-radius:6px;
+}
+.night-game-card.vc-player .card-hero .card-kpis.report-headlines {
+    display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:stretch;
+    grid-template-areas:"rank grade"; gap:.55rem;
+}
+.vc-player .card-hero .report-headlines .rank-tile { display:contents; }
+.vc-player .card-hero .report-headlines .rank-summary { grid-area:rank; }
+.vc-player .card-hero .report-headlines .forecast { grid-area:grade; }
+.vc-player .card-hero .report-headlines :is(.rank-summary,.forecast),
+.vc-player .card-hero .explained-kpis .primary-metric,
+.vc-player .card-hero .explained-kpis .card-rank-tiles > div {
+    border:1px solid var(--line); padding:.78rem; border-radius:8px; max-width:none; min-width:0;
+    background:var(--bg); overflow-wrap:break-word; color:var(--ink);
+}
+.vc-player .card-hero .report-headlines .rank-summary,
+.vc-player .card-hero .explained-kpis .card-rank-tiles > div.headline-rank {
+    background:var(--accent-soft); border-color:color-mix(in srgb,var(--accent-green) 48%,var(--line));
+}
+.vc-player .card-hero .report-headlines .rank-summary strong,
+.vc-player .explained-kpis .card-rank-tiles .headline-rank dd:not(.rank-definition) {
+    color:var(--accent-green); background:none; padding:0;
+}
+.vc-player .card-hero .report-headlines :is(.rank-summary,.forecast:has(.scout-grade-number)) h2,
+.vc-player .card-hero .explained-kpis :is(dt, .headline-value > span) {
+    color:var(--muted); font:700 .7rem/1.3 var(--font-body); letter-spacing:.045em; margin:0; text-transform:uppercase;
+}
+.vc-player .card-hero .report-headlines :is(.rank-summary strong,.scout-grade-number),
+.vc-player .card-hero .explained-kpis .card-rank-tiles dd:not(.rank-definition),
+.vc-player .card-hero .primary-metric .headline-value {
+    display:block; font:800 1.8rem/1.1 var(--font-body); letter-spacing:-.04em;
+}
+.vc-player .card-hero .primary-metric .headline-value > span { margin-bottom:.35rem; }
+.vc-player .card-hero .report-headlines :is(.rank-summary strong,.scout-grade-number) { margin:.35rem 0; }
+.vc-player .card-hero .report-headlines .forecast .eyebrow,
+.vc-player .card-hero .report-headlines .rank-summary span,
+.vc-player .card-hero .explained-kpis .card-rank-tiles dd.rank-definition, .vc-player .card-hero .metric-meaning {
+    color:var(--muted); font:500 .76rem/1.35 var(--font-body); letter-spacing:normal; text-transform:none;
+}
+.vc-player .card-hero .report-headlines .forecast .scout-grade-track { margin:.55rem 10px; height:6px; }
+.vc-player .vc-jumps {
+    display:flex; gap:.3rem 1.25rem; flex-wrap:wrap;
+    padding:0 1.4rem; border-bottom:1px solid var(--line);
+}
+.vc-player .vc-jumps a, .vc-player .vc-note summary {
+    display:inline-flex; align-items:center; min-height:2.75rem; font-size:.84rem;
+    font-weight:650; color:var(--accent-green); cursor:pointer; text-decoration:none;
+}
+.vc-player .vc-note summary { display:list-item; min-height:0; padding:.6rem 0; }
+.vc-player .vc-jumps a:is(:hover,:focus-visible),.vc-player .vc-note summary:hover { text-decoration:underline; text-underline-offset:4px; }
+.vc-player :is(.vc-anchor,[tabindex="-1"]) { scroll-margin-top:6rem; min-width:0; }
+.vc-player .vc-anchor:target, .vc-player [tabindex="-1"]:target { outline:1px solid var(--accent-green); outline-offset:3px; }
+.vc-player .vc-anchor .detail-section { min-width:0; }
+.vc-player .vc-label { margin-bottom:.55rem; }
+.night-game-card.vc-player .card-columns .detail-section > h4 {
+    font:700 1rem/1.35 var(--font-body); text-transform:none; letter-spacing:-.015em; color:var(--ink);
+}
+.night-game-card.vc-player .card-columns .detail-section > h4 .statcast-asof {
+    display:block; font:500 .8rem/1.4 var(--font-body); margin:.2rem 0 .55rem;
+}
+@container player (max-width: 59rem) {
+    .night-game-card.vc-player:is(.scout-report,.mlb-detail) > .card-hero {
+        grid-template-columns:auto minmax(0,1fr); gap:.8rem;
+        grid-template-areas:"avatar name" "scores scores" "actions actions";
+        padding:1rem;
+    }
+    .vc-player .card-hero .card-kpis { width:100%; }
+    .vc-player .vc-jumps { gap:0 1rem; padding-inline:1rem; }
+    .vc-player .card-hero .profile-card-badges { justify-content:flex-start; }
+}
+@container player (max-width: 42rem) {
+    .vc-player .card-hero .card-kpis.explained-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .vc-player .card-hero .report-headlines :is(.rank-summary,.forecast),
+    .vc-player .card-hero .explained-kpis .primary-metric,
+    .vc-player .card-hero .explained-kpis .card-rank-tiles > div { padding:.6rem; }
+    .vc-player .card-hero .card-identity .scout-player-facts { gap:.25rem .65rem; }
+    .vc-player .card-hero .report-headlines .forecast .scout-grade-number { font-size:1.55rem; }
+    .vc-player .card-hero .profile-card-badges { width:100%; flex-wrap:wrap; }
+    .night-game-card.vc-player .card-hero .profile-card-badges :is(a,button):not([hidden]) {
+        flex:1 0 auto; min-height:44px; padding:.32rem .43rem; font-size:.8rem;
+    }
+    .vc-player .vc-jumps { justify-content:start; gap:0 .95rem; padding-inline:.9rem; }
+    .vc-player .vc-jumps a { font-size:.8rem; }
+}
+@container player (max-width: 22rem) {
+    .night-game-card.vc-player:is(.scout-report,.mlb-detail) > .card-hero { padding:.7rem; gap:.65rem .5rem; }
+    .vc-player .card-hero .mlb-headshot { width:36px; height:36px; }
+    .vc-player .card-hero .report-headlines .forecast .scout-grade-number { font-size:1.36rem; }
+}
+
+.night-game-card.vc-player .card-hero .profile-card-badges { justify-content:flex-start; margin:0; }
+.night-game-card.vc-player .card-hero .forecast .scout-grade-number { color:var(--ink); }
+@container player (min-width:59.01rem) {
+    .night-game-card.vc-player.scout-report > .card-hero {
+        grid-template-areas:"avatar name scores" "avatar name actions";
+        row-gap:.7rem; margin:0;
+    }
+    .night-game-card.vc-player.scout-report .card-hero .profile-card-badges { justify-content:flex-end; }
+    .night-game-card.vc-player.mlb-detail > .card-hero { grid-template-areas:"avatar name scores" "avatar actions scores"; }
+}
+@container player (max-width:42rem) {
+    .vc-player .vc-jumps { padding:.3rem .55rem; justify-content:space-evenly; gap:0; }
+    .vc-player .vc-jumps a { flex:1 0 auto; padding-inline:.48rem; justify-content:center; }
+    .vc-player.mlb-detail .vc-jumps { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); }
+    .vc-player.mlb-detail .vc-jumps a { padding-inline:.15rem; text-align:center; line-height:1.25; min-height:44px; }
+    .vc-player.scout-report .vc-jumps:has(> :nth-child(8):last-child) a { flex-basis:25%; padding-inline:.1rem; }
+    .vc-player .vc-jumps a { min-height:40px; }
+}

@@ -14,7 +14,7 @@ def test_card_reports_the_stored_outlook(role, inline):
     response = site.app.test_client().get(f"/scout/players/{row['mlbam_id']}", headers=headers)
     assert response.status_code == 200
     paragraph = BeautifulSoup(response.data, "html.parser").select_one("[data-scout-explanation]")
-    assert "three MLB milestones" in paragraph.find_previous_sibling("p").get_text()
+    assert "three MLB milestones" in paragraph.parent.select_one("details.vc-note").get_text()
     sentence = paragraph.get_text(strip=True)
     odds = "under 5%" if row["p_regular"] < .05 else f"{row['p_regular']:.0%} chance"
     assert odds in sentence and ("450 PA" if role == "hitter" else "120 innings") in sentence

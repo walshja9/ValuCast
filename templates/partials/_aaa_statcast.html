@@ -1,21 +1,10 @@
+{% from 'partials/_card_rate_bars.html' import tracked_bars %}
 {% from 'partials/_editorial_date.html' import editorial_date %}
 {% set has_aaa_pitch_shape = aaa_pitch_shape is defined and aaa_pitch_shape and (aaa_pitch_shape.pitch_types or aaa_pitch_shape.outcomes) %}
 {% set has_aaa_contact_quality = aaa_contact_quality is defined and aaa_contact_quality and aaa_contact_quality.rows %}
-{% if has_aaa_pitch_shape or has_aaa_contact_quality %}
-<div class="detail-section aaa-statcast-card">
-    {% set sample = aaa_pitch_shape if has_aaa_pitch_shape else aaa_contact_quality %}
-    <div class="prospect-profile-top">
-        <div>
-            <span class="profile-card-kicker">AAA Statcast</span>
-            <h4>{% if has_aaa_pitch_shape and has_aaa_contact_quality %}Pitch Shape & Contact Quality{% elif has_aaa_pitch_shape %}Pitch Shape{% else %}Contact Quality{% endif %}</h4>
-            <p class="profile-note">AAA Statcast{% if sample.season %}, {{ sample.season }}{% endif %}{% if sample.as_of %} · Updated <time datetime="{{ sample.as_of }}">{{ editorial_date(sample.as_of) }}</time>{% endif %}</p>
-            <a class="profile-percentile-legend measurement-link" href="/methodology#aaa-statcast">How this is measured</a>
-        </div>
-    </div>
-    {% if has_aaa_pitch_shape %}
-    <div class="stat-group">
-        {% if has_aaa_contact_quality %}<h5>Pitch Shape</h5>{% endif %}
-        {% if aaa_pitch_shape.pitch_types %}
+{% if level_tracking or has_aaa_pitch_shape or has_aaa_contact_quality %}
+
+    {% macro pitch_table(aaa_pitch_shape) %}
         {% set columns = [('Velo', 'mph', ''), ('IVB', 'in', 'Induced vertical break'), ('HB', 'in', 'Horizontal break'), ('Spin', 'rpm', ''), ('Ext', 'ft', 'Extension')] %}
         <div class="projection-scroll" role="region" aria-label="Pitch shape by pitch" tabindex="0">
             <table class="projection-comparison aaa-pitch-table" aria-label="Pitch shape">
@@ -25,49 +14,93 @@
                     {% endfor %}
                 </tr></thead>
                 <tbody>{% for pt in aaa_pitch_shape.pitch_types %}
-                <tr><th scope="row">{{ pt.label }}</th><td>{{ pt.usage or '—' }}</td>
+                <tr><th scope="row">{{ pt.label }}</th><td class="aa-use">{{ pt.usage or '—' }}</td>
                     {% for label, unit, meaning in columns %}
                     {% set value = pt.rows|selectattr('label', 'equalto', label)|map(attribute='value')|first|default('—') %}
-                    <td>{{ value.removesuffix(' ' ~ unit)|replace('-', '−') }}</td>
+                    <td><span class="aa-unit" aria-hidden="true">{{ label }} · {{ unit }}</span>{{ value.removesuffix(' ' ~ unit)|replace('-', '−') }}</td>
                     {% endfor %}
                 </tr>
                 {% endfor %}</tbody>
             </table>
         </div>
+        {% if aaa_pitch_shape.other_usage %}<div class="aa-sample">Other pitches · {{ aaa_pitch_shape.other_usage }}</div>{% endif %}
+    {% endmacro %}
+    {% macro compare_pitches(rows, other, pitches, level='Triple-A') %}
+        {% set pbp = {} %}
+        {% if other %}{% for m in other.metrics if m.key is defined and m.display %}
+            {% set _ = pbp.update({m.key: m}) %}
+        {% endfor %}{% endif %}
+        {% set compare = rows | selectattr('key', 'in', pbp) | list %}
+        {% if compare %}
+        {% if other.pitches and pitches %}
+        <p class="aa-sample aa-coverage">Tracking covers {{ '{:,}'.format(pitches) if pitches is number else pitches }} pitches here. Plate Discipline uses {{ '{:,}'.format(other.pitches) if other.pitches is number else other.pitches }} from MLB play-by-play. Pitch samples or zone definitions can differ.</p>
+        {% else %}
+        <p class="aa-sample aa-coverage">Pitch samples or zone definitions can differ.</p>
         {% endif %}
-        {% if aaa_pitch_shape.outcomes %}
-        <div class="aaa-statcast-outcomes">
-            {% for o in aaa_pitch_shape.outcomes %}
-            <span class="aaa-statcast-outcome"><b>{% if o.label == 'CSW%' %}<abbr title="Called strikes plus whiffs">CSW</abbr>%{% else %}{{ o.label }}{% endif %}</b> <span class="aaa-statcast-value">{{ o.value }}</span>{% if o.opportunities %} <small>({{ o.opportunities }})</small>{% endif %}</span>
-            {% endfor %}
-        </div>
+        <details class="aa-compare"><summary>Compare with MLB play-by-play</summary>
+        <table class="aa-pair">
+            <caption>{{ level }} swing decisions</caption>
+            <thead><tr><th scope="col">Metric</th>
+                <th scope="col">MLB play-by-play{% if other.pitches %}<small>{{ other.pitches }} pitches</small>{% endif %}</th>
+                <th scope="col">Tracking{% if pitches %}<small>{{ pitches }} pitches</small>{% endif %}</th>
+            </tr></thead>
+            <tbody>{% for r in rows %}
+                {% set m = pbp.get(r.key) %}
+                <tr><th scope="row">{{ r.label }}</th>
+                    <td>{% if m %}{{ m.display }}{% if m.estimated %} <a href="/methodology#estimate" aria-label="Estimated zone calls">est.</a>{% endif %}{% else %}—{% endif %}</td>
+                    <td>{{ r.value }}</td></tr>
+                {% if r.key == 'chase_pct' and (m and m.sample or r.opportunities) %}
+                <tr class="aa-denom"><th scope="row">Swings outside the zone</th>
+                    <td>{% if m and m.sample %}{{ m.sample.split(' ')[0] | replace('/', ' / ') }}{% else %}—{% endif %}</td>
+                    <td>{% if r.opportunities and ' / ' in r.opportunities %}{{ r.opportunities.split(' ')[0] }} / {{ r.opportunities.split(' / ')[1].split(' ')[0] }}{% else %}—{% endif %}</td></tr>
+                {% endif %}
+            {% endfor %}</tbody>
+        </table>
+        {% if not other.pitches or not pitches %}<div class="aa-sample">The two sources can cover different pitches.</div>{% endif %}
+        </details>
         {% endif %}
-        {% if aaa_pitch_shape.n_pitches %}<p class="aaa-statcast-sample">{{ aaa_pitch_shape.n_pitches }} tracked AAA pitches</p>{% endif %}
+    {% endmacro %}
+    {% macro title(sample, heading) %}
+    <div class="aa-heading">
+        <div><div class="aa-kicker">Triple-A Statcast{% if sample.season %} · {{ sample.season }}{% endif %}</div>
+        <h4>{{ heading }}</h4></div>
+        <a class="measurement-link" href="/methodology#aaa-statcast">How this is measured</a>
     </div>
+    <div class="aa-subhead">
+        {% if sample.n_pitches %}<span class="aa-n">{{ '{:,}'.format(sample.n_pitches) if sample.n_pitches is number else sample.n_pitches }} tracked pitches</span>{% endif %}
+        <span>{{ '200+' if sample.pitch_types is defined else '100+' }} pitches to qualify</span>
+    </div>
+    {% endmacro %}
+    {% if level_tracking %}
+        {% include 'partials/_level_tracking.html' %}
+    {% else %}
+    <div class="detail-section aaa-statcast-card">
+    {% if has_aaa_pitch_shape %}
+        {{ title(aaa_pitch_shape, 'Pitch shape') }}
+        {% if aaa_pitch_shape.pitch_types %}
+        {{ pitch_table(aaa_pitch_shape) }}
+        {% endif %}
+
+        {% if aaa_pitch_shape.outcomes %}
+        <div class="aa-caption">Pitch outcomes</div>
+        {{ tracked_bars(aaa_pitch_shape.outcomes, aaa_pitch_shape.peers|default({}), 'pitchers') }}
+        {% endif %}
     {% endif %}
     {% if has_aaa_contact_quality %}
-    <div class="stat-group">
-        {% if has_aaa_pitch_shape %}<h5>Contact Quality</h5>{% endif %}
-        <div class="aaa-statcast-outcomes">
-            {% for r in aaa_contact_quality.rows %}
-            <span class="aaa-statcast-outcome"><b>{{ r.label }}</b> <span class="aaa-statcast-value">{{ r.value }}</span>{% if r.opportunities %} <small>({{ r.opportunities }})</small>{% endif %}</span>
-            {% endfor %}
-        </div>
-        {# n_bip counts ALL balls in play (the old "tracked balls in play" label
-           overstated it); ev_n is the EV-tracked BBE count that actually
-           denominates Avg EV / Hard-Hit%. ev_n is absent on artifacts built
-           before 2026-07-30 (arrives at the first fresh rebuild) — fail soft
-           to the n_bip-only wording until then. #}
-        {% if aaa_contact_quality.n_bip %}<p class="aaa-statcast-sample">{{ aaa_contact_quality.n_bip }} balls in play{% if aaa_contact_quality.ev_n %} &middot; {{ aaa_contact_quality.ev_n }} with tracked EV{% endif %} &middot; {{ aaa_contact_quality.n_pitches }} pitches</p>{% endif %}
+        {% set contact = aaa_contact_quality %}
+        {{ title(contact, 'Contact and swing decisions') }}
+        {{ tracked_bars(contact.rows, contact.peers|default({}), 'hitters') }}
+        {% if contact.n_bip is number %}
+        <div class="aa-sample">{% if contact.ev_n is number %}Exit velocity tracked on {{ contact.ev_n }} of {{ contact.n_bip }} balls in play.{% else %}{{ contact.n_bip }} balls in play.{% endif %}{% if contact.ev_n is number %} Exit velocity and hard-hit rate require 25 tracked readings.{% endif %}</div>
+        {% endif %}
         {% set aaa_discipline = (plate_discipline or []) | selectattr('level', 'equalto', 'AAA') | first %}
         {% if aaa_discipline %}
-            {% set discipline_keys = aaa_discipline.metrics | map(attribute='key') | select('defined') | list %}
-            {% set shared_rates = aaa_contact_quality.rows | selectattr('key', 'in', discipline_keys) | map(attribute='label') | list %}
-            {% if shared_rates %}
-            <p class="aaa-statcast-sample">Plate Discipline uses MLB play-by-play. Statcast can cover a different set of Triple-A pitches, so {{ shared_rates | join(' and ') }} may differ.</p>
-            {% endif %}
+        {{ compare_pitches(contact.rows | selectattr('key', 'in', ['whiff_pct','chase_pct']) | list, aaa_discipline, contact.n_pitches) }}
         {% endif %}
-    </div>
     {% endif %}
+    {% set sample = aaa_pitch_shape if has_aaa_pitch_shape else aaa_contact_quality %}
+    <div class="aa-source"><span>Baseball Savant{% if sample.as_of %} · Updated <time datetime="{{ sample.as_of }}">{{ editorial_date(sample.as_of) }}</time>{% endif %}</span>
+    </div>
 </div>
+    {% endif %}
 {% endif %}

@@ -3,9 +3,10 @@
 <div class="pct-heading" aria-hidden="true"><span>{{ metric }}</span><span>{{ score }}</span><span>{{ raw }}</span></div>
 {% endmacro %}
 
-{% macro bubble_row(label, pct, raw, description, positional=false, estimated=false, caption='', number=none) %}
-<div class="pct-row">
-    <span class="pct-label">{{ label }}{% if estimated %} <a class="pd-est-tag" href="/methodology#estimate" title="Estimated from a pixel-coordinate calibration">est.</a>{% endif %}</span>
+{% macro bubble_row(label, pct, raw, description, positional=false, estimated=false, caption='', number=none, mark_context=false) %}
+{% set contextual = mark_context and positional and pct is number %}
+<div class="pct-row"{% if contextual %} data-rate-context{% endif %}>
+    <span class="pct-label">{{ label }}{% if estimated %} <a class="pd-est-tag" href="/methodology#estimate" aria-label="Estimated {{ label }}. How zone calls are estimated" title="Estimated from a pixel-coordinate calibration">est.</a>{% endif %}{% if contextual %}<span class="rate-context-tag">Context</span>{% endif %}</span>
     {% if pct is number %}
     {% set endpoint = 'var(--cold)' if pct < 50 else 'var(--hot)' %}
     {% set weight = 0 if positional else (pct - 50)|abs * 2 %}

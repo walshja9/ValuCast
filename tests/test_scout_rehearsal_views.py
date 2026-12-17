@@ -117,15 +117,17 @@ def test_card_shows_one_active_price_per_role_and_unpriced_stays_blank():
     assert [b.text for b in page.select(".odds li b")] == ["13%", "17%", "20%", "50%"]
     assert not re.search(r"\bstar\b", page.get_text(" ", strip=True), re.IGNORECASE)
     assert "Starting and relief" not in page.get_text()
-    assert page.select(".odds li span")[0].text == "Impact season (450 or more PA with an OPS at least 10% above the MLB average)"
-    assert "Best MLB season within six years" in page.get_text() and "31.00/100" in page.get_text()
+    assert page.select(".vc-defs li")[0].text == "Impact season (450 or more PA with an OPS at least 10% above the MLB average)"
+    assert "Best MLB season · 2027–2032" in page.get_text() and "31.00/100" in page.get_text()
     intro = "Every player falls into exactly one of these four outcomes. The percentages add to 100%."
-    rounding_note = "Full-time odds on the Scout board · 30%. These include both of the first two outcomes."
+    rounding_note = "30% full-time odds · Includes impact seasons."
 
     def check_outcome_copy(card, threshold, workload):
         assert "three MLB milestones" in card.select_one(".scout-outlook").get_text()
-        assert card.select_one(".odds").find_previous_sibling("p").text == intro
-        labels = [span.text for span in card.select(".odds li span")]
+        assert intro in card.select_one(".vc-note").get_text()
+        assert [span.text for span in card.select(".odds li span")] == [
+            "Impact season", "Full-time, no impact", "Part-time only", "No part-time season"]
+        labels = [li.text for li in card.select(".vc-defs li")]
         assert labels[0].startswith("Impact season (")
         assert labels[1:] == [
             f"Full-time, no impact ({workload})",
@@ -134,7 +136,7 @@ def test_card_shows_one_active_price_per_role_and_unpriced_stays_blank():
         ]
         assert [meter["aria-label"] for meter in card.select(".odds meter")] == labels
         assert card.select_one(".odds + p").text == rounding_note
-        assert card.select_one(".odds + p + p.fine").text == (
+        assert card.select_one(".vc-note p.fine + p.fine").text == (
             "From top to bottom, the outcomes count as 3, 2, 1 and 0 milestones. "
             "Multiply each unrounded percentage by its milestone count, add the results and divide by 3 to get the grade."
         )
@@ -148,19 +150,14 @@ def test_card_shows_one_active_price_per_role_and_unpriced_stays_blank():
     assert "#2,205" in page.get_text() and "#4,076" in page.get_text()
     assert "It stays at its Jan 5, 2027 value until he gets a VC Scout grade as a pitcher." in page.get_text()
     panel = page.select_one('section[aria-labelledby="history-title"]')
-    assert panel["data-history-start"] == "2027-01-05"
-    assert [(p["data-history-observation"], p["data-history-rank"]) for p in panel.select("[data-history-observation]")] == [("2027-01-05","44")]
-    started = "Tracking started Jan 5, 2027. A chart appears after the next daily update."
-    assert panel.select_one("[data-history-observation]").get_text() == started
-    assert "#44" in panel.get_text()
-    value_history = page.select_one('[data-value-observations="1"]')
-    assert value_history.p.get_text() == started and not value_history.select("svg, details")
+    assert panel is None
+    assert not page.select("[data-value-observations]")
     prices.append(("2027-01-06", 222.23))
     updated = doc().select_one('[data-value-observations="2"]')
     assert updated.select_one("svg polyline")
     assert updated.select_one("[data-value-change]")["aria-label"] == "Value change since Jan 5, 2027"
     assert [day.text for day in updated.select("time")] == ["Jan 5, 2027", "Jan 6, 2027"]
-    assert not panel.select("svg, details")
+    assert updated.find_parent("details") is not None
     row.update(forecast_source="pick, age and school type", forecast_role="pitcher", counted_stints="")
     board["forecast_window"] = [2028, 2033]
     draft_card = doc()
@@ -169,8 +166,8 @@ def test_card_shows_one_active_price_per_role_and_unpriced_stays_blank():
     assert [m["value"] for m in draft_card.select(".odds meter")] == ["13", "17", "20", "50"]
     assert not re.search(r"\bstar\b", draft_card.get_text(" ", strip=True), re.IGNORECASE)
     check_outcome_copy(draft_card, "50 innings", "120 or more innings")
-    assert "120 or more innings" in draft_card.select_one(".odds").get_text()
-    assert "ERA at least 10% below" in draft_card.select_one(".odds").get_text()
+    assert "120 or more innings" in draft_card.select_one(".vc-defs").get_text()
+    assert "ERA at least 10% below" in draft_card.select_one(".vc-defs").get_text()
     assert "Starting and relief innings both count" in draft_card.get_text()
     assert draft_card.select_one(".grade-source").get_text(" ", strip=True) == (
         "Graded on: draft pick, age, and whether he was drafted out of high school or college."
@@ -201,8 +198,7 @@ def test_card_shows_one_active_price_per_role_and_unpriced_stays_blank():
     assert not page.select("[data-active-value]")
     assert "No price listed" in page.get_text()
     panel = page.select_one('section[aria-labelledby="history-title"]')
-    assert "No VC Scout rank recorded since launch." in panel.get_text() and "#" not in panel.get_text()
-    assert not panel.select("svg,[data-history-observation]")
+    assert panel is None
     first["prices"]["5x5"]["repriced"] = carried
     assert "It stays at its Jan 5, 2027 value until he gets a VC Scout grade for this role." in doc().get_text()
 
