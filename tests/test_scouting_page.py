@@ -236,14 +236,12 @@ def test_prospect_card_renders_vc_rank_trend_block():
         expected = [(day, str(rank)) for day, rank in series if day >= start]
         assert expected
         panel = card.select_one("[data-history-start]")
+        if len({rank for _, rank in expected}) == 1:
+            assert panel is None
+            return
         assert panel["data-history-start"] == start
         assert [(item["data-history-observation"], item["data-history-rank"])
                 for item in panel.select("[data-history-observation]")] == expected
-        if len(expected) == 1:
-            day = date.fromisoformat(expected[0][0])
-            assert panel.select_one("[data-history-observation]").get_text() == (
-                f"Tracking started {day:%b} {day.day}, {day.year}. A chart appears after the next daily update.")
-            assert not panel.select("svg,polyline")
         return
 
     history = json.loads(Path("data/models/valucast_prospect_rank_history.json").read_bytes())
@@ -286,8 +284,7 @@ def test_prospect_card_survives_missing_rank_history_artifact(monkeypatch):
     assert response.status_code == 200
     if site.SCOUT_MANIFEST is not None:
         panel = BeautifulSoup(html, "html.parser").select_one("[data-history-start]")
-        assert "No VC Scout rank recorded since launch." in panel.get_text()
-        assert not panel.select("[data-history-observation],svg")
+        assert panel is None
         return
     # AUDIT: the renamed scouting-history block still hides when history is unavailable.
     assert "VC Scout rank trend" not in html

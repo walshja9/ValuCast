@@ -58,6 +58,25 @@ def _sample(metric, bucket):
     return None
 
 
+def _zone_note(bucket):
+    """Swing% includes pitches with no location. Only explain verifiable differences."""
+    counts = bucket.get("counts")
+    if not isinstance(counts, dict):
+        return None
+    pitches = bucket.get("pitches")
+    located = counts.get("zone_pitches_with_coords")
+    swings, inside, outside = (counts.get(k) for k in ("swings", "z_swings", "o_swings"))
+    if any(type(n) is not int or n < 0 for n in (pitches, located, swings, inside, outside)):
+        return None
+    missing = pitches - located
+    extra = swings - inside - outside
+    if not (0 < located < pitches and inside + outside <= located and 0 <= extra <= missing):
+        return None
+    return (f"Swing% uses all {pitches:,} pitches. Zone rates exclude "
+            f"{missing:,} {'pitch' if missing == 1 else 'pitches'} without a usable location "
+            f"({extra:,} {'swing' if extra == 1 else 'swings'}).")
+
+
 class PitchDisciplineStore:
     """Lazy, fail-soft reader of the committed plate-discipline artifact."""
 
@@ -69,6 +88,7 @@ class PitchDisciplineStore:
         self._cohorts: dict = {}
         self._estimated_metrics = set(_ESTIMATED_ORDER)
         self._as_of: str | None = None
+        self._season: int | None = None
 
     def _ensure_loaded(self) -> None:
         if self._loaded:
@@ -94,6 +114,7 @@ class PitchDisciplineStore:
                 else set(_ESTIMATED_ORDER)
             )
             self._as_of = raw.get("as_of")
+            self._season = raw.get("season")
         except (OSError, ValueError):
             # Missing/unreadable/malformed -> empty store; the card renders without
             # a plate-discipline section.
@@ -232,7 +253,11 @@ class PitchDisciplineStore:
             "level": level,
             "as_of": self._as_of,
             "estimated": any_estimated,
-            "min_pitches": None,   # informational; the artifact holds the real floor
+            "zone_note": _zone_note(bucket),
+            "season": self._season,
+            "cohort_size": self._cohorts["cohort_sizes"].get(level)
+            if isinstance(self._cohorts.get("cohort_sizes"), dict) else None,
+            "min_pitches": self._cohorts.get("min_pitches"),
             "pitches": bucket.get("pitches"),
             "metrics": metrics,
         }

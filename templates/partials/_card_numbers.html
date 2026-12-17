@@ -72,16 +72,19 @@
 {% macro dynasty_forecasts(target, role, vc, steamer, actual, actual_season, scout=false, redraft=false, mlbam_id=none, rest=none) %}
 {% set sides = ['hitting', 'pitching'] if role == 'two_way' else ['pitching' if role == 'pitcher' else 'hitting'] %}
 {% set picked = {'hp': 'valucast', 'both': 'both'}.get(request.args.get('forecast'), 'steamer') %}
+{% if scout and (not vc or not steamer) %}{% set picked = 'steamer' if steamer else 'valucast' %}{% endif %}
 {% if not scout %}
 <section class="detail-section season-comparison">
     <h4>{{ target }} projections{% if actual %} and last season{% endif %}</h4>
 {% endif %}
 <div class="forecast-pair" data-projection-source="{{ picked }}">
+    {% if not scout or (vc and steamer) %}
     <div class="pair-switch" role="group" aria-label="{{ target }} MLB projections">
         {% for key, text in [('steamer','Steamer'), ('valucast','ValuCast H+P'), ('both','Both')] %}
         <button type="button" data-pick-feed="{{ key }}" aria-pressed="{{ 'true' if picked == key else 'false' }}">{{ text }}</button>
         {% endfor %}
     </div>
+    {% endif %}
     <div aria-live="polite">
     {% for side in sides %}
         {% if not steamer.get(side) %}<p data-feed="steamer" class="pair-caption">No matching {{ target }} Steamer projection for {{ side }}.</p>{% endif %}

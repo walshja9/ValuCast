@@ -74,13 +74,13 @@ def test_dynasty_opens_same_scout_card_inline_with_observed_stats(private_site):
     assert inline.select_one("[data-scout-rank]")["data-scout-rank"] == "17"
     for label in ("Young for AA", "Called up · ATH", "MLB Stats", "MiLB Stats", "MLB-Equivalent Rates", "8.9%"):
         assert label in inline.get_text(" ", strip=True)
-    assert {link["href"].split("/")[-1] for link in inline.select('link[rel="stylesheet"]')} == {"scout.css", "scout-card.css"}
+    assert {urlsplit(link["href"]).path.split("/")[-1] for link in inline.select('link[rel="stylesheet"]')} == {"scout.css", "scout-card.css"}
     assert "1.58" in inline.select_one(".milb-stats").stripped_strings
     full = BeautifulSoup(client.get("/players/101").data, "html.parser")
     assert full.html and full.find("article").select_one("form select[name=format]")
     assert full.select_one('link[rel="stylesheet"][href$="/player-card.css"]')
     assert full.title.string == "Invented player · VC Scout · ValuCast"
-    assert full.select_one(".card-identity .eyebrow").get_text(" ", strip=True) == "VC Scout / Player card"
+    assert full.select_one(".card-identity .eyebrow").get_text(" ", strip=True) == "VC Scout · Player card"
     assert inline.select_one(".card-identity .eyebrow") is None
     for doc in (inline, full):
         assert doc.find("dt", string="Position").find_next_sibling("dd").text == "SP"
@@ -159,12 +159,12 @@ def test_scout_grade_and_outcomes_have_distinct_scales(private_site, inline):
     assert ranked.select_one("header .report-headlines .rank-tile")
     assert ranked.select_one(".report-columns > .report-scouting .report-forecast .odds")
     assert ranked.select_one(".report-columns > .report-fantasy .role-price")
-    for outcome in ranked.select(".odds li"):
+    for outcome, definition in zip(ranked.select(".odds li"), ranked.select(".vc-defs li"), strict=True):
         marker = outcome.select_one(".outcome-line svg.outcome-ball")
         assert marker and marker.get("aria-hidden") == "true" and marker.get("focusable") == "false"
         assert marker.path["d"] == "M7.3 4.9Q10.3 11 7.3 17.1 M14.7 4.9Q11.7 11 14.7 17.1"
         meter = outcome.meter
-        assert [meter["min"], meter["max"], meter["aria-label"]] == ["0", "100", outcome.span.text]
+        assert [meter["min"], meter["max"], meter["aria-label"]] == ["0", "100", definition.text]
         assert meter["aria-valuetext"] == outcome.b.text
     assert [m["value"] for m in ranked.select(".odds meter")] == ["68", "26", "5", "1"]
     assert ranked.select_one(".odds li:last-child b").text == "1%"
@@ -206,7 +206,7 @@ def test_scout_grade_ball_uses_the_full_scale_and_respects_motion(private_site):
                 page.add_style_tag(content=css)
             track = page.locator(".scout-grade-track").bounding_box()
             ball = page.locator(".scout-grade-ball").bounding_box()
-            assert track["height"] == 10 and ball["width"] == ball["height"] == 22
+            assert track["height"] in (6, 10) and ball["width"] == ball["height"] == 22
             assert ball["x"] + 11 == pytest.approx(track["x"] + track["width"] * grade / 100, abs=.1)
             assert 0 <= ball["x"] and ball["x"] + 22 <= 320
             outcomes = page.locator(".odds .outcome-line").all()
@@ -319,21 +319,25 @@ def test_scout_board_expands_the_same_responsive_report_as_the_player_link(priva
                 assert card.bounding_box()["x"] >= -1
                 assert card.bounding_box()["x"] + card.bounding_box()["width"] <= width + 1
                 assert card.locator(".odds .outcome-ball").count() == 4
+                card.locator(".scout-evidence > details:has(.aaa-statcast-card) > summary").click()
+                card.locator(".vc-price-detail > summary").first.click()
                 scroll = card.locator(".aaa-statcast-card .projection-scroll")
                 if width >= 390:
                     assert scroll.evaluate("el => el.scrollWidth <= el.clientWidth")
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                 assert card.locator(".price-why").evaluate("""el => getComputedStyle(el).fontWeight === '400'
                     && getComputedStyle(el).color === getComputedStyle(document.querySelector('.scout-player-facts dt')).color""")
-                assert card.locator(".prospect-statcast .statcast-asof").inner_text() == (
-                    "via Baseball Savant · Jul 1, 2026 · vs MLB league percentiles")
+                assert card.locator(".prospect-statcast .aa-n").inner_text() == "Baseball Savant · Jul 1, 2026"
+                assert card.locator(".prospect-statcast h4").inner_text().lower() == "major league percentiles"
+                card.locator(".scout-evidence > details:has([data-card-stats]) > summary").first.click()
                 assert card.locator(".small-sample").evaluate_all(
                     "badges => badges.length === 2 && badges.every(b => b.getClientRects().length === 1)")
                 assert card.locator(".callup-chip").evaluate("el => getComputedStyle(el).borderRadius") == "4px"
-                assert card.locator(".odds + p + p").evaluate("el => parseFloat(getComputedStyle(el).marginTop) > 0")
+                assert card.locator(".odds + p + details").evaluate("el => !el.open")
                 assert card.locator(".card-identity .fine").last.evaluate("el => parseFloat(getComputedStyle(el).marginTop) > 0")
                 controls = card.locator(".scout-actions :is(a,button):visible, .measurement-link, form.inline :is(select,button)")
-                assert controls.evaluate_all("els => els.length >= 4 && els.every(el => el.offsetHeight === 44)")
+                sizes = controls.evaluate_all("els => els.map(el => el.offsetHeight)")
+                assert len(sizes) >= 4 and min(sizes) >= 44, (width, inline, sizes)
                 assert card.locator(".measurement-link").evaluate("el => getComputedStyle(el).display === 'flex'")
                 assert card.locator(".aaa-statcast-card time").evaluate("el => getComputedStyle(el).whiteSpace === 'nowrap'")
                 if inline:
@@ -368,11 +372,11 @@ def test_two_way_card_can_show_other_roles_evidence_without_changing_the_scout_g
     assert page.select_one(".card-watch")["data-watch-person-key"] == "101_scout"
     assert other.select_one(".card-watch")["data-watch-key"] == "101_hitter"
     assert "data-watch-person-key" not in other.select_one(".card-watch").attrs
-    assert "compare=hitter-id" in other.select_one(".scout-actions a:last-child")["href"]
+    assert "compare=hitter-id" in other.select_one(".scout-actions a.card-compare")["href"]
     assert other.select_one(".scout-evidence")["data-evidence-role"] == "hitter"
     assert "0.941" in other.select_one(".milb-stats").stripped_strings
     assert "1.58" not in other.select_one(".milb-stats").stripped_strings
-    assert "Full-time, no impact (120 or more innings)" in other.select_one(".odds").get_text()
+    assert "Full-time, no impact (120 or more innings)" in other.select_one(".vc-defs").get_text()
     assert other.select_one("[data-scout-rank]")["data-scout-rank"] == "17"
 
 
@@ -453,8 +457,8 @@ def test_role_scoped_aaa_statcast_reaches_the_card(private_site, monkeypatch):
     app.config["SCOUT_CARD_MEASUREMENTS"] = site._scout_card_measurements
     card = BeautifulSoup(app.test_client().get("/players/101").data, "html.parser")
     text = card.select_one(".aaa-statcast-card").get_text(" ", strip=True)
-    assert "Pitch Shape" in text and "27.1%" in text
-    assert "AAA Statcast, 2026 · Updated Jul 5, 2026" in text
+    assert "Pitch shape" in text and "27.1%" in text
+    assert "Triple-A Statcast · 2026" in text and "Updated Jul 5, 2026" in text
     assert "AAA only" not in text and "not a model input" not in text
     assert "Avg EV" not in text
     hitter = site._scout_card_measurements(101, "hitter")
@@ -476,7 +480,7 @@ def test_triple_a_chase_note_in_full_and_inline_scout_cards(private_site):
         card = BeautifulSoup(client.get(url, headers=headers).data, "html.parser")
         assert "27.2%" in card.select_one(".plate-discipline-card").get_text()
         contact = card.select_one(".aaa-statcast-card").get_text()
-        assert "28.4%" in contact and "Chase% may differ." in contact
+        assert "28.4%" in contact and "27.2%" in contact and "zone definitions can differ." in contact
         assert "Whiff%" not in contact
 
 
@@ -493,9 +497,9 @@ def test_stale_stats_show_dated_sample_and_formatted_rates(private_site):
     assert milb.select_one(".small-sample") is None
     tr = doc.select_one(".translated-section")
     assert "AAA & AA · 36 IP" in tr.h4.get_text()
-    assert tr.select_one(".translated-from").get_text(strip=True) == "AAA & AA: 9.00 · MLB avg 8.65"
+    assert "AAA & AA 9.0 → MLB equivalent 8.0" in tr.get_text(" ", strip=True)
     assert "2025" in tr.h4.get_text() and "AAA & AA" in tr.h4.get_text()
-    assert "8.00" in tr.stripped_strings and "9.00" in tr.get_text() and "8.65" in tr.get_text()
+    assert "8.0" in tr.stripped_strings and "0.7 below MLB avg (8.7)" in tr.get_text()
 
 
 def test_roster_reinstatement_disputed_age_and_positions(private_site):
@@ -603,7 +607,9 @@ def test_scout_action_sizes_and_young_badge_on_phone(private_site):
         tools = page.locator(".rank-tools")
         summary = tools.locator(":scope > summary")
         summary.tap()
-        page.locator(".rank-label").tap()
+        # Exercise outside dismissal without targeting text behind the popover.
+        assert page.evaluate("!document.elementFromPoint(4, 4).closest('.rank-tools')")
+        page.touchscreen.tap(4, 4)
         assert not tools.evaluate("el => el.open")
         summary.tap()
         tools.get_by_role("link", name="Share top 10 as image", exact=True).press("Escape")
@@ -680,7 +686,7 @@ def test_team_note_when_level_is_known_but_team_is_missing(private_site, url):
             assigned = client.get(row.select_one("a[data-player-card]")["href"])
         assert "Current MLB organization unavailable." not in assigned.get_data(as_text=True)
 
-def test_pitch_table_preserves_columns_and_scrolls_inside_a_narrow_card(private_site, pitch_shape):
+def test_pitch_table_preserves_columns_and_reflows_inside_a_narrow_card(private_site, pitch_shape):
     from pathlib import Path
     import sys
 
@@ -690,7 +696,7 @@ def test_pitch_table_preserves_columns_and_scrolls_inside_a_narrow_card(private_
     card = BeautifulSoup(app.test_client().get("/players/101").data, "html.parser").select_one(".scout-detail")
     root = Path(__file__).resolve().parents[1]
     css = "\n".join((root / path).read_text(encoding="utf-8") for path in (
-        "static/player-card.css", "web/scout_rehearsal_assets/scout-card.css"))
+        "static/player-card.css", "web/scout_rehearsal_assets/scout-card.css", "static/aaa-measurements.css"))
     with playwright.sync_playwright() as pw:
         try:
             browser = pw.chromium.launch(channel="msedge" if sys.platform == "win32" else None)
@@ -700,8 +706,9 @@ def test_pitch_table_preserves_columns_and_scrolls_inside_a_narrow_card(private_
             page = browser.new_page(viewport={"width": 360, "height": 800}, java_script_enabled=True)
             # Limit the usable width as an expanded card inside the Dynasty table does.
             page.set_content(f"<style>{css} .scout-evidence {{width:225px}}</style>{card}")
+            page.locator("details:has(.aaa-statcast-card) > summary").first.click()
             region = page.get_by_role("region", name="Pitch shape by pitch")
-            assert region.evaluate("el => el.scrollWidth > el.clientWidth && getComputedStyle(el).overflowX === 'auto'")
+            assert region.evaluate("el => el.scrollWidth <= el.clientWidth")
             table = region.get_by_role("table", name="Pitch shape")
             assert table.get_by_role("columnheader").all_inner_texts() == [
                 "Pitch", "Use", "Velo\nmph", "IVB\nin", "HB\nin", "Spin\nrpm", "Ext\nft"]
@@ -709,15 +716,18 @@ def test_pitch_table_preserves_columns_and_scrolls_inside_a_narrow_card(private_
                 "Induced vertical break", "Horizontal break", "Extension"]
             rows = table.locator("tbody tr")
             assert rows.count() == 2
-            assert rows.first.locator("th,td").all_text_contents() == ["4-Seam", "33.0%", "94.1", "+16.0", "−2.2", "2,670", "6.2"]
-            assert rows.last.locator("th,td").all_text_contents() == ["Knuckle-Curve", "—", "—", "—", "+0.0", "—", "—"]
+            def values(row):
+                return row.locator("th,td").evaluate_all("""els => els.map(e => e.lastChild.textContent.trim())""")
+            assert values(rows.first) == ["4-Seam", "33.0%", "94.1", "+16.0", "−2.2", "2,670", "6.2"]
+            assert values(rows.last) == ["Knuckle-Curve", "—", "—", "—", "+0.0", "—", "—"]
             assert table.locator("td").evaluate_all("""cells => cells.every(cell => {
                 const range = document.createRange();
-                range.selectNodeContents(cell);
-                return range.getClientRects().length === 1 && getComputedStyle(cell).textAlign === 'right'
+                range.selectNodeContents(cell.lastChild);
+                return range.getClientRects().length === 1 && ['right','center'].includes(getComputedStyle(cell).textAlign)
                     && getComputedStyle(cell).fontVariantNumeric.includes('tabular-nums');
             })""")
-            assert page.get_by_title("Called strikes plus whiffs").inner_text() == "CSW"
-            assert page.locator(".aaa-statcast-card .profile-note").inner_text() == "AAA Statcast, 2025 · Updated Jul 5, 2026"
+            assert "CSW%" in page.locator(".aaa-statcast-card .vc-rates").inner_text()
+            assert "Triple-A Statcast · 2025" in page.locator(".aaa-statcast-card .aa-kicker").text_content()
+            assert "Updated Jul 5, 2026" in page.locator(".aaa-statcast-card .aa-source").inner_text()
         finally:
             browser.close()

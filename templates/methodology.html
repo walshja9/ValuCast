@@ -274,7 +274,7 @@
             <dd>Whiff% counts misses per swing. Swinging-strike rate counts misses per pitch.
             Chase% uses pitches outside the strike zone.
             <a href="#plate-discipline">See all seven rates and how we estimate locations.</a></dd>
-            <dt id="card-statcast">Triple-A Statcast</dt>
+            <dt id="card-statcast">Minor league tracking</dt>
             <dd><a href="#aaa-statcast">Pitchers and hitters</a> have different tracking rows.
             CSW% is the share of pitches that result in a called strike or a swing and miss.
             GB% is the share of balls in play hit on the ground.
@@ -797,9 +797,20 @@
     </section>
 
     <section id="aaa-statcast" data-topic="plate-discipline">
-        <h2>Triple-A Statcast</h2>
-        <p>Baseball Savant publishes tracked pitches and batted balls from Triple-A games.
-        The card shows the available measurements alongside the player's sample size.</p>
+        <h2>Minor league tracking</h2>
+        <p>Each block covers one league and season. Baseball Savant and MLB game feeds provide
+        pitch locations and exit speeds for some games. Coverage varies by park and date.
+        Florida Complex League and Arizona Complex League games stay separate from Single-A and Triple-A.</p>
+        <p>Chase rate counts swings on pitches outside the zone divided by all pitches marked outside.
+        The pitch-type breakdown uses the same rule. We need 25 outside pitches for each rate.
+        An estimated rate uses chart locations and stays separate from tracked pitches.
+        Zone definitions and samples can differ from the Plate Discipline section.</p>
+        <p>Hard-hit rate is the share of measured batted balls hit at least 95 mph. Average exit
+        velocity and hard-hit rate need 25 measured batted balls. Unmeasured contact is excluded.
+        Pitchers score higher for more chases and softer contact. For hitters the reverse applies.</p>
+        <p>Percentiles compare prospects in the same league, season and role. Each metric needs
+        20 qualifying players. Pitchers need 200 tracked pitches and hitters need 100.
+        Smaller samples show counts or rates where available.</p>
         <dl class="methodology-measures">
             <dt>Pitchers</dt>
             <dd>Velocity, spin, extension and usage by pitch type. Induced vertical break (IVB)
@@ -814,7 +825,7 @@
             Hard-Hit% counts balls hit at least 95 mph. Hitters can also have Whiff%, Chase% and GB%.</dd>
         </dl>
         <p>Ordinary play-by-play does not measure batted-ball speed or angle. Those fields stay
-        blank where tracking is unavailable. The Triple-A measurements shown here provide
+        blank where tracking is unavailable. These measurements provide
         scouting context and carry no weight in the player's rank or projection.</p>
     </section>
 

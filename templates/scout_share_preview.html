@@ -33,16 +33,30 @@
     a[download] { background: var(--accent); color: var(--accent-ink); padding: .45rem .9rem; border-radius: .4rem }
     a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px }
     img { display: block; width: 100%; height: auto; border-radius: .55rem }
+    .formats { display:grid; grid-template-columns:1fr 1fr; gap:.25rem; padding:.25rem; border:1px solid var(--line); border-radius:.65rem }
+    .formats a { justify-content:center; border-radius:.4rem }
+    .formats [aria-current] { color:var(--accent-ink); background:var(--accent) }
+    .format-note { color:var(--muted); font-size:.92rem; margin:.7rem 0 1rem }
+    .save-actions {margin-bottom:1rem; gap:.5rem}
+    .save-actions > :is(a,button) {flex:1 1 0; justify-content:center; font-size:.94rem; padding:.45rem .35rem}
+    .save-actions > [role=status]:not(:empty) {order:3; flex:1 0 100%; font-size:.92rem}
+    @media (max-width:480px) { main {padding-block:.25rem .75rem} h1 {margin:.1rem 0 .7rem} }
   </style>
 </head>
 <body>
   <main>
-    <nav aria-label="Share graphic">
-      <a href="{{ back_url }}">← Back to player</a>
+    <a href="{{ back_url }}">← Back to player</a>
+    <h1>{{ card.name }} · Share graphic</h1>
+    <nav aria-label="Graphic detail" class="formats">
+      {% for key in ('standard', 'detailed') %}
+      <a href="{{ url_for('prospect_player_card_preview', player_id=request.view_args.player_id, format=card.fmt, style=key) }}"{% if key==card.style %} aria-current="page"{% endif %}>{{key|title}}</a>
+      {% endfor %}
+    </nav>
+    <p class="format-note">{% if card.style=='standard' %}Scout and fantasy outlook{% if card.tracking %} with one measured tracking sample{% endif %}.{% else %}All available tracking{% if card.role=='hitter' %} and plate discipline{% else %} and pitch splits{% endif %} for this player.{% endif %}</p>
+    <nav aria-label="Share graphic" class="save-actions">
       {% include "partials/_share_copy.html" %}
       <a href="{{ png_url }}" download="{{ filename }}">Download PNG</a>
     </nav>
-    <h1>{{ card.name }} · Share graphic</h1>
     {% if preliminary %}
     <p role="status"><strong>Preliminary</strong> · Prospect values haven't passed ValuCast’s publication check.</p>
     {% endif %}
