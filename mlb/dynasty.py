@@ -520,7 +520,10 @@ def _stability_adjusted_result(
 
 
 def _is_reliever_only(player: PlayerProjection) -> bool:
-    return dynasty_recovery.established_role(player) == "RP"
+    return player.pool is PlayerPool.RELIEVER or (
+        player.pool is PlayerPool.PITCHER
+        and "RP" in player.positions and "SP" not in player.positions
+    )
 
 
 def _is_starter(player: PlayerProjection) -> bool:
