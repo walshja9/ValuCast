@@ -38,7 +38,7 @@
     ],
     "status": "registered"
   },
-  "content_sha256": "ce78de40a4149b6db945b22e8de792effe5a9aa814ec775daf9d0d533323b9c5",
+  "content_sha256": "6ddd9acae19b800a6c1e73ad65153e3904664d4d589b9e8a69e1772e7b47154b",
   "dials": {
     "adverse_move_floor_spots": 10,
     "ci_percentile": 95,
@@ -57,7 +57,7 @@
       "clean_retraction": 243,
       "consensus_move_unscored": 0,
       "consensus_move_win": 95,
-      "open": 21,
+      "open": 22,
       "unclassified": 0
     },
     "by_side": {
@@ -71,7 +71,7 @@
         "clean_retraction": 110,
         "consensus_move_unscored": 0,
         "consensus_move_win": 54,
-        "open": 4,
+        "open": 5,
         "unclassified": 0
       },
       "lower": {
@@ -101,24 +101,24 @@
         "unclassified": 0
       }
     },
-    "excluded_from_pool": 355,
+    "excluded_from_pool": 356,
     "losses": 77,
-    "open": 21,
+    "open": 22,
     "pool_size": 182,
     "self_retraction_rate": {
-      "rate": 0.5363128491620112,
+      "rate": 0.5353159851301115,
       "retracted": 288,
-      "total": 537
+      "total": 538
     },
-    "total_claims": 537,
+    "total_claims": 538,
     "unscored_or_unclassified": 0,
     "wins": 105
   },
-  "generated_at": "2026-12-16T12:26:46.954486+00:00",
+  "generated_at": "2026-12-17T12:27:10.439063+00:00",
   "generated_by": "valucast",
   "independence_attestation": "ValuCast scores are computed without any consensus input; external source ranks are carried as context only and never feed the model. This independence is validator-enforced.",
   "ledger_ref": {
-    "generated_at": "2026-12-16T12:26:39.659727+00:00",
+    "generated_at": "2026-12-17T12:27:03.314117+00:00",
     "signal_version": "0.1.0"
   },
   "protocol_version": "030-v1",
