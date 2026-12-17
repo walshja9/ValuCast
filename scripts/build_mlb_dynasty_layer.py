@@ -55,6 +55,12 @@ def main() -> None:
     args = _parse_args()
     source = _resolve_source(args.projection_source)
     kwargs = {}
+    if source == "current":
+        from mlb.dynasty_recovery import load_gate
+        from scripts.refresh_dynasty_eligibility import attach_candidate_dates, refresh_day
+
+        kwargs["recovery_roster"] = load_gate(refresh_day())
+        attach_candidate_dates(kwargs["recovery_roster"])
     if source == "valucast-hp":
         kwargs.update(
             {
