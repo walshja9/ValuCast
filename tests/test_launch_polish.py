@@ -26,7 +26,8 @@ class TestLaunchPolish(unittest.TestCase):
             "<title>VC Scout · ValuCast</title>" if app_module.SCOUT_MANIFEST else "<title>Prospect Rankings | ValuCast</title>",
             html,
         )
-        description = "Dynasty, prospect and redraft rankings with league settings, player values and the methods behind them."
+        description = "Explore VC Scout prospect grades, full-time and impact season odds, minor league records and player comparisons."
+        self.assertIn('<link rel="canonical" href="https://valucast.app/prospects">', html)
         self.assertIn(f'<meta name="description" content="{description}">', html)
         self.assertIn(f'<meta property="og:description" content="{description}">', html)
         self.assertIn(f'<meta name="twitter:description" content="{description}">', html)
