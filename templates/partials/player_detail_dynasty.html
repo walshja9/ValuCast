@@ -26,14 +26,16 @@
 {% set scouting_score = row.prospect_score|default(none) %}
 {% set format_label = card_prospect_format_label|default('5×5') %}
 {% set card_value = (card_format_prospect_value|default(row.prospect_fantasy_value|default(none)) if row.is_prospect else headline_value|default(row.dynasty_value)) %}
-<div style="--club:{{ team_info(row.team).color if row.team else 'var(--line-strong)' }}" class="player-detail night-game-card dynasty-detail {{ 'prospect-detail' if row.is_prospect else 'mlb-detail' }}">
+{% set outlook = career_outlook(row.mlbam_id, row.role) if career_outlook is defined else none %}
+{% set current_team = outlook.team if outlook else row.team %}
+<div style="--club:{{ team_info(current_team).color if current_team else 'var(--line-strong)' }}" class="player-detail night-game-card dynasty-detail {{ 'prospect-detail' if row.is_prospect else 'mlb-detail' }}">
     <div class="card-hero">
         {{ headshot(row.mlbam_id or row.id, row.name) }}
         <div class="card-identity">
             <{{ player_heading|default('h3') }}>{{ row.name }}{% if row.is_prospect %}{% include "partials/_prospect_tag.html" %}{% endif %}</{{ player_heading|default('h3') }}>
             <span class="detail-meta">
                 {{ row.positions | join(', ') or 'N/A' }}
-                {% if row.team %} · {{ team_info(row.team).name }}{% endif %}{% if row.age is number %} · Age {{ row.age }}{% endif %}
+                {% if current_team %} · {{ team_info(current_team).name }}{% elif outlook %} · {{ outlook.club_label }}{% endif %}{% if row.age is number %} · Age {{ row.age }}{% endif %}
             </span>
             {% set headline_context = namespace(parts=(["Prospect" if prospect_score_mode else "Dynasty"] if row.is_prospect else [])) %}
             {% if row.is_prospect and row.level %}
@@ -92,6 +94,7 @@
         </div>
     </div>
 
+{% if outlook is not none %}{% include 'partials/_career_outlook.html' %}{% endif %}
     {% include "partials/_dynasty_score_explanation.html" %}
     {% if row.dna %}<p class="dna-subtitle">{{ row.dna }}</p>{% endif %}
     {% if row.is_prospect %}{% include "partials/_prospect_notice.html" %}{% endif %}

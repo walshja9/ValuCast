@@ -1,0 +1,25 @@
+{% extends 'base.html' %}
+{% block title %}{{ row.name }} · Career Outlook | ValuCast{% endblock %}
+{% block content %}
+<article class="fo-card">
+    <nav><a href="/dynasty">← Dynasty board</a>{% if 'outlook_index' in config %}<a href="/career-outlook?filter=only">All forecast-only cards →</a>{% endif %}</nav>
+    <header>
+        <div>
+            <h1>{{ row.name }}</h1>
+            <p>{{ 'Pitcher' if unit == 'IP' and earlier_starter and relief else row.position }} · {{ outlook.club_label }} · Age {{ outlook.profiles[row.key].age }} in 2027</p>
+        </div>
+        <span>Forecast only</span>
+    </header>
+    <details class="fo-reason">
+        <summary>Why is there no Dynasty Value?</summary>
+        <p>Career Outlook can project players outside the ranked pool.
+        {% if workload is number %}
+        Steamer projects {{ '%g'|format(workload|round(1)) }} {{ unit }}{% if relief %} in relief{% endif %} for 2027.
+        {% endif %}
+        The current Dynasty board has no ranked entry for him.
+        </p>
+        <p>Neither forecast adds a rank, value or auction price to the board.</p>
+    </details>
+    {% include 'partials/_career_outlook.html' %}
+</article>
+{% endblock %}

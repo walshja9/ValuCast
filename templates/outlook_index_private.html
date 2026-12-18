@@ -1,0 +1,48 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer"><title>Career Outlook · ValuCast</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f2eb;color:#17272a;font:16px/1.45 system-ui,sans-serif;--card:#fffefa;--line:#d7dcd5;--hint:#536468;--acc:#146547;--sel:#e5f0e8}
+header{background:#192a2c;color:#f8f8f2}header section,main{max-width:960px;margin:auto;padding:0 22px}header section,nav,label,li a{display:flex;align-items:center;gap:12px}header section{min-height:60px;justify-content:space-between}header b{font-size:21px;letter-spacing:-1px;display:flex;align-items:center;gap:8px}header span{color:#ace2c6;font-size:13px}main{padding-block:32px 60px}h1{margin:0;font-size:clamp(31px,5vw,46px);letter-spacing:-.05em;line-height:1.1}p{margin:10px 0 22px;color:var(--hint)}a{color:var(--acc);text-decoration:none}a:hover{text-decoration:underline}nav{flex-wrap:wrap;gap:8px;margin:18px 0 28px}nav a{border:1px solid var(--line);background:var(--card);padding:9px 14px;border-radius:8px;font-weight:650;font-size:14px}
+label{flex:1;border:1px solid var(--line);border-radius:8px;padding:10px 14px;background:var(--card);color:var(--acc)}label:focus-within{outline:2px solid var(--acc)}input{background:transparent;font:inherit;color:inherit;border:0;outline:none;width:100%;min-width:0}
+#tools{display:flex;gap:12px;align-items:stretch}#buttons{display:flex;gap:4px}button{font:inherit;font-size:14px;font-weight:650;color:var(--hint);background:none;border-radius:7px;cursor:pointer;border:none;padding:10px 14px}button[aria-pressed=true]{background:var(--acc);color:var(--card)}#count{font-size:14px;margin:16px 0 8px}ul{padding:0;list-style:none;margin:0;border:1px solid var(--line);background:var(--card);border-radius:12px;overflow:hidden}li+li{border-top:1px solid var(--line)}li a{padding:13px 16px;color:inherit}li a:hover,li a:focus-visible{background:var(--sel);text-decoration:none}li b{flex:1;line-height:1.25}li span{font-size:14px;color:var(--hint);text-align:right;min-width:48px}li i{color:var(--acc);font-style:normal}footer{margin-top:24px;color:var(--hint);font-size:14px}
+@media(max-width:800px){main{padding:23px 14px}header section{padding:0 14px}#tools{flex-direction:column}button{flex:1;padding:10px 8px}li a{padding:13px 10px;gap:6px}li b{font-size:15px}li span{font-size:12px;min-width:32px}nav{display:grid;grid-template-columns:1fr 1fr}nav a{padding:10px 6px;text-align:center;font-size:13px}}
+@media(prefers-color-scheme:dark){body{background:#172325;color:#eff3ee;--card:#203033;--line:#36484a;--hint:#afc1bf;--acc:#72d0a6;--sel:#2c4140}header{border-bottom:1px solid var(--line)}}
+@media screen and (prefers-reduced-motion:no-preference){@view-transition{navigation:auto}:root{view-transition-name:none}}
+@media(max-width:520px){ #buttons{gap:2px}#buttons button{flex:auto;white-space:nowrap;padding:10px 3px;font-size:13px}}
+@media(max-width:365px){ #buttons{display:grid;grid-template-columns:repeat(6,1fr)}#buttons button{grid-column:span 2}#buttons button:nth-last-child(-n+2){grid-column:span 3}}
+</style></head><body>
+<header><section><b><svg width="24" height="28" viewBox="0 0 24 28" aria-hidden="true"><path d="M2 4Q5 13 12 23Q19 13 22 4" stroke="#ff5357" stroke-linecap="round" fill="none" stroke-width="3"/></svg>ValuCast</b><a href="/dynasty" style="color:#ace2c6">Dynasty board →</a></section></header>
+<main><h1>Career Outlook</h1><small>Dynasty · 2027–36</small><p>Select a player to explore one season or see totals through a year. {{ total }} players have forecasts without a Dynasty rank. {% if stale %}The roster refresh is unavailable. Showing the last complete snapshot.{% endif %}</p>
+<nav aria-label="Featured players" id="featured"></nav>
+<div id="tools"><label><svg width="20" height="20" viewBox="0 0 22 22" aria-hidden="true"><circle cx="9" cy="9" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M14 14 L20 20" stroke="currentColor" stroke-width="2"/></svg><input id="query" type="search" placeholder="Player or team abbreviation" aria-label="Player or team abbreviation" autocomplete="off"></label>
+<div id="buttons" style="flex-wrap:wrap" role="group" aria-label="Role"><button aria-pressed="true" value="">All</button><button value="h" aria-pressed="false">Hitters</button><button value="p" aria-pressed="false">Pitchers</button><button value="both" aria-pressed="false">Two-way</button><button value="only" aria-pressed="false">Forecast only</button></div></div>
+<p role="status" id="count"></p><ul id="links"></ul><footer>{{ stamp }} · Two-way players appear in both role filters. <a href="/dynasty">Open the Dynasty board →</a></footer></main>
+<script>
+const rows={{ records|tojson }}
+const input=document.querySelector('#query'),list=document.querySelector('#links')
+const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'')
+function link(row,mini=false){
+ const a=document.createElement('a')
+ a.href='/player/'+encodeURIComponent(row.id)+'?mode=dd_dynasty&outlook=1'
+ a.target='_blank';a.rel='noopener noreferrer'
+ if(mini){a.textContent=row.name+' ↗';return a}
+ for(const [tag,t] of [['b',row.name],['span',row.only?'Forecast only':row.role==='two_way'?'Two-way':row.role==='hitter'?'Hitter':'Pitcher'],['span',row.label],['i','↗']]){
+  const el=document.createElement(tag);el.textContent=t;a.append(el)
+ }
+ return a
+}
+for(const key of ['h592450','p807739','h660271','p641793']){
+ const row=rows.find(r=>r.keys.includes(key))
+ if(row)document.querySelector('#featured').append(link(row,true))
+}
+function render(){
+ const role=document.querySelector('[aria-pressed=true]').value,q=norm(input.value)
+ const found=rows.filter(r=>(!role||(role==='only'?r.only:role==='both'?r.keys.length===2:r.keys.some(k=>k.startsWith(role))))&&(!q||norm(r.name).includes(q)||norm(r.team)===q||norm(r.label)===q))
+ document.querySelector('#count').textContent=found.length?found.length+' of '+rows.length+' players · '+found.reduce((n,r)=>n+r.keys.length,0)+' forecasts on these cards':'No matches. Try a last name or clear the role filter.'
+ list.hidden=!found.length;list.replaceChildren(...found.map(row=>{const li=document.createElement('li');li.append(link(row));return li}))
+}
+input.addEventListener('input',render)
+document.querySelectorAll('button').forEach(b=>b.onclick=()=>{document.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));render()})
+if(new URLSearchParams(location.search).get('filter')==='only')document.querySelector('button[value=only]').click()
+else render()
+</script></body></html>

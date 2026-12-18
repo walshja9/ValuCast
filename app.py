@@ -784,7 +784,8 @@ def _dynasty_vc_by_id():
         lines = {entry["id"]: PlayerProjection.from_dict(entry) for entry in json.load(forecast)}
     # Layer the club forecasts over the previous display file, never over the pricing store.
     lines.update(club_projections.snapshot()[1])
-    return lines
+    lines = club_projections.apply_workloads(lines, os.environ.get("VC_HP_WORKLOADS"))
+    return club_projections.add_callup_scenarios(lines, os.environ.get("VC_HP_CALLUPS"))
 
 def _forecast_choice(args):
     return "hp" if args.get("forecast") == "hp" and _dynasty_vc_season() else "steamer"
@@ -799,7 +800,9 @@ def _card_forecast_choice(args):
 
 def _hp_line(mlbam, role):
     suffix = "P" if role in ("pitcher", "pitching") else "H"
-    return _dynasty_vc_by_id().get(f"mlbam_{mlbam}_{suffix}") if mlbam else None
+    if not mlbam:
+        return None
+    return _dynasty_vc_by_id().get(f"mlbam_{mlbam}_{suffix}")
 
 
 @app.template_global()
@@ -828,6 +831,68 @@ def _steamer_match(pid, role):
     if pid and _dynasty_vc_season():
         return _steamer_index(store).get((str(pid), role))
     return None
+
+
+def _outlook_directory():
+    reader = app.jinja_env.globals.get("career_outlook")
+    if not reader or not dd_store.is_available:
+        return {}
+    scout = app.extensions.get("public_scout")
+    return reader.outside_board(dd_store.get_all(), scout.by_id if scout else ())
+
+
+@app.template_global()
+def outlook_matches(search, pool, position, universe):
+    """Separate links only. No extra rows enter board sorting, exports or pricing."""
+    def normalized(s):
+        return re.sub(r"[^a-z0-9]", "", fold_search(s))
+    query = normalized(search)
+    if not query or universe not in ("", "mlb"):
+        return []
+    matches = []
+    for card in _outlook_directory().values():
+        if pool and pool != card["role"]:
+            continue
+        if query not in normalized(card["name"]) and query != card["mlbam_id"]:
+            continue
+        if position:
+            projection = _steamer_match(card["mlbam_id"], card["role"])
+            if not projection or position not in projection.positions:
+                continue
+        matches.append(card)
+    return sorted(matches, key=lambda card: fold_search(card["name"]))
+
+
+def _outlook_only_card(player_id):
+    reader = app.jinja_env.globals.get("career_outlook")
+    if not re.fullmatch(r"vc_mlb_[0-9]+_(hitter|pitcher)", player_id):
+        abort(404)
+    if not reader:
+        if app.config.get("outlook_index"):
+            return _outlook_unavailable()
+        abort(404)
+    card = _outlook_directory().get(player_id)
+    if not card:
+        abort(404)
+    pid, role = card["mlbam_id"], card["role"]
+    outlook = reader(pid, role)
+    if not outlook:
+        abort(404)
+    season = _dynasty_vc_season()
+    hp = _hp_line(pid, role) if season else None
+    source = _steamer_match(pid, role)
+    side, unit = ("pitching", "IP") if role == "pitcher" else ("hitting", "PA")
+    return render_template(
+        "outlook_only.html", row=card, mode="dd_dynasty", horizon="dynasty",
+        outlook=outlook, forecast_only=True, vc_forecast_season=season,
+        vc_forecast_split={side: hp.stats} if hp else {},
+        workload=source.stats.get(unit) if source else None, unit=unit,
+        relief=bool(source and source.pool.value == "reliever"),
+        earlier=bool(hp and not hp.metadata.get("chart_source")),
+        split_note=hp.metadata.get("role_split") if hp else None,
+        starts=hp.stats.get("GS") if hp else None,
+        earlier_starter=bool(hp and hp.pool.value == "starter"),
+    )
 
 
 def _season_forecasts(pid, roles, season, *, active_split=None):
@@ -870,9 +935,8 @@ def _dynasty_vc_projections(row):
     if not row.mlbam_id or _dynasty_vc_season() is None:
         return []
     suffixes = {"two_way": ("H", "P"), "hitter": ("H",), "pitcher": ("P",)}.get(getattr(row, "role", None), ())
-    forecasts = _dynasty_vc_by_id()
-    keys = [f"mlbam_{row.mlbam_id}_{suffix}" for suffix in suffixes]
-    return [forecasts[key] for key in keys if key in forecasts]
+    return [line for suffix in suffixes
+            if (line := _hp_line(row.mlbam_id, "pitcher" if suffix == "P" else "hitter"))]
 
 # Committed Statcast percentile snapshot (Baseball Savant) for player cards.
 # Missing artifact -> cards simply render without the percentile section.
@@ -1149,6 +1213,77 @@ public_snapshot_store = PublicSnapshotStore(
     prospect_org=Path(__file__).parent / "data" / "prospects" / "raw" / "prospect_current_org.json")
 if SCOUT_MANIFEST and not public_snapshot_store.ready_for_live_consumers:
     raise ValueError("The selected Scout dynasty snapshot has not passed publication checks")
+
+
+def _outlook_unavailable():
+    return ("Career Outlook is temporarily unavailable. Please try again shortly.",
+            503, {"Retry-After": "30", "Cache-Control": "no-store"})
+
+
+def outlook_index():
+    import json
+    from flask import render_template
+    reader = app.jinja_env.globals.get('career_outlook')
+    if not reader:
+        return _outlook_unavailable()
+    reader.reload()
+    extra = _outlook_directory()
+    board = {(str(row.mlbam_id), row.role): row.id for row in dd_store.get_all()}
+    rows = {}
+    with reader.lock:
+        for k, profile in reader.profiles.items():
+            role = 'pitcher' if k[0] == 'p' else 'hitter'
+            pid = k[1:]
+            rid = board.get((pid, role)) or board.get((pid, 'two_way'))
+            if not rid:
+                rid = 'vc_mlb_' + pid + '_' + role
+                if rid not in extra:
+                    continue
+            row = rows.setdefault(rid, dict(
+                id=rid, role="two_way" if (pid, "two_way") in board else role,
+                keys=[], team=profile["org"] or profile["exit"],
+                label=reader.team_label(profile), name=profile["name"], only=rid in extra,
+            ))
+            row['keys'].append(k)
+        stamp = reader.checked
+        stale = reader.stale
+    return render_template('outlook_index_private.html', records=sorted(rows.values(), key=lambda x: fold_search(x['name'])), total=len(extra), stamp=stamp, stale=stale)
+
+# Register by configuration, never by the outcome of a per-worker file read.
+# An unavailable optional package leaves ordinary cards and pricing operational.
+if SCOUT_MANIFEST and os.environ.get("VC_CAREER_OUTLOOK_DIR"):
+    from web.career_outlook import open_edition
+    _outlook_lock = threading.Lock()
+    _outlook_retry_after = 0.0
+    app.config["outlook_index"] = True
+    app.add_url_rule("/career-outlook", view_func=outlook_index)
+
+    def _ensure_outlook():
+        global _outlook_retry_after
+        if "career_outlook" in app.jinja_env.globals:
+            return
+        with _outlook_lock:
+            if "career_outlook" in app.jinja_env.globals or time.monotonic() < _outlook_retry_after:
+                return
+            try:
+                reader = open_edition(
+                    os.environ["VC_CAREER_OUTLOOK_DIR"], Path(__file__).resolve().parent,
+                    SCOUT_MANIFEST, os.environ.get("VC_CAREER_OUTLOOK_ROSTER"),
+                )
+            except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError, OverflowError):
+                _outlook_retry_after = time.monotonic() + 30
+                app.logger.exception("Career Outlook unavailable. Retrying after 30 seconds.")
+            else:
+                app.jinja_env.globals["career_outlook"] = reader
+
+    _ensure_outlook()
+
+    @app.before_request
+    def _retry_outlook():
+        if request.endpoint in ("outlook_index", "player_detail", "rankings", "index"):
+            _ensure_outlook()
+
+
 valucast_buy_store = ValuCastBuyStore(VALUCAST_BUYS_PATH)
 
 # Universal prospect profiles for the live settings-aware re-ranking adapter —
@@ -10382,6 +10517,8 @@ def player_detail(player_id):
             player_id, request.args, prospect_score_mode=mode == "prospects",
         )
         if context is None:
+            if mode == "dd_dynasty":
+                return _outlook_only_card(player_id)
             abort(404)
         row = context["row"]
         if "draft_estimate" in context:
@@ -10618,6 +10755,23 @@ def _csv_safe(value):
         return chr(39) + value
     return value
 
+def _hp_export_stat(line, key):
+    value = line.stats.get(key) if line else None
+    if value is None:
+        return ""
+    return f"{value:.1f}" if key == "PA" else format_stat(value, key)
+
+
+def _dynasty_hp_columns(ctx):
+    # Keep the two sides of two-way players in a single ranked CSV row.
+    for role, field, volume, defaults in (
+        ("hitter", "cats", "PA", BOARD_HITTER_CATS),
+        ("pitcher", "pcats", "IP", BOARD_PITCHER_CATS),
+    ):
+        keys = list(dict.fromkeys([volume, *(ctx.get(field) or defaults)]))
+        yield role, keys
+
+
 @app.route("/export")
 def export_csv():
     mode = request.args.get("mode", "categories")
@@ -10646,6 +10800,10 @@ def export_csv():
             valuation = ctx["prospect_valuation"]
             header += ["Scouting score", "Scouting rank", "VC Scout grade", "VC Scout rank", "Draft estimate rank",
                        f"Dynasty Prospect Rank ({valuation['label']})", "Valuation format"]
+        hp_columns = list(_dynasty_hp_columns(ctx)) if mode == "dd_dynasty" and ctx.get("board_vc_season") else []
+        for role, keys in hp_columns:
+            header.extend(f"H+P {role} {stat}" for stat in keys)
+            header.append(f"H+P {role} context")
         writer.writerow(header)
         for board_rank, row in enumerate(rows, 1):
             estimate = getattr(row, "is_draft_slot_only", False)
@@ -10685,6 +10843,10 @@ def export_csv():
                     getattr(row, "draft_estimate_rank", None),
                     published.get("rank"), valuation["label"],
                 ]
+            for role, keys in hp_columns:
+                line = _hp_line(row.mlbam_id, role) if row.role in (role, "two_way") else None
+                csv_row.extend(_hp_export_stat(line, key) for key in keys)
+                csv_row.append(club_projections.display_note(line)[0] if line else "")
             writer.writerow(csv_row)
 
         response = make_response(output.getvalue())
@@ -10712,8 +10874,19 @@ def export_csv():
     for col in display_columns:
         header.append(col["label"] + suffix)
     export_hp = ctx.get("forecast") == "hp" and export_display != "values"
+    # Points has no category columns. Include its displayed production
+    # separately from the Steamer-based points and prices.
+    hp_points = {}
+    if export_hp and mode == "points":
+        hp_points = {
+            "hitter": (*BOARD_HITTER_CATS, "OBP", "SLG"),
+            "pitcher": (*BOARD_PITCHER_CATS, "W"),
+        }
+        for role, keys in hp_points.items():
+            header.extend(f"H+P {role} {key}" for key in keys)
     if export_hp:
-        header.extend(["Stats source", "H+P context", "Pricing source"])
+        header.extend(["MLBAM ID", "Role", "H+P PA", "H+P IP",
+                       "Stats source", "H+P context", "Pricing source"])
     writer.writerow(header)
 
     # Data rows
@@ -10757,7 +10930,14 @@ def export_csv():
             else:
                 row.append(format_stat(raw, col["id"]))
         if export_hp:
-            row.extend(["ValuCast H+P" if line else "Unavailable", club_projections.display_note(line)[0], "Steamer"])
+            role = _watch_role_for_pool(result.player.pool)
+            for side, keys in hp_points.items():
+                row.extend(_hp_export_stat(line, key) if role == side else "" for key in keys)
+            row.extend([_mlbam_id(result.player) or "", role,
+                        _hp_export_stat(line, "PA") if role == "hitter" else "",
+                        _hp_export_stat(line, "IP") if role == "pitcher" else "",
+                        club_projections.stats_source(line),
+                        club_projections.display_note(line)[0], "Steamer"])
         writer.writerow(row)
 
     response = make_response(output.getvalue())
