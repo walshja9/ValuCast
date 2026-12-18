@@ -13,7 +13,20 @@
 {% if mode == 'dd_dynasty' and v11 and preset_value_enabled and request.endpoint == 'rankings' %}
 {% with replace_value_note=true %}{% include "partials/dynasty_category_fit.html" %}{% endwith %}
 {% endif %}
+{% set extra_cards = outlook_matches(search, pool, position, universe) if mode == 'dd_dynasty' and search and career_outlook is defined else [] %}
+{% if extra_cards %}
+<section class="fo-matches" aria-label="Career Outlook results">
+  <strong>Career Outlook</strong> <span>Forecast only · Outside the ranked Dynasty pool</span>
+  <div>{% for card in extra_cards %}
+    <a href="{{ url_for('player_detail', player_id=card.id, mode='dd_dynasty', outlook=1) }}"><b>{{ card.name }}</b> <span>{{ card.position }} · {{ card.team }}</span> →</a>
+  {% endfor %}</div>
+</section>
+{% endif %}
+{% if shown or not extra_cards %}
 <div class="results-meta">
+    {% if mode == 'dd_dynasty' and career_outlook is defined and config.get('outlook_index') %}
+    <a class="outlook-browse" href="/career-outlook">Career Outlook ↗</a>
+    {% endif %}
     <a class="my-players-jump" href="#my-players">My Players</a>
 {% if mode == 'prospects' and prospect_preliminary %}
 <details class="board-publication-status">
@@ -39,6 +52,7 @@
 <div class="board-column-labels" aria-hidden="true" hidden><span>Rank</span><span>Player</span><span>Value / 100 · Auction $</span></div>
 {% endif %}
 {% include "partials/_board_table.html" %}
+{% endif %}
 {% if mode == 'prospects' and prospect_movers %}
 <div class="movers-strip" aria-label="Biggest prospect movers">
     <span class="movers-label">Movers</span>

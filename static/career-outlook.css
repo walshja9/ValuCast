@@ -1,0 +1,141 @@
+:host{display:block;container-type:inline-size;--a:var(--accent-green);--at:var(--accent-soft);--hair:var(--line);--pale:var(--bg);--deep:var(--surface);color:var(--ink);text-align:left;white-space:normal;line-height:1.4;font-size:15px;font-variant-numeric:tabular-nums}
+*{box-sizing:border-box}
+button{cursor:pointer;font:inherit;background:var(--surface);border:1px solid var(--line);border-radius:7px;color:var(--ink);line-height:1.2}
+button:hover{border-color:var(--a)}
+button:focus-visible,summary:focus-visible{outline:2px solid var(--a);outline-offset:2px}
+p{margin:0}
+.outlook{border-bottom:1px solid var(--line);background:var(--surface);color:var(--ink)}
+.outlook>summary{display:flex;align-items:center;gap:12px;cursor:pointer;list-style:none;padding:15px 24px;background:color-mix(in srgb,var(--accent-soft) 60%,var(--surface))}
+.outlook>summary::-webkit-details-marker{display:none}
+summary svg{width:22px;height:22px;color:var(--a)}
+.title{font-weight:760;font-size:17px;letter-spacing:-.3px}
+.roleText{font-size:14px;color:var(--muted)}
+.headline{margin-left:auto;color:var(--a);font-size:15px;font-weight:720}
+.arrow{width:8px;height:8px;margin:0 4px 3px 7px;border-right:2px solid var(--a);border-bottom:2px solid var(--a);transform:rotate(45deg)}
+.outlook[open] .arrow{transform:rotate(225deg);margin-top:6px}
+.move{color:var(--muted);background:var(--bg);padding:10px 24px;font-size:14px}
+#ranges{max-width:1130px;margin:auto;padding:12px 22px 16px}
+#ranges .sheet{border:1px solid var(--hair);border-radius:14px;background:var(--surface);overflow:hidden;margin:16px 0}
+#ranges .stripe{display:flex;gap:14px;flex-wrap:wrap;align-items:center;background:var(--deep);padding:20px 24px;color:#fffefa}
+#ranges .stripe svg{flex:none;width:44px}
+#ranges .stripe h2{font-size:26px;line-height:1.15;margin-top:2px;color:inherit}
+#ranges .tag{font-size:11px;font-weight:800;letter-spacing:1.15px;color:var(--a);text-transform:uppercase}
+#ranges .stripe .tag{color:#8ae1bb}
+#ranges .period{display:flex;background:#294844;border-radius:8px;gap:2px;padding:4px;margin-left:auto}
+#ranges .period button{background:transparent;border:none;color:#f7fcf8;padding:9px 15px;font-size:14px;font-weight:650}
+#ranges .period button[aria-pressed=true]{color:#12382f;background:#a1ecc6}
+#ranges .inner{padding:20px 24px}
+#ranges .metrics{display:flex;gap:6px;flex-wrap:wrap}
+#ranges .metrics button{padding:8px 12px;font-size:14px;font-weight:700}
+#ranges .metrics button[aria-pressed=true]{background:var(--a);border-color:var(--a);color:var(--surface)}
+#ranges .brief{margin:11px 0 15px;color:var(--muted);font-size:14px}
+#ranges .frame{display:grid;grid-template-columns:1fr 295px;gap:22px;align-items:stretch}
+#ranges .graph{min-width:0;display:flex;flex-direction:column}
+#ranges .graphKey{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--muted);margin:4px 0 0}
+#ranges .graphKey i{background:var(--at);border:1px solid var(--a);width:10px;height:17px;border-radius:8px}
+#ranges .graphKey b{height:12px;width:12px;background:var(--a);border-radius:50%;margin-left:10px}
+#ranges .graphKey span{margin-left:auto}
+#ranges .columns{display:grid;grid-template-columns:50px repeat(10,minmax(0,1fr));padding-top:15px;flex:1;min-height:246px}
+#ranges .columns button{background:transparent;border:0;display:flex;flex-direction:column;align-items:stretch;text-align:center;font-size:14px;border-radius:7px;padding:12px 0 7px;gap:14px;position:relative;color:var(--muted);font-weight:650}
+#ranges .columns button[aria-pressed=true]{background:var(--at);color:var(--a)}
+#ranges .columns button:hover{box-shadow:inset 0 0 0 1px var(--a)}
+#ranges .vcRail{display:block;position:relative;flex:1;background:linear-gradient(to bottom,var(--hair) 1px,transparent 1px) 0 0/100% 25%;border-bottom:1px solid var(--line)}
+#ranges .vcTicks{margin:12px 6px 39.5px 0;position:relative;font-size:12px;color:var(--muted);text-align:right}
+#ranges .vcTicks span{display:block;position:absolute;width:100%;transform:translateY(50%)}
+#ranges .whisker{position:absolute;left:50%;transform:translateX(-50%);background:var(--at);border:1px solid var(--a);border-radius:10px;width:min(24px,54%);min-height:2px}
+#ranges [aria-pressed=true] .whisker{background:var(--a)}
+#ranges .vcDot{position:absolute;left:50%;transform:translate(-50%,50%);background:var(--a);border:2px solid var(--surface);width:15px;height:15px;border-radius:50%}
+#ranges [aria-pressed=true] .vcDot{background:#fffefa;border-color:#c64242}
+#ranges .readout{padding:20px;background:var(--pale);border-radius:10px;display:flex;flex-direction:column}
+#ranges .big{font:800 44px/1.14 var(--font-display);letter-spacing:-.5px;margin:10px 0 0}
+#ranges .sub{font-size:14px;color:var(--muted);line-height:1.35}
+#ranges .limits{display:flex;justify-content:space-between;gap:10px;margin:16px 0;border-block:1px solid var(--line);padding:12px 0;font-size:13px;color:var(--muted)}
+#ranges .limits span:last-child{text-align:right}
+#ranges .limits b{display:block;font-size:22px;color:var(--ink)}
+#ranges .prob{margin-top:auto}#ranges .prob strong{color:var(--a);font-size:19px}
+#ranges .meter{height:7px;background:var(--line);border-radius:6px;overflow:hidden;margin:6px 0}
+#ranges .meter i{display:block;height:100%;background:var(--a)}
+#ranges .fine{font-size:13px;color:var(--muted);margin-top:13px}
+#ranges details{padding:16px 20px;background:var(--surface);border-radius:10px;border:1px solid var(--hair);margin:10px 0}
+#ranges summary{cursor:pointer;font-weight:750}#ranges details p{margin-top:10px}
+#ranges table{width:100%;font-size:14px;margin-top:14px;border-collapse:collapse}
+#ranges th,#ranges td{font-size:inherit;text-align:right;padding:8px 5px;border-bottom:1px solid var(--hair)}
+#ranges :is(th,td):first-child{text-align:left}
+#ranges tbody tr.chosen{background:var(--at);font-weight:750}
+#ranges .endnote{font-size:13px;color:var(--muted);text-align:center;margin-top:15px}
+@container (max-width:930px){#ranges .frame{grid-template-columns:1fr}#ranges .readout{display:grid;grid-template-columns:1fr 1fr;gap:12px}#ranges .limits{margin:0;padding:8px 0;border:0;align-items:center}#ranges .prob{grid-column:1/-1}#ranges .graphKey span{display:none}}
+@container (max-width:680px){
+
+ #ranges{margin:11px 0}
+ #ranges .stripe{padding:14px;gap:11px}#ranges .stripe svg{width:34px}#ranges .stripe h2{font-size:21px}
+ #ranges .period{width:100%;margin:0}#ranges .period button{flex:1;padding:7px}
+ #ranges .sheet{margin-top:12px}#ranges .inner{padding:13px}
+ #ranges .metrics{gap:4px}#ranges .metrics button{font-size:13px;padding:7px 9px}
+ #ranges .brief{font-size:13px;margin:10px 0}
+ #ranges .columns{grid-template-columns:34px repeat(10,minmax(0,1fr));min-height:195px;padding-top:8px}
+ #ranges .columns button{font-size:11px;gap:11px}#ranges .vcTicks{font-size:10px;margin-bottom:32.75px}#ranges .vcDot{width:12px;height:12px}
+ #ranges .readout{padding:13px;gap:8px;grid-template-columns:1fr}
+ #ranges .frame{gap:10px}#ranges .big{font-size:33px;margin:4px 0}#ranges .limits{border-block:1px solid var(--line)}#ranges .limits b{font-size:18px}
+ #ranges .prob strong{font-size:16px}#ranges .sub,#ranges .fine{font-size:12px}
+ #ranges details{padding:12px}#ranges table{font-size:11px}#ranges td,#ranges th{padding:7px 2px;white-space:normal}
+}
+
+#ranges .vcRail{margin:0;overflow:visible}#ranges .columns button[aria-pressed=true] .vcRail{background:linear-gradient(to bottom,var(--line) 1px,transparent 1px) 0 0/100% 25%}
+#ranges .vcTicks span{font-variant-numeric:tabular-nums;white-space:nowrap}
+
+#ranges .sheet{border:0;border-radius:0;margin:0}
+#ranges .stripe{padding:4px 0 12px;color:var(--ink);gap:8px}
+#ranges .period,#ranges .role:has(button){display:flex;gap:3px;padding:3px;background:var(--pale);border:1px solid var(--line);border-radius:9px}
+#ranges .stripe button{background:none;color:var(--muted);font-size:14px;font-weight:650;padding:8px 12px;border:none}
+#ranges .stripe button[aria-pressed=true],#ranges .metrics button[aria-pressed=true]{color:var(--accent-ink);background:var(--accent-green)}
+#ranges .role strong{font-size:19px}
+#ranges .inner{padding:0}
+#ranges .endnote{font-size:12px}
+#ranges .vcRail.blank{display:grid;place-items:center}
+#ranges .columns button{padding-inline:0}
+#ranges .vcTicks{margin-bottom:39.6px}
+#ranges .brief strong{color:var(--ink)}
+@container (max-width:680px){
+.outlook>summary{display:grid;grid-template-columns:20px 1fr auto 10px;gap:2px 8px;padding:12px 14px}
+.title{font-size:16px}.roleText{font-size:12px;justify-self:end}.headline{font-size:13px;margin:0;grid-area:2/2/3/4}
+.arrow{grid-area:1/4/3/5;justify-self:center;margin-inline:0}
+summary svg{width:18px;height:18px}
+#ranges{padding:10px 12px}
+#ranges .stripe{display:flex;padding-top:0}#ranges .role strong{font-size:15px}
+#ranges .role:has(button){width:100%}#ranges .stripe button{flex:1;font-size:13px;padding:8px}
+#ranges .vcTicks{margin-bottom:32px}
+#ranges details{padding:10px 8px;font-size:14px}
+#ranges table{font-size:10.5px;letter-spacing:-.2px}
+.move{padding:9px 14px;font-size:13px}
+}
+@container(max-width:345px){.roleText{display:none}.title{grid-column:2/4}#ranges td,#ranges th{padding:6px 1px;font-size:10px}}
+
+
+#ranges .opening{padding:4px 0 18px}
+#ranges .opening .stripe{justify-content:space-between;padding:0 0 10px}
+#ranges .opening .stripe>strong{font-size:17px}
+#ranges .pair{display:grid;grid-template-columns:1fr 1fr;background:var(--pale);border:1px solid var(--hair);border-radius:12px}
+#ranges .scenario{padding:15px 18px;min-width:0}
+#ranges .scenario+.scenario{border-left:1px solid var(--hair)}
+#ranges .scenarioTop{display:flex;gap:6px 14px;align-items:baseline;justify-content:space-between;flex-wrap:wrap}
+#ranges .scenario strong{font-size:15px}
+#ranges .scenario p{font-size:14px;color:var(--muted);line-height:1.4;margin-top:5px}
+#ranges .numbers{color:var(--muted);font-size:12px;font-weight:650;white-space:nowrap}
+#ranges .numbers b{font-size:20px;letter-spacing:-.4px;color:var(--ink)}
+#ranges .numbers span{padding:0 4px}
+@container(max-width:790px){
+ #ranges .pair{grid-template-columns:1fr}
+ #ranges .scenario{padding:11px 13px}
+ #ranges .scenario+.scenario{border:0;border-top:1px solid var(--hair)}
+ #ranges .scenario p{font-size:13px;margin-top:3px}
+ #ranges .numbers b{font-size:17px}
+ #ranges .numbers span{padding:0 1px}
+ #ranges .scenario strong{font-size:14px}
+ #ranges .opening{padding:2px 0 14px}
+}
+@container(max-width:360px){
+ #ranges .scenarioTop{gap:2px 6px}
+ #ranges .scenario{padding:10px}
+ #ranges .numbers b{font-size:16px}
+ #ranges .scenario strong{font-size:13px}
+}

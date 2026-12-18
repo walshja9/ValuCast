@@ -7,7 +7,8 @@
 {% if inline %}<link rel="stylesheet" href="{{url_for('scout_release.static',filename='scout.css')}}">{% endif %}
 {% if not inline %}<link rel="stylesheet" href="{{url_for('static',filename='player-card.css')}}">{% endif %}
 <link rel="stylesheet" href="{{url_for('scout_release.static',filename='scout-card.css', v='compact1')}}">
-{% set current_team = facts.team %}
+{% set outlook = career_outlook(row.mlbam_id, view_role or role) if career_outlook is defined else none %}
+{% set current_team = outlook.team if outlook else facts.team %}
 <article class="scout-detail scout-report vc-compact night-game-card vc-player" data-scout-player="{{row.mlbam_id}}" style="--club:{{team_info(current_team).color if current_team and team_info is defined else 'var(--line-strong)'}}">
 <header class="page-title card-hero">
 {{ headshot(row.mlbam_id, display_name(row)) }}
@@ -18,11 +19,11 @@
 {% if two_way %}<p class="lede">{{two_way}}</p>{% endif %}
 {% set position = facts.positions|join(' / ') %}
 {% if position|lower == role or (role == 'pitcher' and position == 'P') %}{% set position = '' %}{% endif %}
-{% if facts.age is not none or facts.level or current_team or position or facts.eta %}
+{% if facts.age is not none or facts.level or current_team or outlook or position or facts.eta %}
 <dl class="scout-player-facts">
-{% for label, value in [('Age', facts.age), ('MiLB level' if facts.has_debuted and facts.level in ('A', 'A+', 'AA', 'AAA') else 'Level', facts.level), ('Team', current_team), ('Position', position), ('ETA', facts.eta)] if value is not none and value != '' %}<div><dt>{{label}}</dt><dd>{{value}}{% if label == 'Age' and facts.age_listed %} (listed){% endif %}</dd></div>{% endfor %}
+{% for label, value in [('Age', facts.age), ('MiLB level' if facts.has_debuted and facts.level in ('A', 'A+', 'AA', 'AAA') else 'Level', facts.level), ('Team', outlook.club_label if outlook else current_team), ('Position', position), ('ETA', facts.eta)] if value is not none and value != '' %}<div><dt>{{label}}</dt><dd>{{value}}{% if label == 'Age' and facts.age_listed %} (listed){% endif %}</dd></div>{% endfor %}
 </dl>{% endif %}
-{% if not current_team %}<p class="fine">{{ missing_team_note(facts) }}</p>{% endif %}
+{% if not current_team and not outlook %}<p class="fine">{{ missing_team_note(facts) }}</p>{% endif %}
 {% if facts.young_for_level %}<span class="sample-risk-badge young-for-chip">Young for {{facts.level}}</span>{% endif %}
 {% if facts.call_up_label %}<span class="callup-chip">{{facts.call_up_label}}</span>{% if facts.has_debuted %}<p class="fine">He has played in MLB, so he’s excluded from the Non-Debuted list.</p>{% elif not availability %}<p class="fine">{{facts.call_up_note}}</p>{% endif %}{% endif %}</div>
 <div class="report-headlines card-kpis">
@@ -62,6 +63,7 @@
 <a href="{{url_for('prospect_player_card_preview',player_id='vc_prospect_' ~ row.mlbam_id ~ '_' ~ (view_role or 'scout'),format=fmt)}}" target="_blank" rel="noopener">Share graphic</a>
 {% endif %}</div>{% endif %}
 </header>
+{% if outlook is not none %}{% include 'partials/_career_outlook.html' %}{% endif %}
 {% set served_season = board.grading_season %}
 {% from 'partials/_prospect_card_evidence.html' import season_lines, zone_discipline, mlb_percentiles with context %}
 {% set current_lines = season_lines(native, true, scout=true)|trim if native else '' %}

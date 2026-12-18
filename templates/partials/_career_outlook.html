@@ -1,0 +1,28 @@
+{% if outlook %}
+{% if outlook.stale %}<p class="sample-context-note" role="status">The latest refresh was unavailable. Showing the last complete Career Outlook.</p>{% endif %}
+{% from 'partials/_card_numbers.html' import season_value %}
+{% set season_pair = {} %}
+{# Prospect and MLB Dynasty cards supply the same season feed under different names. #}
+{% set hp_lines = vc_forecast_split if vc_forecast_season == 2027 else
+    season_forecasts.valucast if season_forecasts and board.forecast_window and board.forecast_window[0] == 2027 else {} %}
+{% if hp_lines %}
+    {% for key, profile in outlook.profiles.items() %}
+        {% set side = 'pitching' if profile.pitch else 'hitting' %}
+        {% set line = hp_lines.get(side) %}
+        {% set work, count = ('IP', 'K') if profile.pitch else ('PA', 'HR') %}
+        {% if line and line.get(work) is number and line.get(count) is number %}
+            {% set tag = hp_tag(row.mlbam_id, side) %}
+            {% set _ = season_pair.update({key: {
+                'work': season_value(work, line[work], true) | string,
+                'count': season_value(count, line[count], true) | string,
+                'conditional': 'Conditional' in tag,
+                'earlier': 'Earlier preseason' in tag,
+                'baseline': 'Model baseline' in tag,
+                'callup': forecast_note(row.mlbam_id, side) if tag == 'Call-up scenario' else '',
+                'usage': forecast_note(row.mlbam_id, side) if 'Recent usage' in tag else ''
+            }}) %}
+        {% endif %}
+    {% endfor %}
+{% endif %}
+<vc-outlook{% if forecast_only and earlier %} data-earlier-role="{{ 'starter' if earlier_starter and relief else 'pitcher' if unit == 'IP' else 'hitter' }}"{% endif %} data-forecast="{{ outlook | tojson | forceescape }}" data-season-pair="{{ season_pair | tojson | forceescape }}" data-style="{{ url_for('static', filename='career-outlook.css', v='pair1') }}"{% if forecast_only or request.args.get('outlook') == '1' %} expanded{% endif %}></vc-outlook>
+{% endif %}

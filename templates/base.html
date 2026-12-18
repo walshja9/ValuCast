@@ -49,6 +49,10 @@
     {% if request.endpoint in ('index', 'player_detail') %}
     <link rel="stylesheet" href="{{ url_for('static', filename='player-card.css') }}">
     {% endif %}
+    {% if career_outlook is defined and (vc_dynasty or (request.endpoint == 'player_detail' and request.args.get('mode') == 'dd_dynasty')) %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='outlook-only.css') }}">
+    <script defer src="{{ url_for('static', filename='career-outlook.js', v='outlook3') }}"></script>
+    {% endif %}
     {% block page_styles %}{% endblock %}
     <link rel="stylesheet" href="{{ url_for('static', filename='forecast-pair.css') }}">
     {% if request.endpoint in ('index', 'player_detail') or scout_shell is defined %}
@@ -56,7 +60,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='scout-summary.css', v='3') }}">
     {% endif %}
     <script src="{{ url_for('static', filename='forecast-pair.js', v='reads1') }}" defer></script>
-    <link rel="stylesheet" href="{{ url_for('static', filename='club-shell.css', v='20261212b') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='club-shell.css', v='20261212b') }}" onerror="this.onerror=null;this.href+='&amp;retry=1'">
     <script src="{{ url_for('static', filename='htmx.min.js') }}"></script>
     <script src="{{ url_for('static', filename='metrics.js') }}" defer></script>
     <script src="{{ url_for('static', filename='install-app.js') }}" defer></script>
