@@ -50,7 +50,9 @@ html[data-vc-shell] main:has(#league-setup) { padding-block: 0 2rem; }
     color: var(--muted); background: var(--surface); text-align: left; font: 700 11px/1 var(--font-body); font-stretch: 85%; text-transform: uppercase; letter-spacing: .05em;
 }
 #rankings-container .game-board > thead > tr > th a { font-size: 10px; color: var(--muted); }
-#rankings-container .game-board > thead .sort-btn { color: inherit; min-width: 0; min-height: 24px; padding: 0; font: inherit; text-transform: inherit; }
+#rankings-container .game-board > thead .sort-btn { color: inherit; min-width: 24px; min-height: 24px; padding: 0; font: inherit; text-transform: inherit; }
+/* Room for a 24px sort target beside the help link in the narrowest columns. */
+#rankings-container .game-board > thead > tr > th:is(.col-rank,.col-dollar,.col-dollars) { padding-inline: 4px; }
 #rankings-container .game-board > tbody > tr.player-row { height: 36px; background: var(--bg); }
 #rankings-container .game-board.mixed-board > tbody > tr.player-row { height: 44px; }
 #rankings-container .game-board > tbody > tr.player-row:hover { background: var(--surface); }

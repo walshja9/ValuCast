@@ -39,7 +39,7 @@
             <option value="unknown"{% if filters[key]=='unknown' %} selected{% endif %}>{{ missing }}</option>
         </select></label>
         {% endfor %}
-        <label>Availability{% if board.availability_as_of %} · {{ board.availability_as_of }}{% endif %}<select name="availability"><option value="">All</option>{% for key,label in availability.items() %}<option value="{{ key }}"{% if filters.availability==key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+        <label>Availability{% if board.availability_as_of %} · {{ board.availability_as_of|scout_history_date }}{% endif %}<select name="availability"><option value="">All</option>{% for key,label in availability.items() %}<option value="{{ key }}"{% if filters.availability==key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
         {% if rank_move_dates or filters.rank_move %}
         <label>Scout rank change{% if rank_move_dates %} · {{ rank_move_dates[0]|scout_history_date }} to {{ rank_move_dates[1]|scout_history_date }}{% endif %}
             <select name="rank_move"><option value="">All</option>{% for key,label in rank_moves.items() %}<option value="{{ key }}"{% if filters.rank_move==key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>

@@ -6856,10 +6856,14 @@ def _graphic_rank_trend_text(trend) -> str | None:
     return caption or None
 
 
+_CONTEXT_LABEL_ACRONYMS = {"Mlb": "MLB", "Milb": "MiLB", "Il": "IL"}
+
+
 def _format_context_label(value) -> str | None:
     if value in (None, ""):
         return None
-    return str(value).replace("_", " ").title()
+    words = str(value).replace("_", " ").title().split(" ")
+    return " ".join(_CONTEXT_LABEL_ACRONYMS.get(word, word) for word in words)
 
 
 def _valid_scouting_llm_text(report: dict | None) -> str | None:

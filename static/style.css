@@ -929,7 +929,11 @@ thead th { color: var(--c-muted); font-size: 12px; font-weight: 600; letter-spac
 .compare-player { text-align: center !important; }
 .compare-total { background: var(--surface-2); }
 .compare-total td { font-size: 0.95rem; }
-.compare-table .compare-best, .compare-table .compare-best .stat-cell { font-weight: 700; text-decoration: underline; text-underline-offset: .18em; }
+.compare-table .compare-best, .compare-table .compare-best .stat-cell { font-weight: 700; }
+/* A dot marks the better value; an underline reads as a link. */
+.compare-table .compare-best > .stat-cell::before, .compare-table .compare-best:not(:has(> .stat-cell))::before {
+    content: ""; display: inline-block; width: .4em; height: .4em; margin-right: .45em; border-radius: 50%; background: currentColor; vertical-align: .12em;
+}
 
 .no-results { text-align: center; padding: 3rem; color: var(--c-muted); }
 .error { color: var(--c-neg); }

@@ -186,7 +186,7 @@ def test_artifact_context_hides_clamped_opportunity_judgment(monkeypatch):
     profile = context["role_profile"]
     assert profile["projected_role_label"] == "Not rated"
     assert profile["projected_volume"] is None
-    assert profile["availability_status_label"] == "Active Mlb Roster"
+    assert profile["availability_status_label"] == "Active MLB Roster"
     assert profile["role_basis"] == (
         "ROS opportunity unavailable because current playing time exceeded "
         "the projection baseline"
