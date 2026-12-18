@@ -17,6 +17,7 @@ from typing import Any, Iterable
 from league_values.engine import ValuationEngine
 from league_values.models import LeagueConfig, PlayerPool, PlayerProjection, ScoringMode, ValuationResult
 from league_values.playing_time import filter_by_playing_time
+from mlb import dynasty_recovery
 from mlb.availability import (
     ARTIFACT_PATH as MLB_AVAILABILITY_PATH,
     availability_lookup as mlb_availability_lookup,
@@ -61,9 +62,9 @@ def value_method_id(phase: str, projection_source_kind: str) -> str:
     return f"mlb-5x5-r{VALUE_METHOD_REVISION}-{phase}-{projection_source_kind}{suffix}"
 
 
-MIN_HITTER_PA = 100
-MIN_SP_IP = 40
-MIN_RP_IP = 20
+MIN_HITTER_PA = dynasty_recovery.MIN_HITTER_PA
+MIN_SP_IP = dynasty_recovery.MIN_SP_IP
+MIN_RP_IP = dynasty_recovery.MIN_RP_IP
 ESTABLISHED_PLAYERS = True
 
 ROS_STABILITY_BASE_WEIGHT = 0.35
@@ -535,8 +536,10 @@ def _established_players(
     players: Iterable[PlayerProjection],
     eligible: Iterable[PlayerProjection],
     history: dict,
+    *,
+    recovery: tuple[dict, dict] | None = None,
 ) -> list[PlayerProjection]:
-    """Add only R1 floor failures, with the frozen R2' workload in their projected role."""
+    """Use the existing workload formula after selecting the eligible role."""
     if not isinstance(history, dict) or history.get("schema_version") != 1:
         raise ValueError("Invalid established-player history schema")
     latest = history.get("latest_completed_season")
@@ -573,7 +576,22 @@ def _established_players(
         mlbam_id = player.metadata.get("mlbam_id")
         if mlbam_id in (None, ""):
             continue
-        role = "H" if player.pool is PlayerPool.HITTER else "RP" if _is_reliever_only(player) else "SP"
+        role = dynasty_recovery.established_role(player)
+        if recovery is not None and role != "H":
+            previous, roster = recovery
+            pid = str(mlbam_id)
+            chosen = dynasty_recovery.recovery_role(pid, player.stats, role, previous, history, roster)
+            if chosen is None:
+                continue
+            if not dynasty_recovery.qualifies(previous, pid, role):
+                if player.stats.get("IP", 0) <= 0:
+                    continue
+                if player.metadata.get("seasonal_age") is None:
+                    raise ValueError(f"Recovered pitcher missing seasonal age for {pid}")
+                player = replace(player, metadata={**player.metadata, "team": roster["clubs"][pid]})
+                if chosen != role:
+                    player = replace(player, pool=PlayerPool.RELIEVER, positions=("RP",))
+                    role = chosen
         seasons = histories.get(str(mlbam_id), {}).get(role, {})
         workloads = [seasons.get(str(latest - offset), 0) for offset in range(3)]
         annual, cumulative = (150, 300) if role == "H" else (30, 60)
@@ -1051,24 +1069,35 @@ def build_mlb_dynasty_layer(
     missing_mlbam_exceptions: dict[str, dict] | None = None,
     missing_mlbam_exception_error: str | None = None,
     established_history: dict | None = None,
+    recovery_roster: dict | None = None,
 ) -> dict:
     preseason = season_config.is_preseason()
     phase = "preseason" if preseason else "in_season"
     season = season_config.TARGET_SEASON if preseason else _season_from_generated_at(generated_at)
+    if recovery_roster is not None:
+        identities = dict(identities or {})
+        for pid, birth_date in recovery_roster["birth_dates"].items():
+            record = identities.get(pid) or {}
+            if record.get("birth_date") and record["birth_date"] != birth_date:
+                raise ValueError(f"Recovered pitcher has inconsistent birth dates for {pid}")
+            identities[pid] = {**record, "birth_date": birth_date}
     players = _attach_ages(players, identities or {}, season)
     _assert_finite_projection_stats(players)
     track_record_by_key = _track_record_lookup(track_record)
     availability_by_mlbam = mlb_availability_lookup(availability)
-    eligible = filter_by_playing_time(
-        players,
-        hitter_pa=MIN_HITTER_PA,
-        sp_ip=MIN_SP_IP,
-        rp_ip=MIN_RP_IP,
-    )
+    eligible = dynasty_recovery.volume_qualifiers(players)
     if ESTABLISHED_PLAYERS:
         if established_history is None:
             established_history = json.loads(ESTABLISHED_HISTORY_PATH.read_text(encoding="utf-8"))
-        eligible = _established_players(players, eligible, established_history)
+        recovery = None
+        if recovery_roster is not None:
+            if projection_source_kind != "valucast_current_projection":
+                raise ValueError("Recovery is limited to current Dynasty projections")
+            recovery = (established_history, recovery_roster)
+            established_history = dynasty_recovery.split_history(
+                established_history, json.loads(dynasty_recovery.SPLITS.read_bytes())
+            )
+        eligible = _established_players(players, eligible, established_history, recovery=recovery)
     engine = ValuationEngine()
     table = cached_value_table()
     preset_ids = list(DYNASTY_VALUE_PRESETS)
@@ -1378,6 +1407,7 @@ def run_mlb_dynasty_layer(
     projection_source_kind: str = "valucast_current_projection",
     missing_mlbam_exceptions_path: Path = MISSING_MLBAM_EXCEPTIONS_PATH,
     established_history_path: Path = ESTABLISHED_HISTORY_PATH,
+    recovery_roster: dict | None = None,
 ) -> dict:
     store = ProjectionStore(projection_path)
     identities = load_identity_store(identity_data_dir)
@@ -1404,6 +1434,7 @@ def run_mlb_dynasty_layer(
         missing_mlbam_exception_error=missing_mlbam_exception_error,
         projection_source=projection_source or _display_path(projection_path),
         projection_source_kind=projection_source_kind,
+        recovery_roster=recovery_roster,
         established_history=(
             json.loads(established_history_path.read_text(encoding="utf-8"))
             if ESTABLISHED_PLAYERS else None

@@ -31,6 +31,8 @@ BUILD_STEPS: list[tuple[str, ...]] = [
     ("scripts/build_mlb_availability.py",),
     ("scripts/build_validation_scorecard.py",),
     ("scripts/build_hp_promotion_sanity_report.py",),
+    ("scripts/build_mlb_roster_status.py",),
+    ("scripts/refresh_dynasty_eligibility.py",),
     ("scripts/build_mlb_dynasty_layer.py",),
     # Marcel-sourced MLB dynasty layer, observe-only shadow alongside the live (Steamer-
     # sourced) layer. Separate artifact + archive = no live churn. The advisory comparison
@@ -47,7 +49,6 @@ BUILD_STEPS: list[tuple[str, ...]] = [
     # Advisory Marcel/H+P vs Steamer/ROS projection-source comparison (forward-accuracy
     # freeze + gate). Runs after both layers so its "what would change" diff can read them.
     ("scripts/build_mlb_projection_source_comparison.py",),
-    ("scripts/build_mlb_roster_status.py",),
     ("scripts/build_playing_time_role_tracker.py",),
     ("scripts/run_prospect_shadow_pipeline.py",),
     ("scripts/archive_milb_observations.py",),
@@ -224,7 +225,10 @@ STAGES = {
 }
 
 # Stop this step before the workflow's 120-minute job limit.
-STEP_TIMEOUT_SECONDS = {"scripts/build_mlb_availability.py": 600}
+STEP_TIMEOUT_SECONDS = {
+    "scripts/build_mlb_availability.py": 600,
+    "scripts/refresh_dynasty_eligibility.py": 300,
+}
 
 
 def _duplicate_steps(steps: list[tuple[str, ...]]) -> list[tuple[str, ...]]:
