@@ -671,15 +671,23 @@ class TestDynastyMode(unittest.TestCase):
         # 7/2: the Redraft stat columns were "completely missing in the dynasty
         # section" -- the board carries them now, populated from the matched
         # projections the Category Fit panel already uses. Columns follow the
-        # active category selection (default 7x7 here).
-        from app import DYNASTY_DEFAULT_CATS, DYNASTY_DEFAULT_PCATS, _CAT_DISPLAY_LABELS, dd_store
+        # league's scoring: the 5x5 default shows five and five, the 7x7 league
+        # shows all fourteen.
+        from app import DYNASTY_VALUE_PRESETS, _CAT_DISPLAY_LABELS, dd_store
         if not dd_store.is_available:
             self.skipTest("DD feed not available")
         response = self.client.get("/?mode=dd_dynasty")
         html = response.data.decode("utf-8")
-        for cat in DYNASTY_DEFAULT_CATS + DYNASTY_DEFAULT_PCATS:
+        standard = DYNASTY_VALUE_PRESETS["5x5"]
+        for cat in list(standard["cats"]) + list(standard["pcats"]):
             label = _CAT_DISPLAY_LABELS.get(cat, cat)
             self.assertIn(f'<small>{label}</small>', html)
+        self.assertNotIn('<small>OPS</small>', html)
+        wide_preset = DYNASTY_VALUE_PRESETS["7x7"]
+        wide = self.client.get("/?mode=dd_dynasty&preset=7x7").data.decode("utf-8")
+        for cat in list(wide_preset["cats"]) + list(wide_preset["pcats"]):
+            label = _CAT_DISPLAY_LABELS.get(cat, cat)
+            self.assertIn(f'<small>{label}</small>', wide)
         # At least one row renders real numbers, not just em-dash placeholders.
         self.assertRegex(html, r'data-stat="HR" data-sort-value="[0-9]+')
 

@@ -7,7 +7,8 @@
 {% set total = total_rows|default(shown) %}
 <div class="results-meta">
     <a class="my-players-jump" href="#my-players">My Players</a>
-    <span>{% if shown < total %}Top {{ shown }} of {% endif %}{{ '{:,}'.format(total) }} {{ 'player' if total == 1 else 'players' }}</span>
+    <span>{% if board_pager and board_pager.page > 1 %}{{ '{:,}'.format(board_pager.first) }}–{{ '{:,}'.format(board_pager.last) }} of {% elif shown < total %}Top {{ shown }} of {% endif %}{{ '{:,}'.format(total) }} {{ 'player' if total == 1 else 'players' }}</span>
+    {% with compact=true %}{% include "partials/_board_pager.html" %}{% endwith %}
 </div>
 
 {% if shown %}

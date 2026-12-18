@@ -27,7 +27,8 @@
     <span>{{ shown }} of {{ '{:,}'.format(total) }} prospect{{ '' if total == 1 else 's' }}{% if shown < total %} (showing top {{ shown }}){% endif %}</span>
     {% if prospect_rank_entries %}<span>The full list has {{ '{:,}'.format(prospect_rank_entries) }} ranked entries, with separate hitting and pitching ranks for two-way players.</span>{% endif %}
     {% else %}
-    <span>{% if shown < total %}Top {{ shown }} of {% endif %}{{ '{:,}'.format(total) }} {{ 'player' if total == 1 else 'players' }}</span>
+    <span>{% if board_pager and board_pager.page > 1 %}{{ '{:,}'.format(board_pager.first) }}–{{ '{:,}'.format(board_pager.last) }} of {% elif shown < total %}Top {{ shown }} of {% endif %}{{ '{:,}'.format(total) }} {{ 'player' if total == 1 else 'players' }}</span>
+    {% with compact=true %}{% include "partials/_board_pager.html" %}{% endwith %}
     {% if board_vc_season %}<span>{{ board_vc_season }} ValuCast H+P projections</span>{% endif %}
     {% if prospect_preliminary %}<details class="vc-mobile-only vc-prospect-status" hidden><summary>Prospect rankings preliminary</summary>{% include "partials/_prospect_notice.html" %}</details>{% endif %}
     {% endif %}

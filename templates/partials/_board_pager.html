@@ -1,0 +1,11 @@
+{# Previous and Next for Dynasty and Redraft. The links work without scripts; htmx swaps the board in place. #}
+{% if board_pager and board_pager.pages > 1 %}
+<nav class="board-pager" aria-label="Board pages{{ ' (top)' if compact }}">
+    {% if not compact %}<input type="hidden" name="page" value="{{ board_pager.page }}">
+    <span>{{ '{:,}'.format(board_pager.first) }}–{{ '{:,}'.format(board_pager.last) }} of {{ '{:,}'.format(board_pager.total) }} players</span>{% endif %}
+    {% for label, target, url in [('← Previous', board_pager.page - 1, board_pager.prev_url), ('Next →', board_pager.page + 1, board_pager.next_url)] if url %}
+    <a href="{{ url }}" hx-get="/rankings" hx-include="closest form" hx-vals='{"page": "{{ target }}"}' hx-target="#rankings-container" hx-sync="closest form:replace" hx-swap="innerHTML show:window:top"{% if compact %} aria-label="{{ 'Previous' if target < board_pager.page else 'Next' }} {{ board_pager.size }} players"{% endif %}>{{ label }}</a>
+    {% endfor %}
+    {% if not compact %}<span>Page {{ board_pager.page }} of {{ '{:,}'.format(board_pager.pages) }}</span>{% endif %}
+</nav>
+{% endif %}

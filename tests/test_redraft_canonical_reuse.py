@@ -121,9 +121,14 @@ def test_redraft_counts_distinguish_capped_and_exactly_200_matches(synthetic_boa
         response = client.get("/rankings", query_string={"cats": "HR", "pcats": "K", "position": position})
         page = BeautifulSoup(response.data, "html.parser")
         assert page.select_one(".results-meta span").get_text(strip=True) == count
-        footer = page.find("p", string="Showing the top 200 of 201 players. Search or filter to find the rest.")
-        assert (footer is not None) == (position == "")
-        assert (page.select_one("table + p.results-meta") is not None) == (position == "")
+        # A capped board pages to the rest instead of telling the reader to search for it.
+        pager = page.select_one("table + nav.board-pager")
+        assert (pager is not None) == (position == "")
+        if pager:
+            assert "1–200 of 201 players" in pager.get_text(" ", strip=True)
+            assert pager.find("a", string="Next →")["href"].endswith("page=2")
+            assert pager.find("a", string="← Previous") is None
+        assert "Search or filter to find the rest" not in page.get_text()
 
 
 def test_filtered_board_and_both_cards_keep_raw_value_in_the_card_explanation(synthetic_board, monkeypatch):

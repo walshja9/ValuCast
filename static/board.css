@@ -53,6 +53,7 @@ html[data-vc-shell] main:has(#league-setup) { padding-block: 0 2rem; }
 #rankings-container .game-board > thead .sort-btn { color: inherit; min-width: 24px; min-height: 24px; padding: 0; font: inherit; text-transform: inherit; }
 /* Room for a 24px sort target beside the help link in the narrowest columns. */
 #rankings-container .game-board > thead > tr > th:is(.col-rank,.col-dollar,.col-dollars) { padding-inline: 4px; }
+#rankings-container .game-board > thead > tr > th:is(.col-rank,.col-dollar,.col-dollars) .sort-btn { text-align: right; }
 #rankings-container .game-board > tbody > tr.player-row { height: 36px; background: var(--bg); }
 #rankings-container .game-board.mixed-board > tbody > tr.player-row { height: 44px; }
 #rankings-container .game-board > tbody > tr.player-row:hover { background: var(--surface); }
@@ -111,6 +112,15 @@ html[data-vc-shell] main:has(#league-setup) { padding-block: 0 2rem; }
 #rankings-container .game-board .compare-cb[aria-pressed=true] { border-radius: 4px; background: var(--accent); color: var(--accent-ink); }
 .game-board :is(.phone-face,.phone-meta,.phone-stats) { display: none; }
 .board-legend { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
+/* Previous and Next under the board, with a compact copy beside the player count. */
+.board-pager { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 12px 0; color: var(--muted); font: 500 13px/1.3 var(--font-body); font-variant-numeric: tabular-nums; }
+.board-pager a {
+    display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: var(--control-radius, 7px);
+    background: var(--surface); color: var(--ink); font-weight: 650; text-decoration: none; white-space: nowrap;
+}
+.board-pager a:hover { background: var(--hover-fill); }
+.results-meta .board-pager { gap: 0 10px; margin: 0; font: inherit; }
+.results-meta .board-pager a { min-height: 24px; padding: 0; border: 0; background: none; color: var(--accent); font-weight: 650; }
 .board-legend i { width: 100px; height: 8px; border-radius: 2px; background: linear-gradient(to right,color-mix(in srgb,var(--cold) 42%,transparent),transparent,color-mix(in srgb,var(--hot) 42%,transparent)); }
 #league-setup .game-board > tbody > .detail-row > td { padding: 0; }
 @media (min-width: 641px) {
@@ -139,6 +149,8 @@ html[data-vc-shell] main:has(#league-setup) { padding-block: 0 2rem; }
     #league-setup .game-toolbar .board-positions { display: none; }
     #toolbar-secondary .board-positions { flex-wrap: wrap; flex-basis: 100%; min-width: 0; }
     #league-setup .results-meta { margin-inline: 14px; }
+    #league-setup #rankings-container > .board-pager { margin-inline: 14px; }
+    .results-meta .board-pager a { min-height: 44px; }
     .board-column-labels {
         display: grid; grid-template-columns: 81px 1fr auto; align-items: center; min-height: 22px; padding-inline: 14px;
         color: var(--muted); white-space: nowrap; text-transform: uppercase; font: 750 10px/1 var(--font-body); letter-spacing: .06em;

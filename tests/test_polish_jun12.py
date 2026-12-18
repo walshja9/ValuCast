@@ -326,10 +326,16 @@ class TestDynastyCategories(_RealAppCase):
         default_html = self.client.get(
             f"/player/{hitter.id}?mode=dd_dynasty", headers=self.HX,
         ).data.decode("utf-8")
+        # The card explains the league's own categories: five in 5x5, seven in 7x7.
         default_labels = self.breakdown_labels(default_html)
         self.assertIn("Runs", default_labels)
-        self.assertIn("OPS", default_labels)
-        self.assertIn("Strikeouts (batter)", default_labels)
+        self.assertIn("Batting Average", default_labels)
+        self.assertNotIn("OPS", default_labels)
+        wide_labels = self.breakdown_labels(self.client.get(
+            f"/player/{hitter.id}?mode=dd_dynasty&preset=7x7_ops", headers=self.HX,
+        ).data.decode("utf-8"))
+        self.assertIn("OPS", wide_labels)
+        self.assertIn("Strikeouts (batter)", wide_labels)
 
         custom_html = self.client.get(
             f"/player/{hitter.id}?mode=dd_dynasty&cats=OPS&pcats=QS",

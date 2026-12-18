@@ -30,11 +30,6 @@
     <input type="hidden" name="mode" value="{{ mode }}">
     {% endif %}
 
-    {% if horizon == 'redraft' %}
-    {% for name in ['teams', 'budget', 'hit_slots', 'pit_slots'] %}
-    <input type="hidden" name="{{ name }}" value="{{ redraft_settings[name] }}">
-    {% endfor %}
-    {% endif %}
 
     {% if horizon == 'prospects' %}
     {% include "partials/prospect_list_heading.html" %}
@@ -74,13 +69,6 @@
     <div class="board-filter-panel">
         <div id="toolbar-secondary" class="toolbar-secondary">
             <label class="board-option"><span>Sort</span> <select id="board-sort" onchange="event.stopPropagation(); sortTable(this)"></select></label>
-            <label class="board-option"><span>Scoring</span>
-                <select name="mode" aria-label="Scoring format">
-                    {% for key, label in [('categories', 'H2H Categories'), ('roto', 'Roto (player-pool gaps)'), ('points', 'Points')] %}
-                    <option value="{{ key }}" {{ 'selected' if mode == key else '' }}>{{ label }}</option>
-                    {% endfor %}
-                </select>
-            </label>
             {% if not hp_paused %}
             <fieldset class="source-seg" aria-label="Projection source">
                 <span class="seg-label">Projection source</span>
@@ -111,6 +99,22 @@
         {% if source == 'valucast' or source_paused %}{% include "partials/_source_caption.html" %}{% endif %}
     </div>
 
+    {# League size and scoring type sit with the categories, so Set my league covers the whole league. #}
+    <fieldset id="redraft-league" class="league-knobs redraft-league" aria-label="League settings">
+        <label class="knob"><span>Scoring</span>
+            <select name="mode" aria-label="Scoring format">
+                {% for key, label in [('categories', 'H2H Categories'), ('roto', 'Roto (player-pool gaps)'), ('points', 'Points')] %}
+                <option value="{{ key }}" {{ 'selected' if mode == key else '' }}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        {% for name, label, bounds, step in [('teams', 'Teams', league_bounds.teams, 1), ('budget', 'Budget ($)', league_bounds.budget, 10),
+                                             ('hit_slots', 'Hitter slots', redraft_bounds.hit_slots, 1), ('pit_slots', 'Pitcher slots', redraft_bounds.pit_slots, 1)] %}
+        <label class="knob"><span>{{ label }}</span>
+            <input type="number" name="{{ name }}" value="{{ redraft_settings[name] }}" min="{{ bounds[0] }}" max="{{ bounds[1] }}" step="{{ step }}" inputmode="numeric">
+        </label>
+        {% endfor %}
+    </fieldset>
     <section id="setup-panel" class="setup-panel collapsed glass">
         {% if mode == 'points' %}
             {% include "partials/setup_points.html" %}
@@ -722,6 +726,19 @@ const requestedFitPreset = new URLSearchParams(window.location.search).get('fit'
 if (document.getElementById('category-fit-panel') && !document.getElementById('preset-value-panel')) {
     applyFitPreset(FIT_PRESETS[requestedFitPreset] ? requestedFitPreset : 'h2h');
 }
+// A new filter or league setting starts again at the first page; the stat source toggles keep the page.
+(() => {
+    const form = document.getElementById('league-setup');
+    const firstPage = event => {
+        const target = event.target;
+        if (!target.closest || target.closest('.board-pager') || target.matches('[name=forecast], [name=display], #board-sort')) return;
+        if (event.type === 'click' && !target.closest('[hx-get]')) return;
+        const page = form.querySelector('input[name="page"]');
+        if (page) page.value = '1';
+    };
+    for (const type of ['change', 'input', 'click']) form.addEventListener(type, firstPage, true);
+})();
+
 document.body.addEventListener('htmx:afterSwap', function (event) {
     if (event.detail.target.id === 'rankings-container') syncBoardSort();
     if (selected.size) syncCompareControls(event.detail.target);

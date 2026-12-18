@@ -220,8 +220,10 @@ class TestLaunchPolish(unittest.TestCase):
         self.assertNotRegex(css, r"\.col-cat\.na\s*\{[^}]*\bopacity\s*:")
 
     def test_mobile_cards_surface_compact_stat_strip(self):
-        for pool, categories in (('hitter', ('HR','SB','OPS')), ('pitcher', ('K','ERA','WHIP'))):
-            html = self.html('/dynasty?pool=' + pool)
+        # The hitter strip follows the league: AVG in 5x5, OPS when the league scores it.
+        for query, categories in (('pool=hitter', ('HR','SB','AVG')), ('pool=hitter&preset=7x7_ops', ('HR','SB','OPS')),
+                                  ('pool=pitcher', ('K','ERA','WHIP'))):
+            html = self.html('/dynasty?' + query)
             rows = re.findall(r'<tr class="player-row.*?</tr>', html, re.S)
             row = next(row for row in rows if 'class="two-way-label"' not in row)
             strip = re.search(r'<span class="phone-stats">(.*?)</span>', row, re.S).group(1)

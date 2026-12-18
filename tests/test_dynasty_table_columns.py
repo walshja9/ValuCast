@@ -457,9 +457,14 @@ def test_dynasty_mlb_projection_caption_follows_the_selected_universe(monkeypatc
 
 
 def test_dynasty_cap_explains_the_filtered_total():
-    html = table_html(count=200, total_rows=1130)
+    pager = dict(page=1, pages=6, size=200, total=1130, first=1, last=200,
+                 prev_url=None, next_url="/dynasty?page=2")
+    html = table_html(count=200, total_rows=1130, board_pager=pager)
     assert ">Top 200 of 1,130 players</span>" in html
-    assert "Showing the top 200 of 1,130 players. Search or filter to find the rest." in html
+    assert "1–200 of 1,130 players" in html
+    assert 'href="/dynasty?page=2"' in html
+    assert "Page 1 of 6" in html
+    assert "Search or filter to find the rest" not in html
 
 
 @pytest.mark.parametrize("category,raw,stat_z,card_value", [

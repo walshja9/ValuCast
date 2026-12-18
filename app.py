@@ -63,7 +63,7 @@ from web.site_metrics import PRIVATE_ACTIONS, SiteMetricsStore
 from web.traffic_monitor import Monitor
 from web.valucast_buy_store import ValuCastBuyStore
 from web.league_settings import (
-    _BOUNDS, DEFAULT_REDRAFT_SETTINGS, RedraftSettings,
+    _BOUNDS, _REDRAFT_BOUNDS, DEFAULT_REDRAFT_SETTINGS, RedraftSettings,
     parse_league_settings, parse_redraft_settings,
 )
 from web.league_import import import_league, ImportError_
@@ -661,10 +661,32 @@ def _board_link_params(args, mode=None):
             or (key == "universe" and mode == "dd_dynasty")}
 
 
-def _board_url(mode, args):
+BOARD_PAGE_SIZE = 200
+
+
+def _board_pager(mode, args, total):
+    """Page the Dynasty and Redraft boards; an out-of-range page lands on the nearest real one."""
+    pages = max(1, -(-total // BOARD_PAGE_SIZE))
+    try:
+        page = int(args.get("page", 1))
+    except (TypeError, ValueError):
+        page = 1
+    page = min(max(page, 1), pages)
+    first = (page - 1) * BOARD_PAGE_SIZE
+    return {
+        "page": page, "pages": pages, "size": BOARD_PAGE_SIZE, "total": total,
+        "first": first + 1 if total else 0, "last": min(first + BOARD_PAGE_SIZE, total),
+        "prev_url": _board_url(mode, args, page - 1) if page > 1 else None,
+        "next_url": _board_url(mode, args, page + 1) if page < pages else None,
+    }
+
+
+def _board_url(mode, args, page=None):
     params = _board_link_params(args, mode)
     if mode in ("points", "roto"):
         params["mode"] = mode
+    if page and page > 1:
+        params["page"] = page
     query = urlencode(params, doseq=True)
     return _BOARD_PATHS.get(mode, "/redraft") + ("?" + query if query else "")
 
@@ -1810,8 +1832,8 @@ def board_table(ctx):
     if prospect:
         hit = pit = ()
     elif dd:
-        hit = list(ctx.get("cats") or BOARD_HITTER_CATS)
-        pit = list(ctx.get("pcats") or BOARD_PITCHER_CATS)
+        hit = list(ctx.get("league_cats") or ctx.get("cats") or BOARD_HITTER_CATS)
+        pit = list(ctx.get("league_pcats") or ctx.get("pcats") or BOARD_PITCHER_CATS)
         if set(hit) == set(BOARD_HITTER_CATS):
             hit = list(BOARD_HITTER_CATS)
         if set(pit) == set(BOARD_PITCHER_CATS):
@@ -1830,7 +1852,7 @@ def board_table(ctx):
     vc_season = ctx.get("board_vc_season") if mode == "dd_dynasty" else None
     show_hp = not dd and ctx.get("forecast") == "hp" and ctx.get("display") != "values"
     reference = _dynasty_vc_reference(hit, pit) if vc_season or show_hp else None
-    for index, item in enumerate(source, 1):
+    for index, item in enumerate(source, 1 + (ctx.get("row_start") or 0)):
         player = item if dd else item.player
         pid = player.id
         role = ("hitter" if has_hitter_position(player) else "pitcher") if dd else _watch_role_for_pool(player.pool)
@@ -1856,6 +1878,10 @@ def board_table(ctx):
                 value = player.value_for(preset) if hasattr(player, "value_for") else player.dynasty_value
                 tier = tier if preset else player.tier or tier
             dollars = (ctx.get("dynasty_dollars") or {}).get(pid, 0)
+            if not prospect and role != "pitcher":
+                # The phone row names three of the league's own hitting categories.
+                preferred = [cat for cat in (*headline_ids, "OBP", "AVG", *cats) if cat in cats]
+                headline_ids = tuple(dict.fromkeys(preferred))[:3] or headline_ids
             headline = [(cat, stats.get(cat)) for cat in headline_ids]
             if prospect:
                 preferred = headline_ids if role == "pitcher" else (*headline_ids, "OBP", "AVG")
@@ -2151,6 +2177,16 @@ def _dynasty_category_state(args):
         and (cats != default_cats or pcats != default_pcats)
     )
     return cats, pcats, active
+
+
+def _dynasty_league_cats(args, cats, pcats, custom_active):
+    """Show the league's scoring categories unless the reader chose their own."""
+    if custom_active:
+        return cats, pcats
+    preset = DYNASTY_VALUE_PRESETS[_active_value_preset(args) or "5x5"]
+    if preset["mode"] == "points":
+        return cats, pcats
+    return list(preset["cats"]), list(preset["pcats"])
 
 
 def _dynasty_detail_category_state(args):
@@ -5725,8 +5761,10 @@ def _build_dynasty_context(args, *, full_export=False):
             ),
         )
     total_rows = len(rows)
-    row_limit = None if full_export or args.get("limit") == "all" else 200
-    rows = rows[:row_limit]
+    row_limit = None if full_export or args.get("limit") == "all" else BOARD_PAGE_SIZE
+    board_pager = _board_pager("dd_dynasty", args, total_rows) if row_limit and mode == "dd_dynasty" else None
+    row_start = (board_pager["page"] - 1) * BOARD_PAGE_SIZE if board_pager else 0
+    rows = rows[row_start:row_start + row_limit] if row_limit else rows
     untuned_value_ids = {
         row.id for row in rows
         if hasattr(row, "value_is_league_tuned") and not row.value_is_league_tuned(active_preset)
@@ -5734,6 +5772,7 @@ def _build_dynasty_context(args, *, full_export=False):
     } if active_preset and active_preset != "5x5" else set()
     dynasty_dollars, tiers = _dynasty_metadata(settings, preset=active_preset)
     scoring_label = "Standard 5×5" if active_preset in (None, "5x5") else _TRADE_PRESET_LABELS[active_preset].replace("x", "×")
+    league_cats, league_pcats = _dynasty_league_cats(args, cats, pcats, custom_cats_active)
     summary = f"{settings.summary()} · {scoring_label}"
     if custom_cats_active:
         summary += f" · {_dynasty_category_summary(cats, pcats)} season categories"
@@ -5752,13 +5791,15 @@ def _build_dynasty_context(args, *, full_export=False):
         "listed_position_ranks": _dynasty_position_ranks(preset_rank_by_id),
         "total_rows": total_rows,
         "row_limit": row_limit,
+        "board_pager": board_pager,
+        "row_start": row_start,
         "dyn_z_map": {} if args.get("mode") == "prospects" else _dynasty_z_map(),
         "dyn_stats_map": {} if args.get("mode") == "prospects" else _dynasty_stats_map(),
         "forecast": _forecast_choice(args),
         "board_vc_season": _dynasty_vc_season() if mode != "prospects" and _forecast_choice(args) == "hp" else None,
         # Stat columns follow the active category selection (7/2: they were
         # pinned to the classic 10, so preset swaps never changed the board).
-        "dyn_stat_cats": tuple(cats) + tuple(pcats),
+        "dyn_stat_cats": tuple(league_cats) + tuple(league_pcats),
         "dyn_stat_labels": _CAT_DISPLAY_LABELS,
         "dynasty_dollars": dynasty_dollars,
         "now_dollars": now_dollars,
@@ -5766,6 +5807,8 @@ def _build_dynasty_context(args, *, full_export=False):
         "rank_by": rank_by,
         "cats": cats,
         "pcats": pcats,
+        "league_cats": league_cats,
+        "league_pcats": league_pcats,
         "hitting_categories": HITTING_CATEGORIES,
         "pitching_categories": PITCHING_CATEGORIES,
         "category_presets": _DYNASTY_CATEGORY_BUTTONS,
@@ -6037,7 +6080,7 @@ def _redraft_board_bundle(active, config, source_name, generation,
     return bundle
 
 
-def _build_context(args, *, full_export=False):
+def _build_context(args, *, full_export=False, paged=False):
     """Parse request args and build template context."""
     mode = args.get("mode", "categories")
     redraft_settings = parse_redraft_settings(args)
@@ -6152,8 +6195,13 @@ def _build_context(args, *, full_export=False):
 
     # Keep the display cap while exporting every matching player's allocation.
     total_rows = len(results)
+    board_pager = None
     if not full_export:
-        results = results[:200]
+        # Only the board pages. Cards, compare and share graphics keep the top of the list,
+        # so a stray page value can never change (or be cached as) a "Top N" graphic.
+        board_pager = _board_pager(mode, args, total_rows) if paged else None
+        row_start = (board_pager["page"] - 1) * BOARD_PAGE_SIZE if board_pager else 0
+        results = results[row_start:row_start + BOARD_PAGE_SIZE]
 
     # Active categories for column headers
     active_categories = list(config.categories) if hasattr(config, "categories") else []
@@ -6212,6 +6260,7 @@ def _build_context(args, *, full_export=False):
         "weights": weights,
         "results": results,
         "total_rows": total_rows,
+        "board_pager": board_pager,
         "canonical_results": all_results,
         "listed_position_ranks": bundle["listed_position_ranks"],
         "player_link_query": urlencode({"mode": mode, **_board_link_params(args)}, doseq=True),
@@ -6266,6 +6315,7 @@ def _watch_identity_for_row(row) -> str | None:
 
 app.jinja_env.globals.update(
     league_bounds=_BOUNDS,
+    redraft_bounds=_REDRAFT_BOUNDS,
     offseason_hold_note=_offseason_hold_note,
     watch_identity_for_player=_watch_identity_for_player,
     watch_identity_for_row=_watch_identity_for_row,
@@ -6458,7 +6508,7 @@ def index():
         if mode == "prospects":
             _apply_prospect_board_context(ctx, args)
     else:
-        ctx = _build_context(args)
+        ctx = _build_context(args, paged=True)
         ctx["dd_available"] = dd_store.is_available
     return render_template("index.html", **ctx)
 
@@ -6513,9 +6563,10 @@ def rankings():
                 _apply_prospect_board_context(ctx, request.args)
         html = render_template("partials/rankings_response.html", **ctx)
         response = make_response(html)
-        response.headers["HX-Replace-Url"] = _board_url(mode, request.args)
+        pager = ctx.get("board_pager")
+        response.headers["HX-Replace-Url"] = _board_url(mode, request.args, pager["page"] if pager else None)
         return response
-    ctx = _build_context(request.args)
+    ctx = _build_context(request.args, paged=True)
     ctx["dd_available"] = dd_store.is_available
     html = render_template("partials/rankings_response.html", **ctx)
     response = make_response(html)
@@ -6537,6 +6588,8 @@ def rankings():
         extra.append(f"source={ctx['source']}")
     if ctx.get("display") and ctx["display"] != "projections":
         extra.append(f"display={ctx['display']}")
+    if ctx.get("board_pager") and ctx["board_pager"]["page"] > 1:
+        extra.append(f"page={ctx['board_pager']['page']}")
     all_params = "&".join([p for p in [url_params] + extra if p])
     push_url = f"/redraft?{all_params}" if all_params else "/redraft"
     response.headers["HX-Replace-Url"] = push_url
@@ -10203,6 +10256,8 @@ def _build_dynasty_player_detail_context(player_id, args, *, prospect_score_mode
     dyn_cats, dyn_pcats, fit_active = _dynasty_detail_category_state(args)
     if prospect_score_mode and not fit_active:
         dyn_cats, dyn_pcats = _prospect_production_cats(args)
+    elif not fit_active:
+        dyn_cats, dyn_pcats = _dynasty_league_cats(args, dyn_cats, dyn_pcats, _dynasty_category_state(args)[2])
     if fit_active or args.get("cats") or args.get("pcats"):
         projection_format = {"cats": dyn_cats, "pcats": dyn_pcats}
     if matches and (dyn_cats or dyn_pcats):
@@ -10531,9 +10586,9 @@ def compare():
             selected = [dd_store.get_by_id(player_id) for player_id in ids]
             position_ranks = _dynasty_position_ranks(preset_ranks)
             dynasty_dollars, tiers = _dynasty_metadata(parse_league_settings(request.args), preset=preset)
-            if not (fit_active or request.args.get("cats") or request.args.get("pcats")):
-                fmt = DYNASTY_VALUE_PRESETS[preset or "5x5"]
-                cats, pcats = fmt.get("cats", cats), fmt.get("pcats", pcats)
+            if not fit_active:
+                cats, pcats = _dynasty_league_cats(
+                    request.args, cats, pcats, _dynasty_category_state(request.args)[2])
         excluded = _ineligible_mlbam_ids()
         rows = {row.id: row for row in selected if row and str(row.mlbam_id) not in excluded}
         projections = {}

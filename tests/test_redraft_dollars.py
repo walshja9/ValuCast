@@ -214,7 +214,9 @@ def test_redraft_url_settings_survive_form_and_replaced_url(dollar_board):
     assert response.status_code == 200
     html = response.get_data(as_text=True)
     for name, value in (("teams", 10), ("budget", 300), ("hit_slots", 13), ("pit_slots", 8)):
-        assert f'type="hidden" name="{name}" value="{value}"' in html
+        # League settings are visible fields in the Set my league panel, not hidden inputs.
+        assert f'type="number" name="{name}" value="{value}"' in html
+        assert f'type="hidden" name="{name}"' not in html
     response = dollar_board.get("/rankings?" + query, headers={"HX-Request": "true"})
     assert response.status_code == 200
     assert response.headers["HX-Replace-Url"] == "/redraft?" + query

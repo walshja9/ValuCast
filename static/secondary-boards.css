@@ -30,6 +30,17 @@
 .secondary-board .rank-toolbar .toolbar-secondary select.position-select { min-height: var(--board-control-height); }
 .secondary-board :focus-visible { outline: 2px solid var(--c-blue); outline-offset: 2px; }
 .secondary-board .setup-panel { border: 1px solid var(--c-border); background: var(--surface); box-shadow: none; }
+/* League size and scoring type open and close with the category panel beneath them. */
+.redraft-league { align-items: end; margin: 0 0 8px; padding: 12px 16px; border: 1px solid var(--c-border); border-radius: var(--panel-radius, 12px); background: var(--surface); }
+.redraft-league:has(+ #setup-panel.collapsed) { display: none; }
+.redraft-league .knob :is(input, select) { min-height: 36px; padding: 0.3rem 0.4rem; border: 1px solid var(--c-border-strong); border-radius: 4px; background: var(--surface-2); color: var(--c-text); font: inherit; font-size: 0.85rem; }
+.redraft-league .knob select { width: auto; }
+@media (max-width: 640px) {
+    .redraft-league { margin-inline: 14px; }
+    .redraft-league .knob:first-child { flex-basis: 100%; }
+    .redraft-league .knob :is(input, select) { min-height: 44px; font-size: 16px; }
+    .redraft-league .knob input { width: 5rem; }
+}
 .secondary-board .prospect-category-fit { background: transparent; border: 0; box-shadow: none; padding: .6rem 0; }
 .secondary-board .board-publication-status { margin: .3rem 0; color: var(--c-amber); font: .85rem/1.45 var(--font-body); }
 .secondary-board .board-publication-status summary { width: fit-content; min-height: 32px; align-content: center; cursor: pointer; }
