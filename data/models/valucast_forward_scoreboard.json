@@ -5,19 +5,19 @@
     "label": "significant",
     "median_lead_days": 3.0,
     "null": {
-      "null_ci_high": 3.5,
-      "null_ci_low": -3.5,
+      "null_ci_high": 3.0,
+      "null_ci_low": -3.0,
       "null_median": 0.0
     },
-    "pool_size": 182,
+    "pool_size": 183,
     "provisional": false,
     "sign_test": {
       "basis": "exact_binomial_sign_test_p025_one_sided",
       "direction": "leading",
-      "n_nonzero": 182,
+      "n_nonzero": 183,
       "negatives": 77,
-      "p_value": 0.022527291025960395,
-      "positives": 105,
+      "p_value": 0.01908909149863357,
+      "positives": 106,
       "significant": true,
       "zeros_excluded": 0
     },
@@ -38,7 +38,7 @@
     ],
     "status": "registered"
   },
-  "content_sha256": "3639012edbf46b81a644b666d655202e5d63d17950a20aa4ec15d3bfe50c5d5d",
+  "content_sha256": "149bcdb6a9c135d9b8dc15382c9da0b15279fb7fa9d1249659ffa7d66cd9218d",
   "dials": {
     "adverse_move_floor_spots": 10,
     "ci_percentile": 95,
@@ -56,8 +56,8 @@
       "callup_win": 10,
       "clean_retraction": 243,
       "consensus_move_unscored": 0,
-      "consensus_move_win": 95,
-      "open": 22,
+      "consensus_move_win": 96,
+      "open": 21,
       "unclassified": 0
     },
     "by_side": {
@@ -70,8 +70,8 @@
         "callup_win": 10,
         "clean_retraction": 110,
         "consensus_move_unscored": 0,
-        "consensus_move_win": 54,
-        "open": 5,
+        "consensus_move_win": 55,
+        "open": 4,
         "unclassified": 0
       },
       "lower": {
@@ -101,10 +101,10 @@
         "unclassified": 0
       }
     },
-    "excluded_from_pool": 356,
+    "excluded_from_pool": 355,
     "losses": 77,
-    "open": 22,
-    "pool_size": 182,
+    "open": 21,
+    "pool_size": 183,
     "self_retraction_rate": {
       "rate": 0.5353159851301115,
       "retracted": 288,
@@ -112,13 +112,13 @@
     },
     "total_claims": 538,
     "unscored_or_unclassified": 0,
-    "wins": 105
+    "wins": 106
   },
-  "generated_at": "2026-12-18T12:26:14.017046+00:00",
+  "generated_at": "2026-12-19T14:20:53.953388+00:00",
   "generated_by": "valucast",
   "independence_attestation": "ValuCast scores are computed without any consensus input; external source ranks are carried as context only and never feed the model. This independence is validator-enforced.",
   "ledger_ref": {
-    "generated_at": "2026-12-18T12:26:05.996837+00:00",
+    "generated_at": "2026-12-19T14:20:47.968499+00:00",
     "signal_version": "0.1.0"
   },
   "protocol_version": "030-v1",

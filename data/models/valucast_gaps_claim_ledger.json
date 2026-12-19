@@ -3778,10 +3778,12 @@
       "claim_date": "2026-12-17",
       "claim_divergence": 130,
       "claim_valucast_rank": 120,
+      "consensus_move_spots": -34,
       "identity_key": "800724_hitter",
       "mlbam_id": "800724",
       "name": "Eric Bitonti",
-      "outcome": "open",
+      "outcome": "resolved_by_consensus_move",
+      "resolved_date": "2026-12-19",
       "role": "hitter",
       "side": "higher",
       "team": "MIL"
@@ -8034,7 +8036,7 @@
     "launch_date": "2026-06-16",
     "model_move_floor_spots": 10
   },
-  "generated_at": "2026-12-18T12:26:05.996837+00:00",
+  "generated_at": "2026-12-19T14:20:47.968499+00:00",
   "generated_by": "valucast",
   "signal_name": "ValuCast Gaps Claim Ledger",
   "signal_version": "0.1.0",
@@ -8055,9 +8057,9 @@
     "expiry_days": 60,
     "higher": {
       "expired_unresolved": 50,
-      "open": 5,
+      "open": 4,
       "resolved_by_callup": 10,
-      "resolved_by_consensus_move": 54,
+      "resolved_by_consensus_move": 55,
       "retracted_by_model_move": 134,
       "total": 253
     },
