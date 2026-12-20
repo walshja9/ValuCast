@@ -1,0 +1,381 @@
+#history {
+  --predicted: light-dark(#245f9a, #a1c8ff);
+  --actual: light-dark(#196747, #78d8ab);
+  max-width: 1120px;
+  margin: 30px auto 52px;
+  color: var(--ink);
+  font-size: 16px;
+  line-height: 1.5;
+}
+#history [hidden] {
+  display: none;
+}
+#history h1 {
+  font-size: clamp(28px, 3.6vw, 40px);
+  margin: 12px 0 9px;
+  line-height: 1.13;
+  text-wrap: balance;
+}
+#history h2 {
+  font-size: clamp(18px, 2.15vw, 21px);
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  margin: 12px 0;
+}
+#history h3 {
+  font-size: 17px;
+  margin: 20px 0 5px;
+}
+#history p {
+  max-width: 90ch;
+  margin: 8px 0 14px;
+}
+#history a {
+  color: var(--actual);
+  font-weight: 600;
+}
+#history .hint {
+  font-size: 14px;
+  color: var(--muted);
+}
+#history .tag {
+  font-size: 12px;
+  color: var(--actual);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+#history button,
+#history select {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  min-height: 44px;
+}
+#history :focus-visible {
+  outline: 2px solid var(--predicted);
+  outline-offset: 2px;
+}
+#history .kickerline,
+#history .switcher,
+#history .aux {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+#history .switcher {
+  gap: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  padding: 3px;
+}
+#history .switcher button {
+  border: 0;
+  border-radius: 5px;
+  font-weight: 600;
+  background: none;
+  min-width: 95px;
+  padding: 6px 12px;
+}
+#history .switcher [aria-pressed="true"] {
+  background: var(--actual);
+  color: var(--bg);
+}
+#history #question {
+  margin-bottom: 4px;
+}
+#history #sample {
+  max-width: none;
+  margin: 0 0 20px;
+}
+#history .layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.39fr) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+#history .visual,
+#history #focus,
+#history .grid > div {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 18px 20px;
+}
+#history .visual h2 {
+  margin-top: 0;
+}
+#history .visual p {
+  margin: 0 0 9px;
+}
+#history .visual .foot {
+  margin: 12px 0 0;
+}
+#history .labels,
+#history .bucket {
+  display: grid;
+  grid-template-columns: 79px minmax(0, 1fr) 65px 52px;
+  align-items: center;
+  width: 100%;
+  gap: 7px;
+  text-align: right;
+  padding: 0 9px;
+  font-variant-numeric: tabular-nums;
+}
+#history .labels {
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 12px;
+  height: 32px;
+}
+#history .labels span:first-child,
+#history .bucket span:first-child {
+  text-align: left;
+  white-space: nowrap;
+}
+#history .scale {
+  text-align: center;
+  font-weight: 400;
+}
+#history .bucket {
+  font-size: 14px;
+  border-radius: 0;
+  border: 1px solid transparent;
+  border-top-color: var(--line);
+  background: none;
+}
+#history .bucket span:first-child {
+  font-size: 12px;
+}
+#history .bucket:hover {
+  background: var(--raise);
+}
+#history .bucket[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: var(--actual);
+  border-radius: 6px;
+  box-shadow: inset 3px 0 var(--actual);
+  font-weight: 700;
+}
+#history .track {
+  display: flex;
+  gap: 4px;
+  flex-direction: column;
+  align-items: start;
+  background: linear-gradient(
+    90deg,
+    transparent 49.6%,
+    var(--line) 49.6% 50%,
+    transparent 50%
+  );
+  border-inline: 1px solid var(--line-strong);
+}
+#history .track i {
+  height: 6px;
+  display: block;
+}
+#history .estimate {
+  color: var(--predicted);
+}
+#history .observed {
+  color: var(--actual);
+}
+#history .estMark {
+  background: var(--predicted);
+}
+#history .obsMark {
+  background: var(--actual);
+  border-radius: 0 7px 7px 0;
+}
+#history #focus {
+  border-top: 3px solid var(--actual);
+  background: linear-gradient(130deg, var(--accent-soft), var(--surface));
+  scroll-margin-block: 8px;
+}
+#history #focus p {
+  margin-bottom: 0;
+}
+#history .pairScore,
+#history .grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin: 18px 0;
+  gap: 18px;
+}
+#history .pairScore > div + div {
+  padding-left: 18px;
+  border-left: 1px solid var(--line-strong);
+}
+#history .pairScore span {
+  font-weight: 600;
+  font-size: 14px;
+}
+#history .pairScore strong {
+  display: block;
+  font-size: clamp(36px, 4vw, 54px);
+  letter-spacing: -0.05em;
+  line-height: 1.12;
+}
+#history .context {
+  margin: 26px 5px 0;
+}
+#history .conclusion {
+  margin: 25px 0 16px;
+  padding: 13px 0 1px;
+  border-top: 1px solid var(--line);
+}
+#history details {
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+}
+#history summary {
+  cursor: pointer;
+  font-size: 17px;
+  font-weight: bold;
+}
+#history .grid span {
+  display: block;
+  color: var(--muted);
+  font-size: 14px;
+}
+#history .grid b {
+  display: block;
+  font-size: 22px;
+  color: var(--actual);
+}
+#history .aux {
+  margin: 20px 0 8px;
+}
+#history select {
+  display: block;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  padding: 4px 10px;
+}
+#history .table {
+  width: 100%;
+  text-align: right;
+  border-collapse: collapse;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+#history .table :is(th, td) {
+  text-align: right;
+  padding: 8px 6px;
+  border-bottom: 1px solid var(--line);
+  white-space: normal;
+  height: auto;
+  position: static;
+}
+#history .table :is(th, td):first-child {
+  text-align: left;
+}
+@media (max-width: 880px) {
+  #history .layout {
+    gap: 15px;
+    grid-template-columns: 1.26fr 1fr;
+  }
+  #history .visual,
+  #history #focus {
+    padding: 14px;
+  }
+  #history .pairScore {
+    gap: 6px;
+  }
+  #history .pairScore > div + div {
+    padding-left: 10px;
+  }
+  #history .labels,
+  #history .bucket {
+    grid-template-columns: 73px minmax(0, 1fr) 57px 45px;
+    padding: 0 6px;
+    gap: 4px;
+  }
+  #history .bucket span:first-child,
+  #history .labels {
+    font-size: 11px;
+  }
+}
+@media (max-width: 710px) {
+  #history {
+    margin: 15px auto 30px;
+    font-size: 15px;
+  }
+  #history .kickerline {
+    gap: 7px;
+  }
+  #history .tag {
+    font-size: 10px;
+  }
+  #history .switcher button {
+    font-size: 14px;
+    min-width: 68px;
+  }
+  #history .layout,
+  #history .grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  #history .visual {
+    padding: 12px 9px;
+  }
+  #history .hint {
+    font-size: 13px;
+  }
+  #history .context {
+    margin: 4px 3px 0;
+  }
+  #history .labels,
+  #history .bucket {
+    grid-template-columns: 71px minmax(0, 1fr) 52px 38px;
+    gap: 3px;
+  }
+  #history .labels {
+    font-size: 10px;
+  }
+  #history .bucket {
+    font-size: 13px;
+  }
+  #history #focus {
+    margin: 3px 0 7px;
+    padding: 10px 12px;
+    border-top-width: 1px;
+    border-radius: 6px;
+  }
+  #history .pairScore {
+    margin: 4px 0 6px;
+  }
+  #history .pairScore span {
+    font-size: 12px;
+  }
+  #history .pairScore strong {
+    font-size: 27px;
+  }
+  #history #focus p {
+    font-size: 13px;
+    padding: 0;
+  }
+  #history .table {
+    font-size: 12px;
+  }
+  #history .table :is(th, td) {
+    padding: 6px 2px;
+  }
+  #history .table th {
+    font-size: 11px;
+  }
+  #history summary {
+    font-size: 15px;
+  }
+}
+@media (max-width: 425px) {
+  #history .switcher {
+    width: 100%;
+  }
+  #history .switcher button {
+    flex: 1;
+  }
+}

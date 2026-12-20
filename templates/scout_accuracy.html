@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}VC Scout forecast accuracy | ValuCast{% endblock %}
+{% block page_styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='scout-accuracy.css') }}">
+<script defer src="{{ url_for('static', filename='scout-accuracy.js') }}"></script>
+{% endblock %}
+{% block content %}
+<script type="application/json" id="scout-history">{{ evidence|tojson }}</script>
+<section id="history" aria-labelledby="headline">
+<div class="kickerline"><span class="tag">Testing our predictions &nbsp;·&nbsp; 2012–2019</span><div class="switcher" hidden role="group" aria-label="Choose hitters or pitchers"><button id="bat" aria-pressed="true">Hitters</button><button id="arm" aria-pressed="false">Pitchers</button></div></div>
+<h1 id="headline">How close were our predictions?</h1>
+<p id="question"></p>
+<p class="hint" id="sample"></p>
+<noscript>
+    <p>For the first milestone we asked whether a hitter would reach 300 plate appearances or a pitcher would throw 50 innings in one MLB season within six years.</p>
+    {% for record in evidence %}
+    <p>Among {{ "hitters" if loop.first else "pitchers" }} in the highest group, Scout predicted {{ "%.0f"|format(record.bins[-1][0]*100) }}% would reach it. {{ "%.0f"|format(record.bins[-1][1]*100) }}% did.</p>
+    {% endfor %}
+    <p>Enable JavaScript for the interactive chart and score tables.</p>
+</noscript>
+<div class="layout" hidden>
+<div class="visual">
+<h2>What we predicted vs. what happened</h2>
+<p class="hint">We sorted predictions by chance and split them into ten groups of about the same size. Pick a row to see how it turned out.</p>
+<div class="labels"><span>Chance</span><span class="scale">0% – 100%</span><span class="estimate">Predicted</span><span class="observed">Actual</span></div>
+<div id="comparison" role="group" aria-label="Historical forecast groups"></div>
+<p class="hint foot">We round to the nearest percent, so a small number can appear as 0%.</p>
+</div>
+<div class="readout">
+<div id="focus" aria-live="polite" aria-atomic="true"></div>
+<div class="context">
+<h2>What does this mean for your team?</h2>
+<p id="interpret"></p>
+<p class="hint" id="scope"></p>
+<a id="toLocked" href="/track-record">See the 2027–32 track record →</a>
+</div>
+</div>
+</div>
+<div class="conclusion"><h2 id="miss" hidden>Where did Scout miss?</h2>
+<p id="example"></p>
+<h2>Did minor-league stats help?</h2>
+<p>Yes. We started with age, level, playing time and draft history. For pitchers, we also included appearances and starts. Adding how well each player hit or pitched improved our predictions for both groups in all eight years.</p>
+<p id="limit"></p></div>
+<details id="proof" hidden><summary>See the numbers behind our predictions</summary>
+<p>We judged the first test by <strong>log loss</strong>, which penalizes confident mistakes more heavily. We also show the <strong>Brier score</strong>, the average squared difference between the predicted chance and the outcome. Lower scores mean smaller errors on both measures.</p>
+<div class="grid" id="highlights"></div>
+<div class="aux"><strong id="roleTitle"></strong><label>Milestone for this table<select id="historicalGoal" aria-describedby="tableScope"><option value="0">Part-time or better</option><option value="1">Full-time or better</option><option value="2">Impact</option></select></label></div>
+<p class="hint" id="tableScope">This choice changes the scores below. The chart above always shows the first milestone.</p><div id="evidence"></div>
+</details>
+<details class="moreInfo"><summary>How did we test Scout?</summary>
+<p>We recreated more than 25,000 predictions for prospects at the end of each season from 2012 through 2019. Scout learned from earlier groups only after their six seasons were complete. We followed the 2019 group through 2025 and lowered the playing-time requirements in proportion to the shorter 2020 season.</p>
+<p>The chart shows how often players reached the part-time mark. We also checked full-time and impact seasons separately. We tested later changes to draft-year grades in a different study.</p>
+<p>The results show averages for each group. We don’t have exact cutoffs for the groups or enough detail to tell how much of each gap was due to chance. This test can’t tell us whether Scout put individual players in the right order.</p>
+<div class="panel"><h3>One season can qualify for all three</h3><table class="table"><thead><tr><th>Milestone</th><th>Hitters</th><th>Pitchers</th></tr></thead><tbody><tr><td>Part-time</td><td>300 PA</td><td>50 IP</td></tr><tr><td>Full-time</td><td>450 PA</td><td>120 IP</td></tr><tr><td>Impact</td><td>Full-time + OPS</td><td>Full-time + ERA</td></tr></tbody></table><p class="hint">Impact requires OPS at least 10% above the MLB average or ERA at least 10% below it in that same full-time season. PA means plate appearances and IP means innings pitched.</p></div>
+</details></section>
+
+
+{% endblock %}
