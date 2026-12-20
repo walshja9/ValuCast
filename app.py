@@ -6767,6 +6767,15 @@ GLOSSARY_PATH = (
 )
 
 
+@app.get("/scout/accuracy")
+def scout_accuracy():
+    """Show the historical six-season check, independent of the live board."""
+    path = Path(__file__).parent / "web" / "scout_accuracy.json"
+    return render_template(
+        "scout_accuracy.html", methodology_page=True, evidence=json.loads(path.read_bytes())
+    )
+
+
 @app.get("/track-record")
 def track_record():
     from web.track_record import record_page
