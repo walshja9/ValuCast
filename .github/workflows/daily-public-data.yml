@@ -238,6 +238,22 @@ jobs:
             *) echo "Unknown Scout selector"; exit 1 ;;
           esac
 
+      # This independent directory has no role in scoring. A failed request
+      # leaves the previous file in place, with its original date visible.
+      - name: Refresh Rookie Ball directory
+        id: rookie_ball
+        timeout-minutes: 10
+        continue-on-error: true
+        run: python scripts/refresh_rookie_ball.py --date "$VALUCAST_REFRESH_DATE"
+
+      - name: Stage verified Rookie Ball directory
+        run: |
+          if [ "${{ steps.rookie_ball.outcome }}" = "success" ]; then
+            git add -- web/rookie_ball_2026.json
+          else
+            echo "::warning::Rookie Ball refresh failed. Keeping the last verified directory."
+          fi
+
       # The smoke tests import the public app, which verifies both snapshot fingerprints.
       - name: Validate public artifacts
         run: python scripts/run_daily_public_build.py --only validate

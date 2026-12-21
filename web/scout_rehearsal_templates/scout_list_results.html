@@ -7,6 +7,7 @@
     {% for value,label in [(none,'All Prospects'),('undebuted','Non-Debuted')] %}
     <a href="{{ query_link('scout_list', callups=value, page=none) }}"{% if (filters.callups or none) == value %} aria-current="page"{% endif %}>{{ label }}</a>
     {% endfor %}
+    <a href="/prospects/rookie-ball" class="rookie-link">Rookie Ball</a>
     <a class="org-link" href="{{ url_for('scout_release.organizations') }}">Top 100 by organization</a>
 </nav>
 {% if chips %}
@@ -81,7 +82,7 @@
     {% endfor %}
     </ul>
 {% else %}
-    <p class="rank-empty">{% if filters.rank_move and not rank_move_dates %}Rank changes need two published Scout rankings from the same method.{% else %}No players match these filters.{% endif %}{% if filters.age_min and filters.age_max and filters.age_min > filters.age_max %} Min age must be at or below max age.{% endif %}{% if filters.rank_min and filters.rank_max and filters.rank_min > filters.rank_max %} Best Scout rank must be at or below worst Scout rank.{% endif %}
+    <p class="rank-empty">{% if filters.rank_move and not rank_move_dates %}Rank changes need two published Scout rankings from the same method.{% else %}No players on this board match these filters.{% endif %}{% if filters.age_min and filters.age_max and filters.age_min > filters.age_max %} Min age must be at or below max age.{% endif %}{% if filters.rank_min and filters.rank_max and filters.rank_min > filters.rank_max %} Best Scout rank must be at or below worst Scout rank.{% endif %}
         <a href="{{ url_for('scout_release.scout_list', rank_by=filters.rank_by, format=fmt,
                             teams=request.args.get('teams'), budget=request.args.get('budget'),
                             roster=request.args.get('roster'), pslots=request.args.get('pslots')) }}">Clear filters</a>

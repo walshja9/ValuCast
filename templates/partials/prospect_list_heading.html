@@ -3,6 +3,7 @@
 <header id="prospect-list-heading" class="prospect-board-heading"{% if request.endpoint == 'rankings' %} hx-swap-oob="outerHTML"{% endif %}>
     <div class="prospect-list-bar">
         <h1>Prospects</h1>
+        <a href="/prospects/rookie-ball">Rookie Ball</a>
         <div class="prospect-lists" role="group" aria-label="Prospect list">
             <button type="button" aria-pressed="{{ 'true' if not custom_cats_active and prospect_rank_by != 'fantasy' else 'false' }}" onclick="setProspectOrder('')">Scout list</button>
             <button type="button" aria-pressed="{{ 'true' if prospect_rank_by == 'fantasy' else 'false' }}" onclick="setProspectOrder('fantasy')"{% if not has_fantasy_ranks %} disabled aria-describedby="fantasy-rank-definition"{% endif %}>Fantasy list ({{ list_format }})</button>
