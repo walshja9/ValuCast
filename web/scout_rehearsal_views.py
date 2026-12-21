@@ -449,14 +449,19 @@ def outcome_labels(established, regular, impact):
     return [odds_label(p, w) for p, w in zip(bands, whole)]
 
 
+def milestone_odds(row):
+    """Cumulative part-time, full-time and impact odds using the card's rounding."""
+    probabilities = (row["p_established"], row["p_regular"], row["p_star"])
+    impact, full_only, part_only, _ = outcome_percentages(*probabilities)
+    whole = (impact + full_only + part_only, impact + full_only, impact)
+    return [(odds_label(p, w), max(w, 1) if p > 0 else 0) for p, w in zip(probabilities, whole)]
+
+
 def board_odds(row):
     """Full-time and impact odds as (label, bar width) pairs, in the Scout card's own figures."""
     if row.get("grade") is None:
         return None
-    full, impact = row["p_regular"], row["p_star"]
-    bands = outcome_percentages(row["p_established"], full, impact)
-    whole = (bands[0] + bands[1], bands[0])
-    return [(odds_label(p, w), max(w, 1) if p > 0 else 0) for p, w in zip((full, impact), whole)]
+    return milestone_odds(row)[1:]
 
 
 def scout_list_path():

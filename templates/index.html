@@ -11,6 +11,14 @@
 {% block content %}
 {% from "partials/_editorial_date.html" import editorial_date %}
 {% set dynasty_editor = horizon == 'dynasty' and preset_value_enabled and dd_schema_version == '1.1' %}
+{% if request.path == '/' and horizon == 'dynasty' %}
+<aside class="vc-intro" aria-label="About ValuCast">
+    <div><strong>Read between the baselines.</strong>
+        <span>Independent, performance-based baseball analysis.</span>
+    </div>
+    <a href="/prospects"><span class="intro-verb">Explore </span>VC Scout <span aria-hidden="true">→</span></a>
+</aside>
+{% endif %}
 <form id="league-setup"{% if horizon in ["prospects", "redraft"] %} class="secondary-board board-{{ horizon }}"{% endif %}
       hx-history="false"
       hx-get="/rankings"

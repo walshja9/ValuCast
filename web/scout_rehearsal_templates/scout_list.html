@@ -8,9 +8,10 @@
 {% endblock %}
 {% block scout_content %}
 <header class="rank-title">
-    <p class="rank-eyebrow">VC Scout · {{ board.forecast_window[0] }}–{{ board.forecast_window[-1] }}</p>
+    <p class="rank-eyebrow">Independent, performance-based analysis</p>
     <h1>VC Scout Prospect Rankings</h1>
-    <p>Prospects ranked by their chances of a part-time, full-time or impact season in the majors from {{ board.forecast_window[0] }} through {{ board.forecast_window[-1] }}.<span class="rank-title-more"> Full-time odds include impact seasons.</span></p>
+    <p class="scout-intro">VC Scout averages the odds of a part-time, full-time and impact MLB season in {{ board.forecast_window[0] }}–{{ board.forecast_window[-1] }}. Full-time odds include impact seasons. Scouting reports and fantasy scoring play no part.</p>
+    <p class="fantasy-intro">Fantasy ranks follow long-term value in your scoring format. Switch to VC Scout to see each player’s MLB outlook.</p>
 </header>
 <form id="league-setup" class="controls scout-list-controls" action="{{ url_for('scout_release.scout_list') }}" aria-label="Scout filters"
       hx-get="{{ url_for('scout_release.scout_list') }}" hx-target="#rankings-container" hx-push-url="true"

@@ -2803,6 +2803,7 @@ def _scout_grade_share_svg(rows, valuation, position, search):
     parts.extend([
         '<path d="M56 1209H1024" fill="none" stroke="#E2DFD3" stroke-width="2"/>',
         f'<text x="56" y="{1266 - lift}" font-size="32" font-weight="700" fill="#1E6B4A">valucast.app</text>',
+        f'<text x="1024" y="{1266 - lift}" text-anchor="end" font-size="26" font-weight="600" fill="#1E6B4A">{escape(scout_org_share.POSITIONING)}</text>' if _any_share_rank(rows) else "",
         f'<text x="56" y="{1305 - lift}" font-size="28" fill="#546064">{escape(footer)}</text>',
         f'<text x="56" y="1322" font-size="22" fill="#546064">{escape(rank_note)}</text>' if rank_note else "",
         '</svg>',
@@ -2836,6 +2837,8 @@ def _prospect_graphic_svg(rows, *, limit, position=None, search=None, noun="Pros
     rank_kind = (getattr(rows[0], "share_rank_name", None) if rows else None) or (f"{position.upper()} RANK" if position else "LIST RANK")
     board = noun if noun in {"Dynasty", "Redraft"} else "Prospects"
     section = "Top Prospects" if board == "Prospects" else f"{board} board"
+    if (valuation or {}).get("scout_grade_date") and _any_share_rank(rows):
+        section = scout_org_share.POSITIONING
     board_name = "prospect" if board == "Prospects" else board
     empty_subject = "prospects" if board == "Prospects" else "players"
 
@@ -3183,6 +3186,9 @@ def _scout_grade_share_png(rows, valuation, limit):
                         image.paste(ball, (end - 11, y + 76), ball)
     draw.rectangle((56, footer_y, 1023, footer_y + 1), fill=c["border"])
     draw.text((56, footer_y + 58), "valucast.app", anchor="ls", font=_graphic_font(32, bold=True), fill=c["green"])
+    if not fantasy and _any_share_rank(rows):
+        draw.text((1024, footer_y + 58), scout_org_share.POSITIONING, anchor="rs",
+                  font=_graphic_font(26, bold=True), fill=c["green"])
     draw.text((56, footer_y + 97), descriptor, anchor="ls", font=_graphic_font(28),
               fill=c["muted"])
     if rank_note:
@@ -11014,6 +11020,7 @@ def _prospect_share_rows(args, limit, position, search, row_filter):
         guide = None
         window = edition.board.get("forecast_window")
         if (window and scout_org_share.eligible(filters, limit, rows)
+                and all(r.get(key) is not None for r in visible for key in ("p_established", "p_regular", "p_star"))
                 and _prospect_publication_status() != "preliminary"):
             date_label = _editorial_date(SCOUT_MANIFEST["release_date"], short=True)
             guide = scout_org_share.Guide(filters["org"], date_label, window[0], window[-1])
@@ -11022,6 +11029,8 @@ def _prospect_share_rows(args, limit, position, search, row_filter):
                 item.guide_position = scout_org_share.position(item, getattr(native, "throws", None))
                 pick = scout_views.draft_pick_for_card(record, require_signed=True)
                 item.guide_level = scout_org_share.level(item, pick)
+                item.guide_odds = tuple(label for label, _ in scout_views.milestone_odds(record))
+                item.guide_draft = record.get("forecast_source") == "pick, age and school type"
         return rows, order, {"preset": fmt if scout_views.priced_format(fmt) else None, "label": label, "rows": prices,
                              "org_guide": guide,
                              "prospect_rank_label": "Fantasy prospect rank", "scout_share_filters": filters,
@@ -11194,7 +11203,8 @@ def prospects_share_card():
         title, caption_parts, _, _ = _scout_share_png_labels(valuation, limit, count, fantasy)
         if guide := valuation.get("org_guide"):
             title = guide.title
-            caption_parts = ["VC Scout grade out of 100", "Includes players with MLB experience", guide.date]
+            caption_parts = [scout_org_share.POSITIONING, f"{guide.window} MLB milestone odds",
+                             "VC Scout grade out of 100", "Includes players with MLB experience", guide.date]
         caption = " · ".join(caption_parts)
         order = f"fantasy value ({valuation['label']})" if fantasy else "VC Scout grade"
         date = _editorial_date(valuation["scout_release_date"], short=True)
@@ -11203,7 +11213,13 @@ def prospects_share_card():
             rank = f"{row.share_rank:,}" if row.share_rank is not None else "unranked"
             value = row.value if fantasy else row.scout_grade
             number = _scout_share_number(value, fantasy, missing="no value" if fantasy else "no grade")
-            entries.append(f"{rank} {row.name} {number}")
+            entry = f"{rank} {row.name} {number}"
+            if guide:
+                part, full, impact = row.guide_odds
+                entry += f" (part-time or better {part}, full-time or better {full}, impact {impact})"
+                if row.guide_draft:
+                    entry += " — draft-year grade"
+            entries.append(entry)
         leaders = ", ".join(entries) or "no prospects found for this filter"
         draft_year = valuation["scout_share_filters"].get("draft_year")
         draft = f" from the {draft_year} MLB Draft" if draft_year else ""
@@ -11211,7 +11227,9 @@ def prospects_share_card():
         subset = f" ({move})" if move else ""
         image_alt = f"{title}{draft}{subset} ranked by {order}, {date}: {leaders}."
         if not fantasy:
-            image_alt += f" {_SCOUT_GRADE_FOOTER}"
+            if _any_share_rank(rows):
+                image_alt += f" {scout_org_share.POSITIONING}."
+            image_alt += " " + (guide.description(rows) if guide else _SCOUT_GRADE_FOOTER)
         page_title = title
     else:
         title = f"ValuCast Prospects Top {limit}"
@@ -11254,7 +11272,7 @@ def scout_organizations_png():
     image = Image.new("RGB", (1080, height), colors["bg"])
     draw = ImageDraw.Draw(image)
     _draw_share_lockup(image, draw, 48, 30)
-    draw.text((1032, 60), f"VC Scout · {edition.board['grading_season']} season", font=_graphic_font(24),
+    draw.text((1032, 60), f"{scout_org_share.POSITIONING} · {edition.board['grading_season']} season", font=_graphic_font(24),
               anchor="rm", fill=colors["muted"])
     draw.text((48, 115), "Top 100 by organization", fill=colors["text"], font=_graphic_font(54, bold=True, family="display"))
     draw.text((48, 190), "Players in Scout ranks 1–100 for each MLB club", fill=colors["muted"], font=_graphic_font(26))
@@ -11583,7 +11601,7 @@ def _scout_summary_png(card):
 
     draw.rectangle((0, 0, 1079, 16), fill=card.team_color or colors["green"])
     _draw_share_lockup(image, draw, 54, 46)
-    text(1026, 74, f"VC Scout · {card.year} season", _graphic_font(26), color="muted", anchor="rm")
+    text(1026, 74, f"VC Scout · Independent prospect analysis · {card.year} season", _graphic_font(25), color="muted", anchor="rm")
     names = card.name.upper().split(maxsplit=1)
     name_font = _graphic_font(112, width=66, bold=True, family="display")
     longest = max(name_font.getlength(part) for part in names)

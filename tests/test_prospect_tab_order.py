@@ -137,7 +137,10 @@ def test_drafted_hitter_team_provenance_and_overall_rank(board, current_team):
     })
     site.dd_store._rows = [player]
     response = board.get("/prospects")
-    assert "<dt>VC Scout Rank</dt><dd>How good an MLB player we think each prospect will become." in response.get_data(as_text=True)
+    assert (
+        "<dt>VC Scout Rank</dt><dd>We rank prospects by their odds of reaching three MLB milestones "
+        "in six seasons. Fantasy scoring and outside lists play no part.</dd>"
+    ) in response.get_data(as_text=True)
     assert "<dt>Dynasty Prospect Rank (5×5)</dt><dd>Where each prospect ranks for fantasy value in your scoring format." in response.get_data(as_text=True)
     [row] = rendered_rows(response).values()
     assert "#203 overall" in cells(row, "col-name")
