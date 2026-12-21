@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}{% if rookie_data %}{{ rookie_data.season }}{% endif %} Rookie Ball | Age-Relative Leaderboards | ValuCast{% endblock %}
+{% block content %}
+{% if not rookie_data %}
+<h1>Rookie Ball is temporarily unavailable</h1>
+<p>We couldn’t load the directory. <a href="/prospects">Return to VC Scout</a></p>
+{% else %}
+<div id="rookie-app"><p>Enable JavaScript to compare Rookie Ball results.</p></div>
+<template id="rookie-view">
+<link rel="stylesheet" href="{{ url_for('static',filename='rookie-ball.css') }}">
+<div id="main"><div class="title between"><div><div class="eyebrow stamp">{{ rookie_data.season }} season · Snapshot {{ snapshot_date }}</div><h1>Rookie Ball</h1><p>Age-relative leaderboards for ungraded players. These stats describe the season. They don’t predict MLB success or affect VC Scout grades.</p></div><div class="switch"><button id="H">Hitters</button><button id="P">Pitchers</button></div></div>
+{% if stale %}<p class="scope" role="status">The latest Rookie Ball refresh is overdue. Showing the last verified snapshot from {{ snapshot_date }}.</p>{% endif %}
+<div class="tools">
+<label>Player<input id="find" type="search" placeholder="Name or ID"></label>
+<label>League<select id="lg"><option value="">All</option><option>DSL</option><option>ACL</option><option>FCL</option></select></label>
+<label>Age<select id="age"><option value="">All</option></select></label>
+<label>Organization<select id="club"><option value="">All 30 teams</option></select></label>
+<label>Pos.<select id="pos"><option value="">All</option></select></label>
+<label><span id="volume">Min PA</span><select id="cut"></select></label>
+<button id="reset">Reset</button></div>
+<section id="missing" hidden role="status"></section>
+<button id="back" hidden>← Back to results</button>
+<div id="lookup" hidden></div><div class="workspace"><div class="board"><div class="head"><div id="count" aria-live="polite"></div>
+<div class="sort"><label for="metric">Sort by</label><select id="metric" aria-label="Sort by statistic"></select><button id="order" aria-label="Reverse sort direction"></button></div></div>
+<p id="hint" class="summary hint"></p><div id="labels" class="row col"></div><div id="table"></div><div class="pages"><button id="prev">Previous</button><span id="page"></span><button id="next">Next</button></div>
+</div><aside id="side"><article id="card" aria-label="Player comparison"></article></aside></div>
+<footer><details class="modes" id="read"><summary>How to read these percentiles</summary>
+<p>Pctl means percentile. A percentile describes one statistic in {{ rookie_data.season }}. Higher means a stronger result for that measure. A low strikeout rate helps a hitter and a high one helps a pitcher. Lower walk rates, ERA, WHIP and home runs allowed per nine help pitchers.</p>
+<p>We compare players by their age on June 30, their league and whether they were hitting or pitching. Each comparison includes the player and everyone in the league split with a known age and at least 100 plate appearances (PA) or 75 batters faced (BF). Graded players, players who changed levels and players outside this directory can count. Starters and relievers are pooled.</p>
+<p>Percentiles give half credit for ties. A player’s place counts all qualifying peers, including players outside this directory. Tied players share that place. We sort before rounding. We hide percentiles below the playing-time minimum or when fewer than 20 players qualify. Filters change the visible rows only. Early promotions can leave some strong players short of the minimum. Small groups and short outings are especially sensitive to a few games.</p>
+<p>HR and SB count totals, so playing more helps. OPS uses unrounded on-base and slugging percentages. ISO is slugging minus batting average. K% and BB% use PA for hitters and BF for pitchers. K−BB% subtracts walks from strikeouts as a share of BF. IP uses baseball notation. The digits after the point count outs. An undefined rate is shown as a dash.</p></details>
+<details class="modes"><summary>Who is on the leaderboard?</summary><p>This directory uses a reviewed list of {{ rookie_data.season }} players. Daily updates check rosters and stats for that group. New names require review. The {{ player_count }} players shown here have no VC Scout grade. They were aged 16–25 on June 30 and had at least one PA or BF in the Dominican Summer League (DSL), Arizona Complex League (ACL) or Florida Complex League (FCL). The {{ snapshot_date }} roster snapshot required a single organization, matching identity and no higher level in the playing records checked. Position comes from that roster. League and role come from the {{ rookie_data.season }} games.</p>
+<p>Tap the percentile heading to sort by performance relative to the age group. Tap the stat heading to return to raw values. A player who appeared in multiple leagues or both roles has separate lines. Set the minimum to 1 to include short appearances. The table follows your filters. Name and ID searches also show matching cards across both roles. Each line covers one league and one role. Published grades, signing bonuses and projected MLB outcomes play no part in this comparison.</p><p>Data from MLB’s minor league splits and roster records, recorded on {{ snapshot_date }}.</p></details></footer>
+</div><dialog id="sharing" aria-labelledby="sharingTitle"><div class="between"><h3 id="sharingTitle">Share graphic</h3><button id="cancel">Close</button></div><canvas id="graphic" width="1080" height="1350"></canvas><div class="actions"><a id="save">Download PNG</a><button id="send" hidden>Share image</button></div><p class="hint" id="shareNote" role="status"></p></dialog>
+</template>
+<script type="application/json" id="rookie-season">{{ rookie_data|tojson }}</script>
+<script defer src="{{ url_for('static',filename='rookie-ball.js') }}"></script>
+{% endif %}
+{% endblock %}

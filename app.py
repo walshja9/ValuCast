@@ -81,6 +81,7 @@ from web.level_tracking import LevelTracking
 from web.rank_history_store import RankHistoryStore
 from web.player_links import build_player_links
 from web.search_fold import fold as fold_search
+from web.rookie_ball import rookie_ball
 from web.prospect_context import prospect_fantasy_tier
 from web.prospect_league_ranks import format_ranks_for
 from web.value_spark import build_spark, chart_value_history, movement_value_history
@@ -99,6 +100,7 @@ from scouting.mlb_read import build_mlb_scouting_read, projection_summary, stat_
 from scouting.repository import current_mlb_writeup, current_prospect_writeup, reviewed_entry
 
 app = Flask(__name__)
+app.register_blueprint(rookie_ball)
 app.config["MLB_IMAGES"] = os.environ.get("VALUCAST_MLB_IMAGES", "on").strip().lower() not in {"0", "false", "off", "no"}
 # Headshots stay off until MLB's image host serves real photos (it returned its generic placeholder on 2026-12-04).
 app.config["MLB_HEADSHOTS"] = os.environ.get("VALUCAST_MLB_HEADSHOTS", "off").strip().lower() not in {"0", "false", "off", "no"}

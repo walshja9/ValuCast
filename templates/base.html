@@ -107,6 +107,10 @@
         </nav>
         {% if request.endpoint == 'index' and not scout_shell %}{% include "partials/secondary_board_actions.html" %}{% endif %}
     </header>
+    {% if request.endpoint == 'index' or scout_list_page %}
+    <section hidden id="rookie-matches" aria-label="Rookie Ball search results" aria-live="polite" data-url="/prospects/rookie-ball"></section>
+    <script src="{{ url_for('static', filename='rookie-search.js') }}" defer></script>
+    {% endif %}
     <main>
         {% if prospect_surface and request.endpoint != 'player_detail' and not (request.endpoint == 'index' and horizon == 'prospects') %}{% include "partials/_prospect_notice.html" %}{% endif %}
         {% block content %}{% endblock %}

@@ -31,7 +31,6 @@ from mlb.value_table import (
     table_sha256,
     table_value,
 )
-from projections.data.identity import age_for, load_identity_store
 from quality.finite import NonFiniteValueError, dumps_strict, require_all_finite, require_finite
 from scraper import season as season_config
 from scraper.season import context_season
@@ -198,6 +197,8 @@ def _player_age(
     if mlbam_id in (None, ""):
         return None, "missing_mlbam_id"
     identity = identities.get(str(mlbam_id)) or {}
+    from projections.data.identity import age_for
+
     identity_age = age_for(identity.get("birth_date"), season)
     if identity_age is not None:
         return identity_age, "valucast_identity_birth_date"
@@ -1410,6 +1411,8 @@ def run_mlb_dynasty_layer(
     recovery_roster: dict | None = None,
 ) -> dict:
     store = ProjectionStore(projection_path)
+    from projections.data.identity import load_identity_store
+
     identities = load_identity_store(identity_data_dir)
     track_record = (
         json.loads(track_record_path.read_text(encoding="utf-8"))

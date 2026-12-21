@@ -1,4 +1,11 @@
 /* Shared palette for every ValuCast page, including Scout and inline cards. */
+#rookie-matches:not([hidden]) {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px;
+    color: var(--ink); font-size: .85rem; padding: 12px 4%;
+    background: var(--surface); border-bottom: 1px solid var(--line);
+}
+#rookie-matches a { color: var(--accent-green); padding: 6px 0; }
+#rookie-matches[hidden] { display: none; }
 :root {
     color-scheme: light dark;
     --bg: light-dark(#f4f2eb, #1a2426);
