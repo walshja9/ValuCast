@@ -17,6 +17,11 @@ LEVELS = {"AAA": "Triple-A", "AA": "Double-A", "A+": "High-A", "A": "Single-A"}
 MINT, CREAM, MUTED = "#74e6c1", "#fff9ec", "#d0dfdd"
 
 
+POSITIONING = "VC Scout · Performance-based rankings"
+ROOKIE_BALL = "Find DSL, ACL and FCL players on the Rookie Ball board."
+ELIGIBILITY = "Single-A or higher, plus eligible first-round picks in their draft year."
+
+
 def eligible(filters, limit, rows):
     """Only a complete, unqualified club list can carry the illustrated title."""
     org = filters.get("org")
@@ -73,53 +78,76 @@ class Label:
     fill: str
     width: int = 100
     anchor: str = "l"
-    spacing: int = 0
 
     @property
     def font(self):
         return _font(self.size, self.weight, self.width)
 
     def draw(self, draw):
-        if self.spacing:
-            x = self.x
-            for char in self.text:
-                draw.text((x, self.y), char, font=self.font, fill=self.fill, anchor="ls")
-                x += self.font.getlength(char) + self.spacing
-        else:
-            draw.text((self.x, self.y), self.text, font=self.font, fill=self.fill, anchor=self.anchor + "s")
+        draw.text((self.x, self.y), self.text, font=self.font, fill=self.fill, anchor=self.anchor + "s")
 
     def svg(self):
         anchor = {"l": "start", "r": "end", "m": "middle"}[self.anchor]
         style = (f"font-family:Archivo;font-variation-settings:'wdth' {self.width},'wght' {self.weight}"
                  if self.weight else "font-family:Anton")
         return (f'<text class="{self.kind}" x="{self.x}" y="{self.y}" text-anchor="{anchor}" '
-                f'fill="{self.fill}" font-size="{self.size}" letter-spacing="{self.spacing}" '
+                f'fill="{self.fill}" font-size="{self.size}" '
                 f'style="{style}">{escape(self.text)}</text>')
 
 
-def _fit_name(text):
-    for size in range(44, 27, -2):
-        font = _font(size, 740, 82)
-        if font.getlength(text) <= 680:
-            return text, size
-    while text and font.getlength(text + "…") > 680:
-        text = text[:-1]
-    return text + "…", size
+def _fit(text, size, weight, width, space):
+    """Fit the label in its column. Keep the complete name in the SVG title."""
+    while size > 25 and _font(size, weight, width).getlength(text) > space:
+        size -= 1
+    font = _font(size, weight, width)
+    if font.getlength(text) > space:
+        while text and font.getlength(text + "…") > space:
+            text = text[:-1]
+        text += "…"
+    return text, size
+
+
+TABLE_Y, ROW_HEIGHT = 339, 81
+ODDS_COLUMNS = (("part-time", "Part-time+", 564), ("full-time", "Full-time+", 709), ("impact", "Impact", 843))
+DRAFT_NOTE = "Draft-year grades use pick, age and school type."
+IMPACT_NOTE = "Impact seasons count toward full-time odds."
 
 
 def _row_labels(row):
-    top = 333 + (row.share_rank - 1) * 91
-    first = row.share_rank == 1
-    name, size = _fit_name(row.name)
-    pos = Label("position", row.guide_position, 145, top + 78, 31, 800, MINT)
-    divider = 158 + round(pos.font.getlength(pos.text))
-    return (
-        Label("rank", str(row.share_rank), 79, top + 64, 44, 0, "#0b1a20" if first else MINT, anchor="m"),
-        Label("name", name, 145, top + 42, size, 740, CREAM, width=82),
-        pos,
-        Label("level", row.guide_level, divider + 15, top + 78, 31, 560, "#cadad9"),
-        Label("grade", f"{row.scout_grade:.2f}", 1034, top + 61, 48, 780, MINT if first else CREAM, anchor="r"),
-    ), (divider, top + 52, divider + 1, top + 82)
+    top = TABLE_Y + (row.share_rank - 1) * ROW_HEIGHT
+    name, size = _fit(row.name, 39, 745, 80, 370)
+    yield Label("rank", str(row.share_rank), 60, top + 56, 36, 0, MINT, anchor="m")
+    yield Label("name", name, 114, top + 37, size, 745, CREAM, width=80)
+    level, sub_size = _fit(row.guide_level, 29, 540, 80, 123 if row.guide_draft else 285)
+    pos = Label("position", row.guide_position, 114, top + 68, sub_size, 760, MINT, width=80)
+    yield pos
+    x = pos.x + round(pos.font.getlength(pos.text))
+    yield Label("separator", "·", x + 10, pos.y, sub_size, 540, MUTED, anchor="m")
+    detail = Label("level", level, x + 20, pos.y, sub_size, 540, MUTED, width=80)
+    yield detail
+    if row.guide_draft:
+        x = detail.x + round(detail.font.getlength(level))
+        text, draft_size = _fit(" · Draft-year grade", 29, 640, 80, 484 - x)
+        yield Label("draft-year", text, x, pos.y, draft_size, 640, "#ffe5ac", width=80)
+    for (kind, _, x), odds in zip(ODDS_COLUMNS, row.guide_odds, strict=True):
+        yield Label(kind, odds, x, top + 54, 38, 610, CREAM, width=86, anchor="m")
+    yield Label("grade", f"{row.scout_grade:.2f}", 988, top + 56, 44, 780, MINT, width=86, anchor="m")
+
+
+def _panels():
+    """Shared rectangles for the PNG and SVG, as x, y, width, height, fill."""
+    yield 0, 241, 1080, 38, "#0b1b21"
+    yield 0, 279, 1080, 60, "#1b383c"
+    for index in range(10):
+        y = TABLE_Y + index * ROW_HEIGHT
+        color = "#11252a" if index % 2 == 0 else "#0c1e23"
+        yield 0, y, 1080, ROW_HEIGHT - 1, "#153d34" if index == 0 else color
+        yield 906, y, 174, ROW_HEIGHT - 1, "#18473d" if index == 0 else "#16312f"
+    yield 0, TABLE_Y, 8, ROW_HEIGHT, MINT
+    yield 905, 279, 2, 870, "#386057"
+    yield 0, 1149, 1080, 201, "#0c1c21"
+    yield 0, 1149, 1080, 3, "#55a391"
+    yield 40, 1295, 1000, 1, "#3c5358"
 
 
 @dataclass(frozen=True)
@@ -137,32 +165,54 @@ class Guide:
     def filename(self):
         return f"valucast-{self.start}-{self.org.lower()}-top-10-prospects-scout"
 
-    def labels(self):
-        return (
-            Label("season", f"{self.start} PROSPECT GUIDE", 300, 49, 21, 650, "#b4c7ca", spacing=3),
-            Label("definition", "The grade averages the odds of three MLB", 46, 1289, 29, 500, MUTED),
-            Label("window", f"milestones in {self.start}–{self.end % 100:02d}.", 46, 1324, 29, 500, MUTED),
-            Label("site", "valucast.app", 1034, 1292, 31, 780, MINT, anchor="r"),
-            Label("date", self.date, 1034, 1323, 24, 500, MUTED, anchor="r"),
-        )
+    @property
+    def window(self):
+        return f"{self.start}–{self.end % 100:02d}"
 
-    def backgrounds(self):
+    @property
+    def definition(self):
+        return f"Grades average the odds of reaching each MLB milestone at least once in {self.window}."
+
+    def description(self, rows):
+        draft = f" {DRAFT_NOTE}" if any(row.guide_draft for row in rows) else ""
+        return (f"Includes players with MLB experience. {self.definition} {IMPACT_NOTE} "
+                f"{ELIGIBILITY} {ROOKIE_BALL}{draft}")
+
+    def labels(self, rows):
+        draft = any(row.guide_draft for row in rows)
+        yield Label("season", f"VC SCOUT / {self.window}", 300, 47, 28, 780, MINT)
+        yield Label("positioning", "Performance-based rankings · Includes players with MLB experience",
+                    47, 268, 30, 500, "#e3eeed", width=82)
+        for text, x, anchor in (("#", 60, "m"), ("Player", 114, "l")):
+            yield Label("heading", text, x, 320, 30, 730, "#b8d8d8", width=76, anchor=anchor)
+        for _, text, x in ODDS_COLUMNS:
+            yield Label("heading", text, x, 320, 30, 730, "#b8d8d8", width=76, anchor="m")
+        yield Label("heading", "Grade / 100", 988, 320, 30, 775, MINT, width=76, anchor="m")
+        definition, size = _fit(self.definition, 32, 500, 78, 990)
+        yield Label("definition", definition, 40, 1195, size, 500, MUTED, width=78)
+        yield Label("eligibility", ELIGIBILITY, 40, 1235, 32, 500, MUTED, width=82)
+        yield Label("rookie-ball", ROOKIE_BALL, 40, 1275, 32, 740, MINT, width=82)
+        yield Label("site", "valucast.app", 40, 1330, 31, 750, CREAM, width=82)
+        yield Label("note", DRAFT_NOTE if draft else IMPACT_NOTE, 540, 1328, 28, 500,
+                    "#ffe5ac" if draft else MUTED, width=82, anchor="m")
+        yield Label("date", self.date, 1040, 1328, 28, 500, MUTED, width=82, anchor="r")
+
+    def header(self):
         if self.org not in TEAM_NAMES:
             raise ValueError("Unknown organization")
-        return ((ART / f"{self.org}.png", 0, 279), (ART / "list.png", 279, 1071))
+        return ART / f"{self.org}.png"
 
     def png(self, rows):
-        image = Image.new("RGB", (1080, 1350))
-        for path, y, _ in self.backgrounds():
-            with Image.open(path) as layer:
-                image.paste(layer, (0, y))
+        image = Image.new("RGB", (1080, 1350), "#294044")
+        with Image.open(self.header()) as layer:
+            image.paste(layer, (0, 0))
         draw = ImageDraw.Draw(image)
-        for label in self.labels():
+        for x, y, width, height, color in _panels():
+            draw.rectangle((x, y, x + width - 1, y + height - 1), fill=color)
+        for label in self.labels(rows):
             label.draw(draw)
         for row in rows:
-            labels, divider = _row_labels(row)
-            draw.rectangle(divider, fill="#536569")
-            for label in labels:
+            for label in _row_labels(row):
                 label.draw(draw)
         output = io.BytesIO()
         image.save(output, format="PNG")
@@ -178,18 +228,17 @@ class Guide:
             '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" '
             'width="1080" height="1350" viewBox="0 0 1080 1350" role="img">',
             f'<title>{escape(self.title)}</title>',
-            '<desc>VC Scout grade out of 100. Includes players with MLB experience.</desc>',
+            f'<desc>{escape(POSITIONING)}. VC Scout grade out of 100. {escape(self.description(rows))}</desc>',
             '<style>@font-face{font-family:Archivo;src:url(data:font/woff2;base64,' + archivo + ')}'
             '@font-face{font-family:Anton;src:url(data:font/ttf;base64,' + anton + ')}</style>',
+            '<rect width="1080" height="1350" fill="#294044"/>',
+            f'<image width="1080" height="279" xlink:href="data:image/png;base64,{encoded(self.header())}"/>',
         ]
-        for path, y, height in self.backgrounds():
-            parts.append(f'<image y="{y}" width="1080" height="{height}" '
-                         f'xlink:href="data:image/png;base64,{encoded(path)}"/>')
-        parts.extend(label.svg() for label in self.labels())
+        for x, y, width, height, color in _panels():
+            parts.append(f'<rect x="{x}" y="{y}" width="{width}" height="{height}" fill="{color}"/>')
+        parts.extend(label.svg() for label in self.labels(rows))
         for row in rows:
-            labels, (x, y, _, _) = _row_labels(row)
-            parts.append(f'<g class="scout-row"><title>{escape(row.name)}</title>'
-                         f'<rect x="{x}" y="{y}" width="2" height="31" fill="#536569"/>')
-            parts.extend(label.svg() for label in labels)
+            parts.append(f'<g class="scout-row"><title>{escape(row.name)}</title>')
+            parts.extend(label.svg() for label in _row_labels(row))
             parts.append('</g>')
         return "".join(parts) + "</svg>"

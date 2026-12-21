@@ -44,6 +44,7 @@
     <div class="methodology-sections">
     <section id="overview">
         <h2>What each board measures</h2>
+        <p>ValuCast provides independent, performance-based baseball analysis. Use VC Scout for a prospect’s MLB outlook and the fantasy boards to see what he’s worth in your league.</p>
         <p><a href="#dynasty-value-scale">Dynasty Value</a> estimates long-term fantasy value.
         Steamer supplies the MLB projections used to price players.
         {% if dynasty_vc_season %}Dynasty and Redraft open with Steamer stats. Switch to
@@ -340,7 +341,8 @@
     <section id="prospect-rank">
         <h2>How VC Scout grades prospects</h2>
         {% if scout_pricing_date %}
-        <p><strong>VC Scout grade</strong> · {{ rank_defs.vc_scout_grade }}</p>
+        <p>We use a player’s performance, playing time, age for his level and draft history to forecast his chances of reaching each of three MLB milestones within six seasons. Scouting reports, outside rankings and fantasy scoring have no effect on his grade.</p>
+        <p><strong>VC Scout grade</strong> · We average three probabilities on a 0–100 scale. A player with a 90% chance of a part-time season, 60% of a full-time season and 15% of an impact season gets a <strong>grade of 55</strong>. His full-time odds remain 60%.</p>
         <div class="methodology-measures">
             <table class="provenance-table scout-milestones">
                 <caption>Each milestone must be reached in a single MLB season.</caption>
@@ -364,6 +366,7 @@
             toward the workload thresholds. Even an excellent closer can fall short of 120 innings and finish
             in the “Part-time only” group.</p>
         </div>
+        <p><strong>Who gets a grade?</strong> Scout uses performance from Single-A and above. Some signed first-round picks qualify in their draft year on <a href="#draft-estimate">draft information alone</a>. Players without a grade have no Scout rank. You can compare ungraded players in the DSL, ACL and FCL on <a href="/prospects/rookie-ball">Rookie Ball</a>.</p>
         <a href="#scout-top-100-studies">Why we kept the Scout grade</a>
         <details>
         <summary>Why do the board and card show different percentages?</summary>
@@ -409,7 +412,7 @@
         over the last three seasons, including MLB time before he is established. Recent seasons count most.
         It compares his performance with his leagues and adjusts for level where the rate supports it. With fewer
         opportunities, his rates are pulled closer to the average for the leagues and levels he played in.
-        Age for level, draft pick, draft age and school type also help set his forecast.</p>
+        His age at each level, draft position, age at the draft and whether he was drafted out of high school or college also help set his forecast.</p>
         <p><strong>What it leaves out.</strong> Outside rankings, scouting grades, market prices and injury discounts.
         Injury status shows on the card as dated information only.</p>
         </details>

@@ -7,7 +7,7 @@
     {% for value,label in [(none,'All Prospects'),('undebuted','Non-Debuted')] %}
     <a href="{{ query_link('scout_list', callups=value, page=none) }}"{% if (filters.callups or none) == value %} aria-current="page"{% endif %}>{{ label }}</a>
     {% endfor %}
-    <a href="/prospects/rookie-ball" class="rookie-link">Rookie Ball</a>
+    <a href="/prospects/rookie-ball" class="rookie-link">Rookie Ball <small>Ungraded</small></a>
     <a class="org-link" href="{{ url_for('scout_release.organizations') }}">Top 100 by organization</a>
 </nav>
 {% if chips %}
@@ -33,7 +33,7 @@
 <div class="rank-directory{% if not fantasy %} has-odds{% endif %}">
 {% if rows %}
     <div class="rank-head" aria-hidden="true">
-        <span class="rank-label">{{ 'List #' if list_positions else 'Fantasy rank' if fantasy else 'Rank' }}</span>
+        <span class="rank-label">{% if list_positions %}List #{% elif fantasy %}<span class="rank-prefix">Fantasy </span>rank{% else %}Rank{% endif %}</span>
         <span class="player-label">Player</span><span class="position-label">Pos</span><span class="team-label">Team</span>
         <span class="grade-text">{{ format_label(fmt) ~ ' value' if fantasy else 'Grade / 100' }}</span>
         {% if not fantasy %}{% set window = board.forecast_window|join('–') %}

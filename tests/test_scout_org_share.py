@@ -13,20 +13,20 @@ from web.mlb_images import TEAM_NAMES
 
 def rows_for(org):
     return [SimpleNamespace(team=org, share_rank=i, name=f"José & Smith <{i}>", scout_grade=75 - i / 100,
-                            guide_position="LHP", guide_level="Double-A") for i in range(1, 11)]
+                            guide_position="LHP", guide_level="Double-A",
+                            guide_odds=("90%", "70%", "42%"), guide_draft=False) for i in range(1, 11)]
 
 
-def test_all_clubs_have_different_headers_and_the_same_empty_list():
+def test_all_clubs_have_different_headers_with_team_art():
     assert len(TEAM_NAMES) == 30
     headers = set()
     for org in TEAM_NAMES:
         guide = share.Guide(org, "Mar 1, 2028", 2028, 2033)
-        for path, _, height in guide.backgrounds():
-            with Image.open(path) as layer:
-                assert layer.size == (1080, height)
-                layer.verify()
-            if height == 279:
-                headers.add(sha256(path.read_bytes()).digest())
+        path = guide.header()
+        with Image.open(path) as layer:
+            assert layer.size == (1080, 279)
+            layer.verify()
+        headers.add(sha256(path.read_bytes()).digest())
     assert len(headers) == 30
 
 
@@ -62,6 +62,33 @@ def test_no_guessed_hands_or_levels():
     assert share.level(row, ("2027", "#7", "1")) == "2027 pick No. 7"
     row.level = "A+"
     assert share.level(row, ("2027", "#7", "1")) == "High-A"
+
+
+@pytest.mark.parametrize("draft", [True, False])
+def test_milestone_footer_and_columns_fit(draft):
+    guide = share.Guide("KC", "Sep 30, 2027", 2028, 2033)
+    rows = rows_for("KC")
+    rows[0].guide_draft = draft
+    rows[0].guide_odds = ("100%", "45%", "<1%")
+    labels = {label.kind: label for label in guide.labels(rows)}
+    assert labels["eligibility"].text == "Single-A or higher, plus eligible first-round picks in their draft year."
+    assert "Rookie Ball" in labels["rookie-ball"].text
+    assert "at least once in 2028–33" in labels["definition"].text
+    assert labels["note"].text == (share.DRAFT_NOTE if draft else share.IMPACT_NOTE)
+    for key in ("definition", "rookie-ball", "eligibility", "positioning"):
+        label = labels[key]
+        assert label.x + label.font.getlength(label.text) <= 1050
+    site, note, date = (labels[k] for k in ("site", "note", "date"))
+    half = note.font.getlength(note.text) / 2
+    assert site.x + site.font.getlength(site.text) + 12 < note.x - half
+    assert date.x - date.font.getlength(date.text) - 12 > note.x + half
+    svg = ElementTree.fromstring(guide.svg(rows))
+    assert share.ROOKIE_BALL in svg.find("{*}desc").text
+    assert share.ELIGIBILITY in svg.find("{*}desc").text
+    first = svg.find("{*}g")
+    assert [first.find(f"{{*}}text[@class='{key}']").text for key in
+            ("part-time", "full-time", "impact")] == ["100%", "45%", "<1%"]
+    assert (first.find("{*}text[@class='draft-year']") is not None) == draft
 
 
 def test_dynamic_labels_safe_svg_and_png():

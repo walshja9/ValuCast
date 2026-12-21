@@ -8,6 +8,7 @@ from PIL import Image, ImageDraw
 import app as site
 
 
+POSITIONING = "VC Scout · Performance-based rankings"
 GRADE_FOOTER = "The grade averages the odds of three MLB milestones over six seasons."
 
 
@@ -47,6 +48,7 @@ def test_scout_top_ten_svg_shows_the_actual_grade_and_omits_ungraded_bars(client
     response = client.get(f"/prospects/share-card.svg?limit=10&search={search}{state}")
     canvas = ElementTree.fromstring(response.data)
     assert (canvas.get("width"), canvas.get("height")) == ("1080", "1350")
+    assert (POSITIONING in "".join(canvas.itertext())) == (grade != "—")
     assert "VC Scout grade out of 100" in "".join(canvas.itertext())
     assert GRADE_FOOTER in "".join(canvas.itertext())
     row = canvas.find(".//{*}g[@class='scout-row']")
@@ -65,6 +67,7 @@ def test_empty_scout_top_ten_svg_preserves_search_and_the_empty_state(client):
     assert canvas.find(".//{*}g[@class='scout-row']") is None
     assert "No prospects found for this filter." in "".join(canvas.itertext())
     assert "Absent" in "".join(canvas.itertext())
+    assert POSITIONING not in "".join(canvas.itertext())
 
 
 def _png_caption(drawn_text):
@@ -124,6 +127,7 @@ def test_scout_top_ten_png_shows_the_grade_and_keeps_filtered_global_ranks(clien
     assert "58.50" in labels and "#44" in labels and "Example Hitter" in labels
     assert _png_caption(drawn_text) == "VC Scout grade out of 100 · search: Example Hitter · Updated Dec 8, 2026"
     assert "1 prospect" in labels
+    assert POSITIONING in labels
     assert GRADE_FOOTER in labels
     assert drawn_text[labels.index(GRADE_FOOTER)][2].getlength(GRADE_FOOTER) <= 968
     assert "Ranks are overall ranks." in labels
@@ -450,7 +454,7 @@ def test_scout_top_ten_preview_names_the_quantity_it_displays(priced_client, que
     assert [h.get_text() for h in doc.select("h1")] == [title]
     assert doc.title.get_text() == doc.select_one('meta[property="og:title"]')["content"] == title
     assert doc.select_one(".caption").get_text() == f"{metric} · Updated Dec 8, 2026"
-    footer = "" if query else f" {GRADE_FOOTER}"
+    footer = "" if query else f" {POSITIONING}. {GRADE_FOOTER}"
     assert doc.select_one(".card-wrap img")["alt"] == f"{title} ranked by {order}, Dec 8, 2026: {leaders}.{footer}"
     if query:
         assert "VC Scout grade out of 100" not in response.text
@@ -468,8 +472,9 @@ def test_filtered_preview_describes_only_the_available_rows(client, query, title
     assert response.status_code == 200
     doc = BeautifulSoup(response.data, "html.parser")
     assert doc.h1.get_text() == title
+    label = f" {POSITIONING}." if query.startswith("q=Example") else ""
     assert doc.select_one(".card-wrap img")["alt"] == (
-        f"{title} ranked by VC Scout grade, Dec 8, 2026: {summary}. {GRADE_FOOTER}"
+        f"{title} ranked by VC Scout grade, Dec 8, 2026: {summary}.{label} {GRADE_FOOTER}"
     )
 
 
@@ -721,7 +726,10 @@ def test_club_guide_preview_and_downloads_use_the_same_edition(client, monkeypat
 
     edition = site.app.extensions["public_scout"]
     players = [dict(edition.board["players"][0], mlbam_id=100 + n, name=f"Prospect {n}",
-                    clean_rank=n * 3, grade=71.25 - n) for n in range(1, 11)]
+                    clean_rank=n * 3, grade=71.25 - n, p_established=.89, p_regular=.70,
+                    p_star=round(.5475 - .03 * n, 4),
+                    forecast_source="pick, age and school type" if n == 2 else "clean")
+               for n in range(1, 11)]
     edition.board["players"] = players
     edition.by_id = {row["mlbam_id"]: row for row in players}
     sources = {(str(row["mlbam_id"]), "hitter"): SimpleNamespace(team="MIA", positions=("SS",), level="AA")
@@ -733,6 +741,7 @@ def test_club_guide_preview_and_downloads_use_the_same_edition(client, monkeypat
     preview = client.get(path + query).get_data(as_text=True)
     assert "Miami Marlins Top 10 prospects" in preview
     assert "Prospect 10 61.25" in preview
+    assert "Rookie Ball" in preview and "Draft-year grades" in preview
     assert "org=MIA" in preview
     for ext in ("svg", "png"):
         response = client.get(f"{path}.{ext}{query}")
@@ -742,8 +751,32 @@ def test_club_guide_preview_and_downloads_use_the_same_edition(client, monkeypat
             canvas = ElementTree.fromstring(response.data)
             assert canvas.find("{*}g/{*}text[@class='grade']").text == "70.25"
             assert canvas.find("{*}g/{*}text[@class='level']").text == "Double-A"
+            first, second = canvas.findall("{*}g")[:2]
+            assert first.find("{*}text[@class='part-time']").text == "89%"
+            assert first.find("{*}text[@class='full-time']").text == "70%"
+            assert first.find("{*}text[@class='impact']").text == "52%"
+            assert first.find("{*}text[@class='draft-year']") is None
+            assert second.find("{*}text[@class='draft-year']").text.endswith("Draft-year grade")
         else:
             assert Image.open(BytesIO(response.data)).size == (1080, 1350)
+    players[-1].update(p_star=.004, grade=53.13)
+    assert "&lt;1%" in client.get(path + ".svg" + query).text
+    missing = players[-1].pop("p_star")
+    assert "Miami Marlins Top 10 prospects" not in client.get(path + query).get_data(as_text=True)
+    players[-1]["p_star"] = missing
     assert "Miami Marlins Top 10 prospects" not in client.get(path + query + "&q=Prospect").get_data(as_text=True)
     monkeypatch.setattr(site, "_prospect_publication_status", lambda: "preliminary")
     assert "Miami Marlins Top 10 prospects" not in client.get(path + query).get_data(as_text=True)
+
+
+@pytest.mark.parametrize("limit", [10, 20, 50, 100])
+def test_positioning_only_for_scout_order(priced_client, drawn_text, limit):
+    for order in ("default", "fantasy"):
+        route = f"/prospects/share-card.{{}}?limit={limit}&rank_by={order}"
+        svg = priced_client.get(route.format("svg"))
+        assert svg.status_code == 200
+        assert (POSITIONING in svg.text) == (order == "default")
+        drawn_text.clear()
+        png = priced_client.get(route.format("png"))
+        assert png.status_code == 200
+        assert (POSITIONING in [text for _, text, _ in drawn_text]) == (order == "default")
