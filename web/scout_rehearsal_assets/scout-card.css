@@ -97,7 +97,7 @@
     color: var(--rank-tile-ink);
 }
 .scout-detail .rank-tile span { color: var(--muted); }
-.scout-detail .rank-tile [data-list-place] { display: block; }
+.scout-detail [data-list-place] { display: block; }
 .scout-detail .national-list-note { display: block; margin-top: .35rem; color: var(--muted); font-size: .8rem; }
 .scout-detail .outside-median { margin-top: .5rem; font: 400 .8rem/1.4 var(--font-body); color: var(--muted); }
 .scout-detail .outside-median > div:first-child { color: var(--ink); font-weight: 600; }
@@ -275,6 +275,9 @@ html[data-vc-shell] main:has(> #scout-main > .scout-report) {
 .vc-compact .vc-at-glance > div {
     display:flex; flex-direction:column; justify-content:space-between; gap:.25rem;
     padding:.65rem; border-radius:.45rem; background:color-mix(in srgb,var(--accent) 8%,transparent);
+}
+.vc-compact .vc-at-glance:has([data-list-place]) > div {
+    display:grid; grid-template-rows:subgrid; grid-row:span 2;
 }
 .vc-compact .vc-at-glance dt { font-size:.85rem; line-height:1.25; color:var(--muted); }
 .vc-compact .vc-at-glance dd { margin:0; font-size:1.42rem; font-weight:750; font-variant-numeric:tabular-nums; }
