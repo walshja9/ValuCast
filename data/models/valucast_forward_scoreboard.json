@@ -9,15 +9,15 @@
       "null_ci_low": -3.0,
       "null_median": 0.0
     },
-    "pool_size": 183,
+    "pool_size": 184,
     "provisional": false,
     "sign_test": {
       "basis": "exact_binomial_sign_test_p025_one_sided",
       "direction": "leading",
-      "n_nonzero": 183,
+      "n_nonzero": 184,
       "negatives": 77,
-      "p_value": 0.01908909149863357,
-      "positives": 106,
+      "p_value": 0.01612121171796938,
+      "positives": 107,
       "significant": true,
       "zeros_excluded": 0
     },
@@ -38,7 +38,7 @@
     ],
     "status": "registered"
   },
-  "content_sha256": "2443cf514060ac6f736c80653acbeded3f06de55bc1b50af3b8a5c9bd88a76de",
+  "content_sha256": "ac48f1abb0ac79260fb50b9aa1d46a4f918e27e0d9d964e1d4cc66f374a1680c",
   "dials": {
     "adverse_move_floor_spots": 10,
     "ci_percentile": 95,
@@ -56,7 +56,7 @@
       "callup_win": 10,
       "clean_retraction": 243,
       "consensus_move_unscored": 0,
-      "consensus_move_win": 96,
+      "consensus_move_win": 97,
       "open": 21,
       "unclassified": 0
     },
@@ -83,7 +83,7 @@
         "callup_win": 0,
         "clean_retraction": 133,
         "consensus_move_unscored": 0,
-        "consensus_move_win": 41,
+        "consensus_move_win": 42,
         "open": 17,
         "unclassified": 0
       },
@@ -104,21 +104,21 @@
     "excluded_from_pool": 355,
     "losses": 77,
     "open": 21,
-    "pool_size": 183,
+    "pool_size": 184,
     "self_retraction_rate": {
-      "rate": 0.5353159851301115,
+      "rate": 0.5343228200371057,
       "retracted": 288,
-      "total": 538
+      "total": 539
     },
-    "total_claims": 538,
+    "total_claims": 539,
     "unscored_or_unclassified": 0,
-    "wins": 106
+    "wins": 107
   },
-  "generated_at": "2026-12-21T12:19:06.038732+00:00",
+  "generated_at": "2026-12-22T12:31:54.737472+00:00",
   "generated_by": "valucast",
   "independence_attestation": "ValuCast scores are computed without any consensus input; external source ranks are carried as context only and never feed the model. This independence is validator-enforced.",
   "ledger_ref": {
-    "generated_at": "2026-12-21T12:18:53.775597+00:00",
+    "generated_at": "2026-12-22T12:31:41.584425+00:00",
     "signal_version": "0.1.0"
   },
   "protocol_version": "030-v1",

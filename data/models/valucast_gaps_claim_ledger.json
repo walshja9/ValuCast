@@ -7822,10 +7822,12 @@
       "claim_date": "2026-11-03",
       "claim_divergence": -157,
       "claim_valucast_rank": 287,
+      "consensus_move_spots": 12,
       "identity_key": "689200_hitter",
       "mlbam_id": "689200",
       "name": "Jacob Melton",
-      "outcome": "open",
+      "outcome": "resolved_by_consensus_move",
+      "resolved_date": "2026-12-22",
       "role": "hitter",
       "side": "lower",
       "team": "TBR"
@@ -8028,6 +8030,19 @@
       "role": "hitter",
       "side": "lower",
       "team": "TOR"
+    },
+    {
+      "claim_consensus_rank": 69,
+      "claim_date": "2026-12-22",
+      "claim_divergence": -25,
+      "claim_valucast_rank": 94,
+      "identity_key": "815304_hitter",
+      "mlbam_id": "815304",
+      "name": "Josh Adamczewski",
+      "outcome": "open",
+      "role": "hitter",
+      "side": "lower",
+      "team": "MIL"
     }
   ],
   "dials": {
@@ -8036,7 +8051,7 @@
     "launch_date": "2026-06-16",
     "model_move_floor_spots": 10
   },
-  "generated_at": "2026-12-21T12:18:53.775597+00:00",
+  "generated_at": "2026-12-22T12:31:41.584425+00:00",
   "generated_by": "valucast",
   "signal_name": "ValuCast Gaps Claim Ledger",
   "signal_version": "0.1.0",
@@ -8067,9 +8082,9 @@
       "expired_unresolved": 70,
       "open": 17,
       "resolved_by_callup": 3,
-      "resolved_by_consensus_move": 41,
+      "resolved_by_consensus_move": 42,
       "retracted_by_model_move": 154,
-      "total": 285
+      "total": 286
     }
   },
   "taxonomy": {
