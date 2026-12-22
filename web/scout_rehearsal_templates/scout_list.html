@@ -4,7 +4,7 @@
 {% block page_styles %}{{ super() }}
 <style>{% include 'rank_only_styles.css' %}#scout-main .scout-list-controls [hidden] { display:none !important; }
 </style>
-<link rel="stylesheet" href="{{ url_for('scout_release.static', filename='scout-card.css') }}">
+<link rel="stylesheet" href="{{ url_for('scout_release.static', filename='scout-card.css', v='list2') }}">
 {% endblock %}
 {% block scout_content %}
 <header class="rank-title">
@@ -15,7 +15,7 @@
 </header>
 <form id="league-setup" class="controls scout-list-controls" action="{{ url_for('scout_release.scout_list') }}" aria-label="Scout filters"
       hx-get="{{ url_for('scout_release.scout_list') }}" hx-target="#rankings-container" hx-push-url="true"
-      hx-trigger="submit, change[target.id!='search-input'], input changed delay:300ms from:#search-input" hx-sync="this:replace">
+      hx-trigger="submit, change, input changed delay:300ms from:#search-input" hx-sync="this:replace">
     <input type="hidden" name="mode" value="prospects">
     {% for field in ('teams','budget','roster','pslots') %}<input type="hidden" name="{{ field }}" value="{{ settings[field] }}">{% endfor %}
     <fieldset class="rank-by">

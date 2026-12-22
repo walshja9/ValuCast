@@ -40,9 +40,6 @@
         <span class="odds-full" title="Chance of at least one full-time MLB season (450+ plate appearances or 120+ innings), {{ window }}. Includes impact seasons.">Full-time odds</span>
         <span class="odds-impact" title="Chance of a full-time season that is also at least 10% better than league average, {{ window }}.">Impact odds</span>{% endif %}
     </div>
-    {# In a filtered Scout list the card is told which list, so it can name the player's place in it beside his overall rank. #}
-    {% set card_list = {} %}
-    {% if list_positions and not fantasy %}{% for key in card_filter_keys if filters[key] %}{% set _ = card_list.update({key: filters[key]}) %}{% endfor %}{% endif %}
     <ul aria-label="{{ 'Fantasy prospect rankings' if fantasy else 'Scout rankings' }}" class="rank-names">
     {% for row,role,price,facts in rows %}
         {% set rank = (price.get('prospect_rank') if price else none) if fantasy else row.clean_rank %}

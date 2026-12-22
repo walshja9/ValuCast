@@ -1935,6 +1935,16 @@ def _redraft_board_cells(result, cats, columns, display):
     return cells
 
 
+def _dynasty_prospect_rank(row, preset):
+    """Use the published player-role rank for this format, before any board filters."""
+    if not row.is_prospect:
+        return None
+    if not preset or preset == "5x5":
+        return getattr(row, "prospect_rank", None)
+    ranks = (getattr(row, "context", None) or {}).get("fantasy_prospect_rank_by_preset") or {}
+    return ranks.get(preset)
+
+
 @app.template_global()
 @pass_context
 def board_table(ctx):
@@ -2026,6 +2036,7 @@ def board_table(ctx):
         divider = bool(dd and cutoff and cutoff_rank and previous_rank and previous_rank <= cutoff < cutoff_rank)
         previous_rank = cutoff_rank
         row = dict(player=player, team=team, age=getattr(snapshot, "age", None), rank=rank,
+                   prospect_rank=_dynasty_prospect_rank(player, preset) if mode == "dd_dynasty" else None,
                    tier=tier, span=0, divider=divider, value=value, dollars=dollars, cells=cells, z=z,
                    headshot_id=mlbam_id or (pid if pid.startswith("vc_mlb_") else None),
                    confidence=confidence, role=role, headline=headline,
@@ -10831,12 +10842,10 @@ def export_csv():
                 else row.value_for(active_preset) if active_preset else row.dynasty_value
             )
             overall = published.get("overall") if mode == "prospects" else ctx["preset_rank_by_id"].get(row.id, row.dynasty_rank)
-            prospect_rank = (published.get("rank") if mode == "prospects" and valuation["preset"] != "5x5"
-                             else row.prospect_rank)
-            if mode == "dd_dynasty" and active_preset and row.is_prospect:
-                rank_by_preset = (getattr(row, "context", None) or {}).get("fantasy_prospect_rank_by_preset")
-                if rank_by_preset is not None:
-                    prospect_rank = rank_by_preset.get(active_preset)
+            if mode == "prospects":
+                prospect_rank = published.get("rank") if valuation["preset"] != "5x5" else row.prospect_rank
+            else:
+                prospect_rank = _dynasty_prospect_rank(row, active_preset)
             csv_row = [
                 overall,
                 _csv_safe(row.name), row.player_type.upper(),

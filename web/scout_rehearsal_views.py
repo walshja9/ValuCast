@@ -418,15 +418,26 @@ def filtered_list_positions(data, filters, rows, fmt):
     return list_positions
 
 
-def card_list_place(data, row, fmt):
-    """The player's place in the filtered Scout list his card was opened from, and that list's name.
+def card_list_args(filters, settings, page):
+    """Carry only board controls. Always build the return path locally."""
+    args = {key: value for key, value in filters.items() if value and key != "rank_by"}
+    if filters["rank_by"] == "fantasy":
+        args["rank_by"] = "fantasy"
+    if request.args.get("limit") == "all":
+        args["limit"] = "all"
+    elif page > 1:
+        args["page"] = page
+    for field in ("teams", "budget", "roster", "pslots"):
+        if field in request.args:
+            args[field] = getattr(settings, field)
+    return args
 
-    The row shows his place in the list; the card shows his overall rank. Naming both on the
-    card keeps the two numbers from reading as a mistake.
-    """
-    filters = {**list_filters(data), "search": "", "rank_by": "default"}
+
+def card_list_place(data, row, fmt, filters):
+    """A search locates a player without changing his place in the original order."""
+    filters = {**filters, "search": ""}
     active = [key for key in NARROWING_FILTERS if filters[key]]
-    if not active or row["clean_rank"] is None:
+    if not active:
         return None
     place = filtered_list_positions(data, filters, filtered(data, filters), fmt).get(row["mlbam_id"])
     if place is None:
@@ -506,7 +517,7 @@ def scout_list():
     markup = render_template("scout_list_results.html" if partial else "scout_list.html",
                            board=data.board, price_date=price_date(data), filters=filters, positions=SCOUT_POSITIONS,
                            list_positions=list_positions,
-                           card_filter_keys=(*NARROWING_FILTERS, "state"),
+                           card_list=card_list_args(filters, settings, page),
                            fact_options={} if partial else fact_filter_options(data, filters),
                            rank_move_dates=current_app.config.get("SCOUT_RANK_CHANGES", ((), {}))[0],
                            rank_moves=RANK_MOVES,
@@ -784,10 +795,14 @@ def card(pid, view_role=None):
     if not scouting_read:
         scouting_read = record_only_read(row, view_role, data.board["grading_season"])
     template = "scout_card_body.html" if request.headers.get("HX-Request") == "true" else "scout_card.html"
+    filters = list_filters(data)
+    card_list = card_list_args(filters, parse_league_settings(request.args), request.args.get("page", 1, type=int))
     return render_template(template, board=data.board, row=row, role_prices=role_prices,
+                           card_list=card_list, list_fantasy=filters["rank_by"] == "fantasy",
+                           list_url=scout_list_path() + "?" + urlencode(dict(format=fmt, **card_list)),
                            season_forecasts=season_forecasts, scouting_read=scouting_read, debut=debut,
                            facts=facts, native=native_row(pid, view_role), view_role=view_role,
-                           outside=outside, list_place=card_list_place(data, row, fmt),
+                           outside=outside, list_place=card_list_place(data, row, fmt, filters),
                            dated_record=dated_record, prior_milb=prior_milb,
                            public_scout_actions="prospect_player_card_preview" in current_app.view_functions,
                            **evidence,

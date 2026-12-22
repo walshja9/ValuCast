@@ -241,10 +241,39 @@ def test_scout_rank_directory_only_changes_card_format(list_client):
     assert directories[0] == directories[1]
 
 
+@pytest.mark.parametrize("order,place,container", [
+    ("default", "#1", ".rank-tile"), ("fantasy", "#2", ".vc-at-glance"),
+])
+def test_filtered_card_restores_order_and_context(list_client, order, place, container):
+    from urllib.parse import parse_qs, urlsplit
+
+    def load(url, **headers):
+        response = list_client.get(url, headers=headers)
+        assert response.status_code == 200
+        return BeautifulSoup(response.data, "html.parser")
+
+    start = f"/?org=BOS&rank_by={order}&format=5x5&search=First&limit=all&teams=14&return_to=bad"
+    board = load(start)
+    href = board.select_one("a[data-player-card]")["href"]
+    inline = load(href, **{"HX-Request": "true"})
+    standalone = load(inline.find("a", string="Open as a page")["href"])
+    for card in (inline, standalone):
+        assert len(card.select("[data-list-place]")) == 1
+        assert card.select_one(container + " [data-list-place]").text.startswith(place + " ")
+    back = standalone.select_one(".card-identity .eyebrow a")["href"]
+    args = parse_qs(urlsplit(back).query)
+    assert args.get("rank_by", ["default"]) == [order]
+    assert args["org"] == ["BOS"] and args["search"] == ["First"] and args["limit"] == ["all"]
+    assert args["teams"] == ["14"] and "return_to" not in args
+    assert addresses(load(back)) == [11]
+    assert standalone.select_one('form.inline input[name=org]')["value"] == "BOS"
+
+
 def test_list_facts_and_actions(list_client):
     response = list_client.get("/")
     body = BeautifulSoup(response.data, "html.parser")
     form = body.select_one("#league-setup")
+    assert "[" not in form["hx-trigger"]  # HTMX event filters need CSP-blocked eval.
     group = form.find("fieldset")
     assert group.legend.get_text(strip=True) == "Rank by"
     assert [(r["value"], r.parent.get_text(strip=True)) for r in group.select('input[type=radio][name=rank_by]')] == [

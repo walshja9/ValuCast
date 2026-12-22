@@ -6,14 +6,14 @@
 {% set id_suffix = '-' ~ row.mlbam_id ~ '-' ~ (view_role or 'scout') if inline else '' %}
 {% if inline %}<link rel="stylesheet" href="{{url_for('scout_release.static',filename='scout.css')}}">{% endif %}
 {% if not inline %}<link rel="stylesheet" href="{{url_for('static',filename='player-card.css')}}">{% endif %}
-<link rel="stylesheet" href="{{url_for('scout_release.static',filename='scout-card.css', v='compact1')}}">
+<link rel="stylesheet" href="{{url_for('scout_release.static',filename='scout-card.css', v='list2')}}">
 {% set outlook = career_outlook(row.mlbam_id, view_role or role) if career_outlook is defined else none %}
 {% set current_team = outlook.team if outlook else facts.team %}
 <article class="scout-detail scout-report vc-compact night-game-card vc-player" data-scout-player="{{row.mlbam_id}}" style="--club:{{team_info(current_team).color if current_team and team_info is defined else 'var(--line-strong)'}}">
 <header class="page-title card-hero">
 {{ headshot(row.mlbam_id, display_name(row)) }}
 <div class="card-identity">
-{% if not inline %}<p class="eyebrow"><a href="{{url_for('scout_release.scout_list',format=fmt)}}">VC Scout</a> · Player card</p>{% endif %}
+{% if not inline %}<p class="eyebrow"><a href="{{list_url}}">{{ 'Back to fantasy prospects' if list_fantasy else 'VC Scout' }}</a> · Player card</p>{% endif %}
 <h1>{{display_name(row)}}</h1>{% if not row.name %}<p>Name not yet recorded</p>{% endif %}
 <p class="lede card-meta"><span>{% if role %}{{role|title}} · {% endif %}Through the {{board.grading_season}} season</span>{% if row.grade is none %}<span class="card-player-id">MLB&nbsp;ID&nbsp;{{row.mlbam_id}}</span>{% endif %}</p>
 {% if two_way %}<p class="lede">{{two_way}}</p>{% endif %}
@@ -30,7 +30,7 @@
 <div class="rank-tile" data-scout-rank="{{row.clean_rank if row.clean_rank is not none else ''}}">
     <div class="rank-summary">
     <h2>VC Scout rank</h2>
-    {% if row.clean_rank is not none %}<strong>{{row.clean_rank|rank_label}}</strong><span>of {{"{:,}".format(board.counts.ranked)}} prospects</span>{% if list_place %}<span data-list-place>{{ list_place[0]|rank_label }} {{ list_place[1] }}</span>{% endif %}
+    {% if row.clean_rank is not none %}<strong>{{row.clean_rank|rank_label}}</strong><span>of {{"{:,}".format(board.counts.ranked)}} prospects</span>{% if list_place and not list_fantasy %}<span data-list-place>{{ list_place[0]|rank_label }} {{ list_place[1] }}</span>{% endif %}
     {% else %}<strong aria-label="Unranked">—</strong><span>Unranked</span>{% endif %}
     {% if row.clean_rank is not none and outside and outside.national_both %}<small class="national-list-note">On both national baseball lists we track</small>{% endif %}
     </div>
@@ -56,7 +56,7 @@
 </div>
 {% if public_scout_actions or inline %}
 <div class="scout-actions profile-card-badges">
-{% if inline %}<a href="{{url_for('scout_release.card',pid=row.mlbam_id,format=fmt,view_role=view_role if two_way else none)}}">Open as a page</a>{% endif %}
+{% if inline %}<a href="{{url_for('scout_release.card',pid=row.mlbam_id,format=fmt,view_role=view_role if two_way else none,**card_list)}}">Open as a page</a>{% endif %}
 {% if public_scout_actions %}
 <a class="card-compare" href="{{url_for('scout_release.scout_list',format=fmt,compare=facts.player_id if view_role != role and facts.player_id else row.mlbam_id)}}">Compare</a>
 <button type="button" class="watch-toggle card-watch" data-watch-key="{{row.mlbam_id}}_{{view_role or 'scout'}}" {% if view_role == role %}data-watch-person-key="{{row.mlbam_id}}_scout" {% endif %}data-watch-name="{{display_name(row)}}" aria-pressed="false">Watch</button>
@@ -136,14 +136,16 @@
 </div>
 </div>
 <div class="card-column report-fantasy">
-<section aria-labelledby="price-title{{id_suffix}}" class="card-section"><div class="tools"><h2 id="price-title{{id_suffix}}" tabindex="-1">{{format_label(fmt)}} fantasy value</h2>{% if not inline %}<form class="inline" action="{{url_for('scout_release.card',pid=row.mlbam_id)}}">{% if two_way %}<input type="hidden" name="view_role" value="{{view_role}}">{% endif %}{{format_select(formats,fmt)}}<button>Apply</button></form>{% endif %}</div>
+<section aria-labelledby="price-title{{id_suffix}}" class="card-section"><div class="tools"><h2 id="price-title{{id_suffix}}" tabindex="-1">{{format_label(fmt)}} fantasy value</h2>{% if not inline %}<form class="inline" action="{{url_for('scout_release.card',pid=row.mlbam_id)}}">{% if two_way %}<input type="hidden" name="view_role" value="{{view_role}}">{% endif %}
+{% for key,value in card_list.items() %}<input type="hidden" name="{{key}}" value="{{value}}">{% endfor %}
+{{format_select(formats,fmt)}}<button>Apply</button></form>{% endif %}</div>
 {% for item in role_prices %}<div class="role-price" data-price-role="{{item.role or ''}}">
 {% if role_prices|length > 1 %}<h3>{{item.role|title}}</h3>
-{% if item.role != view_role %}<a href="{{url_for('scout_release.card',pid=row.mlbam_id,format=fmt,view_role=item.role)}}">View {{item.role}} record</a>{% endif %}{% endif %}
+{% if item.role != view_role %}<a href="{{url_for('scout_release.card',pid=row.mlbam_id,format=fmt,view_role=item.role,**card_list)}}">View {{item.role}} record</a>{% endif %}{% endif %}
 {% if item.price %}
 <dl class="vc-at-glance">
     <div><dt>Dynasty value</dt><dd><span data-active-value>{{price_cell(item.price,'value')}}</span><small class="rank-definition sr">Fantasy value out of 100 in {{format_label(fmt)}} scoring.</small><small aria-hidden="true"> / 100</small></dd></div>
-    <div><dt>Fantasy prospect rank</dt><dd>{{price_cell(item.price,'prospect_rank')}}</dd></div>
+    <div><dt>Fantasy prospect rank</dt><dd>{{price_cell(item.price,'prospect_rank')}}{% if list_fantasy and list_place and item.role == role %}<small data-list-place>{{ list_place[0]|rank_label }} {{ list_place[1] }}</small>{% endif %}</dd></div>
 </dl>
 <details class="vc-price-detail"><summary>Pricing and outside ranks</summary>
 <dl class="active-price">

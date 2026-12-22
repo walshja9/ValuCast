@@ -61,7 +61,7 @@
     {% for item in board.rows %}
         {% set row = item.player %}
         {% set position_rank = (listed_position_ranks or {}).get(row.id) %}
-        {% set overall_rank = prospect_valuation.rows.get(row.id, {}).get('overall') if prospect and prospect_valuation is defined else row.dynasty_rank if dd else item.rank %}
+        {% set overall_rank = prospect_valuation.rows.get(row.id, {}).get('overall') if prospect and prospect_valuation is defined else item.rank %}
         {% set watch_key = watch_identity_for_row(row) if dd else watch_identity_for_player(row) %}
         {% set show_profile = prospect or item.no_projection %}
         {% set draft_estimate = dd and row.is_draft_slot_only|default(false) %}
