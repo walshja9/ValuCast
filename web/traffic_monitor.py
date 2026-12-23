@@ -9,6 +9,8 @@ import secrets
 import threading
 import time
 
+from web.card_sweeps import Trial
+
 
 # Counts per source, per surface, in a rolling ten seconds. Trial values only.
 LIMITS = {"page": 40, "share": 20, "image": 20, "fragment": 80,
@@ -81,6 +83,7 @@ class Observation:
     surface: str
     signal: str
     over: bool = False
+    sweep: str = ""
 
     @property
     def blocked(self):
@@ -100,6 +103,7 @@ class Monitor:
         self._key = secrets.token_bytes(32)
         self._lock = threading.Lock()
         self._recent = OrderedDict()
+        self.trial = None
 
     @classmethod
     def configured(cls, env, store):
@@ -117,7 +121,10 @@ class Monitor:
                         n.prefixlen < (32 if n.version == 4 else 64)):
                     raise ValueError
             store.prepare_monitor()
-            return cls(render=render, networks=networks, block_bulk=mode == "block_bulk")
+            monitor = cls(render=render, networks=networks, block_bulk=mode == "block_bulk")
+            if monitor.block_bulk and render and getattr(store, "db_path", None):
+                monitor.trial = Trial(store.db_path)
+            return monitor
         except Exception:
             # Never echo configuration or exception text containing a home IP.
             logging.getLogger(__name__).warning(
@@ -171,4 +178,11 @@ class Monitor:
             return Observation(surface, "blocked_bulk")
         signal = next((name for name, tokens in _UA_GROUPS if any(t in ua for t in tokens)),
                       "unflagged" if ua else "no_agent")
-        return Observation(surface, signal, self._over(addr, surface))
+        sweep = ""
+        if self.trial is not None:
+            try:
+                sweep = self.trial.observe(req, addr, signal)
+            except Exception:
+                # An unavailable window must never affect normal traffic handling.
+                sweep = "unavailable"
+        return Observation(surface, signal, self._over(addr, surface), sweep)

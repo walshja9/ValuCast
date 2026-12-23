@@ -113,7 +113,16 @@ def report(path, days=7, now=None):
                 FROM traffic_counts WHERE minute>=? AND minute<?
                 GROUP BY surface,signal ORDER BY surface,signal
             """, (args["start"][:16], args["end"][:16]))]
-        return {**args, "end_exclusive": True, "audience": total, "breakdown": groups, "unflagged_actions": actions,
+        sweeps = []
+        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' "
+                      "AND name='card_sweep_counts'").fetchone():
+            sweeps = [dict(row) for row in db.execute("""
+                SELECT signal, decision, sum(hits) requests, min(minute) first_minute,
+                       max(minute) last_minute
+                FROM card_sweep_counts WHERE minute>=? AND minute<?
+                GROUP BY signal,decision ORDER BY signal,decision
+            """, (args["start"][:16], args["end"][:16]))]
+        return {**args, "card_sweeps": sweeps, "end_exclusive": True, "audience": total, "breakdown": groups, "unflagged_actions": actions,
                 "first_visit_return_24h_to_7d": cohort, "requests": counts,
                 "coverage": coverage, "observations_present": bool(counts)}
 

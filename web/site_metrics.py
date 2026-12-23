@@ -61,6 +61,13 @@ CREATE TRIGGER IF NOT EXISTS traffic_prune AFTER DELETE ON events
 BEGIN
     DELETE FROM traffic_tags WHERE event_id=OLD.id;
 END;
+CREATE TABLE IF NOT EXISTS card_sweep_counts (
+    minute TEXT NOT NULL,
+    signal TEXT NOT NULL,
+    decision TEXT NOT NULL,
+    hits INTEGER NOT NULL,
+    PRIMARY KEY (minute, signal, decision)
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS traffic_counts (
     minute TEXT NOT NULL,
     surface TEXT NOT NULL,
@@ -75,6 +82,12 @@ CREATE TABLE IF NOT EXISTS traffic_counts (
 def _observe(con, observation, stamp, event_id=None):
     if observation is None or observation.signal == "local":
         return
+    if observation.sweep:
+        con.execute(
+            "INSERT INTO card_sweep_counts VALUES (?,?,?,1) "
+            "ON CONFLICT(minute,signal,decision) DO UPDATE SET hits=hits+1",
+            (stamp[:16], observation.signal, observation.sweep),
+        )
     if event_id is not None:
         con.execute("INSERT INTO traffic_tags VALUES (?,?,?)",
                     (event_id, observation.signal, observation.over))
@@ -224,6 +237,9 @@ class SiteMetricsStore:
                 if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' "
                                "AND name='traffic_counts'").fetchone():
                     con.execute("DELETE FROM traffic_counts WHERE minute < ?", (cutoff[:16],))
+                if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' "
+                               "AND name='card_sweep_counts'").fetchone():
+                    con.execute("DELETE FROM card_sweep_counts WHERE minute < ?", (cutoff[:16],))
         except Exception:
             pass
 
