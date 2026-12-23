@@ -57,7 +57,15 @@ details{padding:12px 4px}summary{cursor:pointer;font-weight:650}
 {% for k,label,n in p.mix %}<div class="bar"><div class="row"><span>{{label}}</span><b>{{n|n}}</b><span>{{n|pct(p.requests)}}</span></div><i class="{{k}}"><span style="width:{{n|pct(p.requests)}}"></span></i></div>{% endfor %}
 {% if p.coverage %}<p>First count at {{p.coverage.first_minute|replace('T',' ')}} UTC. Activity in {{p.coverage.active_minutes|n}} minutes.</p>{% endif %}
 {% else %}<p>No monitored requests recorded.</p>{% endif %}
-<p>Requests include files and repeated loads. Bot labels rely on the declared client.</p></article>
+<p>Requests include files and repeated loads. Bot labels rely on the declared client.</p>
+<h3>Player card sweeps</h3>
+{% if p.scans %}
+<p>{{p.checked|n}} requests checked · {{p.scans.get("excluded_agent", 0)|n}} declared search or preview requests set aside.</p>
+<p>Could not check {{p.scans.get("unavailable", 0)|n}} requests.</p>
+<p>Fast only {{p.scans.get("fast", 0)|n}} · Sustained only {{p.scans.get("sustained", 0)|n}}</p>
+<p><b>{{p.scans.get("both", 0)|n}} would pause · monitoring only</b></p>
+<p>The next player would exceed both 30 distinct IDs in a minute and 120 in ten minutes. Existing browser cookies separate readers on the same network. Counts overlap the totals above. Readers without cookies can share a limit.</p>
+{% else %}<p>No card sweep observations available for this period.</p>{% endif %}</article>
 <article><h2>Did they come back?</h2>
 {% if p.eligible %}<b>{{p.returned|n}} of {{p.eligible|n}} · {{p.returned|pct(p.eligible)}}</b><p>Unflagged first visits one week earlier with an unflagged return 24 hours to seven days later.</p>{% else %}<p>No monitored first visits with a complete seven-day follow-up in this snapshot.</p>{% endif %}
 <p>Across all IDs, {{p.all_prior|n}} had an earlier visit on record. That includes IDs with incomplete monitoring.</p></article></div></div>

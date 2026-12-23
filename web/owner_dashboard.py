@@ -42,7 +42,12 @@ def period(data):
     cohort = data.get("first_visit_return_24h_to_7d", {})
     start, end = (datetime.fromisoformat(data[k].replace("Z", "+00:00")) for k in ("start", "end"))
     hours = int((end - start).total_seconds() / 3600)
+    scans = {}
+    for item in data.get("card_sweeps", []):
+        decision = item["decision"]
+        scans[decision] = scans.get(decision, 0) + item["requests"]
     return dict(
+        scans=scans, checked=sum(v for k, v in scans.items() if k not in ("excluded_agent", "unavailable")),
         title=f"{hours//24} days" if hours > 24 and hours % 24 == 0 else f"{hours} hours",
         start=start.strftime("%b %d, %H:%M"), end=end.strftime("%b %d, %Y · %H:%M UTC"),
         requests=sum(mix.values()), coverage=data.get("coverage", {}), over=over,
