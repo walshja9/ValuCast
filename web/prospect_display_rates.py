@@ -54,7 +54,7 @@ def corrected(line, parts, pitching):
 
 
 def display_row(row, index):
-    if not getattr(row,'is_prospect',False) or row.role not in ('pitcher','hitter'):
+    if not getattr(row,'is_prospect',False) or getattr(row, 'role', None) not in ('pitcher','hitter'):
         return row
     group=index.get((str(row.mlbam_id),row.role))
     if not group:

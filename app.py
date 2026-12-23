@@ -1450,6 +1450,12 @@ def _card_rates(row):
     return _display_row(row, app.config.get("PROSPECT_DISPLAY_COUNTS", {}))
 
 
+def _card_percentiles(row):
+    # Legacy rows lack a verified side, so keep them with their unadjusted peers.
+    pool = display_prospect_pool if getattr(row, "role", None) in ("pitcher", "hitter") else prospect_pool
+    return prospect_percentiles.card_percentiles(pool, row)
+
+
 app.config["SCOUT_DISPLAY_ROW"] = _card_rates
 rank_history_store = RankHistoryStore(withheld_ids=(
     row.mlbam_id for row in dd_store.get_all()
@@ -4630,7 +4636,7 @@ def _prospect_player_card_png(row, *, valuation=None, card_position_rank=None):
     if getattr(row, "is_draft_slot_only", False):
         return _draft_estimate_png(row, _draft_estimate_card(row, valuation))
     row = _card_rates(row)
-    stat_percentiles = prospect_percentiles.card_percentiles(prospect_pool, row)
+    stat_percentiles = _card_percentiles(row)
     profile_bars = prospect_percentiles.profile_bars(row, stat_percentiles)
     skill_grades = prospect_percentiles.skill_grades(row, stat_percentiles)
     pool_label = prospect_percentiles.pool_label(row)
@@ -6896,10 +6902,12 @@ MILB_SEASON_STATS_BY_MLBAM = _index_milb_season_stats(
 
 
 def _configure_display_rates(supplemental=None):
-    global prospect_pool
+    global prospect_pool, display_prospect_pool
     raw = _load_artifact(Path(__file__).parent / "data" / "prospects" / "raw" / "milb_season_stats.json")
     app.config["PROSPECT_DISPLAY_COUNTS"] = _rate_index(raw, supplemental)
-    prospect_pool = prospect_percentiles.build_pool(
+    # Match the nightly report writer exactly. Rounding is only for the visual layer.
+    prospect_pool = prospect_percentiles.build_pool(dd_store.get_all()) if dd_store.is_available else {}
+    display_prospect_pool = prospect_percentiles.build_pool(
         _card_rates(row) for row in dd_store.get_all()
     ) if dd_store.is_available else {}
 
@@ -10284,8 +10292,9 @@ def _build_dynasty_player_detail_context(player_id, args, *, prospect_score_mode
         if matches:
             extras = _card_extras(dd_row.name, matches[0].pool, matches[0].metadata)
 
-    dd_row = _card_rates(dd_row)
     artifact_context = _artifact_context_for_row(dd_row)
+    report_row = dd_row
+    dd_row = _card_rates(dd_row)
     prospect_context = {}
     if dd_row.is_prospect:
         # Legacy ranking rows have no verified side for joining MLB evidence.
@@ -10294,7 +10303,7 @@ def _build_dynasty_player_detail_context(player_id, args, *, prospect_score_mode
         if getattr(dd_row, "mlbam_id", None) and getattr(dd_row, "role", None) in ("hitter", "pitcher"):
             level_tracking = level_tracking_store.for_card(dd_row.mlbam_id, dd_row.role)
             debut = _scout_debut_note(dd_row.mlbam_id, dd_row.role, context_season())
-            read = _scout_player_report(dd_row, debut=debut)
+            read = _scout_player_report(report_row, debut=debut)
         if read:
             artifact_context["scouting_report"] = {
                 "player_type": "prospect", "report": read["text"], "display_report": read["text"],
@@ -10304,7 +10313,7 @@ def _build_dynasty_player_detail_context(player_id, args, *, prospect_score_mode
         matches = find_outlook_projections(dd_row, match_index)
         if matches:
             extras = _card_extras(dd_row.name, matches[0].pool, matches[0].metadata)
-        stat_percentiles = prospect_percentiles.card_percentiles(prospect_pool, dd_row)
+        stat_percentiles = _card_percentiles(dd_row)
         stat_captions = {
             m: c for m in prospect_percentiles.CAPTION_METRICS
             if (c := prospect_percentiles.caption_for(m, stat_percentiles.get(m))) is not None

@@ -7,7 +7,7 @@ import pytest
 
 from scripts.refresh_development import PUBLIC, directory
 from web.development import configure, development
-from web.prospect_display_rates import corrected
+from web.prospect_display_rates import corrected, display_row
 
 
 @pytest.fixture
@@ -61,6 +61,24 @@ def test_rookie_role_updates_are_separate_from_the_scout_edition():
     assert rows[1]["key"] == "44PR" and rows[1]["grade"] is None
     with pytest.raises(ValueError, match="edition changed"):
         directory([scout], {"players": [dict(line, grade=53)]}, {"rows": []})
+
+
+def test_legacy_prospects_without_a_role_keep_their_own_numbers():
+    from types import SimpleNamespace
+    legacy = SimpleNamespace(mlbam_id=23, is_prospect=True)
+    assert display_row(legacy, {("23", "hitter"): (2026, {})}) is legacy
+
+
+def test_rendered_stats_do_not_replace_the_record_used_to_verify_written_reports():
+    from web import scout_facts
+    original, rounded = object(), object()
+    app = Flask(__name__)
+    app.config["SCOUT_FACT_SOURCES"] = lambda: ({("23", "pitcher"): original}, {})
+    app.config["SCOUT_DISPLAY_ROW"] = lambda row: rounded
+    with app.test_request_context():
+        assert scout_facts.display_row(23, "pitcher") is rounded
+        assert scout_facts.native_row(23, "pitcher") is original
+        assert scout_facts.display_row(23, "hitter") is None
 
 
 def test_card_rounding_uses_outs_and_matching_sample():

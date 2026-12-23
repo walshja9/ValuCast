@@ -16,7 +16,12 @@ def _sources():
 
 def native_row(pid, role):
     native, _, _ = _sources()
-    row = native.get((str(pid), role))
+    return native.get((str(pid), role))
+
+
+def display_row(pid, role):
+    """Use rounded values only for rendering. Report verification needs the original row."""
+    row = native_row(pid, role)
     display = current_app.config.get("SCOUT_DISPLAY_ROW")
     return display(row) if row is not None and display else row
 
