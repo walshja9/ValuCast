@@ -347,6 +347,7 @@
         "</div>";
     html +=
       '<div class="actions"><button class="export" id="export">Share graphic</button><button id="copy">Copy link</button></div>';
+    html += '<p><a href="/prospects/development?a=' + p.id + p.role + 'R">Compare development trends →</a></p>';
     card.innerHTML = html;
     for (const b of card.querySelectorAll("[data-alt]"))
       b.onclick = () => openLine(rows[Number(b.dataset.alt)]);

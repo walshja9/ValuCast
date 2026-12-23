@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>2026 prospects · Prospect comparison | ValuCast</title>
+    <link rel="icon" href="/static/development/mark.svg?v=1" />
+    <link rel="stylesheet" href="/static/development/style.css?v=1" />
+  </head>
+  <body>
+    <header>
+      <div class="wrap nav">
+        <a href="/prospects" class="brand" aria-label="Back to VC Scout"
+          ><svg width="27" height="27" viewBox="0 0 28 28" aria-hidden="true">
+            <path
+              d="M2 4Q6 16 14 25Q22 16 26 4"
+              stroke="#ff535d"
+              stroke-width="4"
+              fill="none"
+              stroke-linecap="round"
+            /></svg
+          >ValuCast</a
+        ><span class="context">Prospect comparisons</span
+        ><span class="priv">{{ updated }}</span
+        ><button disabled id="share" class="primary">
+          <svg
+            width="17"
+            height="17"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            fill="none"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M4 14v6h16v-6M12 15V3m-5 5 5-5 5 5" />
+          </svg>
+          Share graphic
+        </button>
+      </div>
+    </header>
+    <main class="wrap">
+      <div id="loading">Loading 2026 game logs…</div>
+      <div id="ready" hidden>
+        <div class="chooser">
+          <div id="roles" role="group" aria-label="Player type"></div>
+          <div id="preset"></div>
+          <button id="swap" aria-label="Swap players">⇄ Swap</button>
+        </div>
+        <section class="hero">
+          <img alt="" id="art" src="/prospects/development/banner.png" />
+          <div class="headline" id="title"></div>
+          <h1 id="names"></h1>
+        </section>
+        <div id="warning" role="status"></div>
+        <div id="countNotes"></div>
+        <div class="tools">
+          <div id="periods" role="group" aria-label="Comparison period"></div>
+          <button id="reset">Reset</button>
+        </div>
+        <div class="cols">
+          <section class="panel stats">
+            <div class="heading">
+              <h2><span id="comparison">Comparison</span></h2>
+              <span class="kicker" id="period"></span>
+            </div>
+            <table id="lines" aria-label="Pitching statistics"></table>
+            <div id="insight"></div>
+          </section>
+          <section class="panel trends">
+            <div class="heading">
+              <h2>Development trends</h2>
+              <select aria-label="Rolling window" id="window">
+                <option value="1">Each outing</option>
+                <option value="3">Last 3 outings</option>
+                <option selected value="5">Last 5 outings</option>
+              </select>
+            </div>
+            <div id="metrics" role="group" aria-label="Trend metric"></div>
+            <div
+              id="plot"
+              tabindex="0"
+              role="slider"
+              aria-label="Inspect outing"
+              aria-describedby="chartnote"
+            ></div>
+            <div id="readoutTitle"></div>
+            <div id="hover" aria-live="polite"></div>
+            <p id="chartnote"></p>
+          </section>
+        </div>
+        <section class="panel scout">
+          <div class="heading">
+            <h2>VC Scout outlook</h2>
+            <span class="kicker">2027–32 &nbsp; · &nbsp; Fixed forecast</span>
+          </div>
+          <div id="forecast"></div>
+          <details>
+            <summary>What do these odds mean?</summary>
+            <p id="definitions"></p>
+          </details>
+        </section>
+        <section class="panel more">
+          <div class="heading">
+            <h2><span id="five"></span></h2>
+            <span class="kicker">2026 &nbsp; · &nbsp; Full season</span>
+          </div>
+          <div id="changes"></div>
+          <p id="note"></p>
+          <details>
+            <summary>Performance by level</summary>
+            <div id="levelstats"></div>
+          </details>
+          <details id="log">
+            <summary id="logtitle"></summary>
+            <div id="logbody"></div>
+          </details>
+          <details>
+            <summary>Data and calculations</summary>
+            <p>
+              2026 minor league regular season. Scout rows use Single-A through
+              Triple-A. Rookie Ball rows use DSL, ACL and FCL logs separately
+              from Scout. A two-way player can have a line for each role. A dash
+              means there is no matching sample or the denominator is zero.
+            </p>
+            <p id="math"></p>
+            <p>
+              The charts align appearance numbers, so dates can differ. Each
+              point uses the sum of events over the sum of opportunities.
+              Overlapping windows share games. Age and level can affect the
+              comparison. Small samples can move sharply. Last level means the
+              final uninterrupted stint at that level.
+            </p>
+            <p>
+              Ages are as listed on the source boards. We count batting logs for
+              hitters and credited outings for pitchers. Pitching or playing
+              defense alone does not add a batting game. A pitcher can earn
+              credit without facing a batter. Where a game is missing, we
+              require matching box score and play-by-play evidence. Ties on the
+              same date use game ID. The six-year forecasts remain fixed.
+            </p>
+            <p id="sources"></p>
+          </details>
+        </section>
+      </div>
+      <dialog id="picker" aria-label="Choose prospect">
+        <div class="heading">
+          <h2 id="pickTitle">Choose a player</h2>
+          <button id="dismiss" aria-label="Close picker">✕</button>
+        </div>
+        <input
+          type="search"
+          id="query"
+          placeholder="Search by name or MLB ID"
+          aria-label="Search by name or MLB ID"
+          autocomplete="off"
+        />
+        <div id="filters">
+          <select id="team" aria-label="Organization"></select
+          ><select id="pool" aria-label="Board">
+            <option value="">All boards</option>
+            <option value="S">Scout</option>
+            <option value="R">Rookie Ball</option></select
+          ><label><input type="checkbox" id="gamesOnly" /> With logs</label>
+        </div>
+        <div id="count" aria-live="polite"></div>
+        <div id="results"></div>
+      </dialog>
+      <footer>
+        <a href="/prospects">← VC Scout</a> &nbsp; · &nbsp; {{ updated }}
+        <span>MiLB game logs &nbsp; · &nbsp; VC Scout</span>
+      </footer>
+    </main>
+    <dialog id="dialog" aria-labelledby="caption">
+      <div class="heading">
+        <h2 id="caption">Share graphic</h2>
+        <button id="close" aria-label="Close">✕</button>
+      </div>
+      <img id="preview" alt="Comparison graphic" />
+      <div class="row">
+        <a id="save" class="primary" download="ValuCast-Bremner-Haley.png"
+          >Download PNG</a
+        ><button id="copy">Copy alt text</button>
+      </div>
+      <textarea
+        id="alt"
+        hidden
+        readonly
+        aria-label="Graphic description"
+      ></textarea>
+      <p id="resolution">
+        1080 × 1350 &nbsp; · &nbsp; Saved on your device. Nothing is posted.
+      </p>
+    </dialog>
+    <script src="/static/development/ui.js?v=1"></script>
+    <script src="/static/development/graphic.js?v=1"></script>
+  </body>
+</html>

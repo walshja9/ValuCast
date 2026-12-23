@@ -19,6 +19,13 @@ def native_row(pid, role):
     return native.get((str(pid), role))
 
 
+def display_row(pid, role):
+    """Use rounded values only for rendering. Report verification needs the original row."""
+    row = native_row(pid, role)
+    display = current_app.config.get("SCOUT_DISPLAY_ROW")
+    return display(row) if row is not None and display else row
+
+
 def player_facts(edition, row, role=None):
     """Return the known facts for this role, leaving unavailable fields empty."""
     pid = str(row["mlbam_id"])

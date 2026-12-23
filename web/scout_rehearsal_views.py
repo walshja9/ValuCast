@@ -14,7 +14,7 @@ from flask import Blueprint, Flask, Response, abort, current_app, make_response,
 from web.league_settings import parse_league_settings
 from web.mlb_images import TEAM_NAMES
 from web.private_scout_store import PreviewUnavailable
-from web.scout_facts import native_row, player_facts
+from web.scout_facts import display_row, native_row, player_facts
 from web.position_matching import PITCHER_POSITIONS
 from web.prospect_context import prospect_fantasy_tier
 from web.prospect_percentiles import named_sample_levels
@@ -750,7 +750,7 @@ def card(pid, view_role=None):
     role = display_role(data, row)
     outside_lookup = current_app.config.get("SCOUT_OUTSIDE_MEDIAN")
     outside = outside_lookup(pid, role) if outside_lookup else None
-    season_line = getattr(native_row(pid, role), "combined_season_stat_line", None)
+    season_line = getattr(display_row(pid, role), "combined_season_stat_line", None)
     pitching_lookup = current_app.config.get("SCOUT_PITCHING_LINE")
     if not season_line and role == "pitcher" and row.get("forecast_source") == "clean" and pitching_lookup:
         season_line = pitching_lookup(pid, data.board["grading_season"])
@@ -801,7 +801,7 @@ def card(pid, view_role=None):
                            card_list=card_list, list_fantasy=filters["rank_by"] == "fantasy",
                            list_url=scout_list_path() + "?" + urlencode(dict(format=fmt, **card_list)),
                            season_forecasts=season_forecasts, scouting_read=scouting_read, debut=debut,
-                           facts=facts, native=native_row(pid, view_role), view_role=view_role,
+                           facts=facts, native=display_row(pid, view_role), view_role=view_role,
                            outside=outside, list_place=card_list_place(data, row, fmt, filters),
                            dated_record=dated_record, prior_milb=prior_milb,
                            public_scout_actions="prospect_player_card_preview" in current_app.view_functions,

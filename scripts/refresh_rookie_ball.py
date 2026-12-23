@@ -13,6 +13,7 @@ from collections import Counter, defaultdict
 from datetime import date
 from fractions import Fraction
 import json
+import os
 from pathlib import Path
 import tempfile
 import time
@@ -263,11 +264,44 @@ def refresh(as_of, target=OUTPUT, get=fetch, milb_path=MILB, board_path=SCOUT, c
     return data
 
 
+def private_history(as_of, directory, *, context_path=CONTEXT, milb_path=MILB, get=fetch):
+    """Optional local history run. Read the configured season, never the roster."""
+    if not directory:
+        return
+    if __package__:
+        from .refresh_prospect_games import refresh as collect, season_reference
+    else:
+        from refresh_prospect_games import refresh as collect, season_reference
+    season = json.loads(context_path.read_bytes())["season"]
+    reference = season_reference(json.loads(milb_path.read_bytes()), season, as_of) if milb_path.exists() else None
+    counts = collect(directory, as_of, season, get, reference=reference)
+    roster = Path(directory) / f"comparison-roster-{season}.json"
+    if roster.is_file():
+        if __package__:
+            from .prospect_comparison import export_comparison
+        else:
+            from prospect_comparison import export_comparison
+        export_comparison(directory, season, roster, as_of)
+    print("Private prospect history", json.dumps(counts, sort_keys=True))
+    return counts
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--date", type=date.fromisoformat, required=True)
     parser.add_argument("--output", type=Path, default=OUTPUT)
+    parser.add_argument("--history-dir", type=Path,
+                        default=os.environ.get("VALUCAST_PROSPECT_HISTORY_DIR") or None,
+                        help="Local history storage outside the checkout (off by default)")
     args = parser.parse_args()
+    if args.history_dir:
+        try:
+            private_history(args.date, args.history_dir)
+        except Exception as exc:
+            # The comparison export follows the ledger commit. A failed export
+            # leaves its previous file intact and can be retried independently.
+            print(f"::warning::Private history refresh failed ({type(exc).__name__}). "
+                  "Check the private ledger and export before using this refresh.")
     result = refresh(args.date, args.output)
     print(f"Rookie Ball {result['as_of']} | {len(result['rows'])} lines, "
           f"{len({p['id'] for p in result['rows']})} players")

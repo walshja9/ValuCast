@@ -87,6 +87,9 @@ def _format_status(raw) -> str | None:
 def _format_sample(sample: float | None, unit: str | None) -> str | None:
     if sample is None or not unit:
         return None
+    if unit == "IP" and abs(sample*3 - round(sample*3)) < 1e-7:
+        outs = round(sample*3)
+        return f"{outs // 3}{('', '⅓', '⅔')[outs % 3]} IP"
     if sample.is_integer():
         sample_text = str(int(sample))
     else:

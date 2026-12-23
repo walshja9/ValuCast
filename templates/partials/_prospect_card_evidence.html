@@ -4,11 +4,11 @@
 
 {% macro stat_value(value, key='', scout=false) -%}
     {% if value is number %}
-        {% if scout and key == 'ip' %}{% set outs = (value * 3) | round | int %}{{ outs // 3 }}{{ ('', '⅓', '⅔')[outs % 3] }}
+        {% if key == 'ip' %}{% set outs = (value * 3) | round | int %}{{ outs // 3 }}{{ ('', '⅓', '⅔')[outs % 3] }}
         {% elif key in ['avg', 'obp', 'slg', 'ops', 'iso'] %}{{ "%.3f" | format(value) }}
         {% elif key in ['k_pct', 'bb_pct', 'k_bb_pct'] %}{{ "%.1f" | format(value) }}%
         {% elif key in ['era', 'whip'] %}{{ "%.2f" | format(value) }}
-        {% elif key in ['k_per_9', 'bb_per_9'] %}{{ "%.1f" | format(value) }}
+        {% elif key in ['k_per_9', 'bb_per_9'] %}{{ "%.2f" | format(value) }}
         {% elif value == value | int %}{{ value | int }}
         {% else %}{{ "%.1f" | format(value) }}{% endif %}
     {% else %}{{ value }}{% endif %}
