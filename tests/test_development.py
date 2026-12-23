@@ -37,6 +37,16 @@ def test_approved_display_only_and_roles(client):
         assert client.get(base + "/games/" + bad).status_code == 404
 
 
+@pytest.mark.parametrize("path", ["/redraft", "/dynasty", "/prospects"])
+def test_comparison_menu_on_each_board(path):
+    # Redraft provides its own league config in the template context.
+    from app import app
+
+    response = app.test_client().get(path)
+    assert response.status_code == 200
+    assert b'<a href="/prospects/development">Compare prospects</a>' in response.data
+
+
 def test_comparison_starts_unselected_and_preserves_direct_routes(client):
     for query in ("", "?a=815888HS", "?a=815888HS&b=811965HS"):
         response = client.get("/prospects/development" + query)
