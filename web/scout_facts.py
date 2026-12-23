@@ -16,7 +16,9 @@ def _sources():
 
 def native_row(pid, role):
     native, _, _ = _sources()
-    return native.get((str(pid), role))
+    row = native.get((str(pid), role))
+    display = current_app.config.get("SCOUT_DISPLAY_ROW")
+    return display(row) if row is not None and display else row
 
 
 def player_facts(edition, row, role=None):

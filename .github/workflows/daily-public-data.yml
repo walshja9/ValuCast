@@ -246,6 +246,21 @@ jobs:
         continue-on-error: true
         run: python scripts/refresh_rookie_ball.py --date "$VALUCAST_REFRESH_DATE"
 
+      - name: Refresh development trends from regular-season game logs
+        id: development
+        if: steps.rookie_ball.outcome == 'success'
+        timeout-minutes: 20
+        continue-on-error: true
+        run: python scripts/refresh_development.py --date "$VALUCAST_REFRESH_DATE"
+
+      - name: Stage verified development trends
+        run: |
+          if [ "${{ steps.development.outcome }}" = "success" ]; then
+            git add -- web/development_2026.zip
+          else
+            echo "::warning::Keeping the last verified development trends."
+          fi
+
       - name: Stage verified Rookie Ball directory
         run: |
           if [ "${{ steps.rookie_ball.outcome }}" = "success" ]; then

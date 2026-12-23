@@ -59,13 +59,14 @@
 {% if inline %}<a href="{{url_for('scout_release.card',pid=row.mlbam_id,format=fmt,view_role=view_role if two_way else none,**card_list)}}">Open as a page</a>{% endif %}
 {% if public_scout_actions %}
 <a class="card-compare" href="{{url_for('scout_release.scout_list',format=fmt,compare=facts.player_id if view_role != role and facts.player_id else row.mlbam_id)}}">Compare</a>
+{% if config.get("PROSPECT_COMPARISON_URL") %}<a href="{{config.PROSPECT_COMPARISON_URL}}?a={{ row.mlbam_id }}{{ 'P' if view_role=='pitcher' else 'H' }}S">Development trends</a>{% endif %}
 <button type="button" class="watch-toggle card-watch" data-watch-key="{{row.mlbam_id}}_{{view_role or 'scout'}}" {% if view_role == role %}data-watch-person-key="{{row.mlbam_id}}_scout" {% endif %}data-watch-name="{{display_name(row)}}" aria-pressed="false">Watch</button>
 <a href="{{url_for('prospect_player_card_preview',player_id='vc_prospect_' ~ row.mlbam_id ~ '_' ~ (view_role or 'scout'),format=fmt)}}" target="_blank" rel="noopener">Share graphic</a>
 {% endif %}</div>{% endif %}
 </header>
 {% if outlook is not none %}{% include 'partials/_career_outlook.html' %}{% endif %}
 {% set served_season = board.grading_season %}
-{% from 'partials/_prospect_card_evidence.html' import season_lines, zone_discipline, mlb_percentiles with context %}
+{% from 'partials/_prospect_card_evidence.html' import stat_value, season_lines, zone_discipline, mlb_percentiles with context %}
 {% set current_lines = season_lines(native, true, scout=true)|trim if native else '' %}
 {% set has_stats = current_lines or prior_milb or plate_discipline %}
 {% set measurements %}{% include 'partials/_aaa_statcast.html' %}{{mlb_percentiles(statcast_groups, statcast_asof)}}{% endset %}
@@ -119,7 +120,23 @@
 {% if scouting_read %}
 <section class="card-section" id="scout-report{{id_suffix}}" tabindex="-1">
     <h2>Scouting report</h2>
-    <p class="fine">{{ scouting_read.source }}</p>
+    {% set comparison_note = config.get("PROSPECT_RATE_NOTES", {}).get(row.mlbam_id|string ~ ('P' if view_role=='pitcher' else 'H') ~ 'S') %}
+    {% if comparison_note %}<p class="fine">{{ comparison_note }}</p>{% endif %}
+    {% set source = scouting_read.source %}
+    {% if config.get("PROSPECT_COMPARISON_URL") and native and native.combined_season_stat_line %}
+    {% set line=native.combined_season_stat_line %}
+    {% set sample = (stat_value(line.ip,'ip')|trim ~ ' IP') if view_role=='pitcher' else (line.pa ~ ' PA') %}
+    {% set label = line.season ~ ' · ' ~ line.level_label ~ ' · ' ~ (sample|striptags) %}
+    {% if source and source.startswith(label ~ ' · ') %}{% set source = source[(label|length + 3):] %}{% endif %}
+    <p class="fine">{{label}}
+      {% if view_role=='pitcher' and line.batters_faced and line.k_bb_pct is number %}
+      · {{line.strikeouts}} K · {{line.walks}} BB · {{line.batters_faced}} BF · {{stat_value(line.k_bb_pct,'k_bb_pct')|trim}} K−BB · {{stat_value(line.bb_per_9,'bb_per_9')|trim}} BB/9
+      {% elif view_role=='hitter' and line.k_pct is number and line.bb_pct is number %}
+      {% if line.ops is number %} · {{stat_value(line.ops,'ops')|trim}} OPS{% endif %} · {{stat_value(line.k_pct,'k_pct')|trim}} K · {{stat_value(line.bb_pct,'bb_pct')|trim}} BB
+      {% endif %}
+    </p>
+    {% endif %}
+    <p class="fine">{{ source }}</p>
     <p class="scouting-card-read">{{ scouting_read.text }}</p>
     {% if debut %}
     <div class="scout-debut">
