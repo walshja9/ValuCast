@@ -37,6 +37,26 @@ def test_approved_display_only_and_roles(client):
         assert client.get(base + "/games/" + bad).status_code == 404
 
 
+@pytest.mark.parametrize("path", ["/redraft", "/dynasty", "/prospects"])
+def test_comparison_menu_on_each_board(path):
+    # Redraft provides its own league config in the template context.
+    from app import app
+
+    response = app.test_client().get(path)
+    assert response.status_code == 200
+    assert b'<a href="/prospects/development">Compare prospects</a>' in response.data
+
+
+def test_comparison_starts_unselected_and_preserves_direct_routes(client):
+    for query in ("", "?a=815888HS", "?a=815888HS&b=811965HS"):
+        response = client.get("/prospects/development" + query)
+        assert response.status_code == 200
+        assert b'id="startTitle">Compare prospects' in response.data
+        assert b'id="first"' in response.data and b'id="second"' in response.data
+        assert b'hidden disabled id="share"' in response.data
+        assert b'href="/prospects/development" class="new-pair"' in response.data
+
+
 def test_appearance_counts_and_notices(client):
     # Scoring edits are allowed to close a discrepancy or change a total.
     players = client.get("/prospects/development/players").get_json()["index"]
