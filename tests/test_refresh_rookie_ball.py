@@ -1,5 +1,5 @@
 """Daily Rookie Ball refresh boundaries. All network responses are local fixtures."""
-from datetime import date
+from datetime import date, datetime, timezone
 import json
 from pathlib import Path
 
@@ -108,6 +108,13 @@ def test_failure_retains_last_good_file(tmp_path, monkeypatch, case):
 
 
 def test_membership_peer_counts_and_cache_rollover(tmp_path, monkeypatch):
+    # The two snapshots should be two days old and one day old respectively.
+    class FixtureClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 12, 22, 12, tzinfo=timezone.utc).astimezone(tz)
+
+    monkeypatch.setattr(web, "datetime", FixtureClock)
     day, paths = fixture(tmp_path)
     target = tmp_path / "current.json"
     monkeypatch.setattr(web, "SNAPSHOT", target)
