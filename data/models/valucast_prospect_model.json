@@ -1,6 +1,6 @@
 {
   "board_gate": {
-    "activated_at": "2026-12-22T11:43:23.947725+00:00",
+    "activated_at": "2026-12-23T11:42:00.988678+00:00",
     "baseline": "historical_neighbors_25",
     "baseline_score": 0.140745,
     "cv_method": "walk_forward",
@@ -14,7 +14,7 @@
   },
   "candidate_count": 3201,
   "impact_board_gate": {
-    "activated_at": "2026-12-22T11:43:23.947725+00:00",
+    "activated_at": "2026-12-23T11:42:00.988678+00:00",
     "baseline": "historical_neighbors_25",
     "baseline_score": 0.130787,
     "cv_method": "walk_forward",
@@ -393,7 +393,7 @@
         "throws_left"
       ],
       "gate": {
-        "activated_at": "2026-12-22T11:43:23.947725+00:00",
+        "activated_at": "2026-12-23T11:42:00.988678+00:00",
         "baseline": "historical_neighbors_25",
         "baseline_score": 0.161439,
         "cv_method": "walk_forward",
@@ -847,7 +847,7 @@
     "validation": "expanding_window"
   },
   "input_contract": {
-    "generated_at": "2026-12-22T00:00:00+00:00",
+    "generated_at": "2026-12-23T00:00:00+00:00",
     "schema_version": "1.2",
     "source_policy": {
       "dynasty_values_used": false,
@@ -110569,7 +110569,7 @@
       "sample_season": 2026,
       "sample_unit": "IP",
       "team": "Great Lakes Loons",
-      "valucast_impact_rank": 2436,
+      "valucast_impact_rank": 2437,
       "valucast_prospect_rank": 2047
     },
     {
@@ -111570,7 +111570,7 @@
       "sample_season": 2026,
       "sample_unit": "PA",
       "team": "Palm Beach Cardinals",
-      "valucast_impact_rank": 2433,
+      "valucast_impact_rank": 2434,
       "valucast_prospect_rank": 2066
     },
     {
@@ -113278,7 +113278,7 @@
       "sample_season": 2026,
       "sample_unit": "PA",
       "team": "Visalia Rawhide",
-      "valucast_impact_rank": 2437,
+      "valucast_impact_rank": 2438,
       "valucast_prospect_rank": 2098
     },
     {
@@ -113670,7 +113670,7 @@
       "sample_season": 2026,
       "sample_unit": "PA",
       "team": "Stockton Ports",
-      "valucast_impact_rank": 2559,
+      "valucast_impact_rank": 2558,
       "valucast_prospect_rank": 2106
     },
     {
@@ -116345,7 +116345,7 @@
       "sample_season": 2026,
       "sample_unit": "PA",
       "team": "Daytona Tortugas",
-      "valucast_impact_rank": 2573,
+      "valucast_impact_rank": 2572,
       "valucast_prospect_rank": 2157
     },
     {
@@ -118153,7 +118153,7 @@
       "sample_season": 2026,
       "sample_unit": "PA",
       "team": "Myrtle Beach Pelicans",
-      "valucast_impact_rank": 2567,
+      "valucast_impact_rank": 2566,
       "valucast_prospect_rank": 2192
     },
     {
@@ -118202,7 +118202,7 @@
       "sample_season": 2026,
       "sample_unit": "PA",
       "team": "Visalia Rawhide",
-      "valucast_impact_rank": 2435,
+      "valucast_impact_rank": 2436,
       "valucast_prospect_rank": 2193
     },
     {
@@ -119149,7 +119149,7 @@
       "sample_season": 2026,
       "sample_unit": "IP",
       "team": "Augusta GreenJackets",
-      "valucast_impact_rank": 2563,
+      "valucast_impact_rank": 2562,
       "valucast_prospect_rank": 2211
     },
     {
@@ -120458,7 +120458,7 @@
       "sample_season": 2026,
       "sample_unit": "PA",
       "team": "Jupiter Hammerheads",
-      "valucast_impact_rank": 2553,
+      "valucast_impact_rank": 2552,
       "valucast_prospect_rank": 2236
     },
     {
@@ -121541,7 +121541,7 @@
       "sample_season": 2026,
       "sample_unit": "IP",
       "team": "Hub City Spartanburgers",
-      "valucast_impact_rank": 2576,
+      "valucast_impact_rank": 2575,
       "valucast_prospect_rank": 2256
     },
     {
@@ -123167,7 +123167,7 @@
       "sample_season": 2026,
       "sample_unit": "IP",
       "team": "Fayetteville Woodpeckers",
-      "valucast_impact_rank": 2577,
+      "valucast_impact_rank": 2576,
       "valucast_prospect_rank": 2287
     },
     {
@@ -123367,69 +123367,6 @@
       "valucast_prospect_rank": 2291
     },
     {
-      "age": 25,
-      "confidence": "moderate",
-      "drivers": [
-        {
-          "contribution": -0.0416,
-          "feature": "ops_x_youth"
-        },
-        {
-          "contribution": -0.0403,
-          "feature": "youth"
-        },
-        {
-          "contribution": -0.038,
-          "feature": "log_pa"
-        }
-      ],
-      "expected_category_impact_score": 0.0201,
-      "expected_outcome_score": 0.0184,
-      "impact_drivers": [
-        {
-          "contribution": -0.0522,
-          "feature": "youth"
-        },
-        {
-          "contribution": -0.0267,
-          "feature": "iso_x_youth"
-        },
-        {
-          "contribution": 0.0201,
-          "feature": "discipline_x_youth"
-        }
-      ],
-      "impact_gate": "fallback",
-      "level": "A+",
-      "mlbam_id": 690996,
-      "name": "T.J. McCants",
-      "normalized_name": "t j mccants",
-      "pooled_shadow": {
-        "delta": 0.0858,
-        "levels_pooled": [
-          "AA",
-          "A+"
-        ],
-        "n_levels": 2,
-        "pooled_sample": 183.0,
-        "pooled_score": 0.1042,
-        "served_sample": 121.0,
-        "served_score": 0.0184,
-        "usage": "pooled_line_shadow_observe_only_not_live_score_or_value",
-        "version": "0.1.0"
-      },
-      "position": "LF",
-      "role": "hitter",
-      "role_gate": "active",
-      "sample": 121.0,
-      "sample_reliability": 0.377,
-      "sample_season": 2026,
-      "sample_unit": "PA",
-      "team": "Winston-Salem Dash",
-      "valucast_impact_rank": 2438,
-      "valucast_prospect_rank": 2292
-    },
-    {
       "age": 22,
       "confidence": "low",
       "drivers": [
@@ -123490,7 +123427,7 @@
       "sample_unit": "PA",
       "team": "Brooklyn Cyclones",
       "valucast_impact_rank": 2133,
-      "valucast_prospect_rank": 2293
+      "valucast_prospect_rank": 2292
     },
     {
       "age": 22,
@@ -123539,7 +123476,7 @@
       "sample_unit": "IP",
       "team": "Kannapolis Cannon Ballers",
       "valucast_impact_rank": 2201,
-      "valucast_prospect_rank": 2294
+      "valucast_prospect_rank": 2293
     },
     {
       "age": 23,
@@ -123588,7 +123525,7 @@
       "sample_unit": "PA",
       "team": "San Jose Giants",
       "valucast_impact_rank": 2702,
-      "valucast_prospect_rank": 2295
+      "valucast_prospect_rank": 2294
     },
     {
       "age": 22,
@@ -123651,7 +123588,7 @@
       "sample_unit": "PA",
       "team": "Hill City Howlers",
       "valucast_impact_rank": 2664,
-      "valucast_prospect_rank": 2296
+      "valucast_prospect_rank": 2295
     },
     {
       "age": 25,
@@ -123700,6 +123637,69 @@
       "sample_unit": "PA",
       "team": "Jersey Shore BlueClaws",
       "valucast_impact_rank": 2394,
+      "valucast_prospect_rank": 2296
+    },
+    {
+      "age": 25,
+      "confidence": "moderate",
+      "drivers": [
+        {
+          "contribution": -0.0415,
+          "feature": "ops_x_youth"
+        },
+        {
+          "contribution": -0.0402,
+          "feature": "youth"
+        },
+        {
+          "contribution": -0.038,
+          "feature": "log_pa"
+        }
+      ],
+      "expected_category_impact_score": 0.0205,
+      "expected_outcome_score": 0.018,
+      "impact_drivers": [
+        {
+          "contribution": -0.0522,
+          "feature": "youth"
+        },
+        {
+          "contribution": -0.0267,
+          "feature": "iso_x_youth"
+        },
+        {
+          "contribution": 0.0205,
+          "feature": "discipline_x_youth"
+        }
+      ],
+      "impact_gate": "fallback",
+      "level": "A+",
+      "mlbam_id": 690996,
+      "name": "T.J. McCants",
+      "normalized_name": "t j mccants",
+      "pooled_shadow": {
+        "delta": 0.0861,
+        "levels_pooled": [
+          "AA",
+          "A+"
+        ],
+        "n_levels": 2,
+        "pooled_sample": 183.0,
+        "pooled_score": 0.1041,
+        "served_sample": 121.0,
+        "served_score": 0.018,
+        "usage": "pooled_line_shadow_observe_only_not_live_score_or_value",
+        "version": "0.1.0"
+      },
+      "position": "LF",
+      "role": "hitter",
+      "role_gate": "active",
+      "sample": 121.0,
+      "sample_reliability": 0.377,
+      "sample_season": 2026,
+      "sample_unit": "PA",
+      "team": "Winston-Salem Dash",
+      "valucast_impact_rank": 2433,
       "valucast_prospect_rank": 2297
     },
     {
@@ -124611,7 +124611,7 @@
       "sample_season": 2026,
       "sample_unit": "IP",
       "team": "Delmarva Shorebirds",
-      "valucast_impact_rank": 2552,
+      "valucast_impact_rank": 2551,
       "valucast_prospect_rank": 2314
     },
     {
@@ -128485,7 +128485,7 @@
       "sample_season": 2026,
       "sample_unit": "PA",
       "team": "Delmarva Shorebirds",
-      "valucast_impact_rank": 2555,
+      "valucast_impact_rank": 2554,
       "valucast_prospect_rank": 2388
     },
     {
@@ -130193,7 +130193,7 @@
       "sample_season": 2026,
       "sample_unit": "PA",
       "team": "Lansing Lugnuts",
-      "valucast_impact_rank": 2580,
+      "valucast_impact_rank": 2579,
       "valucast_prospect_rank": 2420
     },
     {
@@ -131726,7 +131726,7 @@
       "sample_season": 2026,
       "sample_unit": "IP",
       "team": "Great Lakes Loons",
-      "valucast_impact_rank": 2578,
+      "valucast_impact_rank": 2577,
       "valucast_prospect_rank": 2449
     },
     {
@@ -136724,7 +136724,7 @@
       "sample_season": 2026,
       "sample_unit": "IP",
       "team": "Frederick Keys",
-      "valucast_impact_rank": 2572,
+      "valucast_impact_rank": 2571,
       "valucast_prospect_rank": 2547
     },
     {
@@ -137277,7 +137277,7 @@
       "sample_season": 2026,
       "sample_unit": "IP",
       "team": "Birmingham Barons",
-      "valucast_impact_rank": 2569,
+      "valucast_impact_rank": 2568,
       "valucast_prospect_rank": 2558
     },
     {
@@ -137585,7 +137585,7 @@
       "sample_season": 2026,
       "sample_unit": "IP",
       "team": "Corpus Christi Hooks",
-      "valucast_impact_rank": 2434,
+      "valucast_impact_rank": 2435,
       "valucast_prospect_rank": 2564
     },
     {
@@ -138516,7 +138516,7 @@
       "sample_season": 2026,
       "sample_unit": "IP",
       "team": "Greenville Drive",
-      "valucast_impact_rank": 2561,
+      "valucast_impact_rank": 2560,
       "valucast_prospect_rank": 2583
     },
     {
@@ -138957,7 +138957,7 @@
       "sample_season": 2026,
       "sample_unit": "IP",
       "team": "Hartford Yard Goats",
-      "valucast_impact_rank": 2556,
+      "valucast_impact_rank": 2555,
       "valucast_prospect_rank": 2592
     },
     {
@@ -140219,7 +140219,7 @@
       "sample_season": 2026,
       "sample_unit": "IP",
       "team": "Inland Empire 66ers",
-      "valucast_impact_rank": 2557,
+      "valucast_impact_rank": 2556,
       "valucast_prospect_rank": 2617
     },
     {
@@ -142774,7 +142774,7 @@
       "sample_season": 2026,
       "sample_unit": "IP",
       "team": "Springfield Cardinals",
-      "valucast_impact_rank": 2570,
+      "valucast_impact_rank": 2569,
       "valucast_prospect_rank": 2666
     },
     {
@@ -143509,7 +143509,7 @@
       "sample_season": 2026,
       "sample_unit": "IP",
       "team": "Augusta GreenJackets",
-      "valucast_impact_rank": 2575,
+      "valucast_impact_rank": 2574,
       "valucast_prospect_rank": 2681
     },
     {
@@ -146921,31 +146921,31 @@
       "confidence": "moderate",
       "drivers": [
         {
-          "contribution": -0.0483,
+          "contribution": -0.0463,
           "feature": "start_rate"
         },
         {
-          "contribution": -0.0098,
+          "contribution": -0.0078,
           "feature": "log_ip"
         },
         {
-          "contribution": -0.0045,
+          "contribution": -0.0026,
           "feature": "inverse_draft_round"
         }
       ],
-      "expected_category_impact_score": 0.0133,
+      "expected_category_impact_score": 0.0108,
       "expected_outcome_score": 0.0,
       "impact_drivers": [
         {
-          "contribution": -0.0593,
+          "contribution": -0.0592,
           "feature": "start_rate"
         },
         {
-          "contribution": -0.0259,
+          "contribution": -0.0257,
           "feature": "log_ip"
         },
         {
-          "contribution": -0.0209,
+          "contribution": -0.0232,
           "feature": "k_bb_pct"
         }
       ],
@@ -146962,7 +146962,7 @@
       "sample_season": 2026,
       "sample_unit": "IP",
       "team": "Bowling Green Hot Rods",
-      "valucast_impact_rank": 2551,
+      "valucast_impact_rank": 2580,
       "valucast_prospect_rank": 2749
     },
     {
@@ -150420,7 +150420,7 @@
       "sample_season": 2026,
       "sample_unit": "IP",
       "team": "Stockton Ports",
-      "valucast_impact_rank": 2560,
+      "valucast_impact_rank": 2559,
       "valucast_prospect_rank": 2817
     },
     {
@@ -150777,7 +150777,7 @@
       "sample_season": 2026,
       "sample_unit": "IP",
       "team": "Spokane Indians",
-      "valucast_impact_rank": 2565,
+      "valucast_impact_rank": 2564,
       "valucast_prospect_rank": 2824
     },
     {
@@ -155770,7 +155770,7 @@
       "sample_season": 2026,
       "sample_unit": "IP",
       "team": "Salem RidgeYaks",
-      "valucast_impact_rank": 2566,
+      "valucast_impact_rank": 2565,
       "valucast_prospect_rank": 2922
     },
     {
@@ -155980,7 +155980,7 @@
       "sample_season": 2026,
       "sample_unit": "PA",
       "team": "Hickory Crawdads",
-      "valucast_impact_rank": 2574,
+      "valucast_impact_rank": 2573,
       "valucast_prospect_rank": 2926
     },
     {
@@ -162147,7 +162147,7 @@
       "sample_season": 2026,
       "sample_unit": "PA",
       "team": "Palm Beach Cardinals",
-      "valucast_impact_rank": 2579,
+      "valucast_impact_rank": 2578,
       "valucast_prospect_rank": 3047
     },
     {
@@ -162392,7 +162392,7 @@
       "sample_season": 2026,
       "sample_unit": "PA",
       "team": "Columbia Fireflies",
-      "valucast_impact_rank": 2564,
+      "valucast_impact_rank": 2563,
       "valucast_prospect_rank": 3052
     },
     {
@@ -162441,7 +162441,7 @@
       "sample_season": 2026,
       "sample_unit": "PA",
       "team": "Delmarva Shorebirds",
-      "valucast_impact_rank": 2554,
+      "valucast_impact_rank": 2553,
       "valucast_prospect_rank": 3053
     },
     {
@@ -165892,7 +165892,7 @@
       "sample_season": 2026,
       "sample_unit": "IP",
       "team": "Tampa Tarpons",
-      "valucast_impact_rank": 2568,
+      "valucast_impact_rank": 2567,
       "valucast_prospect_rank": 3120
     },
     {
@@ -166585,7 +166585,7 @@
       "sample_season": 2026,
       "sample_unit": "IP",
       "team": "Dunedin Blue Jays",
-      "valucast_impact_rank": 2558,
+      "valucast_impact_rank": 2557,
       "valucast_prospect_rank": 3133
     },
     {
@@ -166746,7 +166746,7 @@
       "sample_season": 2026,
       "sample_unit": "IP",
       "team": "Vancouver Canadians",
-      "valucast_impact_rank": 2562,
+      "valucast_impact_rank": 2561,
       "valucast_prospect_rank": 3136
     },
     {
@@ -167705,7 +167705,7 @@
       "sample_season": 2026,
       "sample_unit": "IP",
       "team": "Lake Elsinore Storm",
-      "valucast_impact_rank": 2571,
+      "valucast_impact_rank": 2570,
       "valucast_prospect_rank": 3155
     },
     {
@@ -170073,7 +170073,7 @@
         "inverse_draft_pick"
       ],
       "gate": {
-        "activated_at": "2026-12-22T11:43:23.947725+00:00",
+        "activated_at": "2026-12-23T11:42:00.988678+00:00",
         "baseline": "historical_neighbors_25",
         "baseline_score": 0.131269,
         "cv_method": "walk_forward",
@@ -170406,7 +170406,7 @@
         "throws_left"
       ],
       "gate": {
-        "activated_at": "2026-12-22T11:43:23.947725+00:00",
+        "activated_at": "2026-12-23T11:42:00.988678+00:00",
         "baseline": "historical_neighbors_25",
         "baseline_score": 0.14933,
         "cv_method": "walk_forward",

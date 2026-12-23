@@ -1,9 +1,9 @@
 {
   "artifact": "valucast_prospect_peak_projection_v1",
-  "generated_at": "2026-12-22T00:00:00+00:00",
+  "generated_at": "2026-12-23T00:00:00+00:00",
   "generated_by": "valucast",
   "input_artifacts": {
-    "prospect_rank_v1_generated_at": "2026-12-22T00:00:00+00:00",
+    "prospect_rank_v1_generated_at": "2026-12-23T00:00:00+00:00",
     "prospect_rank_v1_status": "candidate_ready",
     "prospect_rank_v1_version": "0.2.10"
   },
@@ -245162,140 +245162,6 @@
         "confidence": "medium",
         "current_score": 7.55,
         "floor_band": "bench_or_depth_floor",
-        "peak_score": 20.84,
-        "risk_band": "medium",
-        "role_probabilities": {
-          "bench_or_platoon": 0.315,
-          "depth_or_reserve": 0.525,
-          "regular_or_better": 0.16
-        },
-        "score_delta": 13.29,
-        "trajectory": "more_peak_than_current_value",
-        "visual_version": "2.0.0"
-      },
-      "ceiling_band": "organizational_depth",
-      "confidence": "medium",
-      "eta_window": "two_to_three_years",
-      "floor_band": "bench_or_depth_floor",
-      "level": "A+",
-      "mlbam_id": 806128,
-      "name": "Antonio Jimenez",
-      "peak_role": "organizational_depth",
-      "peak_score": 20.84,
-      "peak_v2": {
-        "ceiling_band": "organizational_depth",
-        "delta_vs_v1_peak_score": 0.0,
-        "floor_band": "bench_or_depth_floor",
-        "mlb_equivalent": {
-          "confidence": "low",
-          "level_label": "A+ & A",
-          "low_sample": false,
-          "rates": {
-            "bb_pct": {
-              "milb": 11.2,
-              "mlb": 8.8,
-              "mlb_avg": 8.5
-            },
-            "iso": {
-              "milb": 0.138,
-              "mlb": 0.108,
-              "mlb_avg": 0.15
-            },
-            "k_pct": {
-              "milb": 27.4,
-              "mlb": 31.0,
-              "mlb_avg": 22.0
-            }
-          },
-          "sample": 409,
-          "sample_unit": "PA",
-          "season": 2026
-        },
-        "model_version": "2.1.0",
-        "peak_role": "organizational_depth",
-        "peak_score": 20.84,
-        "risk_band": "medium",
-        "role_probabilities": {
-          "bust_risk": 0.87,
-          "reaches_role_or_better": 0.13,
-          "reaches_star_ceiling": 0.0
-        },
-        "role_probability_basis": "cumulative_uncalibrated_outcome_distribution",
-        "role_probability_source": "model_dynasty_signal",
-        "shape": [
-          {
-            "grade": 35,
-            "label": "Hit",
-            "source": "K%"
-          },
-          {
-            "grade": 35,
-            "label": "Power",
-            "source": "ISO"
-          },
-          {
-            "grade": 35,
-            "label": "Approach",
-            "source": "BB% / BB-K"
-          },
-          {
-            "grade": 35,
-            "label": "Impact",
-            "source": "ISO / K%"
-          }
-        ],
-        "shape_average": 35.0,
-        "shape_basis": "current",
-        "status": "shadow_observe_only"
-      },
-      "rank_v1_rank": 1850,
-      "rank_v1_score": 7.55,
-      "rank_v1_score_source": "prospect_model_v0_6",
-      "risk_band": "medium",
-      "role": "hitter",
-      "sample_context": {
-        "availability_risk_discount": 0.0,
-        "availability_status": "available",
-        "sample": 216.0,
-        "sample_reliability": 51.9,
-        "sample_unit": "PA",
-        "skill_band": "mixed"
-      },
-      "scout_list_rank": 1840,
-      "shape": [
-        {
-          "grade": 35,
-          "label": "Hit",
-          "source": "K%"
-        },
-        {
-          "grade": 35,
-          "label": "Power",
-          "source": "ISO"
-        },
-        {
-          "grade": 35,
-          "label": "Approach",
-          "source": "BB% / BB-K"
-        },
-        {
-          "grade": 35,
-          "label": "Impact",
-          "source": "ISO / K%"
-        }
-      ],
-      "shape_average": 35.0,
-      "summary": "Peak read: organizational depth with medium risk. The current bat shape is mixed over 216 A+ PA; this is a role and skill-shape projection, not a full stat forecast.",
-      "usage": "card_visual_context_not_live_rank_or_value"
-    },
-    {
-      "age": 22,
-      "card_v2": {
-        "card_copy": "Ceiling is organizational depth; floor is bench or depth. Medium risk, medium confidence.",
-        "ceiling_band": "organizational_depth",
-        "confidence": "medium",
-        "current_score": 7.55,
-        "floor_band": "bench_or_depth_floor",
         "peak_score": 21.37,
         "risk_band": "medium",
         "role_probabilities": {
@@ -245382,7 +245248,7 @@
         "shape_basis": "current",
         "status": "shadow_observe_only"
       },
-      "rank_v1_rank": 1851,
+      "rank_v1_rank": 1850,
       "rank_v1_score": 7.55,
       "rank_v1_score_source": "prospect_model_v0_6",
       "risk_band": "medium",
@@ -245395,7 +245261,7 @@
         "sample_unit": "PA",
         "skill_band": "mixed"
       },
-      "scout_list_rank": 1841,
+      "scout_list_rank": 1840,
       "shape": [
         {
           "grade": 25,
@@ -245516,7 +245382,7 @@
         "shape_basis": "current",
         "status": "shadow_observe_only"
       },
-      "rank_v1_rank": 1852,
+      "rank_v1_rank": 1851,
       "rank_v1_score": 7.55,
       "rank_v1_score_source": "prospect_model_v0_6",
       "risk_band": "medium",
@@ -245529,7 +245395,7 @@
         "sample_unit": "PA",
         "skill_band": "low_impact"
       },
-      "scout_list_rank": 1842,
+      "scout_list_rank": 1841,
       "shape": [
         {
           "grade": 40,
@@ -245650,7 +245516,7 @@
         "shape_basis": "current",
         "status": "shadow_observe_only"
       },
-      "rank_v1_rank": 1853,
+      "rank_v1_rank": 1852,
       "rank_v1_score": 7.54,
       "rank_v1_score_source": "prospect_model_v0_6",
       "risk_band": "high",
@@ -245663,7 +245529,7 @@
         "sample_unit": "PA",
         "skill_band": "mixed"
       },
-      "scout_list_rank": 1843,
+      "scout_list_rank": 1842,
       "shape": [
         {
           "grade": 35,
@@ -245784,7 +245650,7 @@
         "shape_basis": "current",
         "status": "shadow_observe_only"
       },
-      "rank_v1_rank": 1854,
+      "rank_v1_rank": 1853,
       "rank_v1_score": 7.54,
       "rank_v1_score_source": "prospect_model_v0_6",
       "risk_band": "high",
@@ -245797,7 +245663,7 @@
         "sample_unit": "PA",
         "skill_band": "mixed"
       },
-      "scout_list_rank": 1844,
+      "scout_list_rank": 1843,
       "shape": [
         {
           "grade": 40,
@@ -245822,6 +245688,140 @@
       ],
       "shape_average": 36.25,
       "summary": "Peak read: organizational depth with high risk. The current bat shape is mixed over 80 AA PA; this is a role and skill-shape projection, not a full stat forecast.",
+      "usage": "card_visual_context_not_live_rank_or_value"
+    },
+    {
+      "age": 22,
+      "card_v2": {
+        "card_copy": "Ceiling is organizational depth; floor is bench or depth. Medium risk, medium confidence.",
+        "ceiling_band": "organizational_depth",
+        "confidence": "medium",
+        "current_score": 7.53,
+        "floor_band": "bench_or_depth_floor",
+        "peak_score": 20.83,
+        "risk_band": "medium",
+        "role_probabilities": {
+          "bench_or_platoon": 0.315,
+          "depth_or_reserve": 0.525,
+          "regular_or_better": 0.16
+        },
+        "score_delta": 13.3,
+        "trajectory": "more_peak_than_current_value",
+        "visual_version": "2.0.0"
+      },
+      "ceiling_band": "organizational_depth",
+      "confidence": "medium",
+      "eta_window": "two_to_three_years",
+      "floor_band": "bench_or_depth_floor",
+      "level": "A+",
+      "mlbam_id": 806128,
+      "name": "Antonio Jimenez",
+      "peak_role": "organizational_depth",
+      "peak_score": 20.83,
+      "peak_v2": {
+        "ceiling_band": "organizational_depth",
+        "delta_vs_v1_peak_score": 0.0,
+        "floor_band": "bench_or_depth_floor",
+        "mlb_equivalent": {
+          "confidence": "low",
+          "level_label": "A+ & A",
+          "low_sample": false,
+          "rates": {
+            "bb_pct": {
+              "milb": 11.2,
+              "mlb": 8.8,
+              "mlb_avg": 8.5
+            },
+            "iso": {
+              "milb": 0.138,
+              "mlb": 0.108,
+              "mlb_avg": 0.15
+            },
+            "k_pct": {
+              "milb": 27.4,
+              "mlb": 31.0,
+              "mlb_avg": 22.0
+            }
+          },
+          "sample": 409,
+          "sample_unit": "PA",
+          "season": 2026
+        },
+        "model_version": "2.1.0",
+        "peak_role": "organizational_depth",
+        "peak_score": 20.83,
+        "risk_band": "medium",
+        "role_probabilities": {
+          "bust_risk": 0.87,
+          "reaches_role_or_better": 0.13,
+          "reaches_star_ceiling": 0.0
+        },
+        "role_probability_basis": "cumulative_uncalibrated_outcome_distribution",
+        "role_probability_source": "model_dynasty_signal",
+        "shape": [
+          {
+            "grade": 35,
+            "label": "Hit",
+            "source": "K%"
+          },
+          {
+            "grade": 35,
+            "label": "Power",
+            "source": "ISO"
+          },
+          {
+            "grade": 35,
+            "label": "Approach",
+            "source": "BB% / BB-K"
+          },
+          {
+            "grade": 35,
+            "label": "Impact",
+            "source": "ISO / K%"
+          }
+        ],
+        "shape_average": 35.0,
+        "shape_basis": "current",
+        "status": "shadow_observe_only"
+      },
+      "rank_v1_rank": 1854,
+      "rank_v1_score": 7.53,
+      "rank_v1_score_source": "prospect_model_v0_6",
+      "risk_band": "medium",
+      "role": "hitter",
+      "sample_context": {
+        "availability_risk_discount": 0.0,
+        "availability_status": "available",
+        "sample": 216.0,
+        "sample_reliability": 51.9,
+        "sample_unit": "PA",
+        "skill_band": "mixed"
+      },
+      "scout_list_rank": 1844,
+      "shape": [
+        {
+          "grade": 35,
+          "label": "Hit",
+          "source": "K%"
+        },
+        {
+          "grade": 35,
+          "label": "Power",
+          "source": "ISO"
+        },
+        {
+          "grade": 35,
+          "label": "Approach",
+          "source": "BB% / BB-K"
+        },
+        {
+          "grade": 35,
+          "label": "Impact",
+          "source": "ISO / K%"
+        }
+      ],
+      "shape_average": 35.0,
+      "summary": "Peak read: organizational depth with medium risk. The current bat shape is mixed over 216 A+ PA; this is a role and skill-shape projection, not a full stat forecast.",
       "usage": "card_visual_context_not_live_rank_or_value"
     },
     {
@@ -295654,9 +295654,9 @@
         "card_copy": "Ceiling is depth arm; floor is depth arm. Medium risk, medium confidence.",
         "ceiling_band": "depth_arm",
         "confidence": "medium",
-        "current_score": 4.65,
+        "current_score": 4.64,
         "floor_band": "depth_arm_floor",
-        "peak_score": 21.43,
+        "peak_score": 21.42,
         "risk_band": "medium",
         "role_probabilities": {
           "depth_or_relief": 0.7,
@@ -295675,7 +295675,7 @@
       "mlbam_id": 807625,
       "name": "Gilberto Batista",
       "peak_role": "depth_arm",
-      "peak_score": 21.43,
+      "peak_score": 21.42,
       "peak_v2": {
         "ceiling_band": "depth_arm",
         "delta_vs_v1_peak_score": 0.0,
@@ -295707,7 +295707,7 @@
         },
         "model_version": "2.1.0",
         "peak_role": "depth_arm",
-        "peak_score": 21.43,
+        "peak_score": 21.42,
         "risk_band": "medium",
         "role_probabilities": {
           "bust_risk": 0.88,
@@ -295743,7 +295743,7 @@
         "status": "shadow_observe_only"
       },
       "rank_v1_rank": 2227,
-      "rank_v1_score": 4.65,
+      "rank_v1_score": 4.64,
       "rank_v1_score_source": "prospect_model_v0_6",
       "risk_band": "medium",
       "role": "pitcher",
@@ -330938,8 +330938,8 @@
               "mlb_avg": 0.15
             },
             "k_pct": {
-              "milb": 38.1,
-              "mlb": 33.6,
+              "milb": 37.6,
+              "mlb": 33.3,
               "mlb_avg": 22.0
             }
           },
@@ -371895,140 +371895,6 @@
       "usage": "card_visual_context_not_live_rank_or_value"
     },
     {
-      "age": 23,
-      "card_v2": {
-        "card_copy": "Ceiling is depth arm; floor is depth arm. Medium risk, medium confidence.",
-        "ceiling_band": "depth_arm",
-        "confidence": "medium",
-        "current_score": 1.55,
-        "floor_band": "depth_arm_floor",
-        "peak_score": 16.36,
-        "risk_band": "medium",
-        "role_probabilities": {
-          "depth_or_relief": 0.463,
-          "starter_or_late_inning": 0.05,
-          "useful_mlb_arm": 0.487
-        },
-        "score_delta": 14.81,
-        "trajectory": "more_peak_than_current_value",
-        "visual_version": "2.0.0"
-      },
-      "ceiling_band": "depth_arm",
-      "confidence": "medium",
-      "eta_window": "two_to_three_years",
-      "floor_band": "depth_arm_floor",
-      "level": "A+",
-      "mlbam_id": 703142,
-      "name": "Andy Rodriguez",
-      "peak_role": "depth_arm",
-      "peak_score": 16.36,
-      "peak_v2": {
-        "ceiling_band": "depth_arm",
-        "delta_vs_v1_peak_score": 0.0,
-        "floor_band": "depth_arm_floor",
-        "mlb_equivalent": {
-          "confidence": "low",
-          "level_label": "A+",
-          "low_sample": true,
-          "rates": {
-            "bb_per_9": {
-              "milb": 4.5,
-              "mlb": 4.0,
-              "mlb_avg": 3.2
-            },
-            "k_bb_pct": {
-              "milb": 6.9,
-              "mlb": 10.0,
-              "mlb_avg": 13.5
-            },
-            "k_per_9": {
-              "milb": 7.1,
-              "mlb": 7.3,
-              "mlb_avg": 8.6
-            }
-          },
-          "sample": 30,
-          "sample_unit": "IP",
-          "season": 2026
-        },
-        "model_version": "2.1.0",
-        "peak_role": "depth_arm",
-        "peak_score": 16.36,
-        "risk_band": "medium",
-        "role_probabilities": {
-          "bust_risk": 0.994,
-          "reaches_role_or_better": 0.006,
-          "reaches_star_ceiling": 0.0
-        },
-        "role_probability_basis": "cumulative_uncalibrated_outcome_distribution",
-        "role_probability_source": "model_dynasty_signal",
-        "shape": [
-          {
-            "grade": 25,
-            "label": "Miss",
-            "source": "K/9"
-          },
-          {
-            "grade": 45,
-            "label": "Command",
-            "source": "BB/9"
-          },
-          {
-            "grade": 35,
-            "label": "Dominance",
-            "source": "K-BB%"
-          },
-          {
-            "grade": 45,
-            "label": "Run Prevention",
-            "source": "ERA / WHIP"
-          }
-        ],
-        "shape_average": 37.5,
-        "shape_basis": "current",
-        "status": "shadow_observe_only"
-      },
-      "rank_v1_rank": 2796,
-      "rank_v1_score": 1.55,
-      "rank_v1_score_source": "prospect_model_v0_6",
-      "risk_band": "medium",
-      "role": "pitcher",
-      "sample_context": {
-        "availability_risk_discount": 0.0,
-        "availability_status": "available",
-        "sample": 30.3,
-        "sample_reliability": 37.7,
-        "sample_unit": "IP",
-        "skill_band": "mixed"
-      },
-      "scout_list_rank": 2786,
-      "shape": [
-        {
-          "grade": 25,
-          "label": "Miss",
-          "source": "K/9"
-        },
-        {
-          "grade": 45,
-          "label": "Command",
-          "source": "BB/9"
-        },
-        {
-          "grade": 35,
-          "label": "Dominance",
-          "source": "K-BB%"
-        },
-        {
-          "grade": 45,
-          "label": "Run Prevention",
-          "source": "ERA / WHIP"
-        }
-      ],
-      "shape_average": 37.5,
-      "summary": "Peak read: depth arm with medium risk. The current pitching shape is mixed over 30.3 A+ IP; this is a role and skill-shape projection, not a full stat forecast.",
-      "usage": "card_visual_context_not_live_rank_or_value"
-    },
-    {
       "age": 22,
       "card_v2": {
         "card_copy": "Ceiling is depth arm; floor is depth arm. Medium risk, medium confidence.",
@@ -372122,7 +371988,7 @@
         "shape_basis": "current",
         "status": "shadow_observe_only"
       },
-      "rank_v1_rank": 2797,
+      "rank_v1_rank": 2796,
       "rank_v1_score": 1.55,
       "rank_v1_score_source": "prospect_model_v0_6",
       "risk_band": "medium",
@@ -372135,7 +372001,7 @@
         "sample_unit": "IP",
         "skill_band": "mixed"
       },
-      "scout_list_rank": 2787,
+      "scout_list_rank": 2786,
       "shape": [
         {
           "grade": 25,
@@ -372256,7 +372122,7 @@
         "shape_basis": "current",
         "status": "shadow_observe_only"
       },
-      "rank_v1_rank": 2798,
+      "rank_v1_rank": 2797,
       "rank_v1_score": 1.54,
       "rank_v1_score_source": "prospect_model_v0_6",
       "risk_band": "high",
@@ -372269,7 +372135,7 @@
         "sample_unit": "PA",
         "skill_band": "mixed"
       },
-      "scout_list_rank": 2788,
+      "scout_list_rank": 2787,
       "shape": [
         {
           "grade": 50,
@@ -372390,7 +372256,7 @@
         "shape_basis": "current",
         "status": "shadow_observe_only"
       },
-      "rank_v1_rank": 2799,
+      "rank_v1_rank": 2798,
       "rank_v1_score": 1.54,
       "rank_v1_score_source": "prospect_model_v0_6",
       "risk_band": "medium",
@@ -372403,7 +372269,7 @@
         "sample_unit": "IP",
         "skill_band": "mixed"
       },
-      "scout_list_rank": 2789,
+      "scout_list_rank": 2788,
       "shape": [
         {
           "grade": 35,
@@ -372524,7 +372390,7 @@
         "shape_basis": "current",
         "status": "shadow_observe_only"
       },
-      "rank_v1_rank": 2800,
+      "rank_v1_rank": 2799,
       "rank_v1_score": 1.54,
       "rank_v1_score_source": "prospect_model_v0_6",
       "risk_band": "medium",
@@ -372537,7 +372403,7 @@
         "sample_unit": "IP",
         "skill_band": "mixed"
       },
-      "scout_list_rank": 2790,
+      "scout_list_rank": 2789,
       "shape": [
         {
           "grade": 25,
@@ -372658,7 +372524,7 @@
         "shape_basis": "current",
         "status": "shadow_observe_only"
       },
-      "rank_v1_rank": 2801,
+      "rank_v1_rank": 2800,
       "rank_v1_score": 1.54,
       "rank_v1_score_source": "prospect_model_v0_6",
       "risk_band": "medium",
@@ -372671,7 +372537,7 @@
         "sample_unit": "IP",
         "skill_band": "mixed"
       },
-      "scout_list_rank": 2791,
+      "scout_list_rank": 2790,
       "shape": [
         {
           "grade": 40,
@@ -372792,7 +372658,7 @@
         "shape_basis": "current",
         "status": "shadow_observe_only"
       },
-      "rank_v1_rank": 2802,
+      "rank_v1_rank": 2801,
       "rank_v1_score": 1.52,
       "rank_v1_score_source": "prospect_model_v0_6",
       "risk_band": "high",
@@ -372805,7 +372671,7 @@
         "sample_unit": "PA",
         "skill_band": "mixed"
       },
-      "scout_list_rank": 2792,
+      "scout_list_rank": 2791,
       "shape": [
         {
           "grade": 45,
@@ -372926,7 +372792,7 @@
         "shape_basis": "current",
         "status": "shadow_observe_only"
       },
-      "rank_v1_rank": 2803,
+      "rank_v1_rank": 2802,
       "rank_v1_score": 1.51,
       "rank_v1_score_source": "prospect_model_v0_6",
       "risk_band": "high",
@@ -372939,7 +372805,7 @@
         "sample_unit": "PA",
         "skill_band": "mixed"
       },
-      "scout_list_rank": 2793,
+      "scout_list_rank": 2792,
       "shape": [
         {
           "grade": 40,
@@ -373060,7 +372926,7 @@
         "shape_basis": "current",
         "status": "shadow_observe_only"
       },
-      "rank_v1_rank": 2804,
+      "rank_v1_rank": 2803,
       "rank_v1_score": 1.47,
       "rank_v1_score_source": "prospect_model_v0_6",
       "risk_band": "high",
@@ -373073,7 +372939,7 @@
         "sample_unit": "IP",
         "skill_band": "limited"
       },
-      "scout_list_rank": 2794,
+      "scout_list_rank": 2793,
       "shape": [
         {
           "grade": 40,
@@ -373098,6 +372964,140 @@
       ],
       "shape_average": 40.0,
       "summary": "Peak read: depth arm with high risk. The current pitching shape is limited over 26.3 A+ IP; this is a role and skill-shape projection, not a full stat forecast.",
+      "usage": "card_visual_context_not_live_rank_or_value"
+    },
+    {
+      "age": 23,
+      "card_v2": {
+        "card_copy": "Ceiling is depth arm; floor is depth arm. Medium risk, medium confidence.",
+        "ceiling_band": "depth_arm",
+        "confidence": "medium",
+        "current_score": 1.46,
+        "floor_band": "depth_arm_floor",
+        "peak_score": 16.31,
+        "risk_band": "medium",
+        "role_probabilities": {
+          "depth_or_relief": 0.463,
+          "starter_or_late_inning": 0.05,
+          "useful_mlb_arm": 0.487
+        },
+        "score_delta": 14.85,
+        "trajectory": "more_peak_than_current_value",
+        "visual_version": "2.0.0"
+      },
+      "ceiling_band": "depth_arm",
+      "confidence": "medium",
+      "eta_window": "two_to_three_years",
+      "floor_band": "depth_arm_floor",
+      "level": "A+",
+      "mlbam_id": 703142,
+      "name": "Andy Rodriguez",
+      "peak_role": "depth_arm",
+      "peak_score": 16.31,
+      "peak_v2": {
+        "ceiling_band": "depth_arm",
+        "delta_vs_v1_peak_score": 0.0,
+        "floor_band": "depth_arm_floor",
+        "mlb_equivalent": {
+          "confidence": "low",
+          "level_label": "A+",
+          "low_sample": true,
+          "rates": {
+            "bb_per_9": {
+              "milb": 4.5,
+              "mlb": 4.0,
+              "mlb_avg": 3.2
+            },
+            "k_bb_pct": {
+              "milb": 6.2,
+              "mlb": 9.9,
+              "mlb_avg": 13.5
+            },
+            "k_per_9": {
+              "milb": 6.8,
+              "mlb": 7.3,
+              "mlb_avg": 8.6
+            }
+          },
+          "sample": 30,
+          "sample_unit": "IP",
+          "season": 2026
+        },
+        "model_version": "2.1.0",
+        "peak_role": "depth_arm",
+        "peak_score": 16.31,
+        "risk_band": "medium",
+        "role_probabilities": {
+          "bust_risk": 0.996,
+          "reaches_role_or_better": 0.004,
+          "reaches_star_ceiling": 0.0
+        },
+        "role_probability_basis": "cumulative_uncalibrated_outcome_distribution",
+        "role_probability_source": "model_dynasty_signal",
+        "shape": [
+          {
+            "grade": 25,
+            "label": "Miss",
+            "source": "K/9"
+          },
+          {
+            "grade": 45,
+            "label": "Command",
+            "source": "BB/9"
+          },
+          {
+            "grade": 35,
+            "label": "Dominance",
+            "source": "K-BB%"
+          },
+          {
+            "grade": 45,
+            "label": "Run Prevention",
+            "source": "ERA / WHIP"
+          }
+        ],
+        "shape_average": 37.5,
+        "shape_basis": "current",
+        "status": "shadow_observe_only"
+      },
+      "rank_v1_rank": 2804,
+      "rank_v1_score": 1.46,
+      "rank_v1_score_source": "prospect_model_v0_6",
+      "risk_band": "medium",
+      "role": "pitcher",
+      "sample_context": {
+        "availability_risk_discount": 0.0,
+        "availability_status": "available",
+        "sample": 30.3,
+        "sample_reliability": 37.7,
+        "sample_unit": "IP",
+        "skill_band": "mixed"
+      },
+      "scout_list_rank": 2794,
+      "shape": [
+        {
+          "grade": 25,
+          "label": "Miss",
+          "source": "K/9"
+        },
+        {
+          "grade": 45,
+          "label": "Command",
+          "source": "BB/9"
+        },
+        {
+          "grade": 35,
+          "label": "Dominance",
+          "source": "K-BB%"
+        },
+        {
+          "grade": 45,
+          "label": "Run Prevention",
+          "source": "ERA / WHIP"
+        }
+      ],
+      "shape_average": 37.5,
+      "summary": "Peak read: depth arm with medium risk. The current pitching shape is mixed over 30.3 A+ IP; this is a role and skill-shape projection, not a full stat forecast.",
       "usage": "card_visual_context_not_live_rank_or_value"
     },
     {

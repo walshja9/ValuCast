@@ -1,7 +1,7 @@
 {
   "candidate_count": 3234,
   "input_contract": {
-    "generated_at": "2026-12-22T00:00:00+00:00",
+    "generated_at": "2026-12-23T00:00:00+00:00",
     "schema_version": "1.2",
     "source_policy": {
       "dynasty_values_used": false,
@@ -225606,15 +225606,15 @@
       "name": "Andy Rodriguez",
       "normalized_name": "andy rodriguez",
       "outcome_distribution": {
-        "bust_probability": 0.9944,
-        "role_probability": 0.0056,
+        "bust_probability": 0.9957,
+        "role_probability": 0.0043,
         "star_probability": 0.0
       },
       "outcomes": {
         "established_probability": {
           "conditional_on": null,
           "gate_status": "fallback",
-          "prediction": 0.0056,
+          "prediction": 0.0043,
           "prediction_source": "historical_neighbors_25",
           "unit": "probability"
         },
@@ -225670,14 +225670,14 @@
         "representative_sv_hld_per_60": {
           "conditional_on": "representative season has at least 50 IP",
           "gate_status": "insufficient_sample",
-          "prediction": 8.55,
+          "prediction": 9.8,
           "prediction_source": "historical_neighbors_25",
           "unit": "SV+HLD/60 IP"
         },
         "representative_sv_per_60": {
           "conditional_on": "representative season has at least 50 IP",
           "gate_status": "insufficient_sample",
-          "prediction": 3.13,
+          "prediction": 3.4,
           "prediction_source": "historical_neighbors_25",
           "unit": "SV/60 IP"
         },
@@ -225691,7 +225691,7 @@
         "rotation_probability": {
           "conditional_on": null,
           "gate_status": "active",
-          "prediction": 0.0056,
+          "prediction": 0.0043,
           "prediction_source": "ridge",
           "unit": "probability"
         },
@@ -340346,7 +340346,7 @@
           "high_school_draftee"
         ],
         "gate": {
-          "activated_at": "2026-12-22T00:00:00+00:00",
+          "activated_at": "2026-12-23T00:00:00+00:00",
           "baseline": "canonical_historical_neighbors_25",
           "baseline_score": 0.033681,
           "cv_method": "walk_forward",
@@ -343132,7 +343132,7 @@
           "high_school_draftee"
         ],
         "gate": {
-          "activated_at": "2026-12-22T00:00:00+00:00",
+          "activated_at": "2026-12-23T00:00:00+00:00",
           "baseline": "canonical_historical_neighbors_25",
           "baseline_score": 0.03029,
           "cv_method": "walk_forward",

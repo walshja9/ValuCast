@@ -1,6 +1,6 @@
 {
   "artifact": "valucast_prospect_model_v0_7_preview",
-  "as_of": "2026-12-22",
+  "as_of": "2026-12-23",
   "bucket_comparison": {
     "bucket_count": 8,
     "bucket_definition": "role|level_band|score_source|availability_status",
@@ -63840,38 +63840,6 @@
         "age_level_context": null,
         "availability_risk_discount": 0.0,
         "availability_status": "available",
-        "bb_minus_k_pct": -20.4,
-        "bucket_calibration": null,
-        "current_sample": 216.0,
-        "current_sample_unit": "PA",
-        "current_skill_band": "mixed",
-        "factual_investment_context": null,
-        "iso": 0.112,
-        "ops": null,
-        "sample_reliability": 51.9
-      },
-      "feature_coverage": {
-        "availability_context": true,
-        "bucket_calibration": false,
-        "factual_current_context": true,
-        "factual_investment_context": false,
-        "sample_reliability": true
-      },
-      "level": "A+",
-      "mlbam_id": 806128,
-      "name": "Antonio Jimenez",
-      "rank_v1_rank": 1850,
-      "rank_v1_score": 7.55,
-      "role": "hitter",
-      "score_source": "prospect_model_v0_6",
-      "v0_7_delta_vs_rank_v1": -2.32,
-      "v0_7_shadow_score": 5.23
-    },
-    {
-      "candidate_features": {
-        "age_level_context": null,
-        "availability_risk_discount": 0.0,
-        "availability_status": "available",
         "bb_minus_k_pct": -21.8,
         "bucket_calibration": null,
         "current_sample": 283.0,
@@ -63892,7 +63860,7 @@
       "level": "A+",
       "mlbam_id": 821348,
       "name": "Brent Iredale",
-      "rank_v1_rank": 1851,
+      "rank_v1_rank": 1850,
       "rank_v1_score": 7.55,
       "role": "hitter",
       "score_source": "prospect_model_v0_6",
@@ -63924,7 +63892,7 @@
       "level": "A",
       "mlbam_id": 811718,
       "name": "Josh Wakefield",
-      "rank_v1_rank": 1852,
+      "rank_v1_rank": 1851,
       "rank_v1_score": 7.55,
       "role": "hitter",
       "score_source": "prospect_model_v0_6",
@@ -63980,7 +63948,7 @@
       "level": "AA",
       "mlbam_id": 702597,
       "name": "Dom Krupinski",
-      "rank_v1_rank": 1853,
+      "rank_v1_rank": 1852,
       "rank_v1_score": 7.54,
       "role": "hitter",
       "score_source": "prospect_model_v0_6",
@@ -64012,12 +63980,44 @@
       "level": "AAA",
       "mlbam_id": 815152,
       "name": "Theo Hardy",
-      "rank_v1_rank": 1854,
+      "rank_v1_rank": 1853,
       "rank_v1_score": 7.54,
       "role": "hitter",
       "score_source": "prospect_model_v0_6",
       "v0_7_delta_vs_rank_v1": -4.085,
       "v0_7_shadow_score": 3.455
+    },
+    {
+      "candidate_features": {
+        "age_level_context": null,
+        "availability_risk_discount": 0.0,
+        "availability_status": "available",
+        "bb_minus_k_pct": -20.4,
+        "bucket_calibration": null,
+        "current_sample": 216.0,
+        "current_sample_unit": "PA",
+        "current_skill_band": "mixed",
+        "factual_investment_context": null,
+        "iso": 0.112,
+        "ops": null,
+        "sample_reliability": 51.9
+      },
+      "feature_coverage": {
+        "availability_context": true,
+        "bucket_calibration": false,
+        "factual_current_context": true,
+        "factual_investment_context": false,
+        "sample_reliability": true
+      },
+      "level": "A+",
+      "mlbam_id": 806128,
+      "name": "Antonio Jimenez",
+      "rank_v1_rank": 1854,
+      "rank_v1_score": 7.53,
+      "role": "hitter",
+      "score_source": "prospect_model_v0_6",
+      "v0_7_delta_vs_rank_v1": -2.32,
+      "v0_7_shadow_score": 5.21
     },
     {
       "candidate_features": {
@@ -77690,11 +77690,11 @@
       "mlbam_id": 807625,
       "name": "Gilberto Batista",
       "rank_v1_rank": 2227,
-      "rank_v1_score": 4.65,
+      "rank_v1_score": 4.64,
       "role": "pitcher",
       "score_source": "prospect_model_v0_6",
       "v0_7_delta_vs_rank_v1": 1.729,
-      "v0_7_shadow_score": 6.379
+      "v0_7_shadow_score": 6.369
     },
     {
       "candidate_features": {
@@ -87287,7 +87287,7 @@
         "age_level_context": null,
         "availability_risk_discount": 0.0,
         "availability_status": "available",
-        "bb_minus_k_pct": -21.1,
+        "bb_minus_k_pct": -20.7,
         "bucket_calibration": null,
         "current_sample": 121.0,
         "current_sample_unit": "PA",
@@ -100168,62 +100168,6 @@
         "age_level_context": null,
         "availability_risk_discount": 0.0,
         "availability_status": "available",
-        "bb_per_9": 4.0,
-        "bucket_calibration": {
-          "adjustment": -1.55,
-          "bucket": "moderate_thin_sample_confidence",
-          "label": "Moderate thin sample",
-          "level": "A+",
-          "reason": "A gaudy line whose own model reliability is below the floor is discounted toward the confidence the model already assigns it, so thin-sample performance doesn't outrank fuller evidence.",
-          "rules": [
-            {
-              "adjustment": -1.55,
-              "bucket": "moderate_thin_sample_confidence",
-              "career_validated": true,
-              "label": "Moderate thin sample",
-              "level": "A+",
-              "pedigree_spare_credit": 0.0,
-              "reason": "A gaudy line whose own model reliability is below the floor is discounted toward the confidence the model already assigns it, so thin-sample performance doesn't outrank fuller evidence.",
-              "role": "pitcher",
-              "sample": 30.3,
-              "sample_reliability": 37.7,
-              "sample_unit": "IP",
-              "score_source": "prospect_model_v0_6"
-            }
-          ],
-          "version": "0.3.2"
-        },
-        "current_sample": 30.3,
-        "current_sample_unit": "IP",
-        "current_skill_band": "mixed",
-        "factual_investment_context": null,
-        "k_bb_pct": 10.0,
-        "k_per_9": 7.3,
-        "sample_reliability": 37.7,
-        "starter_role": false
-      },
-      "feature_coverage": {
-        "availability_context": true,
-        "bucket_calibration": true,
-        "factual_current_context": true,
-        "factual_investment_context": false,
-        "sample_reliability": true
-      },
-      "level": "A+",
-      "mlbam_id": 703142,
-      "name": "Andy Rodriguez",
-      "rank_v1_rank": 2796,
-      "rank_v1_score": 1.55,
-      "role": "pitcher",
-      "score_source": "prospect_model_v0_6",
-      "v0_7_delta_vs_rank_v1": -3.174,
-      "v0_7_shadow_score": 0.0
-    },
-    {
-      "candidate_features": {
-        "age_level_context": null,
-        "availability_risk_discount": 0.0,
-        "availability_status": "available",
         "bb_per_9": 4.3,
         "bucket_calibration": {
           "adjustment": -1.14,
@@ -100268,7 +100212,7 @@
       "level": "A+",
       "mlbam_id": 804627,
       "name": "Wilmer Blanco",
-      "rank_v1_rank": 2797,
+      "rank_v1_rank": 2796,
       "rank_v1_score": 1.55,
       "role": "pitcher",
       "score_source": "prospect_model_v0_6",
@@ -100323,7 +100267,7 @@
       "level": "A",
       "mlbam_id": 812807,
       "name": "Kyle Jones",
-      "rank_v1_rank": 2798,
+      "rank_v1_rank": 2797,
       "rank_v1_score": 1.54,
       "role": "hitter",
       "score_source": "prospect_model_v0_6",
@@ -100379,7 +100323,7 @@
       "level": "A",
       "mlbam_id": 691018,
       "name": "Carson Swilling",
-      "rank_v1_rank": 2799,
+      "rank_v1_rank": 2798,
       "rank_v1_score": 1.54,
       "role": "pitcher",
       "score_source": "prospect_model_v0_6",
@@ -100435,7 +100379,7 @@
       "level": "A",
       "mlbam_id": 800435,
       "name": "Diego Dominguez",
-      "rank_v1_rank": 2800,
+      "rank_v1_rank": 2799,
       "rank_v1_score": 1.54,
       "role": "pitcher",
       "score_source": "prospect_model_v0_6",
@@ -100491,7 +100435,7 @@
       "level": "A+",
       "mlbam_id": 698965,
       "name": "Gerelmi Maldonado",
-      "rank_v1_rank": 2801,
+      "rank_v1_rank": 2800,
       "rank_v1_score": 1.54,
       "role": "pitcher",
       "score_source": "prospect_model_v0_6",
@@ -100546,7 +100490,7 @@
       "level": "A+",
       "mlbam_id": 823114,
       "name": "Nolan McCarthy",
-      "rank_v1_rank": 2802,
+      "rank_v1_rank": 2801,
       "rank_v1_score": 1.52,
       "role": "hitter",
       "score_source": "prospect_model_v0_6",
@@ -100601,7 +100545,7 @@
       "level": "A+",
       "mlbam_id": 807275,
       "name": "Dalton Wentz",
-      "rank_v1_rank": 2803,
+      "rank_v1_rank": 2802,
       "rank_v1_score": 1.51,
       "role": "hitter",
       "score_source": "prospect_model_v0_6",
@@ -100657,11 +100601,67 @@
       "level": "A+",
       "mlbam_id": 823994,
       "name": "Trace Baker",
-      "rank_v1_rank": 2804,
+      "rank_v1_rank": 2803,
       "rank_v1_score": 1.47,
       "role": "pitcher",
       "score_source": "prospect_model_v0_6",
       "v0_7_delta_vs_rank_v1": -4.069,
+      "v0_7_shadow_score": 0.0
+    },
+    {
+      "candidate_features": {
+        "age_level_context": null,
+        "availability_risk_discount": 0.0,
+        "availability_status": "available",
+        "bb_per_9": 4.0,
+        "bucket_calibration": {
+          "adjustment": -1.55,
+          "bucket": "moderate_thin_sample_confidence",
+          "label": "Moderate thin sample",
+          "level": "A+",
+          "reason": "A gaudy line whose own model reliability is below the floor is discounted toward the confidence the model already assigns it, so thin-sample performance doesn't outrank fuller evidence.",
+          "rules": [
+            {
+              "adjustment": -1.55,
+              "bucket": "moderate_thin_sample_confidence",
+              "career_validated": true,
+              "label": "Moderate thin sample",
+              "level": "A+",
+              "pedigree_spare_credit": 0.0,
+              "reason": "A gaudy line whose own model reliability is below the floor is discounted toward the confidence the model already assigns it, so thin-sample performance doesn't outrank fuller evidence.",
+              "role": "pitcher",
+              "sample": 30.3,
+              "sample_reliability": 37.7,
+              "sample_unit": "IP",
+              "score_source": "prospect_model_v0_6"
+            }
+          ],
+          "version": "0.3.2"
+        },
+        "current_sample": 30.3,
+        "current_sample_unit": "IP",
+        "current_skill_band": "mixed",
+        "factual_investment_context": null,
+        "k_bb_pct": 9.9,
+        "k_per_9": 7.3,
+        "sample_reliability": 37.7,
+        "starter_role": false
+      },
+      "feature_coverage": {
+        "availability_context": true,
+        "bucket_calibration": true,
+        "factual_current_context": true,
+        "factual_investment_context": false,
+        "sample_reliability": true
+      },
+      "level": "A+",
+      "mlbam_id": 703142,
+      "name": "Andy Rodriguez",
+      "rank_v1_rank": 2804,
+      "rank_v1_score": 1.46,
+      "role": "pitcher",
+      "score_source": "prospect_model_v0_6",
+      "v0_7_delta_vs_rank_v1": -3.186,
       "v0_7_shadow_score": 0.0
     },
     {
@@ -124223,7 +124223,7 @@
       "bucket_calibration"
     ]
   },
-  "generated_at": "2026-12-22T00:00:00+00:00",
+  "generated_at": "2026-12-23T00:00:00+00:00",
   "input_artifacts": {
     "outcome_backtest_grade": "A-",
     "outcome_backtest_version": "0.2.0",
@@ -124255,7 +124255,7 @@
           "minimum_span_days": 30,
           "missing": [
             {
-              "current": 20,
+              "current": 21,
               "metric": "observation_span_days",
               "required": 30
             }
@@ -124269,17 +124269,17 @@
           "minimum_span_days": 60,
           "missing": [
             {
-              "current": 20,
+              "current": 21,
               "metric": "rank_comparison_count",
               "required": 30
             },
             {
-              "current": 20,
+              "current": 21,
               "metric": "buy_comparison_count",
               "required": 30
             },
             {
-              "current": 20,
+              "current": 21,
               "metric": "observation_span_days",
               "required": 60
             }
