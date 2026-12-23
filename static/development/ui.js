@@ -9,7 +9,7 @@ const colors = ["#75e4be", "#ffb679"],
   tag = (t, v) => "<" + t + ">" + v + "</" + t + ">";
 const examples = [
   ["803285PS", "813989PS"],
-  ["703185HS", "805796HS"],
+  ["815888HS", "811965HS"],
   ["825412HR", "837836HR"],
 ];
 const periods = [
@@ -156,9 +156,17 @@ function buttons(id, labels, current, fn) {
     $(id).append(b);
   });
 }
+// Only a selected pair loads game logs. A card link keeps its player in place.
+let slots = [null, null];
+
 function pick(i) {
   side = i;
-  $("pickTitle").textContent = "Choose a " + (pitch ? "pitcher" : "hitter");
+  const other = slots[1 - i];
+  $("type").value = other?.role || "";
+  $("type").hidden = Boolean(other);
+  $("pickTitle").textContent = other
+    ? "Choose a " + (other.role === "P" ? "pitcher" : "hitter")
+    : "Choose a prospect";
   $("gamesOnly").checked = false;
   $("pool").value = $("query").value = $("team").value = "";
   search();
@@ -171,7 +179,7 @@ function search() {
     kind = $("pool").value;
   let list = catalog.filter(
     (p) =>
-      p.role === players[0].role &&
+      (!$("type").value || p.role === $("type").value) &&
       (!team || team === p.club) &&
       (!kind || p.key.endsWith(kind)) &&
       (!$("gamesOnly").checked || p.n) &&
@@ -189,7 +197,7 @@ function search() {
     box.querySelector(".load")?.remove();
     for (let p of list.slice(count, count + 50)) {
       let b = document.createElement("button");
-      b.disabled = p.id === players[1 - side].id;
+      b.disabled = p.id === slots[1 - side]?.id;
       b.innerHTML =
         "<span>" +
         (p.n ? p.n + " games" : "No logs") +
@@ -199,7 +207,7 @@ function search() {
         esc(
           [
             p.club,
-            p.pos,
+            p.pos || (p.role === "H" ? "Hitter" : "Pitcher"),
             p.rook
               ? "Rookie Ball"
               : p.rank
@@ -213,7 +221,7 @@ function search() {
         ) +
         "</small>";
       b.onclick = () => {
-        let pair = players.map((x) => x.key);
+        const pair = slots.map((x) => x?.key);
         pair[side] = p.key;
         $("picker").close();
         pairUp(pair);
@@ -247,17 +255,47 @@ function surname(name) {
 }
 let generation = 0;
 async function pairUp(pair, reset = true) {
-  let a = lookup.get(pair[0]) || lookup.get(examples[0][0]),
-    b = lookup.get(pair[1]);
-  const isPitcher = a.role === "P";
-  if (!b || b.id === a.id || b.role !== a.role)
-    b =
-      examples[isPitcher ? 0 : 1]
-        .map((k) => lookup.get(k))
-        .find((p) => p && p.id !== a.id) ||
-      catalog.find((p) => p.role === a.role && p.id !== a.id && p.n);
   const ticket = ++generation;
+  let [a, b] = pair.map((key) => lookup.get(key));
+  let note = pair.some((key) => key && !lookup.has(key))
+    ? "A player in this link is unavailable. Choose a replacement."
+    : "";
+  if (a && b && (a.id === b.id || a.role !== b.role)) {
+    note = a.id === b.id ? "Choose two different players." : "Choose two hitters or two pitchers.";
+    b = null;
+  }
+  if (!a || !b) {
+    slots = [a, b];
+    const query = new URLSearchParams();
+    slots.forEach((p, i) => {
+      const other = slots[1 - i];
+      const button = $(i ? "second" : "first");
+      const label = other ? (other.role === "P" ? "pitcher" : "hitter") : "prospect";
+      const title = p ? p.name : "Choose a " + label;
+      const detail = p
+        ? [p.club, p.pos, p.rook ? "Rookie Ball" : "VC Scout"].filter(Boolean).join(" · ")
+        : "Search by name, club or MLB ID";
+      button.innerHTML = '<span aria-hidden="true">' + (p ? "✓" : "+") +
+        '</span><strong>' + esc(title) + '</strong><small>' + esc(detail) + '</small>';
+      button.setAttribute("aria-label", p ? "Change " + p.name : title + " for slot " + (i + 1));
+      button.onclick = () => pick(i);
+      if (p) query.set(i ? "b" : "a", p.key);
+    });
+    $("loading").hidden = true;
+    $("start").hidden = false;
+    $("examples").hidden = Boolean(a || b) || !$("preset").childElementCount;
+    $("clear").hidden = !a && !b;
+    $("selectionNote").textContent = note;
+    $("selectionNote").hidden = !note;
+    history.replaceState(null, "", location.pathname + (query.size ? "?" + query : ""));
+    return;
+  }
+  const isPitcher = a.role === "P";
   $("share").disabled = true;
+  if (!$("start").hidden) {
+    $("selectionNote").textContent = "Loading game logs…";
+    $("selectionNote").hidden = false;
+  }
   try {
     await Promise.all(
       [a, b].map(async (p) => {
@@ -269,7 +307,7 @@ async function pairUp(pair, reset = true) {
     );
   } catch (e) {
     if (ticket === generation) {
-      const box = players ? "warning" : "loading";
+      const box = players ? "warning" : $("start").hidden ? "loading" : "selectionNote";
       $(box).hidden = false;
       $(box).textContent =
         "Could not load that pair. Reload the page to try again.";
@@ -277,6 +315,9 @@ async function pairUp(pair, reset = true) {
     return;
   }
   if (ticket !== generation) return;
+  slots = [a, b];
+  $("start").hidden = true;
+  $("share").hidden = false;
   $("ready").hidden = false;
   $("loading").hidden = true;
   pitch = isPitcher;
@@ -344,15 +385,6 @@ async function pairUp(pair, reset = true) {
     (angels ? "Los Angeles Angels" : "Prospect comparison") +
     "  /  2026 " +
     (pitch ? "Pitching" : "Hitting");
-  buttons("roles", ["Pitchers", "Hitters"], pitch ? 0 : 1, (i) => {
-    if (i !== (pitch ? 0 : 1)) pairUp(examples[i]);
-  });
-  buttons(
-    "preset",
-    ["Angels arms", "Angels bats", "Rookie Ball"],
-    examples.findIndex((e) => e.join() === players.map((p) => p.key).join()),
-    (i) => pairUp(examples[i]),
-  );
   $("swap").onclick = () => pairUp([b.key, a.key], false);
   history.replaceState(null, "", "?a=" + a.key + "&b=" + b.key);
   document.title = a.name + " vs. " + b.name + " | ValuCast";
@@ -434,6 +466,7 @@ function refresh() {
   $("countNotes").textContent = players
     .flatMap((p) => p.counts.map((c) => p.short + " · " + c))
     .join("\n");
+  $("warning").hidden = false;
   $("warning").textContent = players
     .flatMap((p, i) =>
       !p.n
@@ -881,22 +914,36 @@ function scrub(e) {
   );
 }
 function start() {
-  const q = new URLSearchParams(location.search || "?a=803285PS&b=813989PS");
-  let a = q.get("a"),
-    b = q.get("b");
-  if (!lookup.has(a) && a && /^\d+$/.test(a))
-    a = catalog.find((p) => p.id === Number(a) && !p.rook)?.key;
+  const q = new URLSearchParams(location.search);
+  const [a, b] = ["a", "b"].map((param) => {
+    const key = q.get(param);
+    if (!key || !/^\d+$/.test(key)) return key;
+    return catalog.find((p) => p.id === Number(key) && !p.rook)?.key || key;
+  });
+  for (const pair of examples) {
+    const [left, right] = pair.map((key) => lookup.get(key));
+    if (!left?.n || !right?.n || left.role !== right.role || left.id === right.id) continue;
+    const link = document.createElement("a");
+    link.href = "?a=" + left.key + "&b=" + right.key;
+    link.innerHTML = "<small>" + (left.rook ? "Rookie Ball" : left.role === "P" ? "Pitchers" : "Hitters") +
+      "</small><strong>" + esc(surname(left.name)) + " vs. " + esc(surname(right.name)) +
+      '</strong><span aria-hidden="true">→</span>';
+    $("preset").append(link);
+  }
+
   $("team").innerHTML =
     '<option value="">All clubs</option>' +
     [...new Set(catalog.map((p) => p.club))]
       .sort()
       .map((c) => "<option>" + esc(c) + "</option>")
       .join("");
-  for (let id of ["query", "team", "pool", "gamesOnly"]) $(id).oninput = search;
+  for (let id of ["query", "type", "team", "pool", "gamesOnly"]) $(id).oninput = search;
   $("dismiss").onclick = () => $("picker").close();
   $("query").onkeydown = (e) => {
-    if (e.key === "Enter")
+    if (e.key === "Enter" && !e.isComposing) {
+      e.preventDefault();
       $("results").querySelector("button:not(:disabled)")?.click();
+    }
   };
   $("window").onchange = (e) => {
     span = +e.target.value;

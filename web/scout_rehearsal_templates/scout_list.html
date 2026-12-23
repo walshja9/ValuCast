@@ -9,8 +9,15 @@
 {% block scout_content %}
 <header class="rank-title">
     <p class="rank-eyebrow">Independent, performance-based analysis</p>
-    <h1>VC Scout Prospect Rankings</h1>
-    {% if config.get('PROSPECT_COMPARISON_URL') %}<p><a href="{{ config.PROSPECT_COMPARISON_URL }}">Compare prospects and explore development trends →</a></p>{% endif %}
+    <div class="rank-heading">
+        <h1>VC Scout Prospect Rankings</h1>
+        {% if config.get('PROSPECT_COMPARISON_URL') %}
+        <a class="development-link" href="{{ config.PROSPECT_COMPARISON_URL }}">
+            <svg width="18" height="16" viewBox="0 0 18 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M1 10l5-5 5 3 6-6M1 14l5-4 5 3 6-5"/></svg>
+            Compare prospects
+        </a>
+        {% endif %}
+    </div>
     <p class="scout-intro">VC Scout averages the odds of a part-time, full-time and impact MLB season in {{ board.forecast_window[0] }}–{{ board.forecast_window[-1] }}. Full-time odds include impact seasons. Scouting reports and fantasy scoring play no part.</p>
     <p class="fantasy-intro">Fantasy ranks follow long-term value in your scoring format. Switch to VC Scout to see each player’s MLB outlook.</p>
 </header>

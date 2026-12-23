@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>2026 prospects · Prospect comparison | ValuCast</title>
     <link rel="icon" href="/static/development/mark.svg?v=1" />
-    <link rel="stylesheet" href="/static/development/style.css?v=1" />
+    <link rel="stylesheet" href="/static/development/style.css?v=2" />
   </head>
   <body>
     <header>
@@ -20,9 +20,9 @@
               stroke-linecap="round"
             /></svg
           >ValuCast</a
-        ><span class="context">Prospect comparisons</span
+        ><a class="back-board" href="/prospects">VC Scout</a><a class="back-board" href="/prospects/rookie-ball">Rookie Ball</a
         ><span class="priv">{{ updated }}</span
-        ><button disabled id="share" class="primary">
+        ><button hidden disabled id="share" class="primary">
           <svg
             width="17"
             height="17"
@@ -42,10 +42,27 @@
     </header>
     <main class="wrap">
       <div id="loading">Loading 2026 game logs…</div>
+      <section id="start" hidden aria-labelledby="startTitle">
+        <div class="start-top">
+          <div class="headline">2026 MiLB · Development trends</div>
+          <h1 id="startTitle">Compare prospects</h1>
+          <p>Choose two hitters or two pitchers from VC Scout or Rookie Ball. Compare their stats by level and see how they changed over the season.</p>
+        </div>
+        <p id="selectionNote" role="status" hidden></p>
+        <div class="slots">
+          <button id="first"></button>
+          <span aria-hidden="true">vs</span>
+          <button id="second"></button>
+        </div>
+        <div id="examples">
+          <h2>Try a comparison</h2>
+          <div id="preset"></div>
+        </div>
+        <a id="clear" href="/prospects/development" hidden>Clear selection</a>
+      </section>
       <div id="ready" hidden>
         <div class="chooser">
-          <div id="roles" role="group" aria-label="Player type"></div>
-          <div id="preset"></div>
+          <a href="/prospects/development" class="new-pair">New comparison</a>
           <button id="swap" aria-label="Swap players">⇄ Swap</button>
         </div>
         <section class="hero">
@@ -149,6 +166,11 @@
           <h2 id="pickTitle">Choose a player</h2>
           <button id="dismiss" aria-label="Close picker">✕</button>
         </div>
+        <select id="type" aria-label="Player type">
+          <option value="">Hitters and pitchers</option>
+          <option value="H">Hitters</option>
+          <option value="P">Pitchers</option>
+        </select>
         <input
           type="search"
           id="query"
@@ -168,7 +190,7 @@
         <div id="results"></div>
       </dialog>
       <footer>
-        <a href="/prospects">← VC Scout</a> &nbsp; · &nbsp; {{ updated }}
+        <div><a href="/prospects">← VC Scout</a> &nbsp; · &nbsp; {{ updated }}</div>
         <span>MiLB game logs &nbsp; · &nbsp; VC Scout</span>
       </footer>
     </main>
@@ -179,7 +201,7 @@
       </div>
       <img id="preview" alt="Comparison graphic" />
       <div class="row">
-        <a id="save" class="primary" download="ValuCast-Bremner-Haley.png"
+        <a id="save" class="primary" download="ValuCast-comparison.png"
           >Download PNG</a
         ><button id="copy">Copy alt text</button>
       </div>
@@ -193,7 +215,7 @@
         1080 × 1350 &nbsp; · &nbsp; Saved on your device. Nothing is posted.
       </p>
     </dialog>
-    <script src="/static/development/ui.js?v=1"></script>
+    <script src="/static/development/ui.js?v=2"></script>
     <script src="/static/development/graphic.js?v=1"></script>
   </body>
 </html>

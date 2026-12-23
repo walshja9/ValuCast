@@ -95,9 +95,10 @@
                 <div class="site-nav-research-menu">
                     <a href="/clubs" class="clubs-menu-link"{% if request.endpoint == 'clubs' %} aria-current="page"{% endif %}>Clubs</a>
                     {% if rankings_edition is defined %}<a href="/boards"{% if request.endpoint == 'rankings_hub' %} aria-current="page"{% endif %}>Rankings</a>{% endif %}
+                    {% if config.get('PROSPECT_COMPARISON_URL') %}<a href="{{ config.PROSPECT_COMPARISON_URL }}">Compare prospects</a>{% endif %}
                     <a href="/methodology"{% if request.endpoint == 'methodology' %} aria-current="page"{% elif research_active %} aria-current="location"{% endif %}>Methodology</a>
                     {% if request.endpoint == 'index' or scout_list_page %}
-                    <button type="button" class="menu-compare" aria-controls="compare-bar" onclick="beginMenuCompare(this)">Compare players</button>
+                    <button type="button" class="menu-compare" aria-controls="compare-bar" onclick="beginMenuCompare(this)">{{ "Compare rankings" if scout_list_page else "Compare players" }}</button>
                     {% endif %}
                     <div class="vc-appearance" hidden>
                         <button type="button" id="vc-theme-toggle" aria-pressed="false">Day mode</button>

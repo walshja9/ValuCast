@@ -1,5 +1,8 @@
 .scout-surface:has(.rank-title){max-width:54rem}
 #scout-main .rank-title{padding:1rem 0 .85rem}
+#scout-main .rank-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.55rem}
+#scout-main .development-link{display:inline-flex;align-items:center;gap:.4rem;padding:.52rem .7rem;font-size:.84rem;font-weight:650;line-height:1.35;color:var(--accent-green);border:1px solid currentColor;border-radius:6px;text-decoration:none}
+#scout-main .development-link:hover{background:color-mix(in srgb,currentColor 8%,transparent)}
 #scout-main .rank-title h1{font:650 clamp(1.8rem,4vw,2.45rem)/1.08 var(--font-display);letter-spacing:-.035em}
 #scout-main .rank-title p{color:var(--muted);font-size:.88rem;line-height:1.5;max-width:76ch;margin:.45rem 0 0}
 #scout-main .rank-title .rank-eyebrow{margin:0 0 .3rem;color:var(--accent-green);font-size:.72rem;font-weight:650;letter-spacing:.08em;text-transform:uppercase}

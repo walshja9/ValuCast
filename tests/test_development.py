@@ -37,6 +37,16 @@ def test_approved_display_only_and_roles(client):
         assert client.get(base + "/games/" + bad).status_code == 404
 
 
+def test_comparison_starts_unselected_and_preserves_direct_routes(client):
+    for query in ("", "?a=815888HS", "?a=815888HS&b=811965HS"):
+        response = client.get("/prospects/development" + query)
+        assert response.status_code == 200
+        assert b'id="startTitle">Compare prospects' in response.data
+        assert b'id="first"' in response.data and b'id="second"' in response.data
+        assert b'hidden disabled id="share"' in response.data
+        assert b'href="/prospects/development" class="new-pair"' in response.data
+
+
 def test_appearance_counts_and_notices(client):
     # Scoring edits are allowed to close a discrepancy or change a total.
     players = client.get("/prospects/development/players").get_json()["index"]
