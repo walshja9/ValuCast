@@ -1,10 +1,12 @@
 name: Tests
 
-# Runs the full pytest suite on every push (including data-only commits --
+# Runs the full pytest suite on every push to master (including data-only commits --
 # data changes have broken data-dependent tests before, so data-only pushes
 # are not exempt) and on every pull request.
 on:
+  # Branch commits are covered by their pull request, so only master runs on push.
   push:
+    branches: [master]
   pull_request:
   workflow_dispatch:
 
@@ -20,8 +22,8 @@ concurrency:
 jobs:
   pytest:
     runs-on: ubuntu-latest
-    # Validation plus the full suite now exceeds 20 minutes on hosted runners.
-    timeout-minutes: 45
+    # Passing runs took up to 42 min in Dec 2026; 80 leaves room for slower runners.
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
