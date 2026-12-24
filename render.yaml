@@ -2,17 +2,14 @@ services:
   - type: web
     name: valucast
     runtime: python
-    plan: starter
+    # Leave plan unset so Blueprint sync preserves the existing instance size.
     branch: master
     autoDeployTrigger: commit
     buildCommand: pip install -r requirements.txt && pip install -e . && python scripts/validate_feed.py
-    # Starter plan = 512 MB. The app loads ~178 MB of data per process, so two
-    # gunicorn workers (each carrying that data) plus per-request spikes (board
-    # building, PNG export) ran the instance out of memory, killing workers so
-    # the deploy's /health/ready check timed out. Run a single worker with
-    # threads for concurrency (one Python heap), drop --preload so the master
-    # stays light, and recycle the worker periodically to bound memory creep.
-    startCommand: gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 120 --max-requests 300 --max-requests-jitter 60
+    # Share one copy of the data across threads. Retiring the only worker
+    # every few hundred requests drops keep-alive connections at the proxy.
+    # Keep the timeout for hung workers and monitor memory on long runs.
+    startCommand: gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 120 --max-requests 0
     healthCheckPath: /health/ready
     # Persistent disk for the first-party metrics SQLite store: without durable
     # storage, "returning visitor" is knowingly false after every deploy.

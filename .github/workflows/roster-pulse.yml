@@ -59,6 +59,7 @@ jobs:
         run: python scripts/validate_call_up_pulse.py
 
       - name: Commit and publish call-up pulse
+        id: publish
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -68,13 +69,20 @@ jobs:
             data/prediction_archive/valucast_mlb_roster_status \
             data/models/valucast_call_up_pulse.json
           git diff --cached --quiet && exit 0
-          git commit -m "data: afternoon call-up pulse $(date -u +%Y-%m-%dT%H:%MZ)"
+          # With a deploy hook, suppress the duplicate automatic deploy.
+          # Without one, keep the normal push-triggered deploy.
+          git commit -m "data: afternoon call-up pulse $(date -u +%Y-%m-%dT%H:%MZ)${RENDER_DEPLOY_HOOK_URL:+ [skip render]}"
           # We synced to latest origin/master and only touch roster/pulse artifacts,
           # so this is normally a fast-forward. Fail loud rather than auto-merging.
           git push origin master
+          echo "pushed=true" >> "$GITHUB_OUTPUT"
 
       - name: Trigger Render deploy
-        if: ${{ env.RENDER_DEPLOY_HOOK_URL != '' }}
+        if: ${{ steps.publish.outputs.pushed == 'true' && env.RENDER_DEPLOY_HOOK_URL != '' }}
         # --retry-all-errors so a transient Render 5xx (e.g. a deploy already in
         # progress) retries instead of failing the whole job.
-        run: curl -fsS --retry 5 --retry-all-errors --retry-delay 10 -X POST "$RENDER_DEPLOY_HOOK_URL"
+        run: |
+          if ! curl -fsS --retry 5 --retry-all-errors --retry-delay 10 -X POST "$RENDER_DEPLOY_HOOK_URL" >/dev/null; then
+            echo "::error::Data pushed, but Render did not confirm the deploy. Check Render Events before running Deploy to Render manually."
+            exit 1
+          fi
