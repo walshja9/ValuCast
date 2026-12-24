@@ -532,7 +532,8 @@ def test_daily_public_workflow_approves_scheduled_buys_and_omits_retired_dd_feed
     build = workflow.index("python scripts/run_daily_public_build.py --only build")
     validate = workflow.index("python scripts/run_daily_public_build.py --only validate")
     commit = workflow.index(
-        'git commit -m "data: daily public refresh $VALUCAST_REFRESH_DATE"'
+        'git commit -m "data: daily public refresh $VALUCAST_REFRESH_DATE'
+        '${RENDER_DEPLOY_HOOK_URL:+ [skip render]}"'
     )
     assert pin_date < build < validate < commit
 

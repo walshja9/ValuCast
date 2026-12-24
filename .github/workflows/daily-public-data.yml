@@ -53,7 +53,8 @@ jobs:
             # `|| echo 0` = fail OPEN: this check only skips redundant work, so a
             # transient gh/API error must default to running the refresh, not
             # killing the step under bash -e and skipping the day's publish.
-            hits=$(gh api "repos/${{ github.repository }}/commits?sha=master&since=${today}T00:00:00Z&per_page=100"               --jq "[.[].commit.message | select(. == \"$marker\")] | length" || echo 0)
+            hits=$(gh api "repos/${{ github.repository }}/commits?sha=master&since=${today}T00:00:00Z&per_page=100" \
+              --jq "[.[].commit.message | select(. == \"$marker\" or . == \"$marker [skip render]\")] | length" || echo 0)
             if [ "${hits:-0}" -gt 0 ]; then
               proceed=false
               echo "Today's refresh already published ($hits marker commit(s)) — fallback skipping."
@@ -274,6 +275,7 @@ jobs:
         run: python scripts/run_daily_public_build.py --only validate
 
       - name: Commit and publish refreshed data
+        id: publish
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -407,7 +409,9 @@ jobs:
             git add data/milb_observation_archive/*.json
           fi
           git diff --cached --quiet && exit 0
-          git commit -m "data: daily public refresh $VALUCAST_REFRESH_DATE"
+          # With a deploy hook, suppress the duplicate automatic deploy.
+          # Without one, keep the normal push-triggered deploy.
+          git commit -m "data: daily public refresh $VALUCAST_REFRESH_DATE${RENDER_DEPLOY_HOOK_URL:+ [skip render]}"
           # We synced to the latest origin/master right after checkout and built on
           # it, so this push is normally a fast-forward. If something pushed during
           # the ~25-min build, FAIL LOUD instead of rebase-merging: the old
@@ -419,6 +423,7 @@ jobs:
           # stale rank_v1). A failed job is recoverable and the next synced run
           # republishes a complete set; a silently corrupt board is not.
           git push origin master
+          echo "pushed=true" >> "$GITHUB_OUTPUT"
 
       - name: Trigger Render deploy
         # Render's dashboard auto-deploy toggle keeps disabling itself, leaving
@@ -430,8 +435,12 @@ jobs:
         # non-2xx response fail the job instead of silently no-op'ing, and
         # --retry-all-errors rides out a transient Render 5xx (e.g. a deploy
         # already in progress) instead of failing the refresh on a blip.
-        if: ${{ env.RENDER_DEPLOY_HOOK_URL != '' }}
-        run: curl -fsS --retry 5 --retry-all-errors --retry-delay 10 -X POST "$RENDER_DEPLOY_HOOK_URL"
+        if: ${{ steps.publish.outputs.pushed == 'true' && env.RENDER_DEPLOY_HOOK_URL != '' }}
+        run: |
+          if ! curl -fsS --retry 5 --retry-all-errors --retry-delay 10 -X POST "$RENDER_DEPLOY_HOOK_URL" >/dev/null; then
+            echo "::error::Data pushed, but Render did not confirm the deploy. Check Render Events before running Deploy to Render manually."
+            exit 1
+          fi
 
       - name: Report post-draft availability
         run: python scripts/build_post_drafts.py

@@ -1603,11 +1603,9 @@ def _dynasty_snapshot_row_for(mlbam_id, role):
         return None
     return _dynasty_snapshot_identity_index().get((str(mlbam_id), role))
 
-# Refuse to promote a deploy whose snapshot is MISSING/CORRUPT: the boot failure
-# makes the candidate deploy fail health checks so Render keeps the prior healthy
-# deploy live. But an AGED-OUT snapshot must NOT raise — prod runs a single worker
-# without --preload and recycles at --max-requests, so a wall-clock age-out would
-# re-import app.py mid-deploy and crash-loop the LIVE site into a 503 (7/2 audit).
+# A missing or corrupt snapshot must fail startup. An aged-out snapshot must
+# not raise on import, or a worker restart could put the live service into a
+# crash loop (7/2 audit).
 # Aged-out serves the explicit unavailable state instead. DD is never a fallback.
 if (
     os.environ.get("VALUCAST_USE_PUBLIC_SNAPSHOT", "1") == "1"
