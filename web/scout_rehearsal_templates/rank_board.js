@@ -161,7 +161,11 @@
         initSavedViews();
         if (event.detail.target !== results) return;
         const order = results.querySelector('[data-scout-order]');
-        if (order) filters.elements.rank_by.value = order.dataset.scoutOrder;
+        if (order) {
+            filters.elements.rank_by.value = order.dataset.scoutOrder;
+            const heading = document.querySelector('.rank-heading h1');
+            heading.textContent = heading.dataset[order.dataset.scoutOrder] || heading.dataset.default;
+        }
     });
     results.addEventListener('click', event => {
         const action = event.target.closest('a[data-player-card],button.rank-detail-toggle');

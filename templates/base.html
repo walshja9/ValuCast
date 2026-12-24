@@ -95,7 +95,7 @@
                 <div class="site-nav-research-menu">
                     <a href="/clubs" class="clubs-menu-link"{% if request.endpoint == 'clubs' %} aria-current="page"{% endif %}>Clubs</a>
                     {% if rankings_edition is defined %}<a href="/boards"{% if request.endpoint == 'rankings_hub' %} aria-current="page"{% endif %}>Rankings</a>{% endif %}
-                    <a href="/prospects/development">Compare prospects</a>
+                    <a href="/prospects/development"{% if request.path == '/prospects/development' %} aria-current="page"{% endif %}>Compare prospects</a>
                     <a href="/methodology"{% if request.endpoint == 'methodology' %} aria-current="page"{% elif research_active %} aria-current="location"{% endif %}>Methodology</a>
                     {% if request.endpoint == 'index' or scout_list_page %}
                     <button type="button" class="menu-compare" aria-controls="compare-bar" onclick="beginMenuCompare(this)">{{ "Compare rankings" if scout_list_page else "Compare players" }}</button>
@@ -118,7 +118,7 @@
     </main>
     <footer class="site-footer">
         <div id="footer-provenance">
-            {% include "partials/_footer_provenance.html" %}
+            {% block footer_provenance %}{% include "partials/_footer_provenance.html" %}{% endblock %}
         </div>
         <button type="button" id="install-app-button" class="footer-install" hidden>Install ValuCast</button>
     </footer>

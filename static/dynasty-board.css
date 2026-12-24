@@ -83,7 +83,6 @@ main { max-width: 1510px; padding: 1rem clamp(1rem, 4vw, 4rem) 3rem; }
 [data-vc-mobile-board] .vc-mobile-only { display: none; }
 @media (max-width: 640px) {
     [data-vc-mobile-board] .vc-mobile-only { display: inline; }
-    [data-vc-mobile-board] .site-header .site-nav > .site-nav-link:nth-of-type(4) { display: none; }
     [data-vc-mobile-board] .results-meta {
         display: flex; justify-content: flex-start; align-items: center; gap: .4rem; flex-wrap: wrap; margin: 8px 0 0; min-height: 22px; padding: 2px 0;
         color: var(--c-muted); font: 400 12px/1.5 var(--font-body);

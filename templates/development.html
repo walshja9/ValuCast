@@ -1,50 +1,14 @@
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>2026 prospects · Prospect comparison | ValuCast</title>
-    <link rel="icon" href="/static/development/mark.svg?v=1" />
-    <link rel="stylesheet" href="/static/development/style.css?v=2" />
-  </head>
-  <body>
-    <header>
-      <div class="wrap nav">
-        <a href="/prospects" class="brand" aria-label="Back to VC Scout"
-          ><svg width="27" height="27" viewBox="0 0 28 28" aria-hidden="true">
-            <path
-              d="M2 4Q6 16 14 25Q22 16 26 4"
-              stroke="#ff535d"
-              stroke-width="4"
-              fill="none"
-              stroke-linecap="round"
-            /></svg
-          >ValuCast</a
-        ><a class="back-board" href="/prospects">VC Scout</a><a class="back-board" href="/prospects/rookie-ball">Rookie Ball</a
-        ><span class="priv">{{ updated }}</span
-        ><button hidden disabled id="share" class="primary">
-          <svg
-            width="17"
-            height="17"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            fill="none"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M4 14v6h16v-6M12 15V3m-5 5 5-5 5 5" />
-          </svg>
-          Share graphic
-        </button>
-      </div>
-    </header>
-    <main class="wrap">
+{% extends "base.html" %}
+{% block title %}2026 prospects · Prospect comparison | ValuCast{% endblock %}
+{% block page_styles %}<link rel="stylesheet" href="/static/development/style.css?v=3">{% endblock %}
+{% block footer_provenance %}<p class="footer-data">Game logs come from the MLB Stats API. Prospect grades come from VC Scout. Updated {{ updated }} <a href="/methodology">How ValuCast works</a></p>{% endblock %}
+{% block content %}
+    <div class="compare-page">
+      <nav class="compare-links" aria-label="Prospect boards"><a href="/prospects">← VC Scout</a> <a href="/prospects/rookie-ball">Rookie Ball</a></nav>
       <div id="loading">Loading 2026 game logs…</div>
       <section id="start" hidden aria-labelledby="startTitle">
         <div class="start-top">
-          <div class="headline">2026 MiLB · Development trends</div>
+          <div class="headline">2026 MiLB · Development trends · <span class="priv">{{ updated }}</span></div>
           <h1 id="startTitle">Compare prospects</h1>
           <p>Choose two hitters or two pitchers from VC Scout or Rookie Ball. Compare their stats by level and see how they changed over the season.</p>
         </div>
@@ -64,6 +28,22 @@
         <div class="chooser">
           <a href="/prospects/development" class="new-pair">New comparison</a>
           <button id="swap" aria-label="Swap players">⇄ Swap</button>
+          <button hidden disabled id="share" class="primary">
+          <svg
+            width="17"
+            height="17"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            fill="none"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M4 14v6h16v-6M12 15V3m-5 5 5-5 5 5" />
+          </svg>
+          Share graphic
+        </button>
         </div>
         <section class="hero">
           <img alt="" id="art" src="/prospects/development/banner.png" />
@@ -189,11 +169,6 @@
         <div id="count" aria-live="polite"></div>
         <div id="results"></div>
       </dialog>
-      <footer>
-        <div><a href="/prospects">← VC Scout</a> &nbsp; · &nbsp; {{ updated }}</div>
-        <span>MiLB game logs &nbsp; · &nbsp; VC Scout</span>
-      </footer>
-    </main>
     <dialog id="dialog" aria-labelledby="caption">
       <div class="heading">
         <h2 id="caption">Share graphic</h2>
@@ -215,7 +190,7 @@
         1080 × 1350 &nbsp; · &nbsp; Saved on your device. Nothing is posted.
       </p>
     </dialog>
-    <script src="/static/development/ui.js?v=2"></script>
+    </div>
+    <script src="/static/development/ui.js?v=3"></script>
     <script src="/static/development/graphic.js?v=1"></script>
-  </body>
-</html>
+{% endblock %}

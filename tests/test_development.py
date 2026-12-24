@@ -109,3 +109,25 @@ def test_card_rounding_uses_outs_and_matching_sample():
     assert (result["k_per_9"], result["bb_per_9"]) == (12.03, 3.18)
     assert line["ip"] == 39.7
     assert corrected(line, [dict(counts, batters_faced=151)], True) is line
+
+
+def test_comparison_uses_the_shared_shell_and_theme(client):
+    page = client.get("/prospects/development").get_data(as_text=True)
+    assert 'aria-label="Primary navigation"' in page and 'id="vc-theme-toggle"' in page
+    css = Path(__file__).resolve().parents[1].joinpath("static/development/style.css").read_text(encoding="utf-8")
+    assert "color-scheme" not in css and "var(--accent-green)" in css
+
+
+def test_team_logos_follow_the_theme():
+    from app import app
+
+    page = app.test_client().get("/dynasty").get_data(as_text=True)
+    assert page.count("team-cap-on-light/") == page.count("team-cap-on-dark/") > 0
+
+
+@pytest.mark.parametrize("order, name", [("default", "VC Scout"), ("fantasy", "Fantasy")])
+def test_prospect_heading_names_the_selected_ranking(order, name):
+    from app import app
+
+    page = app.test_client().get("/prospects?rank_by=" + order).get_data(as_text=True)
+    assert f">{name} Prospect Rankings</h1>" in page

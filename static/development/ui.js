@@ -4,7 +4,9 @@ const $ = (s) => document.getElementById(s),
       .replaceAll("&", "&amp;")
       .replaceAll("<", "&lt;")
       .replaceAll(">", "&gt;");
+// colors: the dark download graphic. inks: the page, in the reader's theme.
 const colors = ["#75e4be", "#ffb679"],
+  inks = ["var(--accent-green)", "var(--hot)"],
   mark = (i) => '<i class="' + (i ? "b" : "") + '"></i>',
   tag = (t, v) => "<" + t + ">" + v + "</" + t + ">";
 const examples = [
@@ -324,6 +326,7 @@ async function pairUp(pair, reset = true) {
   players = [a, b].map((p, i) => ({
     ...p,
     color: colors[i],
+    ink: inks[i],
     short: surname(p.name),
     log: logs.get(p.key),
   }));
@@ -556,7 +559,7 @@ function fixed() {
                       '%<span class="scale"><u style="width:' +
                       o +
                       "%;background:" +
-                      p.color +
+                      p.ink +
                       '"></u></span>',
               ),
             )
@@ -729,14 +732,14 @@ function graph(w, h, print = false) {
     hi = step * Math.max(min === 0 ? 1 : 0, Math.ceil(peak / step));
   const x = (n) => l + ((r - l) * (n - span)) / Math.max(1, max - span),
     y = (v) => bt - ((bt - topY) * (v - lo)) / (hi - lo);
-  const text = (a, b, str, anchor = "middle", color = "#aec3c7", size = 11) =>
+  const text = (a, b, str, anchor = "middle", color = print ? "#aec3c7" : "var(--muted)", size = 11) =>
     `<text x="${a}" y="${b}" text-anchor="${anchor}" fill="${color}" font-family="Arial,sans-serif" font-size="${z * size}">${esc(str)}</text>`;
   const line = (a, b, c, d, col, dash = "none") =>
     `<line x1="${a}" y1="${b}" x2="${c}" y2="${d}" stroke="${col}" stroke-dasharray="${dash}" stroke-width="${z}"/>`;
   let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true">`;
   for (let v = lo; v < hi + 0.00001; v += step)
     svg +=
-      line(l, y(v), r, y(v), "#324950") +
+      line(l, y(v), r, y(v), print ? "#324950" : "var(--line)") +
       text(
         l - 6 * z,
         y(v) + 4 * z,
@@ -751,7 +754,7 @@ function graph(w, h, print = false) {
   ticks.forEach((n) => (svg += text(x(n), bt + 19 * z, n)));
   let taken = [];
   sets.forEach((arr, i) => {
-    const color = colors[i],
+    const color = (print ? colors : inks)[i],
       radius = arr.length > 60 ? 2.1 : 3.6;
     let current = [];
     function paint() {
@@ -771,7 +774,7 @@ function graph(w, h, print = false) {
             prev ? prev.b + 60 * z : 0,
           ),
           over = b > r - 28 * z;
-        svg += line(a, topY - 3, a, bt, color + "77", 4 * z + " " + 4 * z);
+        svg += line(a, topY - 3, a, bt, print ? color + "77" : `color-mix(in srgb, ${color} 47%, transparent)`, 4 * z + " " + 4 * z);
         if (!over) {
           svg += text(
             b,
@@ -803,7 +806,7 @@ function graph(w, h, print = false) {
       let shape = i
         ? `rect x="${a - d * 0.84}" y="${b - d * 0.84}" width="${d * 1.68}" height="${d * 1.68}" transform="rotate(45 ${a} ${b})"`
         : `circle cx="${a}" cy="${b}" r="${d}"`;
-      svg += `<${shape} fill="${color}" opacity="${pt.lit ? 1 : 0.45}" stroke="#102328" stroke-width="${z * 0.65}"/>`;
+      svg += `<${shape} fill="${color}" opacity="${pt.lit ? 1 : 0.45}" stroke="${print ? "#102328" : "var(--surface)"}" stroke-width="${z * 0.65}"/>`;
     }
   });
   if (!print) {
@@ -831,7 +834,7 @@ function inspect(n) {
       x(n) +
       '" x2="' +
       x(n) +
-      '" y1="29" y2="90%" stroke="#cadae0" stroke-dasharray="3 3"/>'
+      '" y1="29" y2="90%" stroke="var(--line-strong)" stroke-dasharray="3 3"/>'
     : "";
   $("hover").innerHTML = players
     .map((p, i) => {
@@ -844,7 +847,7 @@ function inspect(n) {
           '" cy="' +
           y(pt.v) +
           '" fill="none" r="6" stroke="' +
-          p.color +
+          p.ink +
           '" stroke-width="2"/>';
       let status = t
         ? dates(t.a) + " · " + level(t.a)
@@ -858,7 +861,7 @@ function inspect(n) {
         mark(i) +
         esc(p.short) +
         '<b style="margin-left:auto;color:' +
-        p.color +
+        p.ink +
         '">' +
         (t ? value(t, m) : "—") +
         "</b></div><span>" +

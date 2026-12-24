@@ -298,9 +298,11 @@ def test_team_marks_and_headshots_share_the_switch():
         assert ">JC<" in html
         assert team_info("TB")["color"] in html
         if enabled:
-            head, logo = probe.rows
+            head, day, night = probe.rows
             assert head["alt"] == "Junior Caminero" and "/691406/" in head["src"]
-            assert logo["alt"] == "" and logo["src"].endswith("/139.svg")
+            assert day["class"] == "logo-day" and day["src"].endswith("/team-cap-on-light/139.svg")
+            assert night["class"] == "logo-night" and night["src"].endswith("/team-cap-on-dark/139.svg")
+            assert day["alt"] == night["alt"] == ""
             assert all(img["loading"] == "lazy" and img["width"] and img["height"] for img in probe.rows)
         else:
             assert not probe.rows and "https:" not in html
