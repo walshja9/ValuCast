@@ -110,3 +110,49 @@ def test_dynamic_labels_safe_svg_and_png():
         image.verify()
     rows[0].scout_grade = 82.54
     assert guide.png(rows) != png
+
+
+def test_club_gaps_use_printed_grades_in_both_images_and_description(monkeypatch):
+    rows = rows_for("SEA")
+    guide = share.Guide("SEA", "Dec 25, 2026", 2027, 2032)
+    for row, value in zip(rows, [90.004, 80.006, 70.014, 70, 30, 29, 28, 27, 26, 25], strict=True):
+        row.scout_grade = value
+    svg = ElementTree.fromstring(guide.svg(rows))
+    assert [t.text for t in svg.findall(".//{*}text[@class='gap-ranks']")] == [
+        "BETWEEN #2 AND #3", "BETWEEN #4 AND #5"]
+    assert "between #4 and #5: 40.00 points" in svg.find("{*}desc").text
+    png_labels = []
+    draw = share.Label.draw
+
+    def capture(label, canvas):
+        if label.kind == "grade-gap":
+            png_labels.append(label.text)
+        draw(label, canvas)
+
+    monkeypatch.setattr(share.Label, "draw", capture)
+    guide.png(rows)
+    assert png_labels == [t.text for t in svg.findall(".//{*}text[@class='grade-gap']")] == [
+        "10.00 grade points", "40.00 grade points"]
+    assert "grade-gap" not in guide.svg(rows_for("SEA"))
+
+
+@pytest.mark.parametrize("count", range(10))
+def test_gap_layout_keeps_all_ten_rows_inside_the_table(count):
+    rows = rows_for("SEA")
+    for i, row in enumerate(rows):
+        row.scout_grade = 100 - 10 * min(i, count)
+        row.guide_draft = True
+    layout = list(share._layout(rows))
+    assert sum(bool(slot.gap) for slot in layout) == count
+    bottom = share.TABLE_Y
+    for row, slot in zip(rows, layout, strict=True):
+        assert slot.top - slot.gap_height == bottom
+        bottom = slot.top + slot.height
+        for label in (*share._gap_labels(row, slot), *share._row_labels(row, slot)):
+            left, top, right, end = label.font.getbbox(label.text, anchor=label.anchor + "s")
+            assert 0 <= label.x + left < label.x + right <= 1080
+            if label.kind in {"gap-ranks", "grade-gap"}:
+                assert slot.top - slot.gap_height <= label.y + top < label.y + end <= slot.top
+            else:
+                assert slot.top <= label.y + top < label.y + end <= bottom
+    assert bottom == 1149
