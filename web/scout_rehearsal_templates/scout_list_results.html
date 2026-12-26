@@ -23,6 +23,9 @@
 <details class="scout-list-note">
     <summary>{{ rank_guide.scout_list_heading }}</summary>
     {{ rank_guide.scout_list_note() }}
+    <p>Every club uses the same grade ranges. Players on opposite sides of a cutoff can be nearly even.
+    On a club list, we also mark drops of {{ grade_gap }} or more grade points between consecutive players in the filtered list.
+    Searching for a name hides those comparisons.</p>
     <p><a href="/methodology#prospect-rank">How VC Scout defines the three milestones</a></p>
 </details>
 {% endif %}
@@ -44,6 +47,10 @@
     {% for row,role,price,facts in rows %}
         {% set rank = (price.get('prospect_rank') if price else none) if fantasy else row.clean_rank %}
         {% set tier = prospect_fantasy_tier(rank) if fantasy and fmt=='5x5' and rank is not none else none %}
+        {% if row.mlbam_id in grade_dividers %}
+        {% set heading, detail = grade_dividers[row.mlbam_id] %}
+        <li><h3 class="grade-range">{{ heading }}{% if detail %} <span>{{ detail }}</span>{% endif %}</h3></li>
+        {% endif %}
         {% if row.mlbam_id == divider_id %}<li class="cutoff-row">Prospect roster cutoff ({{ cutoff }} prospect slots)</li>{% endif %}
         <li data-role="{{ role or '' }}" data-listing-state="{{ row.listing_state }}" data-forecast-role="{{ row.forecast_role or '' }}" data-listed-role="{{ row.listed_role or '' }}" data-mlbam-id="{{ row.mlbam_id }}" data-scout-rank="{{ row.clean_rank if row.clean_rank is not none else '' }}">
             <a data-player-card href="{{ url_for('scout_release.card',pid=row.mlbam_id,format=fmt,**card_list) }}">

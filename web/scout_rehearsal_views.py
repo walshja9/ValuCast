@@ -18,6 +18,7 @@ from web.scout_facts import display_row, native_row, player_facts
 from web.position_matching import PITCHER_POSITIONS
 from web.prospect_context import prospect_fantasy_tier
 from web.prospect_percentiles import named_sample_levels
+from web.scout_grade_display import GAP_POINTS, board_dividers
 from web.value_spark import build_spark
 
 
@@ -507,6 +508,7 @@ def scout_list():
     list_positions = filtered_list_positions(data, filters, filtered_rows, fmt) or {}
     show_all = request.args.get("limit") == "all"
     rows, page, pages = (filtered_rows, 1, 1) if show_all else page_of(filtered_rows)
+    preceding = filtered_rows[(page - 1) * PAGE_SIZE - 1] if page > 1 else None
     settings = parse_league_settings(request.args)
     cutoff = settings.prospect_cutoff if filters["rank_by"] == "fantasy" and priced_format(fmt) else None
     partial = request.headers.get("HX-Target") == "rankings-container" and request.headers.get("HX-Request") == "true"
@@ -516,7 +518,8 @@ def scout_list():
     publication_status, publication_note = publication()
     markup = render_template("scout_list_results.html" if partial else "scout_list.html",
                            board=data.board, price_date=price_date(data), filters=filters, positions=SCOUT_POSITIONS,
-                           list_positions=list_positions,
+                           list_positions=list_positions, grade_gap=GAP_POINTS,
+                           grade_dividers=board_dividers(rows, filters, list_positions, preceding),
                            card_list=card_list_args(filters, settings, page),
                            fact_options={} if partial else fact_filter_options(data, filters),
                            rank_move_dates=current_app.config.get("SCOUT_RANK_CHANGES", ((), {}))[0],
