@@ -60,7 +60,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='scout-summary.css', v='3') }}">
     {% endif %}
     <script src="{{ url_for('static', filename='forecast-pair.js', v='reads1') }}" defer></script>
-    <link rel="stylesheet" href="{{ url_for('static', filename='club-shell.css', v='20261212b') }}" onerror="this.onerror=null;this.href+='&amp;retry=1'">
+    <link rel="stylesheet" href="{{ url_for('static', filename='club-shell.css', v='20261225a') }}" onerror="this.onerror=null;this.href+='&amp;retry=1'">
     <script src="{{ url_for('static', filename='htmx.min.js') }}"></script>
     <script src="{{ url_for('static', filename='metrics.js') }}" defer></script>
     <script src="{{ url_for('static', filename='install-app.js') }}" defer></script>
@@ -86,7 +86,7 @@
         {% set board_current = 'page' if request.endpoint == 'index' or scout_list_page else 'location' if request.endpoint == 'player_detail' or scout_shell else none %}
         <nav class="site-nav" aria-label="Primary navigation">
             <a href="/dynasty" class="site-nav-link"{% if board_current and vc_dynasty %} aria-current="{{ board_current }}"{% endif %}>Dynasty</a>
-            <a href="/prospects" class="site-nav-link"{% if board_current and (horizon == 'prospects' or mode == 'prospects') %} aria-current="{{ board_current }}"{% elif request.path.startswith('/prospects/') %} aria-current="location"{% endif %}>Prospects</a>
+            <a href="/prospects" class="site-nav-link"{% if board_current and (horizon == 'prospects' or mode == 'prospects') %} aria-current="{{ board_current }}"{% elif request.path.startswith(('/prospects/', '/scout/')) or request.path == '/track-record' %} aria-current="location"{% endif %}>Prospects</a>
             <a href="/redraft" class="site-nav-link"{% if board_current and horizon == 'redraft' %} aria-current="{{ board_current }}"{% endif %}>Redraft</a>
             <a href="/clubs" class="site-nav-link clubs-tab"{% if request.endpoint == 'clubs' %} aria-current="page"{% endif %}>Clubs</a>
             <span class="vc-tab-underline" aria-hidden="true"></span>

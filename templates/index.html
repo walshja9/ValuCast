@@ -61,7 +61,7 @@
             <label class="pool-btn"><input type="radio" name="pool" value="{{ key }}" {{ 'checked' if (pool or '') == key else '' }}><span>{{ label }}</span></label>
             {% endfor %}
         </fieldset>
-        <button type="button" id="board-filter" class="toolbar-filters-btn" aria-expanded="false" aria-controls="toolbar-secondary" onclick="toggleToolbarFilters(this)">Filter</button>
+        <button type="button" id="board-filter" class="toolbar-filters-btn" aria-expanded="false" aria-controls="toolbar-secondary" onclick="toggleToolbarFilters(this)">Filters</button>
         {% include "partials/secondary_board_date.html" %}
     </div>
     {% if horizon in ('dynasty', 'redraft') and dynasty_vc_season %}

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}2026 prospects · Prospect comparison | ValuCast{% endblock %}
-{% block page_styles %}<link rel="stylesheet" href="/static/development/style.css?v=3">{% endblock %}
+{% block page_styles %}<link rel="stylesheet" href="/static/development/style.css?v=5">{% endblock %}
 {% block footer_provenance %}<p class="footer-data">Game logs come from the MLB Stats API. Prospect grades come from VC Scout. Updated {{ updated }} <a href="/methodology">How ValuCast works</a></p>{% endblock %}
 {% block content %}
     <div class="compare-page">
@@ -8,9 +8,9 @@
       <div id="loading">Loading 2026 game logs…</div>
       <section id="start" hidden aria-labelledby="startTitle">
         <div class="start-top">
-          <div class="headline">2026 MiLB · Development trends · <span class="priv">{{ updated }}</span></div>
+          <div class="headline">2026 MiLB · <span class="priv">Updated {{ updated }}</span></div>
           <h1 id="startTitle">Compare prospects</h1>
-          <p>Choose two hitters or two pitchers from VC Scout or Rookie Ball. Compare their stats by level and see how they changed over the season.</p>
+          <p>Pick two hitters or two pitchers to compare their 2026 stats by level and game.</p>
         </div>
         <p id="selectionNote" role="status" hidden></p>
         <div class="slots">
@@ -19,7 +19,7 @@
           <button id="second"></button>
         </div>
         <div id="examples">
-          <h2>Try a comparison</h2>
+          <h2>Sample matchups</h2>
           <div id="preset"></div>
         </div>
         <a id="clear" href="/prospects/development" hidden>Clear selection</a>
@@ -46,9 +46,8 @@
         </button>
         </div>
         <section class="hero">
-          <img alt="" id="art" src="/prospects/development/banner.png" />
           <div class="headline" id="title"></div>
-          <h1 id="names"></h1>
+          <h1 id="names" tabindex="-1"></h1>
         </section>
         <div id="warning" role="status"></div>
         <div id="countNotes"></div>
@@ -75,13 +74,7 @@
               </select>
             </div>
             <div id="metrics" role="group" aria-label="Trend metric"></div>
-            <div
-              id="plot"
-              tabindex="0"
-              role="slider"
-              aria-label="Inspect outing"
-              aria-describedby="chartnote"
-            ></div>
+            <div id="plot"></div>
             <div id="readoutTitle"></div>
             <div id="hover" aria-live="polite"></div>
             <p id="chartnote"></p>
@@ -191,6 +184,6 @@
       </p>
     </dialog>
     </div>
-    <script src="/static/development/ui.js?v=3"></script>
-    <script src="/static/development/graphic.js?v=1"></script>
+    <script src="/static/development/ui.js?v=5"></script>
+    <script src="/static/development/graphic.js?v=2"></script>
 {% endblock %}

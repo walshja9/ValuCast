@@ -226,7 +226,7 @@ function search() {
         const pair = slots.map((x) => x?.key);
         pair[side] = p.key;
         $("picker").close();
-        pairUp(pair);
+        pairUp(pair, true, side);
       };
       box.append(b);
     }
@@ -256,8 +256,15 @@ function surname(name) {
   return words.slice(k).join(" ");
 }
 let generation = 0;
-async function pairUp(pair, reset = true) {
+function resetControls() {
+  metric = period = 0;
+  span = pitch ? 5 : 10;
+  $("window").value = span;
+}
+async function pairUp(pair, reset = true, chosenSlot = null) {
   const ticket = ++generation;
+  const opener = document.activeElement;
+  const replacing = !$("ready").hidden;
   let [a, b] = pair.map((key) => lookup.get(key));
   let note = pair.some((key) => key && !lookup.has(key))
     ? "A player in this link is unavailable. Choose a replacement."
@@ -276,10 +283,11 @@ async function pairUp(pair, reset = true) {
       const title = p ? p.name : "Choose a " + label;
       const detail = p
         ? [p.club, p.pos, p.rook ? "Rookie Ball" : "VC Scout"].filter(Boolean).join(" · ")
-        : "Search by name, club or MLB ID";
-      button.innerHTML = '<span aria-hidden="true">' + (p ? "✓" : "+") +
-        '</span><strong>' + esc(title) + '</strong><small>' + esc(detail) + '</small>';
-      button.setAttribute("aria-label", p ? "Change " + p.name : title + " for slot " + (i + 1));
+        : "Name or MLB ID";
+      button.innerHTML = '<strong>' + esc(title) + '</strong><small>' + esc(detail) +
+        '</small><span aria-hidden="true">' + (p ? "Change" : "Search") + '</span>';
+      button.setAttribute("aria-label", p ? "Change " + p.name : title + (i ? " (second player)" : " (first player)"));
+      button.setAttribute("aria-haspopup", "dialog");
       button.onclick = () => pick(i);
       if (p) query.set(i ? "b" : "a", p.key);
     });
@@ -317,6 +325,8 @@ async function pairUp(pair, reset = true) {
     return;
   }
   if (ticket !== generation) return;
+  // Leave direct links alone and respect users who moved on while logs loaded.
+  const restoreFocus = chosenSlot !== null && document.activeElement === opener;
   slots = [a, b];
   $("start").hidden = true;
   $("share").hidden = false;
@@ -341,10 +351,6 @@ async function pairUp(pair, reset = true) {
   metrics = pitch
     ? ["K−BB%", "K%", "BB%", "K/9"]
     : ["OPS", "OBP", "SLG", "ISO", "K%", "BB%"];
-  if (reset) {
-    metric = period = 0;
-    span = pitch ? 5 : 10;
-  }
   $("window").innerHTML = (pitch ? [1, 3, 5] : [1, 5, 10, 20])
     .map(
       (n) =>
@@ -355,13 +361,12 @@ async function pairUp(pair, reset = true) {
         "</option>",
     )
     .join("");
-  $("window").value = span;
+  if (reset) resetControls();
+  else $("window").value = span;
   $("names").innerHTML = players
     .map(
       (p, i) =>
-        '<button aria-label="Change ' +
-        (i ? "second" : "first") +
-        ' player">' +
+        '<button aria-haspopup="dialog">' +
         mark(i) +
         esc(p.name) +
         "<b>⌄</b><small>" +
@@ -379,9 +384,11 @@ async function pairUp(pair, reset = true) {
         "</small></button>",
     )
     .join("<em>vs</em>");
-  Array.from($("names").children)
-    .filter((e) => e.tagName === "BUTTON")
-    .forEach((e, i) => (e.onclick = () => pick(i)));
+  const nameButtons = $("names").querySelectorAll("button");
+  nameButtons.forEach((button, i) => {
+    button.setAttribute("aria-label", players[i].name + (i ? ", change second player" : ", change first player"));
+    button.onclick = () => pick(i);
+  });
   const angels = players.every((p) => p.club === "LAA");
   document.querySelector(".hero").classList.toggle("neutral", !angels);
   $("title").textContent =
@@ -393,6 +400,9 @@ async function pairUp(pair, reset = true) {
   document.title = a.name + " vs. " + b.name + " | ValuCast";
   fixed();
   refresh();
+  if (restoreFocus) {
+    (replacing ? nameButtons[chosenSlot] : $("names")).focus();
+  }
 }
 function rows(ms, sets) {
   return ms
@@ -890,10 +900,21 @@ function draw() {
     graph(el.clientWidth, el.clientHeight) ||
     '<div class="noTrend">No complete window for this metric. Try a shorter window or another player.</div>';
   if (!axis) {
+    for (const attr of ["role", "tabindex", "aria-label", "aria-describedby",
+      "aria-valuemin", "aria-valuemax", "aria-valuenow", "aria-valuetext"]) {
+      el.removeAttribute(attr);
+    }
+    idx = null;
+    $("chartnote").hidden = true;
     $("readoutTitle").textContent = "";
     $("hover").innerHTML = "";
     return;
   }
+  $("chartnote").hidden = false;
+  el.setAttribute("role", "slider");
+  el.tabIndex = 0;
+  el.setAttribute("aria-label", pitch ? "Inspect outing" : "Inspect game");
+  el.setAttribute("aria-describedby", "chartnote");
   el.setAttribute("aria-valuemin", span);
   el.setAttribute("aria-valuemax", axis.max);
   inspect(idx);
@@ -928,9 +949,10 @@ function start() {
     if (!left?.n || !right?.n || left.role !== right.role || left.id === right.id) continue;
     const link = document.createElement("a");
     link.href = "?a=" + left.key + "&b=" + right.key;
+    const clubs = [...new Set([left.club, right.club].filter(Boolean))].join(" / ");
     link.innerHTML = "<small>" + (left.rook ? "Rookie Ball" : left.role === "P" ? "Pitchers" : "Hitters") +
-      "</small><strong>" + esc(surname(left.name)) + " vs. " + esc(surname(right.name)) +
-      '</strong><span aria-hidden="true">→</span>';
+      "</small><strong>" + esc(left.name) + " <span>vs.</span> " + esc(right.name) +
+      "</strong><small>" + esc(clubs) + "</small>";
     $("preset").append(link);
   }
 
@@ -952,9 +974,14 @@ function start() {
     span = +e.target.value;
     refresh();
   };
-  $("reset").onclick = () => pairUp(players.map((p) => p.key));
+  $("reset").onclick = () => {
+    resetControls();
+    refresh();
+    $("periods").firstElementChild.focus({ preventScroll: true });
+  };
   $("plot").onpointermove = scrub;
   $("plot").onpointerdown = (e) => {
+    if (!axis) return;
     $("plot").setPointerCapture(e.pointerId);
     scrub(e);
   };
@@ -967,6 +994,8 @@ function start() {
     let action = {
       ArrowLeft: Math.max(span, n - 1),
       ArrowRight: Math.min(axis.max, n + 1),
+      ArrowDown: Math.max(span, n - 1),
+      ArrowUp: Math.min(axis.max, n + 1),
       Home: span,
       End: axis.max,
       Escape: null,

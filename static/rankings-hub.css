@@ -1,30 +1,44 @@
-.rankings-hub { max-width: 68rem; margin: 2rem auto; }
-.rankings-hub h1 { font: 650 var(--vc-page-title-size)/1.1 var(--font-display); margin: 0 0 1.25rem; }
-.rankings-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 1rem; }
-.rankings-card { display: flex; flex-direction: column; gap: .65rem; padding: 1.25rem; background: var(--surface); border: 1px solid var(--line); border-radius: .4rem; color: var(--ink); text-decoration: none; }
-.rankings-card:is(:hover, :focus-visible) { border-color: var(--accent); color: var(--ink); }
-.rankings-card h2 { display: flex; justify-content: space-between; align-items: baseline; font: 650 1.6rem/1.2 var(--font-display); }
-.rankings-card h2 span { color: var(--accent); }
-.rankings-card p, .rankings-card h2 { margin: 0; }
-.rankings-dates { margin-top: auto; padding-top: 1rem; color: var(--muted); font-size: .875rem; line-height: 1.6; }
-.rankings-new { display: inline-block; margin-top: .5rem; padding: .125rem .5rem; border-radius: 1rem; background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+/* Dates share a column so the newest board is easy to find. */
+.rankings-hub {
+    max-width: 64rem;
+    margin: 1.25rem auto 3rem;
+    font-variant-numeric: tabular-nums;
+}
+.hub-title { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
+.hub-title h1 { margin: 0; }
+.hub-title a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
+.rankings-cards { border-top: 2px solid var(--accent); }
+.rankings-card {
+    display: grid;
+    align-items: center;
+    grid-template-columns: 24% 1fr;
+    gap: .25rem 1rem;
+    padding: .85rem .55rem;
+    color: var(--ink);
+    border-bottom: 1px solid var(--line);
+    text-decoration: none;
+}
+.rankings-card[data-board] { grid-template-columns: 24% 1fr minmax(16rem, 32%); }
+.rankings-card h2 {
+    margin: 0;
+    font: 700 1rem/1.3 var(--font-body);
+    letter-spacing: -.02em;
+    color: var(--accent);
+}
+.rankings-card[data-board] h2 { font-size: 1.19rem; }
+.rankings-card p { margin: 0; font-size: .9rem; line-height: 1.5; }
+.rankings-dates { color: var(--muted); text-align: right; font-size: .82rem; line-height: 1.55; }
+.rankings-dates time { white-space: nowrap; }
+.rankings-new { display: block; color: var(--accent); font-weight: 650; }
 .rankings-new[hidden] { display: none; }
-
-.hub-title {display:flex; align-items:center; justify-content:space-between; gap:1rem; margin-bottom:1.2rem}
-.hub-title h1 {margin:0}
-.hub-title a {display:inline-flex; align-items:center; min-height:44px; font-weight:600}
-.hub-group {margin:2rem 0 1rem; scroll-margin-top:8rem; font:650 1.4rem/1.2 var(--font-display)}
-.rankings-card h2 {gap:.5rem}
-@media (min-width:740px) {
-  .rankings-cards {grid-template-columns:repeat(3,minmax(0,1fr))}
+.rankings-card:is(:hover, :focus-visible) { background: var(--accent-soft); color: var(--ink); text-decoration: none; }
+.rankings-card:is(:hover, :focus-visible) h2 { text-decoration: underline; text-underline-offset: .18em; }
+.rankings-card:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.hub-group { margin: 2rem 0 .65rem; scroll-margin-top: 8rem; font: 750 1.35rem/1.2 var(--font-body); letter-spacing: -.025em; }
+@media (max-width: 740px) {
+    .rankings-hub { margin-top: .5rem; }
+    .rankings-card, .rankings-card[data-board] { grid-template-columns: 1fr; padding: .8rem 0; }
+    .rankings-dates { text-align: left; font-size: .8rem; }
+    .rankings-card[data-board] h2 { font-size: 1.1rem; }
+    .hub-group { margin-top: 1.5rem; }
 }
-@media (max-width:739px) {
-  .rankings-hub {margin-top:1rem}
-  .rankings-cards {grid-template-columns:1fr;gap:.625rem}
-  .rankings-card {padding:.9rem 1rem;gap:.4rem}
-  .rankings-card h2 {font-size:1.3rem}
-  .rankings-dates {padding-top:.25rem}
-}
-.hub-distribution {margin:1rem 0}
-.hub-distribution a {display:inline-flex;align-items:center;min-height:44px}
-.rankings-dates time {white-space:nowrap}

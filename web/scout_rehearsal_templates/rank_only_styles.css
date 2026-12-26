@@ -147,7 +147,8 @@
   #scout-main .rank-title h1{font-size:1.45rem}
   #scout-main .rank-title p:not(.rank-eyebrow){font-size:.8rem}
   .site-header .board-search.search #search-input,#scout-main .scout-list-controls :is(input,select,button){height:44px;border-radius:4px}
-  .site-header .board-search.search #search-input:focus-visible,#scout-main .scout-list-controls :is(input,select,button):focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+  .site-header .board-search.search #search-input:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+  #scout-main .scout-list-controls :is(input,select,button):focus-visible{outline:2px solid var(--focus);outline-offset:2px}
   #scout-main form.scout-list-controls{display:grid;grid-template-columns:minmax(0,1fr) auto auto;column-gap:.5rem}
   #scout-main .rank-by{grid-area:1 / 1;justify-self:start}
   #scout-main #board-filter{grid-area:1 / 2}
@@ -210,7 +211,6 @@
 @media(max-width:430px){
   #scout-main:has(#league-setup.discover-comparing) .row-odds .meter{display:none}
   #scout-main:has(#league-setup.discover-comparing) .row-odds>span{display:flex;justify-content:space-between}
-}
 }
 @media(max-width:520px){
   #scout-main .rank-directory{--row-inset:.125rem;--rank-width:4.1rem;--grade-width:2.95rem;--name-size:.94rem}

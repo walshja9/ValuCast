@@ -9,11 +9,11 @@
 <link rel="stylesheet" href="{{url_for('scout_release.static',filename='scout-card.css', v='list2')}}">
 {% set outlook = career_outlook(row.mlbam_id, view_role or role) if career_outlook is defined else none %}
 {% set current_team = outlook.team if outlook else facts.team %}
+{% if not inline %}<a class="board-return-link" href="{{list_url}}">← Back to {{ 'fantasy prospects' if list_fantasy else 'VC Scout rankings' }}</a>{% endif %}
 <article class="scout-detail scout-report vc-compact night-game-card vc-player" data-scout-player="{{row.mlbam_id}}" style="--club:{{team_info(current_team).color if current_team and team_info is defined else 'var(--line-strong)'}}">
 <header class="page-title card-hero">
 {{ headshot(row.mlbam_id, display_name(row)) }}
 <div class="card-identity">
-{% if not inline %}<p class="eyebrow"><a href="{{list_url}}">{{ 'Back to fantasy prospects' if list_fantasy else 'VC Scout' }}</a> · Player card</p>{% endif %}
 <h1>{{display_name(row)}}</h1>{% if not row.name %}<p>Name not yet recorded</p>{% endif %}
 <p class="lede card-meta"><span>{% if role %}{{role|title}} · {% endif %}Through the {{board.grading_season}} season</span>{% if row.grade is none %}<span class="card-player-id">MLB&nbsp;ID&nbsp;{{row.mlbam_id}}</span>{% endif %}</p>
 {% if two_way %}<p class="lede">{{two_way}}</p>{% endif %}
