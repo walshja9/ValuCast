@@ -260,7 +260,11 @@ def test_filtered_card_restores_order_and_context(list_client, order, place, con
     for card in (inline, standalone):
         assert len(card.select("[data-list-place]")) == 1
         assert card.select_one(container + " [data-list-place]").text.startswith(place + " ")
-    back = standalone.select_one(".card-identity .eyebrow a")["href"]
+    back_link = standalone.select_one("a.board-return-link[href]")
+    expected = "fantasy prospects" if order == "fantasy" else "VC Scout rankings"
+    assert back_link.get_text(strip=True) == f"← Back to {expected}"
+    assert inline.select_one(".board-return-link") is None
+    back = back_link["href"]
     args = parse_qs(urlsplit(back).query)
     assert args.get("rank_by", ["default"]) == [order]
     assert args["org"] == ["BOS"] and args["search"] == ["First"] and args["limit"] == ["all"]
