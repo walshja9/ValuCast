@@ -80,8 +80,8 @@ def test_dynasty_opens_same_scout_card_inline_with_observed_stats(private_site):
     assert full.html and full.find("article").select_one("form select[name=format]")
     assert full.select_one('link[rel="stylesheet"][href$="/player-card.css"]')
     assert full.title.string == "Invented player · VC Scout · ValuCast"
-    assert full.select_one(".card-identity .eyebrow").get_text(" ", strip=True) == "VC Scout · Player card"
-    assert inline.select_one(".card-identity .eyebrow") is None
+    assert full.select_one("a.board-return-link[href]").get_text(strip=True) == "← Back to VC Scout rankings"
+    assert inline.select_one(".board-return-link") is None
     for doc in (inline, full):
         assert doc.find("dt", string="Position").find_next_sibling("dd").text == "SP"
         assert [badge.text for badge in doc.select(".small-sample")] == ["small sample · 2 IP", "small sample · 21 IP"]

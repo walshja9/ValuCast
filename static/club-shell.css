@@ -2,6 +2,14 @@
 :root[data-vc-shell] {
     --panel-radius: 12px;
     --control-radius: 7px;
+    --page-title-size: clamp(27px, 3vw, 38px);
+    --card-title-size: clamp(24px, 3vw, 36px);
+}
+@media (max-width: 640px) {
+    :root[data-vc-shell] { --page-title-size: 23px; }
+    html[data-vc-shell] main:has(> :is(#rookie-app, #clubs, .rankings-hub, .compare-page)) {
+        padding-inline: 16px;
+    }
 }
 .site-header .site-nav-research-menu { border-radius: var(--panel-radius); }
 /* The board header also contains search, comparison and league setup. */
@@ -22,31 +30,53 @@
     }
 }
 @media (min-width: 641px) and (max-width: 1024px) {
-    .site-header[data-board-header] { gap: 6px; padding-inline: 10px; }
-    .site-header[data-board-header] .site-nav { gap: 0; }
-    .site-header[data-board-header] .site-nav > a.site-nav-link,
-    .site-header[data-board-header] .site-nav-research > summary,
+    .site-header:has(.site-brand) { gap: 6px; padding-inline: 10px; }
+    .site-header:has(.site-brand) .site-nav { gap: 0; width: auto; flex-wrap: nowrap; }
+    .site-header:has(.site-brand) .site-nav > a.site-nav-link,
+    .site-header:has(.site-brand) .site-nav-research > summary,
     .site-header[data-board-header] button.board-action { padding-inline: 6px; }
 }
 @media (min-width: 641px) and (max-width: 730px) {
-    .site-header[data-board-header] .site-brand .brand-word { display: none; }
+    .site-header .site-brand .brand-word { display: none; }
+}
+
+@media (min-width: 641px) and (max-width: 800px) {
+    .site-header[data-board-header] .board-search kbd,
+    .site-header[data-board-header] .board-search::before,
+    .site-header[data-board-header] .board-search::after { display: none; }
+    .site-header[data-board-header] .board-search #search-input {
+        padding-inline: 8px;
+        font-size: 13px;
+    }
 }
 
 /* Preserve the table's column widths, sticky headers and phone tap targets. */
-#league-setup .game-toolbar h1,
 #scout-main .rank-title h1,
-.methodology-heading h1,
-.night-game-card .card-identity :is(h1, h3) {
-    font-family: var(--font-body);
-    font-weight: 750;
-    font-stretch: normal;
-    line-height: 1.12;
+#scout-main > .page-title h1,
+#scout-main :is(.scout-organizations, .scout-distribution) h1,
+#clubs #clubs-title,
+.rankings-hub #rankings-title,
+.compare-page #startTitle,
+#history #headline,
+#error-headline,
+.record > h1,
+.methodology-heading h1 {
+    font: 750 var(--page-title-size)/1.12 var(--font-body);
     letter-spacing: -.035em;
     text-transform: none;
 }
-#league-setup .game-toolbar h1 { font-size: clamp(23px, 2vw, 28px); }
-#scout-main .rank-title h1,
-.methodology-heading h1 { font-size: clamp(27px, 3vw, 38px); }
+#league-setup .game-toolbar h1 {
+    font: 750 clamp(23px, 2vw, 28px)/1.12 var(--font-body);
+    letter-spacing: -.035em;
+    text-transform: none;
+}
+#scout-main .scout-organizations { margin-top: 0; }
+#scout-main .scout-organizations .page-title { padding-block: 10px; }
+#scout-main .scout-organizations .eyebrow { color: var(--accent); }
+#scout-main .scout-organizations .lede {
+    font: 400 .88rem/1.5 var(--font-body);
+    margin-top: .45rem;
+}
 #scout-main .debut-tabs a {
     border-radius: var(--control-radius) var(--control-radius) 0 0;
     padding-inline: 8px;
@@ -59,7 +89,6 @@
     border-radius: 0 0 var(--control-radius) var(--control-radius);
 }
 @media (max-width: 640px) {
-    #scout-main .rank-title h1 { font-size: 23px; }
     #scout-main .debut-tabs { gap: 4px; }
 }
 #league-setup #toolbar-secondary.open,
@@ -98,13 +127,31 @@ html[data-vc-shell] main:has(.player-page):not(:has(#league-setup)) {
     max-width: 1200px;
     margin-inline: auto;
 }
+html[data-vc-shell] body main:has(> #scout-main > .scout-report) {
+    max-width: 1200px;
+    margin-inline: auto;
+    padding-inline: 20px;
+}
+@media (max-width: 640px) {
+    html[data-vc-shell] body main:has(> #scout-main > .scout-report) { padding-inline: 12px; }
+}
+#scout-main > .scout-report.night-game-card {
+    margin-top: 0;
+    border-radius: var(--panel-radius);
+}
 .player-page .night-game-card,
 tr.detail-row .night-game-card {
     border-radius: var(--panel-radius);
     outline: 1px solid var(--line);
     background: var(--surface);
 }
-.night-game-card .card-identity :is(h1, h3) { font-size: clamp(24px, 3vw, 36px); }
+.night-game-card .card-identity :is(h1, h3),
+#scout-main .night-game-card .card-identity h1,
+.fo-card > header h1 {
+    font: 750 var(--card-title-size)/1.12 var(--font-body);
+    letter-spacing: -.035em;
+    text-transform: none;
+}
 
 /* Keep the projection choice visible when the rest of the filters close.
    Native radios participate in the existing league form and keyboard order. */

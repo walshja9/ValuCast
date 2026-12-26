@@ -4,7 +4,9 @@ const $ = (s) => document.getElementById(s),
       .replaceAll("&", "&amp;")
       .replaceAll("<", "&lt;")
       .replaceAll(">", "&gt;");
+// colors: the dark download graphic. inks: the page, in the reader's theme.
 const colors = ["#75e4be", "#ffb679"],
+  inks = ["var(--accent-green)", "var(--hot)"],
   mark = (i) => '<i class="' + (i ? "b" : "") + '"></i>',
   tag = (t, v) => "<" + t + ">" + v + "</" + t + ">";
 const examples = [
@@ -224,7 +226,7 @@ function search() {
         const pair = slots.map((x) => x?.key);
         pair[side] = p.key;
         $("picker").close();
-        pairUp(pair);
+        pairUp(pair, true, side);
       };
       box.append(b);
     }
@@ -254,8 +256,15 @@ function surname(name) {
   return words.slice(k).join(" ");
 }
 let generation = 0;
-async function pairUp(pair, reset = true) {
+function resetControls() {
+  metric = period = 0;
+  span = pitch ? 5 : 10;
+  $("window").value = span;
+}
+async function pairUp(pair, reset = true, chosenSlot = null) {
   const ticket = ++generation;
+  const opener = document.activeElement;
+  const replacing = !$("ready").hidden;
   let [a, b] = pair.map((key) => lookup.get(key));
   let note = pair.some((key) => key && !lookup.has(key))
     ? "A player in this link is unavailable. Choose a replacement."
@@ -274,10 +283,11 @@ async function pairUp(pair, reset = true) {
       const title = p ? p.name : "Choose a " + label;
       const detail = p
         ? [p.club, p.pos, p.rook ? "Rookie Ball" : "VC Scout"].filter(Boolean).join(" · ")
-        : "Search by name, club or MLB ID";
-      button.innerHTML = '<span aria-hidden="true">' + (p ? "✓" : "+") +
-        '</span><strong>' + esc(title) + '</strong><small>' + esc(detail) + '</small>';
-      button.setAttribute("aria-label", p ? "Change " + p.name : title + " for slot " + (i + 1));
+        : "Name or MLB ID";
+      button.innerHTML = '<strong>' + esc(title) + '</strong><small>' + esc(detail) +
+        '</small><span aria-hidden="true">' + (p ? "Change" : "Search") + '</span>';
+      button.setAttribute("aria-label", p ? "Change " + p.name : title + (i ? " (second player)" : " (first player)"));
+      button.setAttribute("aria-haspopup", "dialog");
       button.onclick = () => pick(i);
       if (p) query.set(i ? "b" : "a", p.key);
     });
@@ -315,6 +325,8 @@ async function pairUp(pair, reset = true) {
     return;
   }
   if (ticket !== generation) return;
+  // Leave direct links alone and respect users who moved on while logs loaded.
+  const restoreFocus = chosenSlot !== null && document.activeElement === opener;
   slots = [a, b];
   $("start").hidden = true;
   $("share").hidden = false;
@@ -324,6 +336,7 @@ async function pairUp(pair, reset = true) {
   players = [a, b].map((p, i) => ({
     ...p,
     color: colors[i],
+    ink: inks[i],
     short: surname(p.name),
     log: logs.get(p.key),
   }));
@@ -338,10 +351,6 @@ async function pairUp(pair, reset = true) {
   metrics = pitch
     ? ["K−BB%", "K%", "BB%", "K/9"]
     : ["OPS", "OBP", "SLG", "ISO", "K%", "BB%"];
-  if (reset) {
-    metric = period = 0;
-    span = pitch ? 5 : 10;
-  }
   $("window").innerHTML = (pitch ? [1, 3, 5] : [1, 5, 10, 20])
     .map(
       (n) =>
@@ -352,13 +361,12 @@ async function pairUp(pair, reset = true) {
         "</option>",
     )
     .join("");
-  $("window").value = span;
+  if (reset) resetControls();
+  else $("window").value = span;
   $("names").innerHTML = players
     .map(
       (p, i) =>
-        '<button aria-label="Change ' +
-        (i ? "second" : "first") +
-        ' player">' +
+        '<button aria-haspopup="dialog">' +
         mark(i) +
         esc(p.name) +
         "<b>⌄</b><small>" +
@@ -376,9 +384,11 @@ async function pairUp(pair, reset = true) {
         "</small></button>",
     )
     .join("<em>vs</em>");
-  Array.from($("names").children)
-    .filter((e) => e.tagName === "BUTTON")
-    .forEach((e, i) => (e.onclick = () => pick(i)));
+  const nameButtons = $("names").querySelectorAll("button");
+  nameButtons.forEach((button, i) => {
+    button.setAttribute("aria-label", players[i].name + (i ? ", change second player" : ", change first player"));
+    button.onclick = () => pick(i);
+  });
   const angels = players.every((p) => p.club === "LAA");
   document.querySelector(".hero").classList.toggle("neutral", !angels);
   $("title").textContent =
@@ -390,6 +400,9 @@ async function pairUp(pair, reset = true) {
   document.title = a.name + " vs. " + b.name + " | ValuCast";
   fixed();
   refresh();
+  if (restoreFocus) {
+    (replacing ? nameButtons[chosenSlot] : $("names")).focus();
+  }
 }
 function rows(ms, sets) {
   return ms
@@ -556,7 +569,7 @@ function fixed() {
                       '%<span class="scale"><u style="width:' +
                       o +
                       "%;background:" +
-                      p.color +
+                      p.ink +
                       '"></u></span>',
               ),
             )
@@ -729,14 +742,14 @@ function graph(w, h, print = false) {
     hi = step * Math.max(min === 0 ? 1 : 0, Math.ceil(peak / step));
   const x = (n) => l + ((r - l) * (n - span)) / Math.max(1, max - span),
     y = (v) => bt - ((bt - topY) * (v - lo)) / (hi - lo);
-  const text = (a, b, str, anchor = "middle", color = "#aec3c7", size = 11) =>
+  const text = (a, b, str, anchor = "middle", color = print ? "#aec3c7" : "var(--muted)", size = 11) =>
     `<text x="${a}" y="${b}" text-anchor="${anchor}" fill="${color}" font-family="Arial,sans-serif" font-size="${z * size}">${esc(str)}</text>`;
   const line = (a, b, c, d, col, dash = "none") =>
     `<line x1="${a}" y1="${b}" x2="${c}" y2="${d}" stroke="${col}" stroke-dasharray="${dash}" stroke-width="${z}"/>`;
   let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true">`;
   for (let v = lo; v < hi + 0.00001; v += step)
     svg +=
-      line(l, y(v), r, y(v), "#324950") +
+      line(l, y(v), r, y(v), print ? "#324950" : "var(--line)") +
       text(
         l - 6 * z,
         y(v) + 4 * z,
@@ -751,7 +764,7 @@ function graph(w, h, print = false) {
   ticks.forEach((n) => (svg += text(x(n), bt + 19 * z, n)));
   let taken = [];
   sets.forEach((arr, i) => {
-    const color = colors[i],
+    const color = (print ? colors : inks)[i],
       radius = arr.length > 60 ? 2.1 : 3.6;
     let current = [];
     function paint() {
@@ -771,7 +784,7 @@ function graph(w, h, print = false) {
             prev ? prev.b + 60 * z : 0,
           ),
           over = b > r - 28 * z;
-        svg += line(a, topY - 3, a, bt, color + "77", 4 * z + " " + 4 * z);
+        svg += line(a, topY - 3, a, bt, print ? color + "77" : `color-mix(in srgb, ${color} 47%, transparent)`, 4 * z + " " + 4 * z);
         if (!over) {
           svg += text(
             b,
@@ -803,7 +816,7 @@ function graph(w, h, print = false) {
       let shape = i
         ? `rect x="${a - d * 0.84}" y="${b - d * 0.84}" width="${d * 1.68}" height="${d * 1.68}" transform="rotate(45 ${a} ${b})"`
         : `circle cx="${a}" cy="${b}" r="${d}"`;
-      svg += `<${shape} fill="${color}" opacity="${pt.lit ? 1 : 0.45}" stroke="#102328" stroke-width="${z * 0.65}"/>`;
+      svg += `<${shape} fill="${color}" opacity="${pt.lit ? 1 : 0.45}" stroke="${print ? "#102328" : "var(--surface)"}" stroke-width="${z * 0.65}"/>`;
     }
   });
   if (!print) {
@@ -831,7 +844,7 @@ function inspect(n) {
       x(n) +
       '" x2="' +
       x(n) +
-      '" y1="29" y2="90%" stroke="#cadae0" stroke-dasharray="3 3"/>'
+      '" y1="29" y2="90%" stroke="var(--line-strong)" stroke-dasharray="3 3"/>'
     : "";
   $("hover").innerHTML = players
     .map((p, i) => {
@@ -844,7 +857,7 @@ function inspect(n) {
           '" cy="' +
           y(pt.v) +
           '" fill="none" r="6" stroke="' +
-          p.color +
+          p.ink +
           '" stroke-width="2"/>';
       let status = t
         ? dates(t.a) + " · " + level(t.a)
@@ -858,7 +871,7 @@ function inspect(n) {
         mark(i) +
         esc(p.short) +
         '<b style="margin-left:auto;color:' +
-        p.color +
+        p.ink +
         '">' +
         (t ? value(t, m) : "—") +
         "</b></div><span>" +
@@ -887,10 +900,21 @@ function draw() {
     graph(el.clientWidth, el.clientHeight) ||
     '<div class="noTrend">No complete window for this metric. Try a shorter window or another player.</div>';
   if (!axis) {
+    for (const attr of ["role", "tabindex", "aria-label", "aria-describedby",
+      "aria-valuemin", "aria-valuemax", "aria-valuenow", "aria-valuetext"]) {
+      el.removeAttribute(attr);
+    }
+    idx = null;
+    $("chartnote").hidden = true;
     $("readoutTitle").textContent = "";
     $("hover").innerHTML = "";
     return;
   }
+  $("chartnote").hidden = false;
+  el.setAttribute("role", "slider");
+  el.tabIndex = 0;
+  el.setAttribute("aria-label", pitch ? "Inspect outing" : "Inspect game");
+  el.setAttribute("aria-describedby", "chartnote");
   el.setAttribute("aria-valuemin", span);
   el.setAttribute("aria-valuemax", axis.max);
   inspect(idx);
@@ -925,9 +949,10 @@ function start() {
     if (!left?.n || !right?.n || left.role !== right.role || left.id === right.id) continue;
     const link = document.createElement("a");
     link.href = "?a=" + left.key + "&b=" + right.key;
+    const clubs = [...new Set([left.club, right.club].filter(Boolean))].join(" / ");
     link.innerHTML = "<small>" + (left.rook ? "Rookie Ball" : left.role === "P" ? "Pitchers" : "Hitters") +
-      "</small><strong>" + esc(surname(left.name)) + " vs. " + esc(surname(right.name)) +
-      '</strong><span aria-hidden="true">→</span>';
+      "</small><strong>" + esc(left.name) + " <span>vs.</span> " + esc(right.name) +
+      "</strong><small>" + esc(clubs) + "</small>";
     $("preset").append(link);
   }
 
@@ -949,9 +974,14 @@ function start() {
     span = +e.target.value;
     refresh();
   };
-  $("reset").onclick = () => pairUp(players.map((p) => p.key));
+  $("reset").onclick = () => {
+    resetControls();
+    refresh();
+    $("periods").firstElementChild.focus({ preventScroll: true });
+  };
   $("plot").onpointermove = scrub;
   $("plot").onpointerdown = (e) => {
+    if (!axis) return;
     $("plot").setPointerCapture(e.pointerId);
     scrub(e);
   };
@@ -964,6 +994,8 @@ function start() {
     let action = {
       ArrowLeft: Math.max(span, n - 1),
       ArrowRight: Math.min(axis.max, n + 1),
+      ArrowDown: Math.max(span, n - 1),
+      ArrowUp: Math.min(axis.max, n + 1),
       Home: span,
       End: axis.max,
       Escape: null,

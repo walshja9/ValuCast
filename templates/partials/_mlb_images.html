@@ -5,5 +5,5 @@
 
 {% macro team_logo(team) -%}
 {% set club = team_info(team) if team_info is defined else {} %}
-<span class="mlb-team-mark" style="--team-color:{{ club.color|default('var(--muted)') }}">{% if club.id and mlb_images_enabled() %}<img src="https://www.mlbstatic.com/team-logos/team-cap-on-dark/{{ club.id }}.svg" alt="" loading="lazy" width="20" height="20">{% endif %}</span>
+<span class="mlb-team-mark" style="--team-color:{{ club.color|default('var(--muted)') }}">{% if club.id and mlb_images_enabled() %}<img class="logo-day" src="https://www.mlbstatic.com/team-logos/team-cap-on-light/{{ club.id }}.svg" alt="" loading="lazy" width="20" height="20"><img class="logo-night" src="https://www.mlbstatic.com/team-logos/team-cap-on-dark/{{ club.id }}.svg" alt="" loading="lazy" width="20" height="20">{% endif %}</span>
 {%- endmacro %}

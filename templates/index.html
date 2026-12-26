@@ -49,7 +49,7 @@
     {% endif %}
     <div id="rank-toolbar" class="game-toolbar">
         {% if horizon != 'prospects' %}<h1>{{ {'dynasty':'Dynasty', 'redraft':'Redraft'}[horizon] }}</h1>{% endif %}
-        <button type="button" class="board-league"{% if dynasty_editor %} data-open-league="scoring" aria-haspopup="dialog" aria-controls="dynasty-league-editor"{% else %} aria-expanded="false" aria-controls="setup-panel" onclick="toggleSetup(this)"{% endif %}>{% include "partials/_board_league.html" %}</button>
+        <button type="button" class="board-league"{% if dynasty_editor %} data-open-league="scoring" aria-haspopup="dialog" aria-controls="dynasty-league-editor"{% else %} aria-expanded="false" aria-controls="setup-panel" onclick="toggleSetup(this)"{% endif %}><span class="league-cue">Set my league</span>{% include "partials/_board_league.html" %}</button>
         <fieldset class="board-positions" aria-label="Position">
             {% if horizon != 'prospects' %}<legend class="board-filter-caption" hidden>Position</legend>{% endif %}
             {% for pos in ['', 'C', '1B', '2B', '3B', 'SS', 'OF', 'DH', 'SP', 'RP'] %}
@@ -61,7 +61,7 @@
             <label class="pool-btn"><input type="radio" name="pool" value="{{ key }}" {{ 'checked' if (pool or '') == key else '' }}><span>{{ label }}</span></label>
             {% endfor %}
         </fieldset>
-        <button type="button" id="board-filter" class="toolbar-filters-btn" aria-expanded="false" aria-controls="toolbar-secondary" onclick="toggleToolbarFilters(this)">Filter</button>
+        <button type="button" id="board-filter" class="toolbar-filters-btn" aria-expanded="false" aria-controls="toolbar-secondary" onclick="toggleToolbarFilters(this)">Filters</button>
         {% include "partials/secondary_board_date.html" %}
     </div>
     {% if horizon in ('dynasty', 'redraft') and dynasty_vc_season %}

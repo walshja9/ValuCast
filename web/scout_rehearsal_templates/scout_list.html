@@ -10,7 +10,7 @@
 <header class="rank-title">
     <p class="rank-eyebrow">Independent, performance-based analysis</p>
     <div class="rank-heading">
-        <h1>VC Scout Prospect Rankings</h1>
+        <h1 data-default="VC Scout Prospect Rankings" data-fantasy="Fantasy Prospect Rankings">{{ "Fantasy" if filters.rank_by == "fantasy" else "VC Scout" }} Prospect Rankings</h1>
         {% if config.get('PROSPECT_COMPARISON_URL') %}
         <a class="development-link" href="{{ config.PROSPECT_COMPARISON_URL }}">
             <svg width="18" height="16" viewBox="0 0 18 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M1 10l5-5 5 3 6-6M1 14l5-4 5 3 6-5"/></svg>

@@ -28,33 +28,27 @@ async function graphic() {
     g.fillText(str, x, y, max);
   }
   const m = metrics[metric],
-    art = $("art"),
     angels = players.every((p) => p.club === "LAA"),
     rookOnly = players.every((p) => p.rook);
   await Promise.all([
     document.fonts.ready,
     document.fonts.load("400 60px Anton"),
     document.fonts.load("700 25px Archivo"),
-    art.decode(),
   ]);
   rect(0, 0, 1080, 1350, "#0b1b21");
-  g.drawImage(art, 0, 0, 282, 65, 0, 0, 282, 65);
-  if (angels) {
-    g.drawImage(art, 708, 0, 372, 279, 708, 0, 372, 279);
-    let fade = g.createLinearGradient(708, 0, 767, 0);
-    fade.addColorStop(0, "#0b1b21");
-    fade.addColorStop(1, "#0b1b2100");
-    rect(708, 0, 62, 279, fade);
-  } else {
-    g.save();
-    g.translate(958, 141);
-    g.rotate(Math.PI / 4);
-    g.strokeStyle = "#26434a";
-    g.lineWidth = 3;
-    for (let i = 55; i < 215; i += 22) g.strokeRect(-i, -i, 2 * i, 2 * i);
-    g.restore();
-  }
-  text("PROSPECT COMPARISON", 301, 52, 24, muted, "left", 720);
+  // Use the same V as the navigation. The export needs no background image.
+  g.save();
+  g.translate(43, 11);
+  g.scale(.78, .78);
+  g.strokeStyle = "#e94f54";
+  g.lineWidth = 9;
+  g.lineCap = "round";
+  g.lineJoin = "round";
+  g.stroke(new Path2D("M11 12C15.17 27.56 22.78 36.16 32 51.5C41.22 36.16 48.83 27.56 53 12"));
+  g.restore();
+  text("ValuCast", 98, 51, 36, cream, "left", 800, "Archivo", 158);
+  rect(276, 24, 2, 28, edge);
+  text("PROSPECT COMPARISON", 301, 48, 24, muted, "left", 720);
   text(
     angels
       ? "LOS ANGELES ANGELS"
@@ -71,7 +65,7 @@ async function graphic() {
     850,
   );
   const title = players.map((p) => p.short.toUpperCase()).join("  vs  ");
-  text(title, 45, 202, 82, cream, "left", 400, "Anton", angels ? 646 : 956);
+  text(title, 45, 202, 82, cream, "left", 400, "Anton", 986);
   text(
     "2026 MiLB   /   " +
       periods[period] +
