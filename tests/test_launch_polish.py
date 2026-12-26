@@ -146,7 +146,7 @@ class TestLaunchPolish(unittest.TestCase):
         self.assertIn(
             '<button type="button" id="board-filter" class="toolbar-filters-btn" aria-expanded="false" '
             'aria-controls="toolbar-secondary" onclick="toggleToolbarFilters(this)">'
-            "Filter</button>",
+            "Filters</button>",
             html,
         )
         self.assertIn("function toggleToolbarFilters(btn)", html)
