@@ -78,7 +78,9 @@ jobs:
     # 86+ min, so the 12:13 run was cancelled DURING validate, ~2 min short
     # (run 30450687341). 120 keeps real headroom over the observed ~85-min
     # baseline while staying far from the 180-min pileup regime above.
-    timeout-minutes: 120
+    # Raised 12/2026: runs reached 119 min and one was cancelled at 120. 175 leaves
+    # room for slower runners. Preflight now skips finished days.
+    timeout-minutes: 175
     # Hoisted to job level so the deploy step's `if` guard can actually read it.
     # A step-level env is NOT visible to that same step's `if`, which silently
     # skipped the old deploy step and left the live app a day behind.
